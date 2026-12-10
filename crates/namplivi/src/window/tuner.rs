@@ -1,0 +1,109 @@
+//! The tuner (Ctrl+T): it runs while its modal dialog is open. The dialog keeps each setting as
+//! soon as it changes and sends it to the tuner; the notes it says go through the announcements,
+//! urgent so that they are heard while the dialog is open.
+//!
+//! The tuner is the engine's of the tab in front: the local engine, or in a remote tab its
+//! instance's, which hears its track and plays the reference tone into it.
+
+use namplivi_core::tuner::{Reading, TunerSettings};
+
+use super::*;
+use crate::tuner_dialog::{self, TunerHost};
+
+/// The window's side of the tuner's dialog: the engine that runs it.
+struct WindowTuner {
+    engine: Arc<dyn Contract>,
+    /// The last error written to the log: a remote instance gone fails every poll, and the log
+    /// keeps one line of it.
+    logged: RefCell<Option<String>>,
+}
+
+impl WindowTuner {
+    fn log(&self, error: String) {
+        if self.logged.borrow().as_ref() != Some(&error) {
+            app_log::write(LogKind::Error, &format!("tuner: {error}"));
+            *self.logged.borrow_mut() = Some(error);
+        }
+    }
+}
+
+impl TunerHost for WindowTuner {
+    fn apply(&self, settings: &TunerSettings) {
+        if let Err(error) = self.engine.set_tuner(true, settings) {
+            self.log(error);
+        }
+        crate::with_window(|w| {
+            settings.write(&mut w.settings.borrow_mut());
+            if let Err(error) = w.save_settings() {
+                w.settings_not_saved(&error);
+            }
+        });
+    }
+
+    fn reading(&self) -> Option<(Reading, u64)> {
+        match self.engine.tuner_reading() {
+            Ok(reading) => reading,
+            Err(error) => {
+                self.log(error);
+                None
+            }
+        }
+    }
+
+    fn say(&self, text: &str) {
+        crate::with_window(|w| w.announce(Announcement::TunerNote, text, Priority::Urgent));
+    }
+}
+
+impl MainWindow {
+    /// Ctrl+T: the tuner's dialog, the tuner running until it closes. In the local tab the sound
+    /// starts if it was stopped: the tuner hears the input only while the device runs. In a
+    /// remote tab the host holds the sound.
+    pub(super) fn open_tuner(&self) {
+        let remote = self.current_instance().is_some();
+        let engine: Arc<dyn Contract> = if remote {
+            match self.connection() {
+                Some(engine) => engine,
+                None => return,
+            }
+        } else {
+            match self.engine() {
+                Ok(engine) => engine,
+                Err(error) => {
+                    self.say(Say::EngineUnavailable(error));
+                    self.refresh_menu();
+                    return;
+                }
+            }
+        };
+        let settings = TunerSettings::read(&self.settings.borrow());
+        if let Err(error) = engine.set_tuner(true, &settings) {
+            app_log::write(LogKind::Error, &format!("tuner: {error}"));
+            self.say(Say::Error(error));
+            return;
+        }
+        app_log::write(
+            LogKind::Event,
+            if remote {
+                "tuner on, remote"
+            } else {
+                "tuner on"
+            },
+        );
+        if !remote && self.transport.borrow().state() == State::Stopped {
+            self.audio_toggle();
+        }
+        let origin = self.origin();
+        let host = Rc::new(WindowTuner {
+            engine: engine.clone(),
+            logged: RefCell::new(None),
+        });
+        self.modal(|| tuner_dialog::show(&self.frame, settings, host));
+        let kept = TunerSettings::read(&self.settings.borrow());
+        if let Err(error) = engine.set_tuner(false, &kept) {
+            app_log::write(LogKind::Error, &format!("tuner: {error}"));
+        }
+        app_log::write(LogKind::Event, "tuner off");
+        self.restore(origin);
+    }
+}

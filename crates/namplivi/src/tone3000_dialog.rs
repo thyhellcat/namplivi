@@ -264,6 +264,9 @@ pub enum Outcome {
     CodeCopied(bool),
     /// A tone was added to the favorites (`true`), or removed from them.
     Favorite(bool),
+    /// macOS: Space checked a row of a list (`true`), or cleared it.
+    #[cfg(target_os = "macos")]
+    CheckState(bool),
 }
 
 /// What the dialog opens with.
@@ -531,6 +534,7 @@ pub fn show(parent: &dyn WxWidget, start: Start, on: impl Fn(&Outcome) + 'static
         .build();
     // wxWidgets leaves a single-line read-only field out of Tab's round.
     code.enable_focus_from_keyboard();
+    crate::platform::mark_tab_stop(code.get_handle());
     let copy_code = Button::builder(&panel)
         .with_label(&labels.copy_code)
         .build();
@@ -553,6 +557,8 @@ pub fn show(parent: &dyn WxWidget, start: Start, on: impl Fn(&Outcome) + 'static
     let kind = filled(Choices::labels(Field::Kind), choices.kind.index());
     let gears_caption = caption(&labels.gears);
     let gears = CheckList::new(&panel);
+    #[cfg(target_os = "macos")]
+    gears.set_label(&namplivi_core::text::plain(&labels.gears));
     gears.set_rows(
         &Gear::ALL
             .iter()
@@ -912,6 +918,13 @@ pub fn show(parent: &dyn WxWidget, start: Start, on: impl Fn(&Outcome) + 'static
     {
         let request = request.clone();
         controls.gears.on_enter(move || request(None));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let on = on.clone();
+        controls
+            .gears
+            .on_space_toggled(move |checked| on(&Outcome::CheckState(checked)));
     }
     {
         let request = request.clone();
@@ -1305,7 +1318,12 @@ fn answer_enter_press(list: &impl WindowEvents, pressed: impl Fn() + 'static) {
     });
 }
 
+#[cfg(not(target_os = "macos"))]
 mod check_list;
+#[cfg(target_os = "macos")]
+mod check_outline;
+#[cfg(target_os = "macos")]
+use check_outline as check_list;
 mod choice_menu;
 mod download;
 mod favorite;

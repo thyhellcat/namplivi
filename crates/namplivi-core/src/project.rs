@@ -38,6 +38,14 @@ const NODE_FIELDS: [&str; 10] = [
     "parameters",
     "impulseResponse",
 ];
+/// The fields of [`NODE_FIELDS`] that [`written_block`] writes.
+pub(crate) const BLOCK_FIELDS: [&str; 5] = [
+    "rawOutputChosen",
+    "model",
+    "processor",
+    "parameters",
+    "impulseResponse",
+];
 
 /// The project as a file holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -302,6 +310,26 @@ fn written_nodes(nodes: &[Node], folder: Option<&Path>) -> Value {
 }
 
 fn written_node(node: &Node, folder: Option<&Path>) -> Value {
+    let mut map = Map::new();
+    map.insert("id".into(), json!(node.id.to_string()));
+    map.insert(
+        "kind".into(),
+        json!(match node.kind {
+            NodeKind::Block => "block",
+            NodeKind::Section => "split",
+            NodeKind::Lane => "lane",
+        }),
+    );
+    map.insert("name".into(), json!(node.name));
+    map.insert("bypassed".into(), json!(node.bypassed));
+    map.insert("children".into(), written_nodes(&node.children, folder));
+    map.extend(written_block(node, folder));
+    Value::Object(map)
+}
+
+/// What a block's sound depends on, as a project writes it and a preset too: its processor, its
+/// settings by stable identifier, its model and its impulse response, and whether Raw was chosen.
+pub(crate) fn written_block(node: &Node, folder: Option<&Path>) -> Map<String, Value> {
     let values: Map<String, Value> = node
         .parameters
         .iter()
@@ -325,22 +353,13 @@ fn written_node(node: &Node, folder: Option<&Path>) -> Value {
             "cabinet": ir.cabinet,
         })
     });
-    json!({
-        "id": node.id.to_string(),
-        "kind": match node.kind {
-            NodeKind::Block => "block",
-            NodeKind::Section => "split",
-            NodeKind::Lane => "lane",
-        },
-        "name": node.name,
-        "bypassed": node.bypassed,
-        "rawOutputChosen": node.raw_output_chosen,
-        "children": written_nodes(&node.children, folder),
-        "processor": node.processor.key(),
-        "parameters": values,
-        "model": model,
-        "impulseResponse": impulse_response,
-    })
+    let mut map = Map::new();
+    map.insert("rawOutputChosen".into(), json!(node.raw_output_chosen));
+    map.insert("processor".into(), json!(node.processor.key()));
+    map.insert("parameters".into(), Value::Object(values));
+    map.insert("model".into(), json!(model));
+    map.insert("impulseResponse".into(), json!(impulse_response));
+    map
 }
 
 /// A whole value without a fraction, written as an integer.
@@ -398,7 +417,10 @@ fn damaged(reason: impl Into<String>) -> ProjectError {
 }
 
 /// `value` as an object with exactly `fields`: an unknown or missing property is refused.
-fn object<'a>(value: &'a Value, fields: &[&str]) -> Result<&'a Map<String, Value>, ProjectError> {
+pub(crate) fn object<'a>(
+    value: &'a Value,
+    fields: &[&str],
+) -> Result<&'a Map<String, Value>, ProjectError> {
     let map = value
         .as_object()
         .ok_or_else(|| damaged("expected an object"))?;
@@ -431,7 +453,7 @@ fn number(value: &Value, key: &str) -> Result<f64, ProjectError> {
 }
 
 /// A whole number, written with or without a fraction of zero.
-fn integer(map: &Map<String, Value>, key: &str) -> Result<i64, ProjectError> {
+pub(crate) fn integer(map: &Map<String, Value>, key: &str) -> Result<i64, ProjectError> {
     let value = &map[key];
     if let Some(n) = value.as_i64() {
         return Ok(n);
@@ -502,34 +524,44 @@ fn node(
         "lane" => NodeKind::Lane,
         other => return Err(damaged(format!("unknown node kind {other:?}"))),
     };
-    let key = text(map, "processor")?;
-    let processor =
-        Processor::from_key(key).ok_or_else(|| damaged(format!("unknown processor {key:?}")))?;
-    let model = optional(&map["model"], |v| model(v, folder))?;
-    let impulse_response = optional(&map["impulseResponse"], |v| impulse_response(v, folder))?;
     let mut node = Node {
         id,
         kind,
         name: text(map, "name")?.to_string(),
         bypassed: boolean(map, "bypassed")?,
-        model,
-        impulse_response,
-        processor,
-        parameters: Parameters::default(),
-        raw_output_chosen: !previous && boolean(map, "rawOutputChosen")?,
         children: nodes(&map["children"], folder, version, depth + 1, count)?,
+        ..Node::block("")
     };
+    read_block(map, &mut node, folder, !previous)?;
+    Ok(node)
+}
+
+/// Reads into `node` the fields [`written_block`] writes, `rawOutputChosen` only if `raw_output`:
+/// the processor first, since the settings a node holds follow it.
+pub(crate) fn read_block(
+    map: &Map<String, Value>,
+    node: &mut Node,
+    folder: &Path,
+    raw_output: bool,
+) -> Result<(), ProjectError> {
+    let key = text(map, "processor")?;
+    node.processor =
+        Processor::from_key(key).ok_or_else(|| damaged(format!("unknown processor {key:?}")))?;
+    node.model = optional(&map["model"], |v| model(v, folder))?;
+    node.impulse_response = optional(&map["impulseResponse"], |v| impulse_response(v, folder))?;
+    node.raw_output_chosen = raw_output && boolean(map, "rawOutputChosen")?;
+    node.parameters = Parameters::default();
     let values = map["parameters"]
         .as_object()
         .ok_or_else(|| damaged("parameters: expected an object"))?;
     for (key, value) in values {
         let value = number(value, key)?;
-        let descriptor = parameters::find(&node, key)
+        let descriptor = parameters::find(node, key)
             .filter(|d| d.is_valid(value))
             .ok_or_else(|| damaged(format!("parameter {key:?} = {value}")))?;
         node.parameters.set(descriptor, value);
     }
-    Ok(node)
+    Ok(())
 }
 
 /// A GUID in its `D` form: 8-4-4-4-12 hexadecimal digits.
@@ -661,6 +693,38 @@ mod tests {
 
     fn id(text: &str) -> NodeId {
         NodeId::from_value(u128::from_str_radix(&text.replace('-', ""), 16).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_delays_loop_model_and_settings_are_saved_and_opened_again() {
+        let mut echo = Node::block_of(crate::chain::Processor::Delay, "echo");
+        let cut = parameters::find(&echo, parameters::DELAY_HIGH_CUT).unwrap();
+        echo.parameters.set(cut, 3000.0);
+        echo.model = Some(crate::model::ModelAsset {
+            path: folder()
+                .join("models")
+                .join("Tape.nam")
+                .display()
+                .to_string(),
+            sha256: "3".repeat(64),
+            assumed_sample_rate: None,
+            submodel: None,
+        });
+        let project = Project {
+            chain: Chain::new(vec![echo]).unwrap(),
+        };
+        let written = to_json(&project, &folder());
+        let text = String::from_utf8(written.clone()).unwrap();
+        assert!(
+            text.contains(r#""models/Tape.nam""#),
+            "the loop model's path written relative, with /: {text}"
+        );
+        let reread = parse(&written, &folder()).unwrap();
+        assert_eq!(reread, project);
+        assert_eq!(
+            reread.chain.roots()[0].processor,
+            crate::chain::Processor::Delay
+        );
     }
 
     #[test]

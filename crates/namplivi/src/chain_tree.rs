@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use namplivi_core::chain::{Chain, Node, NodeId};
+use namplivi_core::chord::Chord;
 use namplivi_core::log::LogKind;
 use wxdragon::prelude::*;
 
@@ -48,6 +49,25 @@ impl ChainTree {
             expanded: RefCell::new(HashMap::new()),
             syncing: Cell::new(false),
         }
+    }
+
+    /// The native tree takes its name from the label before it: nothing to set.
+    pub fn set_label(&self, _label: &str) {}
+
+    /// The native tree moves the focus on with Tab itself: never taken here.
+    pub fn tab_away(&self, _chord: Chord) -> bool {
+        false
+    }
+
+    /// The point on the screen beside the selected item's text, where a context menu opened
+    /// from the keys shows.
+    pub fn beside_selected(&self) -> Option<Point> {
+        let item = self.tree.get_selection()?;
+        let r = self.tree.get_bounding_rect(&item, true)?;
+        Some(self.tree.client_to_screen(Point {
+            x: r.x,
+            y: r.y + r.height / 2,
+        }))
     }
 
     /// Whether the tree is being brought up to date: its own events are not the user's then.

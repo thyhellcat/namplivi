@@ -9,6 +9,7 @@
 
 use namplivi_core::chain::Chain;
 use namplivi_core::meter::Snapshot;
+use namplivi_core::tuner::{Reading, TunerSettings};
 
 use super::{Failure, ParameterTelemetry, RateInfo, Telemetry};
 
@@ -46,4 +47,12 @@ pub trait Contract: Send + Sync {
 
     /// The latest measurement's report.
     fn meter_poll(&self) -> Result<Snapshot, String>;
+
+    /// Turns the tuner on, forgetting the last note, or off, with `settings`. It hears the input
+    /// before the chain and plays its reference tone at the output.
+    fn set_tuner(&self, on: bool, settings: &TunerSettings) -> Result<(), String>;
+
+    /// What the tuner heard last, and how many notes it has locked since it was turned on:
+    /// `None` before a first note.
+    fn tuner_reading(&self) -> Result<Option<(Reading, u64)>, String>;
 }

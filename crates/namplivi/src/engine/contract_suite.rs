@@ -11,6 +11,7 @@ use namplivi_core::meter::{Availability, MeterState, SourceKind, Tap};
 use namplivi_core::model::ModelAsset;
 use namplivi_core::parameters;
 use namplivi_core::text::{native, with_locale};
+use namplivi_core::tuner::TunerSettings;
 
 use super::Failure;
 use super::contract::Contract;
@@ -59,6 +60,7 @@ macro_rules! contract_suite {
             a_measurement_of_the_playing_block_reads_the_signal,
             a_measurement_of_a_stale_publication_is_refused_as_stale,
             another_version_is_refused_and_the_sound_goes_on,
+            the_tuner_locks_the_note_played_and_plays_its_tone_over_the_chain,
         );
     };
     (@cases $bench:expr; $($case:ident,)*) => {
@@ -269,4 +271,59 @@ pub fn another_version_is_refused_and_the_sound_goes_on(bench: &dyn Bench) {
     let after = bench.render(&sine(8192));
     let ratio = rms(&after[4096..]) / rms(&before[4096..]);
     assert!((ratio - 1.0).abs() < 0.01, "ratio {ratio}");
+}
+
+/// The tuner through the contract: on, it locks the note the guitar plays, which its reading
+/// gives, and its reference tone plays over the chain, "Hear the chain" checked; off, the chain
+/// alone again. The guitar is fed at a device's pace until a note is locked: the tuner listens on
+/// a thread of its own.
+pub fn the_tuner_locks_the_note_played_and_plays_its_tone_over_the_chain(bench: &dyn Bench) {
+    let contract = bench.contract();
+    // A chain that all but silences the guitar, under which the tone stands alone.
+    contract
+        .publish(&Chain::new(vec![gain(-60.0)]).unwrap())
+        .unwrap();
+    bench.let_in();
+    // A2 eight cents sharp, with its second harmonic.
+    let a2 = |from: usize, frames: usize| -> Vec<f32> {
+        let hz = 110.0 * 2f64.powf(8.0 / 1200.0);
+        (from..from + frames)
+            .map(|i| {
+                let w = 2.0 * std::f64::consts::PI * hz * i as f64 / RATE;
+                (0.2 * (w.sin() + 0.5 * (2.0 * w).sin())) as f32
+            })
+            .collect()
+    };
+    // The level of the second half of a render, past the ramps; at most 8192 frames a call.
+    let level = |input: Vec<f32>| {
+        let output: Vec<f32> = input.chunks(8192).flat_map(|c| bench.render(c)).collect();
+        rms(&output[output.len() / 2..])
+    };
+    assert!(level(a2(0, 9600)) < 1e-3, "the quiet chain alone");
+    assert_eq!(contract.tuner_reading(), Ok(None), "nothing heard yet");
+    let mut settings = TunerSettings::default();
+    settings.hear_chain = true;
+    contract.set_tuner(true, &settings).unwrap();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut fed = 0;
+    let (reading, locks) = loop {
+        if let Some(locked) = contract.tuner_reading().unwrap() {
+            break locked;
+        }
+        assert!(std::time::Instant::now() < until, "no note locked in 5 s");
+        bench.render(&a2(fed, 1024));
+        fed += 1024;
+        std::thread::sleep(std::time::Duration::from_micros(21_333));
+    };
+    assert_eq!(reading.note, 45, "{reading:?}");
+    assert!((reading.cents - 8.0).abs() < 1.0, "{reading:?}");
+    assert!(locks >= 1);
+    // The base note of a sawtooth, -6 dB and -12 dB down: 0.125 at its peak, 0.072 RMS.
+    let tone = level(a2(fed, 24_000));
+    assert!(tone > 0.05, "the tone over the quiet chain: {tone}");
+    contract.set_tuner(false, &settings).unwrap();
+    assert!(
+        level(a2(0, 9600)) < 1e-3,
+        "off: the quiet chain alone again"
+    );
 }

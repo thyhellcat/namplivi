@@ -15,15 +15,22 @@ publish = false
 patois = "=0.3.3"
 # Compiles the catalogues with msgfmt, makes the template with xgettext, lints both.
 patois-build = "=0.1.21"
-# The window toolkit, over wxWidgets' native controls. Exact: another version may change what a
-# screen reader hears. A version bump also renames the shared wxWidgets folder in .cargo/config.toml
-# and scripts/build_release.cmd.
-wxdragon = { version = "=0.9.25", default-features = false }
-# wxDragon's native layer, the one wxdragon already builds, at the same version: a second copy would
+# The window toolkit, over wxWidgets' native controls, from the fork that adds the value of the
+# check-and-label cell to the 0.9.25 release, pinned by its commit: another version may change what
+# a screen reader hears. A new commit also renames the shared wxWidgets folder,
+# `<version>-<first 7 hex digits of the commit>`, in every file crates/namplivi/tests/wx_folder.rs
+# reads.
+wxdragon = { git = "https://github.com/thyhellcat/wxDragon", rev = "06d1ea116a11d8543a101d23ae3c78b81f4bbc18", version = "=0.9.25", default-features = false }
+# wxDragon's native layer, the one wxdragon already builds, at the same commit: a second copy would
 # clash on its `links`. Named only so that namplivi-core's build script runs after its own.
-wxdragon-sys = { version = "=0.9.25", default-features = false }
+wxdragon-sys = { git = "https://github.com/thyhellcat/wxDragon", rev = "06d1ea116a11d8543a101d23ae3c78b81f4bbc18", version = "=0.9.25", default-features = false }
 
 # Namplivi's own updates: the question to GitHub's releases, the dialogs, the download, the minisign
 # verification and the silent installation. Exact: its flow's undocumented ends are read from its
 # code (`platform::updates`).
 ship-shape = "=0.6.1"
+
+# wx-utils takes wxdragon from crates.io: the same fork commit, or Cargo would link two copies of the
+# native library.
+[patch.crates-io]
+wxdragon = { git = "https://github.com/thyhellcat/wxDragon", rev = "06d1ea116a11d8543a101d23ae3c78b81f4bbc18" }

@@ -13,6 +13,7 @@ use std::collections::VecDeque;
 
 use crate::log::{LocalTime, LogKind};
 use crate::platform::Platform;
+use crate::text::t;
 
 /// The announcement level: Minimal says only the announcements chosen for it, Normal says them all.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -90,6 +91,12 @@ pub enum Announcement {
     NoBlock,
     NotNam,
     NoImpulseResponse,
+    /// A delay command on a block that is not a delay.
+    NotDelay,
+    /// Removing a delay's loop model when it has none.
+    NoLoopModel,
+    /// A delay's loop model taken off.
+    LoopModelRemoved,
     /// The compact settings switched on or off, the answer to their command.
     CompactSettings,
     /// A command on a lane refused outside a lane.
@@ -131,12 +138,30 @@ pub enum Announcement {
     ChangesRestored,
     /// The manual could not be written or opened in the browser.
     ManualNotOpened,
+    /// The note the tuner locked, when "Say notes" is checked, or the reading its button asks for.
+    TunerNote,
+    /// The tuner refused: no engine that runs it, or an instance's tab.
+    NoTuner,
+    /// A block preset saved, or loaded on the selected block.
+    PresetSaved,
+    PresetLoaded,
+    /// A preset applied without a file it names, missing or changed.
+    PresetSetAside,
+    /// A preset not saved, not read, or of another type: the chain is unchanged.
+    PresetRefused,
+    /// A preset command refused: no preset to choose from.
+    NoPreset,
+    /// The new state of a check box of the chain or of a TONE3000 list, after a key the screen
+    /// reader does not follow.
+    CheckState,
+    /// A folder the system did not open in its file manager.
+    FolderNotOpened,
     /// A plugin the application carries could not be installed at start, or its path recorded.
     PluginsNotInstalled,
 }
 
 impl Announcement {
-    pub const ALL: [Announcement; 62] = {
+    pub const ALL: [Announcement; 74] = {
         use Announcement::*;
         [
             LevelChanged,
@@ -175,6 +200,9 @@ impl Announcement {
             NoBlock,
             NotNam,
             NoImpulseResponse,
+            NotDelay,
+            NoLoopModel,
+            LoopModelRemoved,
             CompactSettings,
             NoLane,
             LanePanned,
@@ -200,6 +228,15 @@ impl Announcement {
             UpdateRefused,
             ChangesRestored,
             ManualNotOpened,
+            TunerNote,
+            NoTuner,
+            PresetSaved,
+            PresetLoaded,
+            PresetSetAside,
+            PresetRefused,
+            NoPreset,
+            CheckState,
+            FolderNotOpened,
             PluginsNotInstalled,
         ]
     };
@@ -231,6 +268,8 @@ impl Announcement {
             | TabRefused
             | InstanceClosed
             | Folders
+            | PresetSaved
+            | PresetLoaded
             | SignedOut => Verbosity::Normal,
             LevelChanged
             | SettingsNotSaved
@@ -249,6 +288,9 @@ impl Announcement {
             | NoBlock
             | NotNam
             | NoImpulseResponse
+            | NotDelay
+            | NoLoopModel
+            | LoopModelRemoved
             | CompactSettings
             | NoLane
             | LanePanned
@@ -269,6 +311,13 @@ impl Announcement {
             | UpdateRefused
             | ChangesRestored
             | ManualNotOpened
+            | TunerNote
+            | NoTuner
+            | PresetSetAside
+            | PresetRefused
+            | NoPreset
+            | CheckState
+            | FolderNotOpened
             | PluginsNotInstalled => Verbosity::Minimal,
         }
     }
@@ -277,9 +326,8 @@ impl Announcement {
     pub fn key(self) -> EventKey {
         use Announcement::*;
         match self {
-            LevelChanged | SettingsNotSaved | DetailedJournal | CompactSettings | Folders => {
-                EventKey::SETTINGS
-            }
+            LevelChanged | SettingsNotSaved | DetailedJournal | CompactSettings | Folders
+            | FolderNotOpened => EventKey::SETTINGS,
             LanguageChosen => EventKey::LANGUAGE,
             AudioFault => EventKey::AUDIO_FAULT,
             EmergencyMute => EventKey::AUDIO_MUTE,
@@ -298,6 +346,7 @@ impl Announcement {
             AudioBusy => EventKey::AUDIO_BUSY,
             AudioConfigured => EventKey::AUDIO_CONFIGURED,
             Undone | Redone | BlockCopied | EmptyChain => EventKey::RESULT,
+            CheckState => EventKey::CHECK_STATE,
             ProjectOpened | InstanceChainOpened | NewChain | ChangesRestored => {
                 EventKey::PROJECT_OPEN
             }
@@ -307,8 +356,11 @@ impl Announcement {
             AgreementNotSaved => EventKey::MODEL_AGREEMENT,
             ImpulseResponseChosen => EventKey::IR_CHOSEN,
             ImpulseResponseRemoved => EventKey::IR_REMOVED,
+            LoopModelRemoved => EventKey::MODEL_REMOVED,
             NormalizedUnavailable => EventKey::PARAMETER_REFUSED,
-            NoBlock | NotNam | NoImpulseResponse | NoLane => EventKey::AUDIO_SELECT,
+            NoBlock | NotNam | NoImpulseResponse | NotDelay | NoLoopModel | NoLane => {
+                EventKey::AUDIO_SELECT
+            }
             LanePanned => EventKey::LANE_PAN,
             HeldByTheDaw => EventKey::REMOTE,
             TabShown | TabRefused => EventKey::TAB,
@@ -321,6 +373,9 @@ impl Announcement {
             Favorite => EventKey::TONE3000_FAVORITE,
             Help | ManualNotOpened => EventKey::HELP,
             UpdateRefused => EventKey::UPDATE,
+            TunerNote => EventKey::TUNER_NOTE,
+            NoTuner | NoPreset => EventKey::AUDIO_SELECT,
+            PresetSaved | PresetLoaded | PresetSetAside | PresetRefused => EventKey::PRESET,
             PluginsNotInstalled => EventKey::PLUGINS,
         }
     }
@@ -352,12 +407,18 @@ pub struct EventKey(&'static str);
 impl EventKey {
     /// Namplivi's own update.
     pub const UPDATE: EventKey = EventKey("update");
+    /// A block preset saved, loaded, applied without a file, or refused.
+    pub const PRESET: EventKey = EventKey("preset");
     /// The result of an edit to the chain: undone, redone, copied.
     pub const RESULT: EventKey = EventKey("result");
+    /// A chain item's check box, checked or unchecked.
+    pub const CHECK_STATE: EventKey = EventKey("chain:check");
     /// The interface's language, switched.
     pub const LANGUAGE: EventKey = EventKey("language");
     /// A setting switched, or not saved.
     pub const SETTINGS: EventKey = EventKey("settings");
+    /// The note the tuner locked: only the latest is said.
+    pub const TUNER_NOTE: EventKey = EventKey("tuner:note");
     /// Why a model, an impulse response or a measurement cannot be chosen now.
     pub const AUDIO_SELECT: EventKey = EventKey("audio:select");
     /// A model given to a block.
@@ -368,6 +429,8 @@ impl EventKey {
     pub const IR_CHOSEN: EventKey = EventKey("ir:chosen");
     /// An impulse response taken off a block.
     pub const IR_REMOVED: EventKey = EventKey("ir:removed");
+    /// A delay's loop model taken off.
+    pub const MODEL_REMOVED: EventKey = EventKey("model:removed");
     /// A lane's pan moved by its command.
     pub const LANE_PAN: EventKey = EventKey("lane:pan");
     /// A choice a setting refused.
@@ -866,6 +929,30 @@ impl AnnouncementPolicy {
     }
 }
 
+/// How a check box of the chain or of a TONE3000 list was toggled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckToggle {
+    /// Space, which the application handles itself.
+    Space,
+    /// A click on the box, or the screen reader's own press.
+    Press,
+}
+
+/// What the application says of a check box toggled to `active`, if anything. On a Mac the box
+/// is in AppKit's outline, whose Space the application handles: VoiceOver says nothing of a box
+/// changed by a key it did not handle itself, but reads the box after its own press. On Windows
+/// the screen reader follows the native tree's and list's state.
+pub fn check_state_said(platform: Platform, by: CheckToggle, active: bool) -> Option<String> {
+    if platform != Platform::Mac || by != CheckToggle::Space {
+        return None;
+    }
+    Some(if active {
+        t("Checked.")
+    } else {
+        t("Unchecked.")
+    })
+}
+
 /// The lowest priority a pulse may take now, or `None` to hold everything back. The voice waits
 /// for its gate, and away from the window (`available` false: another application, a menu, a
 /// dialog) it takes only urgent events. The fake voice waits the same way as a real one.
@@ -938,6 +1025,25 @@ mod tests {
 
     fn aggregate(text: &str, count: usize) -> String {
         format!("{text} x{count}")
+    }
+
+    #[test]
+    fn on_a_mac_space_on_a_check_box_says_its_new_state_and_a_press_says_nothing() {
+        let said = |platform, by, active| {
+            crate::text::with_locale("en", || check_state_said(platform, by, active))
+        };
+        assert_eq!(
+            said(Platform::Mac, CheckToggle::Space, false).as_deref(),
+            Some("Unchecked.")
+        );
+        assert_eq!(
+            said(Platform::Mac, CheckToggle::Space, true).as_deref(),
+            Some("Checked.")
+        );
+        assert_eq!(said(Platform::Mac, CheckToggle::Press, true), None);
+        for by in [CheckToggle::Space, CheckToggle::Press] {
+            assert_eq!(said(Platform::Windows, by, true), None);
+        }
     }
 
     #[test]
@@ -1402,7 +1508,19 @@ mod tests {
             (61, A::NoImpulseResponse, M),
             (62, A::SoundRestored, M),
             (63, A::ManualNotOpened, M),
-            (64, A::PluginsNotInstalled, M),
+            (64, A::TunerNote, M),
+            (65, A::NoTuner, M),
+            (66, A::NotDelay, M),
+            (67, A::NoLoopModel, M),
+            (68, A::LoopModelRemoved, M),
+            (69, A::PresetSaved, N),
+            (70, A::PresetLoaded, N),
+            (71, A::PresetSetAside, M),
+            (72, A::PresetRefused, M),
+            (73, A::NoPreset, M),
+            (74, A::CheckState, M),
+            (75, A::FolderNotOpened, M),
+            (76, A::PluginsNotInstalled, M),
         ];
         for (number, announcement, level) in table {
             assert_eq!(

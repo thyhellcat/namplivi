@@ -208,6 +208,12 @@ void Processor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer&)
     if(right && mode==InputMode::Left)right=nullptr;
     else if(right && mode==InputMode::Right) {left=right;right=nullptr;}
     const bool dual=right && mode==InputMode::DualMono;
+    // The host's tempo, for a delay synced to it; none while the host gives no tempo.
+    double tempo=0;
+    if(auto* head=getPlayHead())
+        if(auto position=head->getPosition())
+            if(auto bpm=position->getBpm())tempo=*bpm;
+    namplivi_host_tempo(audio,tempo);
     for(int offset=0;offset<frames;) {
         const int count=std::min(frames-offset,static_cast<int>(mono.size()));
         for(int i=0;i<count;++i) {
@@ -238,7 +244,8 @@ Message Processor::hello() {
     if(host=="Unknown")host={};
     Message message;
     message.body={{"instance",instance},{"track",track.isEmpty() ? nlohmann::json() : nlohmann::json(track.toStdString())},
-        {"host",host.isEmpty() ? nlohmann::json() : nlohmann::json(host.toStdString())},{"features",namplivi_features()}};
+        {"host",host.isEmpty() ? nlohmann::json() : nlohmann::json(host.toStdString())},{"features",namplivi_features()},
+        {"tuner",true}};
     message.attachment.assign(static_cast<const char*>(package.getData()),package.getSize());
     return message;
 }
@@ -246,7 +253,8 @@ Message Processor::hello() {
 std::optional<nlohmann::json> Processor::answer(const Message& request) {
     using Json=nlohmann::json;
     const auto type=request.body.value("type",std::string());
-    if(type!="publish" && type!="parameters" && type!="parameterPoll" && type!="meterStart" && type!="meterCancel" && type!="meterPoll")
+    if(type!="publish" && type!="parameters" && type!="parameterPoll" && type!="meterStart" && type!="meterCancel" && type!="meterPoll"
+        && type!="tuner" && type!="tunerPoll")
         return std::nullopt;
     Json reply{{"type","reply"},{"id",request.body.value("id",Json(0))},{"ok",true}};
     auto refuse=[&](const std::string& error,bool cancelled=false) {reply["ok"]=false;reply["error"]=error;reply["cancelled"]=cancelled;};
@@ -295,6 +303,24 @@ std::optional<nlohmann::json> Processor::answer(const Message& request) {
         } else if(type=="meterCancel") {
             std::lock_guard lock(control);requireEngine();
             call(namplivi_nam_meter_cancel(engine,request.body.at("request").get<uint64_t>()));
+        } else if(type=="tuner") {
+            std::lock_guard lock(control);requireEngine();
+            NampliviTunerSettings next{};
+            next.size=sizeof(next);next.enabled=request.body.at("on").get<bool>() ? 1 : 0;
+            next.bypassChain=request.body.at("hearChain").get<bool>() ? 0 : 1;next.wave=request.body.at("wave").get<uint32_t>();
+            next.referenceHz=request.body.at("referenceHz").get<double>();next.thresholdCents=request.body.at("thresholdCents").get<double>();
+            next.hysteresisMs=request.body.at("holdMs").get<double>();next.toneDb=request.body.at("toneDb").get<double>();
+            next.baseDb=request.body.at("baseDb").get<double>();next.octaveOneDb=request.body.at("octaveOneDb").get<double>();
+            next.octaveTwoDb=request.body.at("octaveTwoDb").get<double>();
+            // Checked by the engine itself, whatever the host's render: a refused setting keeps
+            // the tuner as it was.
+            auto checked=next;checked.enabled=0;
+            if(call(namplivi_tuner(engine,&checked,sizeof(checked)))) {tuner=next;applyTuner();}
+        } else if(type=="tunerPoll") {
+            std::lock_guard lock(control);requireEngine();
+            NampliviTunerReading r{};
+            if(call(namplivi_tuner_poll(engine,&r,sizeof(r))))
+                reply["reading"]=r.locked ? Json{{"note",r.note},{"cents",r.cents},{"frequency",r.frequency},{"locks",r.locks}} : Json();
         } else {
             std::lock_guard lock(control);requireEngine();
             uint32_t needed=0;
@@ -334,7 +360,21 @@ void Processor::emergencyMute(bool muted) { emergency.store(muted); }
 
 void Processor::requireEngine() const { if(!engine)throw PackageError(tr("Engine unavailable.")); }
 
+void Processor::applyTuner() {
+    if(!engine || tuner.size==0)return;
+    auto effective=tuner;
+    if(isNonRealtime())effective.enabled=0;
+    namplivi_tuner(engine,&effective,sizeof(effective));
+}
+
+void Processor::setNonRealtime(bool isNonRealtime) noexcept {
+    juce::AudioProcessor::setNonRealtime(isNonRealtime);
+    std::lock_guard lock(control);applyTuner();
+}
+
 void Processor::linkChanged(const juce::String& text,const juce::String& error) {
+    // No link, no tuner: only the application turns it on, and nothing could turn it off.
+    if(text.isEmpty()) {std::lock_guard lock(control);tuner.enabled=0;applyTuner();}
     setStatus([&](Status& s) {s.link=text;s.linkError=error;});
 }
 

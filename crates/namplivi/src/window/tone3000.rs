@@ -228,6 +228,8 @@ impl MainWindow {
                     Priority::Urgent,
                 );
             }
+            #[cfg(target_os = "macos")]
+            Outcome::CheckState(checked) => self.announce_check_state(CheckToggle::Space, *checked),
             Outcome::NoSession => {
                 app_log::write(LogKind::Event, "TONE3000: list asked without a session");
                 self.announce(

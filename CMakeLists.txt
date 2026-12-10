@@ -58,7 +58,8 @@ endfunction()
 add_library(NampliviEngine SHARED ${ENGINE}/engine.cpp ${NAMPLIVI_DEVICE_SOURCES}
   ${ENGINE}/allocation.cpp ${ENGINE}/allocation_selftest.cpp ${NAM_SRC}
   ${ENGINE}/effects/noise_gate.cpp ${ENGINE}/effects/tone_stack.cpp ${ENGINE}/effects/ir.cpp
-  ${ENGINE}/effects/compressor.cpp ${ENGINE}/effects/pedal_compressor.cpp ${ENGINE}/effects/reverb.cpp ${ENGINE}/effects/delay.cpp)
+  ${ENGINE}/effects/compressor.cpp ${ENGINE}/effects/pedal_compressor.cpp ${ENGINE}/effects/reverb.cpp ${ENGINE}/effects/delay.cpp
+  ${ENGINE}/effects/modulation.cpp)
 target_include_directories(NampliviEngine SYSTEM PRIVATE ${CORE} ${CORE}/Dependencies/nlohmann ${ROOT}/third_party/eigen ${ROOT}/third_party/AudioDSPTools)
 set_source_files_properties(${NAM_SRC} ${ENGINE}/allocation_selftest.cpp PROPERTIES COMPILE_OPTIONS "${NAMPLIVI_FORCE_INCLUDE}${ENGINE}/nam_allocation_hooks.h")
 target_compile_options(NampliviEngine PRIVATE ${NAMPLIVI_CXX_OPTIONS})
@@ -143,9 +144,15 @@ namplivi_bench(tone_tests ${BENCHES}/tone/tone_tests.cpp ${ENGINE}/effects/tone_
   ${TONE_REFERENCE}/AudioDSPTools/dsp/dsp.cpp)
 # The parameter mailbox under concurrent readers, and the gain smoother at the rate bounds.
 namplivi_bench(parameter_concurrency_tests ${ENGINE_TESTS}/parameter_concurrency_tests.cpp)
+# The tuner: its pitch estimate, its note lock, its tone and its analysis thread.
+namplivi_bench(tuner_tests ${ENGINE_TESTS}/tuner_tests.cpp)
+# Its real guitar notes stay in the workshop: a public clone's bench runs without them.
+if(EXISTS "${ROOT}/fixtures/tuner/idmt-smt-guitar")
+  target_compile_definitions(tuner_tests PRIVATE NAMPLIVI_TUNER_RECORDINGS="${ROOT}/fixtures/tuner/idmt-smt-guitar")
+endif()
 
 # The engine's pass: `ctest --test-dir build/cmake/<config>` runs engine_tests and the benches.
-set(ENGINE_BENCHES compressor_tests delay_tests ir_tests reverb_tests tone_tests parameter_concurrency_tests)
+set(ENGINE_BENCHES compressor_tests delay_tests ir_tests reverb_tests tone_tests parameter_concurrency_tests tuner_tests)
 enable_testing()
 foreach(test engine_tests ${ENGINE_BENCHES})
   add_test(NAME ${test} COMMAND ${test})

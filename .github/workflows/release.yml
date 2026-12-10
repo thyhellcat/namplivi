@@ -115,11 +115,11 @@ jobs:
       # The licence texts the installer carries are those of what this build compiled: the crates
       # Cargo linked, the C++ components the engine's build read, the toolchain's library. The
       # wxWidgets sources are those of the release folders scripts\build_release.cmd names: a
-      # wxDragon version bump changes the folder here, its WX_VERSION and .cargo/config.toml's.
+      # new pinned wxDragon changes the folder here, its WX_VERSION and .cargo/config.toml's.
       - name: 8. Refuse licence texts that are not those of this build
         shell: pwsh
         env:
-          WXWIDGETS_DIR: ${{ github.workspace }}/build/wx/0.9.25/release/wxWidgets
+          WXWIDGETS_DIR: ${{ github.workspace }}/build/wx/0.9.25-06d1ea1/release/wxWidgets
         run: |
           python -I -X utf8 scripts/licences.py check
           if ($LASTEXITCODE -ne 0) {
@@ -200,7 +200,7 @@ jobs:
       # wxWidgets sources are those of the release folders scripts/build_release_macos.sh names.
       - name: M7. Refuse licence texts that are not those of this build
         env:
-          WXWIDGETS_DIR: ${{ github.workspace }}/build/wx/0.9.25/release/wxWidgets
+          WXWIDGETS_DIR: ${{ github.workspace }}/build/wx/0.9.25-06d1ea1/release/wxWidgets
         run: |
           if ! python3 -I -X utf8 scripts/licences.py check; then
             echo "::error::THIRD-PARTY-LICENSES-macOS.txt is not the list of what this build compiled."

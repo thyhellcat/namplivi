@@ -4,6 +4,7 @@
 
 use std::borrow::Cow;
 
+use crate::block_types::proposed_name;
 use crate::chain::{
     Chain, Location, MAX_NAME, NameError, Node, NodeId, NodeKind, Processor, checked_name,
     same_name,
@@ -12,6 +13,7 @@ use crate::commands::CommandId;
 use crate::impulse::ImpulseResponseAsset;
 use crate::model::ModelAsset;
 use crate::parameters::{self, Parameters};
+use crate::presets::Checked;
 use crate::preview::Preview;
 use crate::state_package::InputMode;
 
@@ -186,6 +188,7 @@ impl Session {
             | CommandId::AddGain
             | CommandId::AddDelay
             | CommandId::AddReverb
+            | CommandId::AddModulation
             | CommandId::AddCompressor
             | CommandId::AddNoiseGate
             | CommandId::AddConvolution => true,
@@ -223,6 +226,11 @@ impl Session {
             CommandId::LoadModel
             | CommandId::ImpulseResponse
             | CommandId::RemoveImpulseResponse
+            | CommandId::RemoveLoopModel
+            | CommandId::SaveBlockPreset
+            | CommandId::LoadBlockPreset
+            | CommandId::AddFromPreset
+            | CommandId::OpenPresetsFolder
             | CommandId::OpenNamMeter
             | CommandId::CompactSettings
             | CommandId::NewChain
@@ -237,6 +245,7 @@ impl Session {
             | CommandId::Exit
             | CommandId::AudioSettings
             | CommandId::AudioToggle
+            | CommandId::Tuner
             | CommandId::EmergencyMute
             | CommandId::AudioStatus
             | CommandId::Language(_)
@@ -614,8 +623,8 @@ impl Session {
     /// Gives the block `id` the model `asset`, whose file declares the reference loudness
     /// `loudness`: one undo step, the selection kept. A gain block becomes a NAM block. The block
     /// plays normalized when the model allows it and the user has not chosen Raw, raw otherwise.
-    /// `false` for an unknown node, a section or a lane, a delay, a reverb or a compressor, or
-    /// the model it already has.
+    /// A delay keeps its kind and plays the model in its loop. `false` for an unknown node, a
+    /// section or a lane, a reverb or a compressor, or the model it already has.
     pub fn set_model(&mut self, id: NodeId, asset: ModelAsset, loudness: Option<f64>) -> bool {
         match self.chain.node(id) {
             Some(node)
@@ -625,11 +634,47 @@ impl Session {
             _ => return false,
         }
         let mut next = self.chain.clone();
-        give_model(
-            next.node_mut(id).expect("the block exists"),
-            asset,
-            loudness,
-        );
+        let block = next.node_mut(id).expect("the block exists");
+        give_model(block, asset, loudness);
+        self.commit(next, self.selection);
+        true
+    }
+
+    /// Gives the block `id` the sound of `preset`, its settings and files, its name and its bypass
+    /// kept: one undo step, the selection kept. `false` for another node than a block of the
+    /// preset's type, or a block that already sounds so.
+    pub fn load_preset(&mut self, id: NodeId, preset: &Checked) -> bool {
+        let Some(node) = self.chain.node(id) else {
+            return false;
+        };
+        let Some(loaded) = preset.applied_to(node).filter(|loaded| loaded != node) else {
+            return false;
+        };
+        let mut next = self.chain.clone();
+        *next.node_mut(id).expect("the block exists") = loaded;
+        self.commit(next, self.selection);
+        true
+    }
+
+    /// Adds an active block with the sound of `preset`, named `name`, where [`Session::add`] puts
+    /// a block, and selects it: one undo step. A name a block cannot have gives the type's. `None`
+    /// when the preset makes no block ([`Checked::new_block`]).
+    pub fn add_preset(&mut self, name: &str, preset: &Checked) -> Option<NodeId> {
+        let processor = preset.preset.processor;
+        let name = checked_name(name).unwrap_or_else(|_| proposed_name(processor));
+        let block = preset.new_block(&name)?;
+        Some(self.insert(block))
+    }
+
+    /// Takes the loop model off the delay `id`: one undo step. `false` for another node or a
+    /// delay without one.
+    pub fn remove_loop_model(&mut self, id: NodeId) -> bool {
+        match self.chain.node(id) {
+            Some(node) if node.processor == Processor::Delay && node.model.is_some() => {}
+            _ => return false,
+        }
+        let mut next = self.chain.clone();
+        next.node_mut(id).expect("the block exists").model = None;
         self.commit(next, self.selection);
         true
     }
@@ -918,8 +963,13 @@ pub(crate) fn unique_name(desired: &str, siblings: &[Node]) -> String {
 
 /// `block` given the model `asset`, whose file declares `loudness`, as choosing it does: a gain
 /// block becomes a NAM block, its input gain kept, and the output normalized when the model allows
-/// it and the user has not chosen Raw.
+/// it and the user has not chosen Raw. A delay stays a delay, its settings kept: the model plays in
+/// its loop.
 pub(crate) fn give_model(block: &mut Node, asset: ModelAsset, loudness: Option<f64>) {
+    if block.processor == Processor::Delay {
+        block.model = Some(asset);
+        return;
+    }
     // A NAM block has no boost type: the boost's own goes with it.
     if let Some(boost_type) = parameters::find(block, parameters::BOOST_TYPE) {
         block.parameters.set(boost_type, boost_type.default);
@@ -1319,14 +1369,29 @@ mod tests {
         assert_eq!(
             ids,
             [
+                "delay.preset",
                 "delay.mode",
+                "delay.sync",
                 "delay.time.ms",
+                "delay.division",
+                "delay.tempo.bpm",
                 "delay.feedback.percent",
                 "delay.mix.percent",
                 "delay.width.percent",
                 "delay.right.first",
                 "delay.spread.ms",
-                "delay.right.ahead"
+                "delay.right.ahead",
+                "delay.lowcut.hz",
+                "delay.highcut.hz",
+                "delay.low.hz",
+                "delay.low.db",
+                "delay.mid.hz",
+                "delay.mid.db",
+                "delay.mid.q",
+                "delay.high.hz",
+                "delay.high.db",
+                "delay.model.input.db",
+                "delay.model.output.db"
             ]
         );
         assert_eq!(session.chain().node(amp).unwrap().processor, Processor::Nam);
@@ -1343,7 +1408,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_nam_or_gain_block_takes_a_model_and_a_gain_block_becomes_nam() {
+    fn only_a_nam_gain_or_delay_block_takes_a_model_and_a_gain_block_becomes_nam() {
         let mut session = Session::new(Chain::empty());
         let gain = session.add_block(Processor::Gain, "Gain").unwrap();
         let input_gain = ParameterAddress {
@@ -1393,7 +1458,6 @@ mod tests {
             "a new boost given a model keeps its default gain"
         );
         for effect in [
-            Processor::Delay,
             Processor::Reverb,
             Processor::Compressor,
             Processor::NoiseGate,
@@ -1415,6 +1479,52 @@ mod tests {
             assert!(session.available(add));
             assert!(Session::new(Chain::empty()).available(add));
         }
+    }
+
+    #[test]
+    fn a_delays_built_in_setting_changes_all_its_values_in_one_undo_step() {
+        let mut session = Session::new(Chain::empty());
+        let echo = session.add_block(Processor::Delay, "Echo").unwrap();
+        let before = session.chain().clone();
+        let address = |id| ParameterAddress { node: echo, id };
+        assert_eq!(
+            session.set_parameter(address(parameters::DELAY_PRESET), parameters::TAPE_ECHO),
+            Ok(true)
+        );
+        let value = |session: &Session, id| {
+            let node = session.chain().node(echo).unwrap();
+            node.parameters.value(parameters::find(node, id).unwrap())
+        };
+        assert_eq!(value(&session, parameters::DELAY_TIME), 330.0);
+        assert_eq!(value(&session, parameters::DELAY_HIGH_CUT), 4000.0);
+        assert!(session.undo());
+        assert_eq!(session.chain(), &before, "one undo gives back every value");
+        assert_eq!(session.selection(), Some(echo));
+        assert!(session.redo());
+        assert_eq!(
+            value(&session, parameters::DELAY_PRESET),
+            parameters::TAPE_ECHO
+        );
+        assert_eq!(value(&session, parameters::DELAY_TIME), 330.0);
+    }
+
+    #[test]
+    fn a_delay_plays_a_model_in_its_loop_and_stays_a_delay() {
+        let mut session = Session::new(Chain::empty());
+        let echo = session.add_block(Processor::Delay, "Delay").unwrap();
+        assert!(!session.remove_loop_model(echo), "none to take off");
+        assert!(session.set_model(echo, asset("tape.nam"), None));
+        let node = session.chain().node(echo).unwrap();
+        assert_eq!(node.processor, Processor::Delay);
+        assert_eq!(node.model, Some(asset("tape.nam")));
+        assert!(!session.set_impulse_response(echo, Some(response("v30.wav"))));
+        assert!(session.remove_loop_model(echo));
+        assert_eq!(session.chain().node(echo).unwrap().model, None);
+        assert!(session.undo());
+        assert_eq!(
+            session.chain().node(echo).unwrap().model,
+            Some(asset("tape.nam"))
+        );
     }
 
     #[test]
@@ -2619,5 +2729,79 @@ mod tests {
         let copy = session.selection().unwrap();
         assert_ne!(copy, amp);
         assert_eq!(gain_of(&session, copy), -3.5);
+    }
+
+    /// A reverb preset with its decay away from the default, its files unchecked: it names none.
+    fn reverb_preset(decay: f64) -> crate::presets::Checked {
+        let mut hall = Node::block_of(Processor::Reverb, "hall");
+        let descriptor = parameters::find(&hall, parameters::REVERB_DECAY).unwrap();
+        hall.parameters.set(descriptor, decay);
+        crate::presets::check(crate::presets::Preset::of(&hall).unwrap())
+    }
+
+    fn decay_of(session: &Session, id: NodeId) -> f64 {
+        let node = session.chain().node(id).unwrap();
+        node.parameters
+            .value(parameters::find(node, parameters::REVERB_DECAY).unwrap())
+    }
+
+    #[test]
+    fn loading_a_preset_is_one_undo_step_that_keeps_the_name_the_bypass_and_the_selection() {
+        let amp = Node::block("amp");
+        let mut room = Node::block_of(Processor::Reverb, "room");
+        room.bypassed = true;
+        let (amp_id, room_id) = (amp.id, room.id);
+        let mut session = Session::new(Chain::new(vec![amp, room]).unwrap());
+        session.select(Some(room_id));
+        let before = decay_of(&session, room_id);
+
+        assert!(session.load_preset(room_id, &reverb_preset(90.0)));
+        assert_eq!(decay_of(&session, room_id), 90.0);
+        assert_eq!(outline(&session), "amp -room");
+        assert_eq!(session.selection(), Some(room_id));
+
+        session.select(Some(amp_id));
+        assert!(session.undo());
+        assert_eq!(decay_of(&session, room_id), before);
+        assert_eq!(session.selection(), Some(room_id), "the selection restored");
+        assert!(!session.undo(), "a single step");
+        assert!(session.redo());
+        assert_eq!(decay_of(&session, room_id), 90.0);
+
+        // Another type, or nothing that changes, records nothing.
+        assert!(!session.load_preset(amp_id, &reverb_preset(90.0)));
+        assert!(!session.load_preset(room_id, &reverb_preset(90.0)));
+    }
+
+    #[test]
+    fn adding_from_a_preset_is_one_undo_step_that_adds_an_active_block_named_after_it() {
+        let amp = Node::block("amp");
+        let mut drive = Node::block("drive");
+        drive.bypassed = true;
+        let (amp_id, drive_id) = (amp.id, drive.id);
+        let mut session = Session::new(Chain::new(vec![amp, drive]).unwrap());
+        session.select(Some(amp_id));
+
+        let added = session.add_preset("my hall", &reverb_preset(80.0)).unwrap();
+        assert_eq!(outline(&session), "amp my hall -drive", "where Ctrl+B adds");
+        assert_eq!(session.selection(), Some(added));
+        let block = session.chain().node(added).unwrap();
+        assert_eq!(
+            (block.processor, block.bypassed),
+            (Processor::Reverb, false)
+        );
+        assert_eq!(decay_of(&session, added), 80.0);
+
+        // Named after the preset, numbered beside a sibling of that name.
+        session.select(Some(drive_id));
+        session.add_preset("My Hall", &reverb_preset(80.0)).unwrap();
+        assert_eq!(outline(&session), "amp my hall -drive My Hall (2)");
+
+        assert!(session.undo());
+        assert_eq!(outline(&session), "amp my hall -drive");
+        assert_eq!(session.selection(), Some(drive_id));
+        assert!(session.undo());
+        assert_eq!(outline(&session), "amp -drive");
+        assert_eq!(session.selection(), Some(amp_id));
     }
 }

@@ -279,6 +279,11 @@ pub fn decimal(value: f64) -> String {
     }
 }
 
+/// The answer to taking a delay's loop model off.
+pub fn loop_model_removed_text() -> String {
+    t("Loop model removed.")
+}
+
 /// What the application says once a model is chosen for a block; `sizes` is how many its file
 /// offers, the chosen one said when there is a choice.
 pub fn chosen_text(

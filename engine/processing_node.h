@@ -15,10 +15,20 @@ enum LaneParameterSlot : uint32_t { LaneGainDb=0,LanePan=1,LaneInvert=2,LaneMute
     LaneCompensationFrames=6 }; // Last slot is supplied by the plan, never persisted.
 enum ParallelParameterSlot : uint32_t { ParallelCompensate=0 };
 enum DelayParameterSlot : uint32_t { DelayTimeMs=0,DelayFeedbackPercent=1,DelayMixPercent=2,DelayModeIndex=3,DelayWidthPercent=4,
-    DelayRightFirst=5,DelaySpreadMs=6,DelayRightAhead=7 };
+    DelayRightFirst=5,DelaySpreadMs=6,DelayRightAhead=7,
+    // Tempo sync: the time is a note value at the host's tempo, or at the block's own without one.
+    DelaySync=8,DelayDivision=9,DelayTempoBpm=10,
+    // The repeats' EQ, in the write path: each repeat passes it once more.
+    DelayLowCutHz=11,DelayHighCutHz=12,DelayLowShelfHz=13,DelayLowShelfDb=14,DelayMidHz=15,DelayMidDb=16,DelayMidQ=17,
+    DelayHighShelfHz=18,DelayHighShelfDb=19,
+    // The loop model's drive and level, when the delay has one.
+    DelayModelInputDb=20,DelayModelOutputDb=21 };
 enum ReverbParameterSlot : uint32_t { ReverbDecayPercent=0,ReverbDampingPercent=1,ReverbMixPercent=2,ReverbTypeIndex=3,ReverbWidthPercent=4 };
 enum NoiseGateParameterSlot : uint32_t { NoiseGateThresholdDb=0,NoiseGateReleaseMs=1,NoiseGateHoldMs=2,NoiseGateRangeDb=3 };
 enum ConvolutionParameterSlot : uint32_t { ConvolutionLevelDb=0,ConvolutionMixPercent=1 };
+enum ModulationParameterSlot : uint32_t { ModulationTypeIndex=0,ModulationRateHz=1,ModulationDepthPercent=2,ModulationMixPercent=3,
+    ModulationFeedbackPercent=4,ModulationManualMs=5,ModulationStagesIndex=6,ModulationWidthPercent=7,ModulationAgePercent=8,
+    ModulationDrivePercent=9,ModulationCompanderPercent=10 };
 enum CompressorParameterSlot : uint32_t { CompressorThresholdDb=0,CompressorRatio=1,CompressorAttackMs=2,CompressorReleaseMs=3,CompressorOutputGainDb=4,CompressorMixPercent=5 };
 struct ProcessBlock {
     const double* const* input=nullptr;
@@ -27,6 +37,8 @@ struct ProcessBlock {
     // Optional detector input with the same channels/frames. The engine supplies none; the
     // effects' own test harnesses pass one to show it is ignored.
     const double* const* sidechain=nullptr;
+    // The host's tempo in beats per minute, 0 when it gives none: a synced delay follows it.
+    double tempoBpm=0;
 };
 // Construction/preparation/destruction belong to the control thread. No reset,
 // buffer growth, allocation, lock, I/O or host callback is allowed in process.

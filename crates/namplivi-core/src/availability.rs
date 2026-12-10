@@ -18,10 +18,15 @@ pub struct Situation<'a, F> {
     pub signed_in: bool,
     /// The meter's window is open: Ctrl+L brings it forward, whatever the selection.
     pub meter_open: bool,
-    /// What the loaded engine plays; `None` before it is loaded, when nothing is denied.
+    /// What the engine of the tab in front plays and answers; `None` before the local engine is
+    /// loaded, when nothing is denied.
     pub features: Option<Features>,
     /// Whether this run looks for updates, and whether a flow runs.
     pub update: UpdateState,
+    /// The engine could not be loaded: its last load failed.
+    pub engine_missing: bool,
+    /// The types of block the presets folder holds a preset of (`presets::kinds`).
+    pub presets: &'a [Processor],
 }
 
 /// Why a command cannot act now.
@@ -35,6 +40,10 @@ pub enum Hindrance {
     NotNam,
     /// The selected NAM block has no impulse response to take off.
     NoImpulseResponse,
+    /// The selected block is not a delay, for a command on a delay.
+    NotDelay,
+    /// The selected delay has no loop model to take off.
+    NoLoopModel,
     /// Neither a lane nor a block of a lane is selected, for a command on a lane.
     NoLane,
     /// The tab in front is an instance's: the DAW holds its sound.
@@ -45,6 +54,14 @@ pub enum Hindrance {
     Feature,
     /// The update command, in a run that looks for no update or while a flow runs.
     Update(UpdateState),
+    /// The local engine is missing or has no tuner.
+    NoTuner,
+    /// The tuner, asked in the tab of an instance that does not answer the tuner's requests.
+    NoRemoteTuner,
+    /// No preset of the selected block's type, to load on it.
+    NoPresetOfType,
+    /// No preset of a type the engine plays, to add.
+    NoPreset,
 }
 
 impl Hindrance {
@@ -55,6 +72,8 @@ impl Hindrance {
             Hindrance::NoBlock => Some(t("Select a block of the chain.")),
             Hindrance::NotNam => Some(t("This block is not a NAM block.")),
             Hindrance::NoImpulseResponse => Some(t("This block has no impulse response.")),
+            Hindrance::NotDelay => Some(t("This block is not a delay.")),
+            Hindrance::NoLoopModel => Some(t("This delay has no loop model.")),
             Hindrance::NoLane => Some(t("Select a lane of a parallel section.")),
             Hindrance::Remote => Some(remote_refusal_text()),
             Hindrance::Tab(error) => Some(error.text()),
@@ -63,6 +82,12 @@ impl Hindrance {
                 Some(t("An update check is already under way."))
             }
             Hindrance::Update(_) => Some(t("This copy of Namplivi does not look for updates.")),
+            Hindrance::NoTuner => Some(t("The audio engine cannot run the tuner.")),
+            Hindrance::NoRemoteTuner => Some(t(
+                "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version.",
+            )),
+            Hindrance::NoPresetOfType => Some(t("There is no preset for this type of block.")),
+            Hindrance::NoPreset => Some(t("There is no preset to add.")),
             Hindrance::Chain | Hindrance::Feature => None,
         }
     }
@@ -73,11 +98,15 @@ impl Hindrance {
             Hindrance::NoBlock => Some(Announcement::NoBlock),
             Hindrance::NotNam => Some(Announcement::NotNam),
             Hindrance::NoImpulseResponse => Some(Announcement::NoImpulseResponse),
+            Hindrance::NotDelay => Some(Announcement::NotDelay),
+            Hindrance::NoLoopModel => Some(Announcement::NoLoopModel),
             Hindrance::NoLane => Some(Announcement::NoLane),
             Hindrance::Remote => Some(Announcement::HeldByTheDaw),
             Hindrance::Tab(_) => Some(Announcement::TabRefused),
             Hindrance::SignedOut => Some(Announcement::SignedOut),
             Hindrance::Update(_) => Some(Announcement::UpdateRefused),
+            Hindrance::NoTuner | Hindrance::NoRemoteTuner => Some(Announcement::NoTuner),
+            Hindrance::NoPresetOfType | Hindrance::NoPreset => Some(Announcement::NoPreset),
             Hindrance::Chain | Hindrance::Feature => None,
         }
     }
@@ -106,6 +135,13 @@ impl<F: Clone> Situation<'_, F> {
                 (self.update != UpdateState::Idle).then_some(Hindrance::Update(self.update))
             }
             CommandId::OpenNamMeter if self.meter_open => None,
+            CommandId::Tuner if matches!(tab.kind(), TabKind::Remote(_)) => self
+                .features
+                .is_some_and(|f| f.0 & Features::TUNER == 0)
+                .then_some(Hindrance::NoRemoteTuner),
+            CommandId::Tuner => (self.engine_missing
+                || self.features.is_some_and(|f| f.0 & Features::TUNER == 0))
+            .then_some(Hindrance::NoTuner),
             CommandId::LoadModel => block(selected.is_some_and(|n| n.processor.takes_model())),
             CommandId::ImpulseResponse => {
                 block(selected.is_some_and(|n| n.processor.takes_impulse_response()))
@@ -119,6 +155,28 @@ impl<F: Clone> Situation<'_, F> {
             CommandId::OpenNamMeter => {
                 block(selected.is_some_and(|n| n.processor == Processor::Nam))
             }
+            CommandId::RemoveLoopModel => {
+                let delay = selected.filter(|n| n.processor == Processor::Delay);
+                match (selected, delay) {
+                    (None, _) => Some(Hindrance::NoBlock),
+                    (Some(_), None) => Some(Hindrance::NotDelay),
+                    (_, Some(d)) if id == CommandId::RemoveLoopModel && d.model.is_none() => {
+                        Some(Hindrance::NoLoopModel)
+                    }
+                    _ => None,
+                }
+            }
+            CommandId::SaveBlockPreset => block(true),
+            CommandId::LoadBlockPreset => block(true).or_else(|| {
+                let processor = selected.map(|n| n.processor);
+                (!processor.is_some_and(|p| self.presets.contains(&p)))
+                    .then_some(Hindrance::NoPresetOfType)
+            }),
+            CommandId::AddFromPreset => (!self
+                .presets
+                .iter()
+                .any(|p| self.features.is_none_or(|f| f.plays(*p))))
+            .then_some(Hindrance::NoPreset),
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => {
                 session.panned_lane().is_none().then_some(Hindrance::NoLane)
             }
@@ -165,6 +223,8 @@ mod tests {
             meter_open: false,
             update: UpdateState::Idle,
             features: None,
+            engine_missing: false,
+            presets: &[],
         }
         .hindrance(id)
     }
@@ -231,11 +291,10 @@ mod tests {
             session.add_block(effect, "fx").unwrap();
             let tabs = local(session.clone());
             for id in block_commands {
-                assert_eq!(
-                    hindrance(&tabs, id),
-                    Some(Hindrance::NotNam),
-                    "{id:?} {effect:?}"
-                );
+                // A delay takes a loop model.
+                let expected = (!(effect == Processor::Delay && id == CommandId::LoadModel))
+                    .then_some(Hindrance::NotNam);
+                assert_eq!(hindrance(&tabs, id), expected, "{id:?} {effect:?}");
             }
         }
 
@@ -418,6 +477,8 @@ mod tests {
             meter_open: true,
             update: UpdateState::Idle,
             features: None,
+            engine_missing: false,
+            presets: &[],
         };
         assert!(situation.available(CommandId::OpenNamMeter));
     }
@@ -475,6 +536,8 @@ mod tests {
             meter_open: false,
             update: UpdateState::Idle,
             features: None,
+            engine_missing: false,
+            presets: &[],
         };
         assert_eq!(
             with(false).hindrance(CommandId::SignOutTone3000),
@@ -492,12 +555,87 @@ mod tests {
             meter_open: false,
             update: UpdateState::Idle,
             features: Some(Features(Features::DELAY)),
+            engine_missing: false,
+            presets: &[],
         };
         assert!(situation.available(CommandId::AddDelay));
         assert_eq!(
             situation.hindrance(CommandId::AddReverb),
             Some(Hindrance::Feature)
         );
+    }
+
+    #[test]
+    fn the_tuner_needs_a_local_engine_that_runs_one_and_says_why_otherwise() {
+        let mut tabs = local(Session::new(Chain::empty()));
+        fn situation(
+            tabs: &Tabs<()>,
+            features: Option<Features>,
+            engine_missing: bool,
+        ) -> Situation<'_, ()> {
+            Situation {
+                tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features,
+                engine_missing,
+                presets: &[],
+            }
+        }
+        let tuner = |s: Situation<'_, ()>| s.hindrance(CommandId::Tuner);
+        // Not loaded yet: opening the tuner loads it.
+        assert_eq!(tuner(situation(&tabs, None, false)), None);
+        assert_eq!(
+            tuner(situation(&tabs, Some(Features(Features::TUNER)), false)),
+            None
+        );
+        assert_eq!(
+            tuner(situation(&tabs, Some(Features(Features::DELAY)), false)),
+            Some(Hindrance::NoTuner)
+        );
+        assert_eq!(
+            tuner(situation(&tabs, None, true)),
+            Some(Hindrance::NoTuner)
+        );
+        let index = tabs.open_remote(
+            InstanceId("a".to_string()),
+            "Lead",
+            Session::new(Chain::empty()),
+        );
+        tabs.show(index, None);
+        // A remote tab: its instance's features, which say the tuner only where the instance
+        // answers its requests; the local engine has nothing to do with it.
+        assert_eq!(
+            tuner(situation(&tabs, Some(Features(Features::TUNER)), true)),
+            None
+        );
+        assert_eq!(
+            tuner(situation(&tabs, Some(Features(Features::DELAY)), false)),
+            Some(Hindrance::NoRemoteTuner)
+        );
+        with_locale("en", || {
+            assert_eq!(
+                Hindrance::NoTuner.refusal().as_deref(),
+                Some("The audio engine cannot run the tuner.")
+            );
+            assert_eq!(
+                Hindrance::NoRemoteTuner.refusal().as_deref(),
+                Some(
+                    "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
+                )
+            );
+        });
+        assert_eq!(
+            Hindrance::NoTuner.announcement(),
+            Some(Announcement::NoTuner)
+        );
+        assert_eq!(
+            Hindrance::NoRemoteTuner.announcement(),
+            Some(Announcement::NoTuner)
+        );
+        // The bit of api.h, its own: 8192 is Core Audio's.
+        assert_eq!(Features::TUNER, 16384);
     }
 
     /// The chain's commands keep the session's answer, and every other command without a
@@ -509,11 +647,16 @@ mod tests {
             CommandId::LoadModel,
             CommandId::ImpulseResponse,
             CommandId::RemoveImpulseResponse,
+            CommandId::RemoveLoopModel,
             CommandId::OpenNamMeter,
             CommandId::CloseTab,
             CommandId::PanLeft,
             CommandId::PanRight,
             CommandId::CentrePan,
+            CommandId::Tuner,
+            CommandId::SaveBlockPreset,
+            CommandId::LoadBlockPreset,
+            CommandId::AddFromPreset,
         ];
         let session = Session::new(Chain::empty());
         let tabs = local(session.clone());
@@ -546,6 +689,80 @@ mod tests {
             for silent in [Hindrance::Chain, Hindrance::Feature] {
                 assert_eq!(silent.refusal(), None, "{silent:?}");
             }
+        });
+    }
+
+    #[test]
+    fn a_preset_loads_only_on_a_block_of_a_type_that_has_one_and_adds_only_if_one_exists() {
+        let (mut session, _, level) = blocks();
+        let tabs = local(session.clone());
+        let with = |tabs: &Tabs<()>, presets: &[Processor], id| {
+            Situation {
+                tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features: Some(Features(Features::DELAY)),
+                engine_missing: false,
+                presets,
+            }
+            .hindrance(id)
+        };
+        // The NAM block "amp" is selected.
+        assert_eq!(
+            with(&tabs, &[], CommandId::LoadBlockPreset),
+            Some(Hindrance::NoPresetOfType)
+        );
+        assert_eq!(
+            with(
+                &tabs,
+                &[Processor::Gain, Processor::Delay],
+                CommandId::LoadBlockPreset
+            ),
+            Some(Hindrance::NoPresetOfType)
+        );
+        assert_eq!(
+            with(&tabs, &[Processor::Nam], CommandId::LoadBlockPreset),
+            None
+        );
+        assert_eq!(with(&tabs, &[], CommandId::SaveBlockPreset), None);
+
+        session.select(Some(level));
+        let tabs = local(session.clone());
+        assert_eq!(
+            with(&tabs, &[Processor::Gain], CommandId::LoadBlockPreset),
+            None
+        );
+
+        session.select(None);
+        let tabs = local(session);
+        for id in [CommandId::SaveBlockPreset, CommandId::LoadBlockPreset] {
+            assert_eq!(
+                with(&tabs, &[Processor::Nam], id),
+                Some(Hindrance::NoBlock),
+                "{id:?}"
+            );
+        }
+        // Adding needs a preset of a type the engine plays, wherever the selection is.
+        assert_eq!(
+            with(&tabs, &[], CommandId::AddFromPreset),
+            Some(Hindrance::NoPreset)
+        );
+        assert_eq!(
+            with(&tabs, &[Processor::Reverb], CommandId::AddFromPreset),
+            Some(Hindrance::NoPreset)
+        );
+        assert_eq!(
+            with(&tabs, &[Processor::Delay], CommandId::AddFromPreset),
+            None
+        );
+        assert_eq!(with(&tabs, &[], CommandId::OpenPresetsFolder), None);
+
+        with_locale("fr", || {
+            assert_eq!(
+                Hindrance::NoPresetOfType.refusal().as_deref(),
+                Some("Il n’y a aucun préréglage pour ce type de bloc.")
+            );
         });
     }
 }

@@ -119,7 +119,7 @@ void absent(const Json& manifest) {
     if(namplivi_features() & NAMPLIVI_FEATURE_DELAY) {
         ok(namplivi_offline(e.h,48000,128));
         Json delay={{"id","actual-delay"},{"kind",0},{"processor",2},{"bypassed",false},
-            {"parameters",{{"delay.time.ms",1},{"delay.feedback.percent",0},{"delay.mix.percent",100}}}};
+            {"parameters",delaycontracttest::delaySettings({{"delay.time.ms",1},{"delay.feedback.percent",0},{"delay.mix.percent",100}})}};
         load(e.h,Json::array({delay}),43);ok(namplivi_mute(e.h,0));render(e.h,std::vector<float>(1024,0));
         check(submit(e.h,Json::array({delay,compressor}),43)==NAMPLIVI_ERROR,"real delay plan survives unsupported compressor request");
         ok(namplivi_mute(e.h,0));render(e.h,std::vector<float>(1024,0));

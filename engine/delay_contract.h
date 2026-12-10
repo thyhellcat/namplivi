@@ -1,6 +1,8 @@
 #pragma once
 #include "processing_node.h"
 #include "text.h"
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -15,9 +17,25 @@ inline constexpr uint64_t DelayMaximumLiveMemoryBytes=64*DelayInstanceMemoryByte
 inline constexpr double DelayMaximumTimeMs=2000,DelayMaximumSpreadMs=1000;
 enum DelayMode : uint32_t { DelayNormal=0,DelayPingPong=1,DelayOffset=2 };
 inline constexpr uint32_t DelayModeCount=3;
-inline NodeParameters delayDefaults() noexcept {
-    NodeParameters values{};values[DelayTimeMs]=400;values[DelayFeedbackPercent]=values[DelayMixPercent]=25;
-    values[DelayWidthPercent]=100;values[DelaySpreadMs]=20;return values;
+// Tempo sync's note values, in quarter notes: whole, dotted half, half, half triplet, and so on to
+// the thirty-second.
+inline constexpr std::array<double,14> DelayDivisionBeats{4,3,2,4./3,1.5,1,2./3,.75,.5,1./3,.375,.25,1./6,.125};
+// A low cut at or under 20 Hz, or a high cut at or over 20 kHz, is out of the path.
+inline constexpr double DelayLowCutOff=20,DelayHighCutOff=20000;
+// The engine holds no default and no bound of a delay setting: a plan or an update carries all of
+// them, bounded by the application.
+inline constexpr uint32_t DelayParameterCount=22;
+// The time the delay plays: its own, or the note value at the host's tempo, else at its own,
+// within the line: from 1 ms to its end.
+inline double delayTimeMs(const NodeParameters& values,double hostTempo) noexcept {
+    if(values[DelaySync]==0)return std::clamp(values[DelayTimeMs],1.,DelayMaximumTimeMs);
+    const double tempo=std::isfinite(hostTempo) && hostTempo>0 ? hostTempo : values[DelayTempoBpm];
+    const double ms=DelayDivisionBeats[static_cast<size_t>(values[DelayDivision])]*60000/tempo;
+    return std::clamp(ms,1.,DelayMaximumTimeMs);
+}
+// Offset's spread, within what the line holds past the longest time.
+inline double delaySpreadMs(const NodeParameters& values) noexcept {
+    return std::clamp(values[DelaySpreadMs],0.,DelayMaximumSpreadMs);
 }
 inline DelayParameterSlot delayParameterSlot(std::string_view id) {
     if(id=="delay.time.ms")return DelayTimeMs;
@@ -28,18 +46,34 @@ inline DelayParameterSlot delayParameterSlot(std::string_view id) {
     if(id=="delay.right.first")return DelayRightFirst;
     if(id=="delay.spread.ms")return DelaySpreadMs;
     if(id=="delay.right.ahead")return DelayRightAhead;
+    if(id=="delay.sync")return DelaySync;
+    if(id=="delay.division")return DelayDivision;
+    if(id=="delay.tempo.bpm")return DelayTempoBpm;
+    if(id=="delay.lowcut.hz")return DelayLowCutHz;
+    if(id=="delay.highcut.hz")return DelayHighCutHz;
+    if(id=="delay.low.hz")return DelayLowShelfHz;
+    if(id=="delay.low.db")return DelayLowShelfDb;
+    if(id=="delay.mid.hz")return DelayMidHz;
+    if(id=="delay.mid.db")return DelayMidDb;
+    if(id=="delay.mid.q")return DelayMidQ;
+    if(id=="delay.high.hz")return DelayHighShelfHz;
+    if(id=="delay.high.db")return DelayHighShelfDb;
+    if(id=="delay.model.input.db")return DelayModelInputDb;
+    if(id=="delay.model.output.db")return DelayModelOutputDb;
     throw std::invalid_argument(npl::tr("Unknown delay parameter identifier."));
 }
+// The engine refuses only what it cannot play: a value that is not finite, a mode, a note value or
+// a switch it does not have, a tempo or a filter that cannot be computed, and a feedback of 100 %
+// or more, which never dies away.
 inline bool validDelayParameters(const NodeParameters& values) noexcept {
-    const auto flag=[](double value) {return value==0 || value==1;};
-    const double mode=values[DelayModeIndex];
-    return std::isfinite(values[DelayTimeMs]) && values[DelayTimeMs]>=1 && values[DelayTimeMs]<=DelayMaximumTimeMs
-        && std::isfinite(values[DelayFeedbackPercent]) && values[DelayFeedbackPercent]>=0 && values[DelayFeedbackPercent]<=95
-        && std::isfinite(values[DelayMixPercent]) && values[DelayMixPercent]>=0 && values[DelayMixPercent]<=100
-        && mode>=0 && mode<DelayModeCount && std::floor(mode)==mode
-        && std::isfinite(values[DelayWidthPercent]) && values[DelayWidthPercent]>=0 && values[DelayWidthPercent]<=100
-        && values[DelaySpreadMs]>=0 && values[DelaySpreadMs]<=DelayMaximumSpreadMs && std::floor(values[DelaySpreadMs])==values[DelaySpreadMs]
-        && flag(values[DelayRightFirst]) && flag(values[DelayRightAhead]);
+    for(uint32_t slot=0;slot<DelayParameterCount;++slot)if(!std::isfinite(values[slot]))return false;
+    const auto flag=[&](uint32_t slot) {return values[slot]==0 || values[slot]==1;};
+    const auto choice=[&](uint32_t slot,double count) {return values[slot]>=0 && values[slot]<count && std::floor(values[slot])==values[slot];};
+    return choice(DelayModeIndex,DelayModeCount) && choice(DelayDivision,DelayDivisionBeats.size())
+        && flag(DelayRightFirst) && flag(DelayRightAhead) && flag(DelaySync)
+        && values[DelayTempoBpm]>0 && std::abs(values[DelayFeedbackPercent])<100
+        && values[DelayLowCutHz]>0 && values[DelayHighCutHz]>0 && values[DelayLowShelfHz]>0 && values[DelayMidHz]>0
+        && values[DelayMidQ]>0 && values[DelayHighShelfHz]>0;
 }
 // The channels a delay renders: Ping-pong and Offset make stereo out of mono; Normal keeps the input's.
 inline uint32_t delayChannels(const NodeParameters& values,uint32_t input) noexcept {

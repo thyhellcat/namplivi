@@ -21,6 +21,9 @@ msgstr "ソースコード: {0}"
 msgid "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate is a port of the TONE3000 plugin's."
 msgstr "TONE3000 は Namplivi がサウンドを探してダウンロードするサービスです。ノイズゲートは TONE3000 プラグインのものを移植したものです。"
 
+msgid "Contributed by {0} ({1}): the Mac build; the tuner, from Chooner, a project of the same author ({2}); the delay's tempo sync, repeat equaliser and loop model; the modulation block."
+msgstr "{0} ({1}) による貢献: Mac 版、同じ作者のプロジェクト Chooner ({2}) から来たチューナー、ディレイのテンポ同期・エコーのイコライザー・ループモデル、モジュレーションブロック。"
+
 #. TRANSLATORS: {0} and {1} are file names.
 msgid "Licence texts: {0} and {1}, in Namplivi's folder and in its plugin."
 msgstr "ライセンス文: {0} と {1}。Namplivi のフォルダーとそのプラグインの中にあります。"
@@ -208,6 +211,9 @@ msgstr "オーディオデバイスが戻るのを待っています。"
 msgid "Waiting for the audio driver to come back."
 msgstr "オーディオドライバーが戻るのを待っています。"
 
+msgid "System mute shortcut: {0}."
+msgstr "システムのミュート用ショートカット：{0}。"
+
 msgid "Audio driver reset; settings unchanged."
 msgstr "オーディオドライバーがリセットされました。設定は変わっていません。"
 
@@ -223,6 +229,12 @@ msgstr "このブロックは NAM ブロックではありません。"
 msgid "This block has no impulse response."
 msgstr "このブロックにはインパルスレスポンスがありません。"
 
+msgid "This block is not a delay."
+msgstr "このブロックはディレイではありません。"
+
+msgid "This delay has no loop model."
+msgstr "このディレイにはループモデルがありません。"
+
 msgid "Select a lane of a parallel section."
 msgstr "並列セクションのレーンを選択してください。"
 
@@ -235,6 +247,18 @@ msgstr "更新の確認はすでに進行中です。"
 msgid "This copy of Namplivi does not look for updates."
 msgstr "この Namplivi は更新を確認しません。"
 
+msgid "The audio engine cannot run the tuner."
+msgstr "オーディオエンジンはチューナーを実行できません。"
+
+msgid "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
+msgstr "このタブのプラグインはチューナーを実行できません。プラグインとアプリを同じバージョンでインストールしてください。"
+
+msgid "There is no preset for this type of block."
+msgstr "この種類のブロックのプリセットはありません。"
+
+msgid "There is no preset to add."
+msgstr "追加できるプリセットはありません。"
+
 msgid "NAM"
 msgstr "NAM"
 
@@ -246,6 +270,9 @@ msgstr "ディレイ"
 
 msgid "Reverb"
 msgstr "リバーブ"
+
+msgid "Modulation"
+msgstr "モジュレーション"
 
 msgid "Compressor"
 msgstr "コンプレッサー"
@@ -383,6 +410,9 @@ msgstr "{0} または {1}"
 
 msgid "{0} opens the list."
 msgstr "{0}でリストを開きます。"
+
+msgid "The folder {0} did not open."
+msgstr "フォルダー {0} を開けませんでした。"
 
 msgid "Block {0}, of type {1}."
 msgstr "ブロック {0}、種類 {1}。"
@@ -697,6 +727,9 @@ msgstr "単一サイズ"
 msgid "{0},{1}"
 msgstr "{0},{1}"
 
+msgid "Loop model removed."
+msgstr "ループモデルを外しました。"
+
 msgid "Declared sample rate: {0} Hz."
 msgstr "宣言されたサンプルレート：{0} Hz。"
 
@@ -760,8 +793,17 @@ msgstr "デシベルフルスケール"
 msgid "milliseconds"
 msgstr "ミリ秒"
 
+msgid "hertz"
+msgstr "ヘルツ"
+
+msgid "beats per minute"
+msgstr "1 分あたりの拍数"
+
 msgid "percent"
 msgstr "パーセント"
+
+msgid "cents"
+msgstr "セント"
 
 msgid "Sets the lane's level in the mix of its parallel section."
 msgstr "並列セクションのミックスの中で、このレーンのレベルを設定します。"
@@ -814,6 +856,51 @@ msgstr "オフセットで、片側のエコーがもう片側よりどれだけ
 msgid "In Offset, makes the echo on the right come first instead of the one on the left."
 msgstr "オフセットで、左ではなく右のエコーを先に鳴らします。"
 
+msgid "Sets the delay's mode, time and EQ at once, for a known sound: touching one of them makes it Custom settings again."
+msgstr "ディレイのモード、タイム、EQ をまとめて設定し、定番のサウンドにします。いずれかを変えるとカスタムに戻ります。"
+
+msgid "Makes the time a note value at the tempo: the music software's when the delay plays in it, otherwise the delay's own."
+msgstr "タイムをテンポに合わせた音符の値にします。音楽ソフト内で鳴るときはそのテンポ、それ以外は自身のテンポです。"
+
+msgid "Chooses the note value the echoes follow, synced to the tempo."
+msgstr "テンポに同期したエコーが従う音符の値を選びます。"
+
+msgid "Sets the tempo the synced echoes follow when no music software gives its own."
+msgstr "音楽ソフトがテンポを渡さないときに、同期したエコーが従うテンポを設定します。"
+
+msgid "Removes the low frequencies under this one from the echoes, a little more at each repeat; at 20 Hz it is off."
+msgstr "エコーからこの周波数より低い音を取り除きます。繰り返すたびに少しずつ強くかかります。20 Hz でオフです。"
+
+msgid "Removes the high frequencies over this one from the echoes, a little more at each repeat, as on a tape or an analog delay; at 20000 Hz it is off."
+msgstr "エコーからこの周波数より高い音を取り除きます。テープやアナログディレイのように、繰り返すたびに少しずつ強くかかります。20000 Hz でオフです。"
+
+msgid "Sets where the echoes' low shelf starts: it acts under this frequency."
+msgstr "エコーのローシェルフが始まる位置を設定します。この周波数より下に効きます。"
+
+msgid "Raises or lowers the echoes' low frequencies, again at each repeat; at 0 dB it is off."
+msgstr "エコーの低域を上げ下げします。繰り返すたびに再びかかります。0 dB でオフです。"
+
+msgid "Sets the center of the echoes' middle band."
+msgstr "エコーのミッドバンドの中心を設定します。"
+
+msgid "Raises or lowers the echoes' middle frequencies, again at each repeat; at 0 dB it is off."
+msgstr "エコーの中域を上げ下げします。繰り返すたびに再びかかります。0 dB でオフです。"
+
+msgid "Sets how narrow the middle band is: low is wide and gentle, high is narrow."
+msgstr "ミッドバンドの狭さを設定します。低いと広くなだらか、高いと狭くなります。"
+
+msgid "Sets where the echoes' high shelf starts: it acts over this frequency."
+msgstr "エコーのハイシェルフが始まる位置を設定します。この周波数より上に効きます。"
+
+msgid "Raises or lowers the echoes' high frequencies, again at each repeat; at 0 dB it is off."
+msgstr "エコーの高域を上げ下げします。繰り返すたびに再びかかります。0 dB でオフです。"
+
+msgid "Sets how hard the echoes drive the delay's loop model, a NAM model they pass through at each repeat: the more, the more it saturates."
+msgstr "エコーがディレイのループモデル (繰り返しのたびに通る NAM モデル) をどれだけ強く駆動するかを設定します。強いほど飽和します。"
+
+msgid "Raises or lowers the echoes after the loop model, which already plays them back at the level they went in."
+msgstr "ループモデルを通った後のエコーを上げ下げします。ループモデルは、入ってきたときのレベルでエコーをすでに返しています。"
+
 msgid "Chooses the character of the reverb: digital, a room, a plate or a spring."
 msgstr "リバーブの性格を選びます。デジタル、ルーム、プレート、スプリングのいずれかです。"
 
@@ -828,6 +915,39 @@ msgstr "元の音とリバーブのバランスを設定します。"
 
 msgid "Sets how far the reverb spreads to the left and right: at the minimum it stays in the centre; the original sound does not move."
 msgstr "リバーブが左右にどれだけ広がるかを設定します。最小では中央にとどまり、元の音は動きません。"
+
+msgid "Chooses the effect: chorus, three-voice chorus, flanger, phaser, vibrato, or an optical, bias or harmonic tremolo; the settings that act change with it."
+msgstr "エフェクトを選びます。コーラス、3ボイスコーラス、フランジャー、フェイザー、ビブラート、またはオプティカル、バイアス、ハーモニックのトレモロです。働く設定はこれに応じて変わります。"
+
+msgid "Sets how fast the effect sweeps, in cycles per second."
+msgstr "エフェクトが揺れる速さを、1秒あたりの周期で設定します。"
+
+msgid "Sets how far the effect sweeps: at the minimum it stays still."
+msgstr "エフェクトが揺れる幅を設定します。最小では動きません。"
+
+msgid "Sets the balance between the original sound and the effect's: at the minimum the original alone."
+msgstr "元の音とエフェクトの音のバランスを設定します。最小では元の音だけです。"
+
+msgid "Sets how much of the flanger's or phaser's sound comes back into it, below 0 upside down: the more, the sharper its ring."
+msgstr "フランジャーやフェイザーの音が自身に戻る量を設定します。0未満では反転します。多いほど鋭く響きます。"
+
+msgid "Sets the flanger's delay at the middle of its sweep: short is high and metallic, long is low and hollow."
+msgstr "揺れの中心でのフランジャーの遅れを設定します。短いと高く金属的に、長いと低くうつろに響きます。"
+
+msgid "Chooses how many stages the phaser has: more stages, more notches and a thicker sweep."
+msgstr "フェイザーの段数を選びます。段が多いほどノッチが増え、揺れが厚くなります。"
+
+msgid "Sets how far apart the chorus's voices sit to the left and right: at the minimum they meet in the middle."
+msgstr "コーラスの声が左右にどれだけ離れるかを設定します。最小では中央で重なります。"
+
+msgid "Sets how worn the circuit is: the more, the darker and noisier its delay, and the more its sweep and its parts wander; at 0 it is clean."
+msgstr "回路の古び具合を設定します。多いほど遅れの音が暗くノイズが増え、揺れや部品のばらつきが大きくなります。0ではクリーンです。"
+
+msgid "Sets how hard the sound drives the circuit: the more, the more it saturates, at about the same level."
+msgstr "音が回路をどれだけ強く駆動するかを設定します。多いほど飽和しますが、レベルはほぼ同じです。"
+
+msgid "Sets how much the circuit squashes the sound before its delay and expands it after: the more, the more the effect breathes and its hiss rises and falls with the playing."
+msgstr "回路が遅れの前に音を圧縮し、後で伸張する量を設定します。多いほどエフェクトが息づき、ヒスノイズが演奏に合わせて上下します。"
 
 msgid "Chooses between a pedal compressor, with a few simple settings, and a studio compressor, with all of them; the settings that follow change with it, and each type keeps its values."
 msgstr "簡単な設定が少しだけのペダル型コンプレッサーと、すべての設定があるスタジオ型コンプレッサーを切り替えます。後に続く設定はこれに合わせて変わり、種類ごとに値が保持されます。"
@@ -898,6 +1018,30 @@ msgstr "レーンの音を遅らせて、ほかのレーンとずらします。
 msgid "Delays the faster lanes so that all the lanes of the section stay in time with each other."
 msgstr "速いレーンを遅らせて、セクションのすべてのレーンのタイミングをそろえます。"
 
+msgid "Chooses the waveform of the tuner's reference tone."
+msgstr "チューナーの基準音の波形を選びます。"
+
+msgid "Sets the frequency of A4 that the tuner counts the notes from."
+msgstr "チューナーが音を数える基準となる A4 の周波数を設定します。"
+
+msgid "Sets how close to its note the guitar must be for the tuner to call it in tune: within it, the tone two octaves up is heard whole."
+msgstr "チューナーが合っているとみなすために、ギターが音にどれだけ近くなければならないかを設定します。その範囲内では、2 オクターブ上の音が完全に聞こえます。"
+
+msgid "Sets how long a new note must hold before the tuner takes it, so that the attack of a note does not move it."
+msgstr "新しい音をチューナーが採用するまでに保たれなければならない時間を設定します。音のアタックで表示が動かないようにするためです。"
+
+msgid "Sets the level of the whole reference tone."
+msgstr "基準音全体のレベルを設定します。"
+
+msgid "Sets the level of the reference tone at the note itself."
+msgstr "音そのものの高さの基準音のレベルを設定します。"
+
+msgid "Sets the level of the octave above the note, which comes in as the guitar gets closer to it."
+msgstr "音の 1 オクターブ上のレベルを設定します。ギターが音に近づくにつれて聞こえてきます。"
+
+msgid "Sets the level of the note two octaves above, which comes in once the guitar is nearly in tune."
+msgstr "音の 2 オクターブ上のレベルを設定します。ギターがほぼ合ったときに聞こえてきます。"
+
 #. TRANSLATORS: A model of a tone: {0} is its name, {1} its NAM size, such as
 #. "standard" or "lite", as TONE3000 gives it.
 #. TRANSLATORS: A row of the list of tones for a tone on the disk: {0} is its row, {1}
@@ -949,6 +1093,52 @@ msgstr "ずれ"
 msgid "Right side ahead"
 msgstr "右を先に"
 
+#. TRANSLATORS: Whether a delay's time follows the tempo, as a note value.
+msgid "Sync to tempo"
+msgstr "テンポに同期"
+
+#. TRANSLATORS: The note value a delay synced to the tempo plays: quarter, dotted eighth…
+msgid "Note value"
+msgstr "音符の値"
+
+msgid "Tempo"
+msgstr "テンポ"
+
+msgid "Repeats low cut"
+msgstr "リピートのローカット"
+
+msgid "Repeats high cut"
+msgstr "リピートのハイカット"
+
+msgid "Low shelf frequency"
+msgstr "ローシェルフの周波数"
+
+msgid "Low shelf gain"
+msgstr "ローシェルフのゲイン"
+
+msgid "Middle band frequency"
+msgstr "ミッドバンドの周波数"
+
+msgid "Middle band gain"
+msgstr "ミッドバンドのゲイン"
+
+#. TRANSLATORS: How narrow the delay EQ's middle band is: the more, the narrower.
+msgid "Middle band width (Q)"
+msgstr "ミッドバンドの幅 (Q)"
+
+msgid "High shelf frequency"
+msgstr "ハイシェルフの周波数"
+
+msgid "High shelf gain"
+msgstr "ハイシェルフのゲイン"
+
+#. TRANSLATORS: How hard a delay drives the NAM model its repeats pass through.
+msgid "Loop model drive"
+msgstr "ループモデルのドライブ"
+
+msgid "Loop model level"
+msgstr "ループモデルのレベル"
+
 msgid "Decay"
 msgstr "ディケイ"
 
@@ -961,9 +1151,39 @@ msgid "Width"
 msgstr "幅"
 
 #. TRANSLATORS: The kind of a reverb block (Digital, Room, Plate or Spring), of a boost
-#. (Clean, Treble or Middle), or of a compressor (Pedal or Studio).
+#. (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
+#. (Chorus, Phaser, Tremolo...).
 msgid "Type"
 msgstr "種類"
+
+#. TRANSLATORS: How fast a modulation sweeps, in hertz.
+msgid "Rate"
+msgstr "レート"
+
+#. TRANSLATORS: How far a modulation sweeps, in percent.
+msgid "Depth"
+msgstr "深さ"
+
+#. TRANSLATORS: A flanger's own delay, which a pedal sets by a knob named "Manual".
+msgid "Manual"
+msgstr "マニュアル"
+
+#. TRANSLATORS: How many all-pass stages a phaser has: 4, 6, 8 or 12.
+msgid "Stages"
+msgstr "段数"
+
+#. TRANSLATORS: How worn a vintage circuit sounds: darker, noisier, its parts drifting.
+msgid "Age"
+msgstr "経年"
+
+#. TRANSLATORS: How hard the sound drives a circuit into saturation.
+msgid "Drive"
+msgstr "ドライブ"
+
+#. TRANSLATORS: A compander squashes the sound before a delay chip and expands it
+#. after, as analog chorus and flanger pedals do.
+msgid "Compander"
+msgstr "コンパンダー"
 
 #. TRANSLATORS: The compressor's list of profiles: Custom settings, Light, Sustain, Squash, Limiter.
 msgid "Preset"
@@ -1018,6 +1238,33 @@ msgstr "レーンのディレイ"
 msgid "Compensate latency differences"
 msgstr "レイテンシーの差を補正"
 
+#. TRANSLATORS: The waveform of the tuner's reference tone.
+msgid "Waveform"
+msgstr "波形"
+
+#. TRANSLATORS: The frequency of A4 the tuner counts its notes from, usually 440 Hz.
+msgid "Reference pitch of A4"
+msgstr "A4 の基準ピッチ"
+
+msgid "In-tune threshold"
+msgstr "チューニングのスレッショルド"
+
+#. TRANSLATORS: How long a new note must hold before the tuner takes it.
+msgid "Note hold"
+msgstr "音の保持時間"
+
+msgid "Reference tone volume"
+msgstr "基準音の音量"
+
+msgid "Base note volume"
+msgstr "基音の音量"
+
+msgid "First octave volume"
+msgstr "1 オクターブ上の音量"
+
+msgid "Second octave volume"
+msgstr "2 オクターブ上の音量"
+
 msgid "Raw"
 msgstr "未加工"
 
@@ -1038,6 +1285,78 @@ msgstr "ピンポン"
 
 msgid "Offset"
 msgstr "オフセット"
+
+#. TRANSLATORS: The note values a delay synced to the tempo plays.
+msgid "Whole note"
+msgstr "全音符"
+
+msgid "Dotted half note"
+msgstr "付点二分音符"
+
+msgid "Half note"
+msgstr "二分音符"
+
+msgid "Half note triplet"
+msgstr "二分音符の三連符"
+
+msgid "Dotted quarter note"
+msgstr "付点四分音符"
+
+msgid "Quarter note"
+msgstr "四分音符"
+
+msgid "Quarter note triplet"
+msgstr "四分音符の三連符"
+
+msgid "Dotted eighth note"
+msgstr "付点八分音符"
+
+msgid "Eighth note"
+msgstr "八分音符"
+
+msgid "Eighth note triplet"
+msgstr "八分音符の三連符"
+
+msgid "Dotted sixteenth note"
+msgstr "付点十六分音符"
+
+msgid "Sixteenth note"
+msgstr "十六分音符"
+
+msgid "Sixteenth note triplet"
+msgstr "十六分音符の三連符"
+
+msgid "32nd note"
+msgstr "三十二分音符"
+
+#. TRANSLATORS: The delay's presets. Slapback: one short echo; Tape echo and Analog
+#. darken their repeats like a tape or a bucket-brigade chip.
+#. TRANSLATORS: The compressor's presets. Custom settings: the values set by hand. Light smooths
+#. a clean sound; Sustain holds the notes; Squash compresses hard (funk, country);
+#. Limiter only holds back the peaks.
+msgid "Custom settings"
+msgstr "カスタム"
+
+msgid "Slapback"
+msgstr "スラップバック"
+
+msgid "Dotted eighths"
+msgstr "付点八分"
+
+msgid "Quarter notes"
+msgstr "四分"
+
+msgid "Tape echo"
+msgstr "テープエコー"
+
+msgid "Analog"
+msgstr "アナログ"
+
+msgid "Ping-pong eighths"
+msgstr "ピンポン八分"
+
+msgid "Ambient"
+msgstr "アンビエント"
 
 #. TRANSLATORS: The four kinds of reverb; Digital is the one it always had.
 msgid "Digital"
@@ -1061,12 +1380,6 @@ msgstr "ペダル"
 msgid "Studio"
 msgstr "スタジオ"
 
-#. TRANSLATORS: The compressor's presets. Custom settings: the values set by hand. Light smooths
-#. a clean sound; Sustain holds the notes; Squash compresses hard (funk, country);
-#. Limiter only holds back the peaks.
-msgid "Custom settings"
-msgstr "カスタム"
-
 msgid "Light"
 msgstr "ライト"
 
@@ -1078,11 +1391,64 @@ msgstr "リミッター"
 
 #. TRANSLATORS: A pedal compressor's attack, the feminine "attaque" in French: Slow lets
 #. the pick through.
+#. TRANSLATORS: A modulation's types. Three-voice chorus: three chorus voices, as in
+#. string machines. The tremolos: Optical (a lamp and a photoresistor, soft and uneven), Bias
+#. (the level swings into a saturating stage), Harmonic (lows and highs swing against
+#. each other).
+msgid "Chorus"
+msgstr "コーラス"
+
+msgid "Three-voice chorus"
+msgstr "3ボイスコーラス"
+
+msgid "Flanger"
+msgstr "フランジャー"
+
+msgid "Phaser"
+msgstr "フェイザー"
+
+msgid "Vibrato"
+msgstr "ビブラート"
+
+msgid "Optical tremolo"
+msgstr "オプティカルトレモロ"
+
+msgid "Bias tremolo"
+msgstr "バイアストレモロ"
+
+msgid "Harmonic tremolo"
+msgstr "ハーモニックトレモロ"
+
+msgid "4 stages"
+msgstr "4段"
+
+msgid "6 stages"
+msgstr "6段"
+
+msgid "8 stages"
+msgstr "8段"
+
+msgid "12 stages"
+msgstr "12段"
+
 msgid "Fast"
 msgstr "高速"
 
 msgid "Slow"
 msgstr "低速"
+
+#. TRANSLATORS: The waveforms of the tuner's reference tone.
+msgid "Square"
+msgstr "矩形波"
+
+msgid "Sawtooth"
+msgstr "のこぎり波"
+
+msgid "Sine"
+msgstr "正弦波"
+
+msgid "Triangle"
+msgstr "三角波"
 
 msgid "Enter a value between {0} and {1}. The unit is optional."
 msgstr "{0} から {1} までの値を入力してください。単位は省略できます。"
@@ -1148,6 +1514,54 @@ msgstr "正規化の補正値が −60～+60 dB の範囲外です。"
 
 msgid "Normalized is unavailable: {0}"
 msgstr "「正規化」は使用できません：{0}"
+
+msgid "The preset could not be read: {0}"
+msgstr "プリセットを読み込めませんでした：{0}"
+
+msgid "The preset exceeds the size limit of 1 MB."
+msgstr "プリセットがサイズの上限 1 MB を超えています。"
+
+msgid "This preset comes from a later version of Namplivi, whose format this one does not know."
+msgstr "このプリセットは新しいバージョンの Namplivi で作られており、このバージョンはその形式を知りません。"
+
+msgid "This file is damaged or is not a Namplivi preset."
+msgstr "このファイルは破損しているか、Namplivi のプリセットではありません。"
+
+msgid "The preset was not saved: {0}"
+msgstr "プリセットは保存されませんでした：{0}"
+
+msgid "Enter a name with 1 to 120 characters, without line breaks, without these characters: {0}, and not ending with a full stop."
+msgstr "1～120 文字の名前を入力してください。改行と次の文字は使えず、末尾をピリオドにはできません：{0}"
+
+msgid "The preset's model {0} declares {1} Hz, not the chain's {2} Hz: it was set aside."
+msgstr "プリセットのモデル {0} は {1} Hz を宣言しており、チェーンの {2} Hz ではありません。除外しました。"
+
+msgid "The preset's model {0} does not declare its sample rate, which was not agreed to: it was set aside."
+msgstr "プリセットのモデル {0} はサンプルレートを宣言しておらず、同意されませんでした。除外しました。"
+
+msgid "The preset's model {0} is missing or has changed: it was set aside."
+msgstr "プリセットのモデル {0} が見つからないか変更されています。除外しました。"
+
+msgid "The preset's impulse response {0} is missing or has changed: it was set aside."
+msgstr "プリセットのインパルスレスポンス {0} が見つからないか変更されています。除外しました。"
+
+msgid "Preset saved: {0}."
+msgstr "プリセットを保存しました：{0}。"
+
+msgid "Preset loaded: {0}."
+msgstr "プリセットを読み込みました：{0}。"
+
+msgid "A preset named {0} already exists for this type of block. Replace it?"
+msgstr "この種類のブロックには {0} という名前のプリセットがすでにあります。置き換えますか？"
+
+msgid "Preset not used: {0} The chain is unchanged."
+msgstr "プリセットは使われませんでした：{0} チェーンは変わっていません。"
+
+msgid "This preset is for a block of the type {0}: the chain is unchanged."
+msgstr "このプリセットは種類 {0} のブロック用です。チェーンは変わっていません。"
+
+msgid "The preset's impulse response is missing or has changed: a convolution block cannot play without one, and none was added."
+msgstr "プリセットのインパルスレスポンスが見つからないか変更されています。コンボリューションブロックはそれなしでは鳴らせないため、追加しませんでした。"
 
 msgid "Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement."
 msgstr "サンプルレートの宣言がないため {0} Hz で再生しています。読み込むときに同意を求めます。"
@@ -1311,6 +1725,9 @@ msgstr "ディレイを追加(&Y)…"
 msgid "Add a re&verb…"
 msgstr "リバーブを追加(&V)…"
 
+msgid "Add a &modulation…"
+msgstr "モジュレーションを追加(&M)…"
+
 msgid "Add a c&ompressor…"
 msgstr "コンプレッサーを追加(&O)…"
 
@@ -1368,6 +1785,9 @@ msgstr "オーディオ構成(&C)…"
 msgid "Start &or stop audio"
 msgstr "オーディオの開始/停止(&O)"
 
+msgid "&Tuner…"
+msgstr "チューナー(&T)…"
+
 msgid "Choose the block's NAM &model…"
 msgstr "ブロックの NAM モデルを選択(&M)…"
 
@@ -1376,6 +1796,21 @@ msgstr "インパルスレスポンスを選択(&P)…"
 
 msgid "Remo&ve the impulse response"
 msgstr "インパルスレスポンスを削除(&V)"
+
+msgid "Remove the delay's l&oop model"
+msgstr "ディレイのループモデルを外す(&O)"
+
+msgid "Save &block as preset…"
+msgstr "ブロックをプリセットとして保存(&B)…"
+
+msgid "Load pr&eset…"
+msgstr "プリセットを読み込む(&E)…"
+
+msgid "Add from pre&set…"
+msgstr "プリセットから追加(&S)…"
+
+msgid "Open presets &folder"
+msgstr "プリセットフォルダーを開く(&F)"
 
 msgid "NAM &numeric meter…"
 msgstr "NAM 数値メーター(&N)…"
@@ -1509,8 +1944,8 @@ msgstr "インパルスレスポンスのフォルダーをエクスプローラ
 msgid "Open the impulse responses folder in the Finder: the tones of impulse responses downloaded from TONE3000 are there, one folder per tone."
 msgstr "インパルスレスポンスのフォルダーを Finder で開きます。TONE3000 からダウンロードしたインパルスレスポンスのトーンが、トーンごとに 1 つのフォルダーに入っています。"
 
-msgid "Choose the models folder and the impulse responses folder: the next downloads go there, and choosing a model or an impulse response starts there when nothing closer is known. Nothing already there is moved."
-msgstr "モデルフォルダーとインパルスレスポンスのフォルダーを選びます。次回からのダウンロードはそこに入り、より近いフォルダーがわからないときは、モデルやインパルスレスポンスの選択がそこから始まります。すでにあるものは移動しません。"
+msgid "Choose the models folder, the impulse responses folder and the presets folder: the next downloads go to the first two, choosing a model or an impulse response starts there when nothing closer is known, and presets are saved in the third. Nothing already there is moved."
+msgstr "モデルフォルダー、インパルスレスポンスのフォルダー、プリセットのフォルダーを選びます。次回からのダウンロードは最初の 2 つに入り、より近いフォルダーがわからないときは、モデルやインパルスレスポンスの選択がそこから始まり、プリセットは 3 つ目に保存されます。すでにあるものは移動しません。"
 
 msgid "Close Namplivi."
 msgstr "Namplivi を閉じます。"
@@ -1526,6 +1961,9 @@ msgstr "単独のディレイを、選択の後、または選択したレーン
 
 msgid "Add a standalone reverb after the selection or inside the selected lane. A dialog asks for its name."
 msgstr "単独のリバーブを、選択の後、または選択したレーンの中に追加します。ダイアログで名前を尋ねます。"
+
+msgid "Add a modulation after the selection or inside the selected lane: chorus, three-voice chorus, flanger, phaser, vibrato or tremolo, chosen by its type. A dialog asks for its name."
+msgstr "モジュレーションを、選択の後、または選択したレーンの中に追加します。コーラス、3ボイスコーラス、フランジャー、フェイザー、ビブラート、トレモロを種類で選びます。ダイアログで名前を尋ねます。"
 
 msgid "Add a compressor after the selection or inside the selected lane. Its type comes first. Pedal is set like a pedal: Sustain holds the notes longer at about the same level, Slow attack lets the pick through. Studio is set by threshold, ratio, times, output gain and mix, or by a preset. In Studio, ratio R means R to 1: at steady state, R additional dB above the threshold produce 1 additional dB at the output. In stereo, the greater absolute level of the two channels drives detection; the same attenuation is applied to both. Times follow the JUCE convention: after a sudden rise to a constant level, the envelope has covered about 99.813% of the change at the displayed time. The 63.2% time constant is the displayed time divided by 2π. Studio is not a limiter and does not compensate level automatically; output gain is manual. A dialog asks for its name."
 msgstr "コンプレッサーを選択範囲の後、または選択したレーンの中に追加します。最初の設定は種類です。ペダルはペダルのように設定します。Sustain はほぼ同じレベルで音を長く伸ばし、低速のアタックはピッキングの音を通します。スタジオはスレッショルド、レシオ、時間、出力ゲイン、ミックス、またはプリセットで設定します。スタジオでは、レシオ R は R:1 を意味します。定常状態では、スレッショルドを超える入力が R dB 増えると、出力は 1 dB 増えます。ステレオでは、2 つのチャンネルのうち絶対レベルの大きい方で検出し、両方に同じ減衰を適用します。時間は JUCE の慣例に従います。一定のレベルへ急に上昇した後、表示された時間でエンベロープは変化の約 99.813% に達します。63.2% の時定数は、表示された時間を 2π で割った値です。スタジオはリミッターではなく、レベルを自動で補正しません。出力ゲインは手動で調整します。ダイアログで名前を尋ねます。"
@@ -1584,8 +2022,29 @@ msgstr "デバイス、チャンネル、サンプルレート、要求する周
 msgid "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs."
 msgstr "音のための 1 つのキーです。停止中はオーディオを開始し、出力がミュートされた後は音を再開し、動作中はオーディオを停止します。"
 
-msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block. Agreement is asked if its sample rate is unknown."
-msgstr "NAM モデルのフォルダーとそのサブフォルダーを参照し、名前、フォルダー、メタデータを検索して、選択したブロックにファイルを設定します。サンプルレートが不明な場合は同意を求めます。"
+msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each new note, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
+msgstr "チューナーを開きます。ダイアログを閉じるまで動作し、チェーンの前のギターを聞き、音とそのずれをセントで表示し、新しい音ごとに読み上げ、最も近い音で基準音を鳴らします。近づくにつれてそのオクターブが聞こえてきます。オーディオが停止していた場合は開始します。"
+
+msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown."
+msgstr "NAM モデルのフォルダーとそのサブフォルダーを参照し、名前、フォルダー、メタデータを検索して、選択したブロックにファイルを設定します。ディレイでは、リピートのたびにそこを通ります。サンプルレートが不明な場合は同意を求めます。"
+
+msgid "Take the loop model off the selected delay: its repeats no longer pass through a NAM model. Undo puts it back."
+msgstr "選択したディレイからループモデルを外します。リピートは NAM モデルを通らなくなります。元に戻すと戻ります。"
+
+msgid "Save the selected block's settings and its model or impulse response as a preset of its type, under a name you choose. Replacing a preset asks first."
+msgstr "選択したブロックの設定とモデルまたはインパルスレスポンスを、その種類のプリセットとして、選んだ名前で保存します。プリセットを置き換える前には確認します。"
+
+msgid "Choose a preset of the selected block's type: its settings and its model or impulse response replace the block's, which keeps its name and stays active or bypassed. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back."
+msgstr "選択したブロックの種類のプリセットを選びます。その設定とモデルまたはインパルスレスポンスがブロックのものを置き換え、ブロックは名前を保ち、有効またはバイパスのままです。見つからないか変更されたプリセットのファイルは除外され、そのことが読み上げられます。元に戻すとブロックが戻ります。"
+
+msgid "Choose a preset among all of them, listed by type, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back."
+msgstr "種類ごとに並んだすべてのプリセットから 1 つを選び、その名前の有効なブロックを選択範囲の後ろか選択したレーンの中に追加します。元に戻すと取り除かれます。"
+
+msgid "Open the presets folder in the Explorer: one folder per type of block, where presets are renamed, deleted or copied."
+msgstr "プリセットフォルダーをエクスプローラーで開きます。ブロックの種類ごとに 1 つのフォルダーがあり、そこでプリセットの名前の変更、削除、コピーを行います。"
+
+msgid "Open the presets folder in the Finder: one folder per type of block, where presets are renamed, deleted or copied."
+msgstr "プリセットフォルダーを Finder で開きます。ブロックの種類ごとに 1 つのフォルダーがあり、そこでプリセットの名前の変更、削除、コピーを行います。"
 
 msgid "Choose the impulse response WAV file of the selected NAM or convolution block, checked before it is set. It replaces the block's response if it has one; undo puts that one back."
 msgstr "選択した NAM ブロックまたは畳み込みブロックのインパルスレスポンスの WAV ファイルを選択します。ファイルは設定前に確認されます。ブロックにレスポンスがある場合は置き換えます。元に戻すとそのレスポンスが復元されます。"
@@ -2014,6 +2473,73 @@ msgstr "TONE3000 にサインインしました。Namplivi に戻ってくださ
 msgid "Sign-in to TONE3000 failed. Return to Namplivi to know why."
 msgstr "TONE3000 へのサインインに失敗しました。理由は Namplivi に戻って確認してください。"
 
+msgid "Up and Down change the value by {0}; Page Up and Page Down by {1}. The limits go from {2} to {3}, {4} by default. Type an exact value, the unit optional, then Enter or Tab. A value is applied as soon as it is accepted."
+msgstr "上下キーで値を {0} ずつ、Page Up と Page Down で {1} ずつ変更します。範囲は {2} から {3}、既定値は {4} です。正確な値を入力し（単位は省略可）、Enter または Tab を押します。値は受け付けられるとすぐに適用されます。"
+
+msgid "Up and Down choose a value, {0} by default; it is applied at once."
+msgstr "上下キーで値を選びます。既定値は {0} で、すぐに適用されます。"
+
+#. TRANSLATORS: The twelve notes, as the tuner names them: C is do, B is si (H in German).
+#. Write each as the musicians of the language name it.
+msgid "C"
+msgstr "C"
+
+msgid "C sharp"
+msgstr "C シャープ"
+
+msgid "D"
+msgstr "D"
+
+msgid "D sharp"
+msgstr "D シャープ"
+
+msgid "E"
+msgstr "E"
+
+msgid "F"
+msgstr "F"
+
+msgid "F sharp"
+msgstr "F シャープ"
+
+msgid "G"
+msgstr "G"
+
+msgid "G sharp"
+msgstr "G シャープ"
+
+msgid "A"
+msgstr "A"
+
+msgid "A sharp"
+msgstr "A シャープ"
+
+msgid "B"
+msgstr "B"
+
+msgid "No note heard yet"
+msgstr "まだ音が聞こえていません"
+
+#. TRANSLATORS: {0} is a note, such as A 2, which the guitar plays in tune.
+msgid "{0}, in tune"
+msgstr "{0}、合っています"
+
+#. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it 1 cent too high.
+msgid "{0}, 1 cent sharp"
+msgstr "{0}、1 セント高い"
+
+#. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it {1} cents too high.
+msgid "{0}, {1} cents sharp"
+msgstr "{0}、{1} セント高い"
+
+#. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it 1 cent too low.
+msgid "{0}, 1 cent flat"
+msgstr "{0}、1 セント低い"
+
+#. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it {1} cents too low.
+msgid "{0}, {1} cents flat"
+msgstr "{0}、{1} セント低い"
+
 msgid "The unsaved changes from before the update are restored."
 msgstr "更新の前に保存されていなかった変更を復元しました。"
 
@@ -2302,14 +2828,20 @@ msgstr "モデルフォルダー(&M)"
 msgid "&Impulse responses folder"
 msgstr "インパルスレスポンスのフォルダー(&I)"
 
-msgid "The models folder and the impulse responses folder: each field shows a path, and the button after it chooses another. OK keeps them; Cancel changes nothing."
-msgstr "モデルのフォルダーとインパルスレスポンスのフォルダー：各フィールドに場所が表示され、その後のボタンで別の場所を選びます。OK で保持し、キャンセルでは何も変更しません。"
+msgid "&Presets folder"
+msgstr "プリセットのフォルダー(&P)"
+
+msgid "The models folder, the impulse responses folder and the presets folder: each field shows a path, and the button after it chooses another. OK keeps them; Cancel changes nothing."
+msgstr "モデルフォルダー、インパルスレスポンスのフォルダー、プリセットのフォルダー：各フィールドはパスを示し、その後のボタンで別のフォルダーを選びます。OK で保存し、キャンセルでは何も変わりません。"
 
 msgid "The folder where choosing a NAM model starts by default, and where the models downloaded from TONE3000 go."
 msgstr "NAM モデルを選ぶときに最初に開くフォルダーで、TONE3000 からダウンロードしたモデルの保存先でもあります。"
 
 msgid "The folder where choosing an impulse response starts by default, and where the impulse responses downloaded from TONE3000 go."
 msgstr "インパルスレスポンスを選ぶときに最初に開くフォルダーで、TONE3000 からダウンロードしたインパルスレスポンスの保存先でもあります。"
+
+msgid "The folder of the block presets, one folder per type of block: saving a preset writes there, and loading or adding one lists what is there."
+msgstr "ブロックのプリセットのフォルダーで、ブロックの種類ごとに 1 つのフォルダーがあります。プリセットの保存はここに書き込み、読み込みや追加はここにあるもののリストを示します。"
 
 msgid "Chooses another folder for the field before it. Nothing is kept before OK."
 msgstr "直前のフィールドに別のフォルダーを選びます。OK を押すまで何も保存されません。"
@@ -2398,6 +2930,15 @@ msgstr "{0} のパラメーター"
 
 msgid "Parameters: no setting available for the selection"
 msgstr "パラメーター：選択に使用できる設定はありません"
+
+msgid "&Presets"
+msgstr "プリセット(&P)"
+
+msgid "The presets: Up and Down choose one, Enter uses it. Cancel changes nothing."
+msgstr "プリセット：上下で選び、Enter で使います。キャンセルでは何も変わりません。"
+
+msgid "The type of block whose presets the list after it shows: Up and Down choose it. Enter uses the preset selected in that list."
+msgstr "次のリストにプリセットを表示するブロックの種類：上下で選びます。Enter でそのリストで選択したプリセットを使います。"
 
 msgid "Browse TONE3000"
 msgstr "TONE3000 を参照"
@@ -2542,11 +3083,51 @@ msgstr "開いたブラウザーでサインインしてから、Namplivi に戻
 msgid "Asking TONE3000 for a code…"
 msgstr "TONE3000 にコードを要求しています…"
 
+msgid "Tuner"
+msgstr "チューナー"
+
+msgid "The tuner runs while this dialog is open and stops when it closes. It hears the guitar before the chain. Each setting is applied as soon as it changes and kept for the next time."
+msgstr "チューナーはこのダイアログが開いている間動作し、閉じると停止します。チェーンの前のギターを聞きます。各設定は変更するとすぐに適用され、次回のために保存されます。"
+
+#. TRANSLATORS: The tuner's read-only field: the note heard and how far it is.
+msgid "Note heard"
+msgstr "聞こえた音"
+
+msgid "&Say the note"
+msgstr "現在の音を読み上げる(&S)"
+
+msgid "Say &notes"
+msgstr "音ごとに読み上げる(&N)"
+
+msgid "Say the &deviation"
+msgstr "ずれを読み上げる(&D)"
+
+msgid "&Hear the chain"
+msgstr "チェーンを聞く(&H)"
+
+msgid "The note the tuner heard last and how far the guitar is from it, in cents: sharp is too high, flat too low."
+msgstr "チューナーが最後に聞いた音と、ギターがそこからどれだけずれているかをセントで示します。高い、または低い。"
+
+msgid "Says the note heard and its deviation now, even when Say notes is unchecked; without the deviation when Say the deviation is unchecked."
+msgstr "「音ごとに読み上げる」がオフでも、聞こえた音とそのずれを今すぐ読み上げます。「ずれを読み上げる」がオフのときは、ずれを除きます。"
+
+msgid "Checked, each new note the tuner takes is said."
+msgstr "オンにすると、チューナーが採用した新しい音をそのつど読み上げます。"
+
+msgid "Checked, the deviation is said with the note; unchecked, the name of the note alone. The field always shows both."
+msgstr "オンにすると、ずれを音と一緒に読み上げます。オフにすると、音の名前だけを読み上げます。フィールドには常に両方が表示されます。"
+
+msgid "Unchecked, the guitar is heard dry under the reference tone; checked, the chain is. The tuner always hears the guitar before the chain."
+msgstr "オフにすると、基準音の下でギターがエフェクトなしで聞こえます。オンにすると、チェーンが聞こえます。チューナーは常にチェーンの前のギターを聞きます。"
+
 msgid "Models folder: {0}."
 msgstr "モデルフォルダー: {0}。"
 
 msgid "Impulse responses folder: {0}."
 msgstr "インパルスレスポンスのフォルダー: {0}。"
+
+msgid "Presets folder: {0}."
+msgstr "プリセットのフォルダー: {0}。"
 
 msgid "Input mode of the plugin's instance: what it plays. Up and Down choose it."
 msgstr "プラグインのインスタンスの入力モード：何を再生するか。上方向キーと下方向キーで選びます。"
@@ -2604,9 +3185,6 @@ msgstr "音声チャンネル：{0}。"
 
 msgid "{0}."
 msgstr "{0}。"
-
-msgid "System mute shortcut: {0}."
-msgstr "システムのミュート用ショートカット：{0}。"
 
 msgid "Add a block"
 msgstr "ブロックの追加"
@@ -2666,6 +3244,12 @@ msgstr "情報のテキスト(&A)"
 msgid "Command help"
 msgstr "コマンドのヘルプ"
 
+msgid "Checked."
+msgstr "チェックされています。"
+
+msgid "Unchecked."
+msgstr "チェックされていません。"
+
 msgid "no reader available"
 msgstr "使用できるスクリーンリーダーがありません"
 
@@ -2686,6 +3270,9 @@ msgstr "入力モード"
 
 msgid "Block &name (1 to 120 characters)"
 msgstr "ブロックの名前（1～120 文字）(&N)"
+
+msgid "Preset &name (1 to 120 characters)"
+msgstr "プリセットの名前（1～120 文字）(&N)"
 
 msgid "The help just heard, followed by every command, to read again. Escape closes it."
 msgstr "いま読み上げたヘルプと、そのあとにすべてのコマンド。読み直すためのものです。Esc キーで閉じます。"
@@ -2752,6 +3339,21 @@ msgstr "IRの変換が数値範囲外です。"
 
 msgid "IR coefficient not finite."
 msgstr "IRの係数が有限ではありません。"
+
+msgid "Invalid modulation preparation."
+msgstr "モジュレーションの準備が無効です。"
+
+msgid "Unknown modulation parameter identifier."
+msgstr "不明なモジュレーションパラメーター識別子です。"
+
+msgid "Modulation memory of the plan over budget."
+msgstr "プランのモジュレーションメモリーが上限を超えています。"
+
+msgid "Memory of the modulations in flight over budget."
+msgstr "処理中のモジュレーションのメモリーが上限を超えています。"
+
+msgid "Modulation factory returned no processor or nonzero algorithmic latency."
+msgstr "モジュレーションのファクトリーがプロセッサーを返さないか、アルゴリズムのレイテンシーが0ではありません。"
 
 msgid "Invalid noise gate preparation."
 msgstr "ノイズゲートの準備が無効です。"
@@ -2825,8 +3427,8 @@ msgstr "トーンスタックの設定が範囲外です（0～10）。"
 msgid "Unknown parameter identifier."
 msgstr "不明なパラメーター識別子です。"
 
-msgid "Delay parameters out of range."
-msgstr "ディレイのパラメーターが範囲外です。"
+msgid "Delay parameters missing or invalid."
+msgstr "ディレイのパラメーターが不足しているか無効です。"
 
 msgid "Reverb parameters out of range."
 msgstr "リバーブのパラメーターが範囲外です。"
@@ -2842,6 +3444,9 @@ msgstr "ペダルコンプレッサーのパラメーターが範囲外です。
 
 msgid "Convolution parameters out of range."
 msgstr "畳み込みのパラメーターが範囲外です。"
+
+msgid "Modulation parameters missing or invalid."
+msgstr "モジュレーションパラメーターが不足しているか無効です。"
 
 msgid "NAM tone stack factory missing."
 msgstr "NAMトーンスタックのファクトリーがありません。"
@@ -2948,26 +3553,14 @@ msgstr "畳み込みブロックにIRがありません。"
 msgid "A block contains no children."
 msgstr "ブロックは子を持ちません。"
 
-msgid "Only a NAM block carries a NAM model."
-msgstr "NAMモデルを持てるのはNAMブロックだけです。"
-
-msgid "The chain's NAM files exceed the loading budget."
-msgstr "チェーンのNAMファイルが読み込みの上限を超えています。"
-
-msgid "The noise gate factory returned no processor or a nonzero latency."
-msgstr "ノイズゲートのファクトリーがプロセッサーを返さないか、レイテンシーが0ではありません。"
-
-msgid "The pedal compressor factory returned no processor or a nonzero latency."
-msgstr "ペダルコンプレッサーのファクトリーがプロセッサーを返さなかったか、ゼロ以外のレイテンシーを返しました。"
-
-msgid "An active block has no NAM model."
-msgstr "有効なブロックにNAMモデルがありません。"
-
 msgid "NAM model not found: {0}"
 msgstr "NAMモデルが見つかりません：{0}"
 
 msgid "NAM file empty or too large."
 msgstr "NAMファイルが空か大きすぎます。"
+
+msgid "The chain's NAM files exceed the loading budget."
+msgstr "チェーンのNAMファイルが読み込みの上限を超えています。"
 
 msgid "Incomplete NAM read."
 msgstr "NAMの読み取りが不完全です。"
@@ -3007,6 +3600,18 @@ msgstr "無音での準備の後、NAM出力が有限ではありません。"
 
 msgid "Allocations or releases after silent preparation: model refused for live use."
 msgstr "無音での準備の後に確保または解放がありました。モデルはライブ使用を拒否されました。"
+
+msgid "Only a NAM block or a delay carries a NAM model."
+msgstr "NAM モデルを持てるのは NAM ブロックかディレイだけです。"
+
+msgid "The noise gate factory returned no processor or a nonzero latency."
+msgstr "ノイズゲートのファクトリーがプロセッサーを返さないか、レイテンシーが0ではありません。"
+
+msgid "The pedal compressor factory returned no processor or a nonzero latency."
+msgstr "ペダルコンプレッサーのファクトリーがプロセッサーを返さなかったか、ゼロ以外のレイテンシーを返しました。"
+
+msgid "An active block has no NAM model."
+msgstr "有効なブロックにNAMモデルがありません。"
 
 msgid "Level metadata of the prepared model not finite."
 msgstr "準備したモデルのレベルのメタデータが有限ではありません。"
@@ -3077,6 +3682,15 @@ msgstr "ASIOドライバーが無効です。"
 msgid "Invalid mute state."
 msgstr "ミュートの状態が無効です。"
 
+msgid "Incompatible tuner settings size."
+msgstr "チューナー設定のサイズに互換性がありません。"
+
+msgid "Invalid tuner settings."
+msgstr "チューナーの設定が無効です。"
+
+msgid "Incompatible tuner reading size."
+msgstr "チューナーの読み取り値のサイズに互換性がありません。"
+
 msgid "Invalid suspension state."
 msgstr "一時停止の状態が無効です。"
 
@@ -3133,6 +3747,9 @@ msgstr "パラメーターが重複しています。"
 
 msgid "This change of delay mode needs a new plan."
 msgstr "このディレイのモード変更には新しいプランが必要です。"
+
+msgid "This change of modulation type needs a new plan."
+msgstr "このモジュレーションの種類の変更には新しいプランが必要です。"
 
 msgid "No IR prepared for this block."
 msgstr "このブロックに準備されたIRがありません。"

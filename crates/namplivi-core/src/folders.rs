@@ -1,5 +1,5 @@
-//! The user's folders, in `Documents\Namplivi`: the projects', the models folder and the impulse
-//! responses folder. A file dialog starts in the folder of the block's file or of the open project,
+//! The user's folders, in `Documents\Namplivi`: the projects', the models folder, the impulse
+//! responses folder and the presets folder. A file dialog starts in the folder of the block's file or of the open project,
 //! otherwise in the last folder a file of that type was chosen from, otherwise in the user's folder
 //! for that type. The model browser has no folder of its own: it starts in the last folder it
 //! read, otherwise in the models folder. The last folders and the two folders the user sets are in
@@ -44,14 +44,18 @@ impl Kind {
 
 const MODELS_SETTING: &str = "models_folder";
 const IMPULSE_RESPONSES_SETTING: &str = "impulse_responses_folder";
+const PRESETS_SETTING: &str = "presets_folder";
 
-/// The user's folder for each kind of file: the models folder and the impulse responses folder as
-/// the user set them, otherwise in `Documents\Namplivi`; the projects always there.
+/// The user's folder for each kind of file: the models folder, the impulse responses folder and
+/// the presets folder as the user set them, otherwise in `Documents\Namplivi`; the projects always
+/// there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserFolders {
     pub models: PathBuf,
     pub impulse_responses: PathBuf,
     pub projects: PathBuf,
+    /// One subfolder per type of block (`presets::folder_of`).
+    pub presets: PathBuf,
 }
 
 impl UserFolders {
@@ -62,6 +66,7 @@ impl UserFolders {
             models: root.join("Models"),
             impulse_responses: root.join("Impulse responses"),
             projects: root.join("Projects"),
+            presets: root.join("Presets"),
         }
     }
 
@@ -78,10 +83,12 @@ impl UserFolders {
             models: set(MODELS_SETTING).unwrap_or(defaults.models),
             impulse_responses: set(IMPULSE_RESPONSES_SETTING).unwrap_or(defaults.impulse_responses),
             projects: defaults.projects,
+            presets: set(PRESETS_SETTING).unwrap_or(defaults.presets),
         }
     }
 
-    /// Sets the models folder and the impulse responses folder in `settings`: a folder that is
+    /// Sets the models folder, the impulse responses folder and the presets folder in `settings`: a
+    /// folder that is
     /// the default one in `documents` is left unset, so that it follows the documents if the
     /// system moves them.
     pub fn write_to(&self, settings: &mut Settings, documents: &Path) {
@@ -98,6 +105,7 @@ impl UserFolders {
             IMPULSE_RESPONSES_SETTING,
             &value(&self.impulse_responses, &defaults.impulse_responses),
         );
+        settings.set_value(PRESETS_SETTING, &value(&self.presets, &defaults.presets));
     }
 
     pub fn of(&self, kind: Kind) -> &Path {
@@ -107,6 +115,14 @@ impl UserFolders {
             Kind::Project => &self.projects,
         }
     }
+}
+
+/// What the application says when the system did not open `folder` in its file manager.
+pub fn not_opened_text(folder: &Path) -> String {
+    crate::text::fill(
+        &crate::text::t("The folder {0} did not open."),
+        &[&folder.display().to_string()],
+    )
 }
 
 /// Forgets the last folder a file of `kind` was chosen from: the next dialog without a folder of

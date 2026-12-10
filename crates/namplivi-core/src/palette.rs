@@ -306,6 +306,8 @@ mod tests {
                 meter_open: false,
                 update: crate::updates::UpdateState::Idle,
                 features: None,
+                engine_missing: false,
+                presets: &[],
             };
             let registry = Registry::standard(2, Platform::Windows);
             let available = |id: CommandId| situation.available(id);

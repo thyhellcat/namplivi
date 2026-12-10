@@ -5,7 +5,12 @@
 mod add_dialog;
 mod app_log;
 mod audio_dialog;
+#[cfg(target_os = "macos")]
+mod chain_outline;
+#[cfg(not(target_os = "macos"))]
 mod chain_tree;
+#[cfg(target_os = "macos")]
+mod check_outline;
 mod compact_row;
 mod engine;
 mod engine_dll;
@@ -21,9 +26,11 @@ mod nam_meter;
 mod palette_dialog;
 mod parameter_pane;
 mod platform;
+mod preset_dialog;
 mod relabel;
 mod speech;
 mod tone3000_dialog;
+mod tuner_dialog;
 mod window;
 
 use std::cell::RefCell;

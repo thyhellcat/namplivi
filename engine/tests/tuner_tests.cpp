@@ -1,0 +1,433 @@
+// The tuner (tuner.h): the YIN estimate on known pitches, the note locked after its hysteresis,
+// the tone's pitch, layers and silence, the analysis thread end to end, and, in the workshop, the
+// measure on real guitar notes.
+#include "tuner.h"
+#include <chrono>
+#include <cmath>
+#include <complex>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+namespace {
+uint64_t checks=0;
+void check(bool good,const char* label) { ++checks;if(!good)throw std::runtime_error(label); }
+void near(double actual,double expected,double tolerance,const char* label) {
+    ++checks;
+    if(!std::isfinite(actual) || std::abs(actual-expected)>tolerance) {
+        std::fprintf(stderr,"%s: actual %.9g expected %.9g tolerance %.9g\n",label,actual,expected,tolerance);
+        throw std::runtime_error(label);
+    }
+}
+constexpr double Pi=3.141592653589793;
+
+// Stands in for a guitar string with a steady sum of the fundamental and two exact harmonics: it
+// has no attack, no decay and no inharmonicity, and no measure of a real string backs it. It checks
+// the estimate, the lock and the tone on a known frequency; the accuracy on real strings is the
+// recordings' check below.
+std::vector<float> note(double hz,double rate,int frames,double amplitude=.3) {
+    std::vector<float> out(frames);
+    for(int i=0;i<frames;++i) {
+        const double t=i/rate;
+        out[i]=float(amplitude*(std::sin(2*Pi*hz*t)+.5*std::sin(4*Pi*hz*t)+.25*std::sin(6*Pi*hz*t))/1.75);
+    }
+    return out;
+}
+
+double estimate(double hz,double rate) {
+    const int tauMax=int(std::ceil(rate/namplivi::tuner::Analysis::MinimumHz));
+    const int tauMin=std::max(2,int(std::floor(rate/namplivi::tuner::Analysis::MaximumHz)));
+    int size=2;while(size<tauMax*2)size*=2;
+    auto signal=note(hz,rate,size);
+    std::vector<float> scratch(tauMax+2);
+    return namplivi::tuner::yin(signal.data(),size,tauMin,tauMax,rate,scratch.data());
+}
+
+double cents(double a,double b) { return 1200*std::log2(a/b); }
+
+// The application's defaults (namplivi-core's tuner descriptors): the engine holds none.
+namplivi::tuner::Settings defaults() {
+    namplivi::tuner::Settings s;
+    s.wave=namplivi::tuner::Wave::Sawtooth;
+    s.referenceHz=440;s.thresholdCents=1;s.hysteresisMs=100;
+    s.toneDb=-6;s.baseDb=-12;s.octaveOneDb=-8;s.octaveTwoDb=-6;
+    return s;
+}
+
+// The fundamental of `x`, by counting upward zero crossings.
+double crossings(const std::vector<float>& x,double rate) {
+    int first=-1,last=-1,count=0;
+    for(size_t i=1;i<x.size();++i) if(x[i-1]<0 && x[i]>=0) { if(first<0)first=int(i);last=int(i);++count; }
+    return count>1 ? (count-1)*rate/(last-first) : 0;
+}
+
+void yinFindsTheGuitarsNotes() {
+    // Low E, A, D, G, B, high E, and the twelfth fret of high E, at the common rates.
+    for(double rate : {44100.0,48000.0,96000.0})
+        for(double hz : {82.41,110.0,146.83,196.0,246.94,329.63,659.26})
+            near(cents(estimate(hz,rate),hz),0,3,"YIN within 3 cents of the note played");
+    std::vector<float> silence(4096,0.f),scratch(1000);
+    check(namplivi::tuner::yin(silence.data(),2048,32,800,48000,scratch.data())==0,"silence has no pitch");
+}
+
+void aNoteLocksOnlyAfterItsHysteresis() {
+    namplivi::tuner::Tuner t;
+    auto s=defaults();s.hysteresisMs=100;t.configure(s);
+    t.hear(110,0);
+    check(!t.read().locked,"nothing locked at the first estimate");
+    t.hear(110,60);
+    check(!t.read().locked,"nothing locked before the hysteresis");
+    t.hear(110,100);
+    auto r=t.read();
+    check(r.locked && r.note==45 && r.locks==1,"A2 locked once the hysteresis passed");
+    near(r.cents,0,1e-9,"A2 heard in tune");
+    // Five cents sharp: the same note, its distance said.
+    t.hear(110*std::pow(2.0,5/1200.0),120);
+    r=t.read();
+    check(r.note==45 && r.locks==1,"a sharp A2 is still A2");
+    near(r.cents,5,1e-6,"five cents sharp");
+    // A brief slip to B2 changes nothing; a held one locks it.
+    t.hear(123.47,130);t.hear(110,150);
+    check(t.read().note==45,"a slip shorter than the hysteresis is ignored");
+    t.hear(123.47,200);t.hear(123.47,300);
+    r=t.read();
+    check(r.note==47 && r.locks==2,"B2 locked once held");
+    // Silence keeps the last note.
+    t.hear(0,400);
+    check(t.read().note==47,"silence keeps the note locked");
+}
+
+void theReferencePitchMovesTheNotes() {
+    namplivi::tuner::Tuner t;
+    auto s=defaults();s.referenceHz=432;s.hysteresisMs=50;t.configure(s);
+    t.hear(432,0);t.hear(432,50);
+    auto r=t.read();
+    check(r.note==69,"432 Hz is A4 with A4 at 432 Hz");
+    near(r.cents,0,1e-9,"and in tune");
+}
+
+std::vector<float> renderTone(namplivi::tuner::Tuner& t,const std::vector<float>& input,double rate) {
+    std::vector<float> tone(input.size());
+    for(size_t at=0;at<input.size();at+=256) {
+        const int n=int(std::min<size_t>(256,input.size()-at));
+        t.render(input.data()+at,tone.data()+at,n);
+    }
+    (void)rate;
+    return tone;
+}
+
+void theToneSoundsTheLockedNoteWhileTheInputPlays() {
+    const double rate=48000;
+    namplivi::tuner::Tuner t;t.prepare(rate);
+    auto s=defaults();s.wave=namplivi::tuner::Wave::Sine;s.toneDb=0;s.baseDb=-12;s.octaveOneDb=-60;s.octaveTwoDb=-60;
+    t.configure(s);
+    // Before a lock, silence.
+    auto input=note(110,rate,4800);
+    auto tone=renderTone(t,input,rate);
+    float peak=0;for(float x : tone)peak=std::max(peak,std::abs(x));
+    check(peak==0,"no tone before a note is locked");
+    // Locked on A2, out of tune by 40 cents: the base tone at the note itself, at its level.
+    t.hear(110*std::pow(2.0,40/1200.0),0);t.hear(110*std::pow(2.0,40/1200.0),100);
+    tone=renderTone(t,note(110,rate,48000),rate);
+    std::vector<float> settled(tone.begin()+24000,tone.end());
+    near(cents(crossings(settled,rate),110),0,2,"the tone is at A2, not at the input's pitch");
+    peak=0;for(float x : settled)peak=std::max(peak,std::abs(x));
+    near(peak,std::pow(10.0,-12/20.0),.01,"the base layer at -12 dB");
+    // Silence in: the tone fades out.
+    tone=renderTone(t,std::vector<float>(48000,0.f),rate);
+    peak=0;for(size_t i=24000;i<tone.size();++i)peak=std::max(peak,std::abs(tone[i]));
+    check(peak<1e-4,"no tone without input");
+}
+
+void theOctavesComeInAsTheNoteComesInTune() {
+    const double rate=48000;
+    namplivi::tuner::Tuner t;t.prepare(rate);
+    auto s=defaults();s.wave=namplivi::tuner::Wave::Sine;s.toneDb=0;s.baseDb=-60;s.octaveOneDb=-6;s.octaveTwoDb=-60;s.thresholdCents=6;
+    t.configure(s);
+    auto level=[&](double off) {
+        t.hear(110*std::pow(2.0,off/1200.0),0);t.hear(110*std::pow(2.0,off/1200.0),1000);
+        auto tone=renderTone(t,note(110,rate,48000),rate);
+        float peak=0;for(size_t i=36000;i<tone.size();++i)peak=std::max(peak,std::abs(tone[i]));
+        return double(peak);
+    };
+    const double far=level(49),closer=level(24),tuned=level(0);
+    check(far<.01,"49 cents away: no first octave (beyond eight thresholds)");
+    check(closer>far && closer<tuned,"the first octave grows as the note comes closer");
+    near(tuned,std::pow(10.0,-6/20.0),.01,"in tune: the first octave at its level");
+}
+
+void anUnconfiguredTunerIsSilentAndDeaf() {
+    namplivi::tuner::Tuner t;t.prepare(48000);
+    t.hear(110,0);t.hear(110,1000);
+    check(!t.read().locked,"no note locked before the settings arrive");
+    auto tone=renderTone(t,note(110,48000,4800),48000);
+    for(float x : tone) check(x==0,"no tone before the settings arrive");
+}
+
+void unplayableSettingsAreRefused() {
+    check(namplivi::tuner::playable(defaults()),"the application's defaults play");
+    auto s=defaults();s.referenceHz=std::nan("");
+    check(!namplivi::tuner::playable(s),"a reference that is not a number");
+    s=defaults();s.toneDb=INFINITY;
+    check(!namplivi::tuner::playable(s),"an infinite level");
+    s=defaults();s.referenceHz=0;
+    check(!namplivi::tuner::playable(s),"a reference of zero");
+    s=defaults();s.thresholdCents=0;
+    check(!namplivi::tuner::playable(s),"a threshold of zero");
+}
+
+// The audio thread writes far faster than the analysis reads, coming round the ring while a
+// batch is copied: the reader drops that batch and still locks the note; under
+// ThreadSanitizer, no race is reported.
+void theRingStaysSafeWhenTheWriterComesRound() {
+    const double rate=48000;
+    namplivi::tuner::Tuner t;t.prepare(rate);
+    auto s=defaults();s.hysteresisMs=50;t.configure(s);
+    t.enable(true);
+    auto input=note(110,rate,int(rate));
+    std::vector<float> tone(256);
+    const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+    while(!t.read().locked && std::chrono::steady_clock::now()<until)
+        for(size_t at=0;at+256<=input.size();at+=256) t.render(input.data()+at,tone.data(),256);
+    t.enable(false);
+    const auto r=t.read();
+    check(r.locked && r.note==45,"A2 locked while the writer laps the reader");
+    near(r.cents,0,3,"A2 in tune");
+}
+
+void theAnalysisThreadHearsTheInput() {
+    const double rate=48000;
+    namplivi::tuner::Tuner t;t.prepare(rate);
+    auto s=defaults();s.hysteresisMs=50;t.configure(s);
+    t.enable(true);
+    auto input=note(196,rate,int(rate)); // G3 for a second, at the device's pace.
+    std::vector<float> tone(256);
+    for(size_t at=0;at+256<=input.size();at+=256) {
+        t.render(input.data()+at,tone.data(),256);
+        std::this_thread::sleep_for(std::chrono::microseconds(5333));
+    }
+    t.enable(false);
+    const auto r=t.read();
+    check(r.locked && r.note==55,"G3 heard and locked by the analysis thread");
+    near(r.cents,0,3,"G3 in tune");
+    // Off and on again: nothing heard yet.
+    t.enable(true);
+    check(!t.read().locked,"a new start forgets the last note");
+    t.enable(false);
+}
+
+// The reference pitch of a recorded note: the frequency of its first partial over given samples,
+// measured apart from the tuner. The signal is shifted down by the note's nominal frequency, so
+// that the first partial sits near 0 Hz, then averaged three times over one nominal period, which
+// removes the other partials; the slope of the unwrapped phase over the samples, fitted by least
+// squares, is the first partial's distance from the nominal frequency.
+class FirstPartial {
+public:
+    FirstPartial(const std::vector<float>& x,double nominal,double rate) : nominal(nominal),rate(rate),z(x.size()) {
+        for(size_t i=0;i<x.size();++i) z[i]=double(x[i])*std::polar(1.0,-2*Pi*nominal*double(i)/rate);
+        const size_t period=size_t(std::lround(rate/nominal));
+        std::vector<std::complex<double>> trailing(z.size());
+        for(int pass=0;pass<3;++pass) {
+            std::complex<double> sum=0;
+            for(size_t i=0;i<z.size();++i) {
+                sum+=z[i];
+                if(i>=period) sum-=z[i-period];
+                trailing[i]=sum/double(period);
+            }
+            // The mean ending half a period later is the one centred on i.
+            for(size_t i=0;i<z.size();++i) z[i]=trailing[std::min(z.size()-1,i+period/2)];
+        }
+    }
+    // Over the samples [from, to).
+    double hz(size_t from,size_t to) const {
+        double previous=0,unwrap=0,n=0,sx=0,sy=0,sxx=0,sxy=0;
+        for(size_t i=from;i<to;++i) {
+            const double phase=std::arg(z[i]);
+            if(i>from) { if(phase-previous>Pi)unwrap-=2*Pi;else if(phase-previous<-Pi)unwrap+=2*Pi; }
+            previous=phase;
+            const double x=double(i-from),y=phase+unwrap;
+            n+=1;sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;
+        }
+        return nominal+(n*sxy-sx*sy)/(n*sxx-sx*sx)*rate/(2*Pi);
+    }
+private:
+    double nominal,rate;
+    std::vector<std::complex<double>> z;
+};
+
+// The reference on a known stretched note: the low E's first partial 7 cents above its nominal
+// frequency, its upper partials sharper still as a wound string's are, and its level decaying.
+void theReferenceFindsTheFirstPartial() {
+    const double rate=44100,nominal=82.41,first=nominal*std::pow(2.0,7/1200.0);
+    std::vector<float> x(static_cast<size_t>(rate));
+    for(size_t i=0;i<x.size();++i) {
+        const double t=double(i)/rate;
+        double v=0;
+        for(int k=1;k<=12;++k) v+=std::sin(2*Pi*first*k*std::sqrt((1+.0002*k*k)/1.0002)*t)/k;
+        x[i]=float(.3*std::exp(-t)*v);
+    }
+    const FirstPartial reference(x,nominal,rate);
+    near(cents(reference.hz(11025,11025+8192),first),0,.02,"the reference finds the first partial");
+}
+
+#ifdef NAMPLIVI_TUNER_RECORDINGS
+// A recording of IDMT-SMT-Guitar, mono 16-bit PCM, with its annotation's MIDI pitch and onset.
+struct Recording {
+    std::string name;
+    double rate=0,onset=0;
+    int pitch=0;
+    std::vector<float> samples;
+};
+
+double annotation(const std::string& xml,const std::string& tag) {
+    const auto at=xml.find("<"+tag+">");
+    check(at!=std::string::npos,"annotation tag missing");
+    return std::stod(xml.substr(at+tag.size()+2));
+}
+
+Recording load(const std::filesystem::path& wav) {
+    Recording r;r.name=wav.parent_path().filename().string()+"/"+wav.filename().string();
+    std::ifstream file(wav,std::ios::binary);
+    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});
+    auto u16=[&](size_t i) { return uint32_t(bytes[i])|uint32_t(bytes[i+1])<<8; };
+    auto u32=[&](size_t i) { return u16(i)|u16(i+2)<<16; };
+    check(bytes.size()>12 && std::string(bytes.begin(),bytes.begin()+4)=="RIFF","a WAV file");
+    for(size_t at=12;at+8<=bytes.size();) {
+        const std::string id(bytes.begin()+long(at),bytes.begin()+long(at)+4);
+        const uint32_t size=u32(at+4);
+        if(id=="fmt ") {
+            check(u16(at+8)==1 && u16(at+10)==1 && u16(at+22)==16,"mono 16-bit PCM");
+            r.rate=u32(at+12);
+        } else if(id=="data") {
+            for(size_t i=0;i+1<size;i+=2) r.samples.push_back(float(int16_t(uint16_t(u16(at+8+i))))/32768.f);
+        }
+        at+=8+size+(size&1);
+    }
+    auto xmlPath=wav;xmlPath.replace_extension(".xml");
+    std::ifstream xmlFile(xmlPath);
+    const std::string xml((std::istreambuf_iterator<char>(xmlFile)),{});
+    r.pitch=int(annotation(xml,"pitch"));r.onset=annotation(xml,"onsetSec");
+    check(r.rate>0 && !r.samples.empty(),"a recording with samples");
+    return r;
+}
+
+const std::vector<Recording>& recordings() {
+    static const std::vector<Recording> all=[] {
+        std::vector<std::filesystem::path> paths;
+        for(const auto& entry : std::filesystem::recursive_directory_iterator(NAMPLIVI_TUNER_RECORDINGS))
+            if(entry.path().extension()==".wav") paths.push_back(entry.path());
+        std::sort(paths.begin(),paths.end());
+        std::vector<Recording> out;
+        for(const auto& p : paths) out.push_back(load(p));
+        return out;
+    }();
+    // Four pickup settings on two guitars, each with six open strings and six twelfth frets.
+    check(all.size()==48,"the 48 recorded notes");
+    return all;
+}
+
+// What the tuner reads, measure after measure, from `samples` heard in device-sized blocks.
+struct Measure {
+    namplivi::tuner::Estimate estimate;
+    namplivi::tuner::Reading reading;
+};
+std::vector<Measure> measures(const std::vector<float>& samples,double rate) {
+    namplivi::tuner::Tuner t;t.configure(defaults());
+    namplivi::tuner::Analysis a;a.prepare(rate);
+    std::vector<Measure> out;
+    for(size_t at=0;at<samples.size();at+=256) {
+        const int n=int(std::min<size_t>(256,samples.size()-at));
+        a.hear(samples.data()+at,n,[&](const namplivi::tuner::Estimate& e) {
+            t.hear(e.hz,e.ms,e.steady);
+            out.push_back({e,t.read()});
+        });
+    }
+    return out;
+}
+
+// Every measure taken once the note is locked is within 1 cent of the first partial over the
+// samples it measured; a held reading moves less than 1 cent from one measure to the next. Where
+// the first partial falls away the reading is kept, and the measure after it, compared with the
+// first partial like any other, is not a step: the string's pitch moved meanwhile.
+void theTunerIsRightToOneCentOnRealGuitars() {
+    double worst=0,worstStep=0;
+    std::string worstName,worstStepName;
+    int kept=0,total=0;
+    for(const auto& r : recordings()) {
+        const double nominal=440*std::pow(2.0,(r.pitch-69)/12.0);
+        const FirstPartial reference(r.samples,nominal,r.rate);
+        double previous=0;
+        bool follows=false;
+        int compared=0;
+        for(const auto& m : measures(r.samples,r.rate)) {
+            if(!m.reading.locked || m.estimate.hz<=0) { follows=false;continue; }
+            check(m.reading.note==r.pitch,"the recorded note is the one locked");
+            ++total;
+            if(!m.estimate.steady) { ++kept;follows=false;continue; }
+            const double heard=cents(m.reading.frequency,reference.hz(m.estimate.end-uint64_t(m.estimate.span),m.estimate.end));
+            if(std::abs(heard)>worst) { worst=std::abs(heard);worstName=r.name; }
+            const double now=cents(m.reading.frequency,nominal);
+            if(follows && std::abs(now-previous)>worstStep) { worstStep=std::abs(now-previous);worstStepName=r.name; }
+            previous=now;follows=true;++compared;
+        }
+        check(compared>0,"the recorded note is measured");
+    }
+    std::printf("tuner_tests: worst distance from the first partial %.3f cents (%s), worst step %.3f cents (%s),"
+        " %d of %d measures kept the reading\n",worst,worstName.c_str(),worstStep,worstStepName.c_str(),kept,total);
+    near(worst,0,1,"every measure within 1 cent of the first partial");
+    near(worstStep,0,1,"a held reading moves less than 1 cent from one measure to the next");
+}
+
+// An open string, then its twelfth fret: the new note is locked once it has held for the hold
+// set, counted from the moment one analysis window has heard it, to the next estimate.
+void aNewNoteLocksWithinTheHold() {
+    auto find=[](const std::string& name) -> const Recording& {
+        for(const auto& r : recordings()) if(r.name.find(name)!=std::string::npos) return r;
+        throw std::runtime_error("recording missing: "+name);
+    };
+    for(const auto& [open,fret] : {std::pair{"G53-45200-1111-00014","G53-57212-1111-00026"},
+                                   std::pair{"G53-40100-1111-235","G53-52112-1111-247"}}) {
+        const auto& a=find(open);const auto& b=find(fret);
+        std::vector<float> both(a.samples.begin(),a.samples.begin()+long(a.rate*1.2));
+        const size_t start=both.size();
+        both.insert(both.end(),b.samples.begin(),b.samples.end());
+        const double onsetMs=(double(start)/a.rate+b.onset)*1000;
+        namplivi::tuner::Analysis analysis;analysis.prepare(a.rate);
+        const double windowMs=1000.0*analysis.window()/a.rate,hopMs=1000.0*analysis.every()/a.rate;
+        double lockedMs=-1;
+        for(const auto& m : measures(both,a.rate))
+            if(lockedMs<0 && m.reading.locked && m.reading.note==b.pitch) lockedMs=m.estimate.ms;
+        check(lockedMs>onsetMs,"the twelfth fret is locked after it is played");
+        check(lockedMs-onsetMs<=defaults().hysteresisMs+windowMs+hopMs,"locked within the hold once a window heard it");
+    }
+}
+#endif
+}
+
+int main() {
+    try {
+        yinFindsTheGuitarsNotes();
+        aNoteLocksOnlyAfterItsHysteresis();
+        theReferencePitchMovesTheNotes();
+        theToneSoundsTheLockedNoteWhileTheInputPlays();
+        theOctavesComeInAsTheNoteComesInTune();
+        anUnconfiguredTunerIsSilentAndDeaf();
+        unplayableSettingsAreRefused();
+        theRingStaysSafeWhenTheWriterComesRound();
+        theAnalysisThreadHearsTheInput();
+        theReferenceFindsTheFirstPartial();
+#ifdef NAMPLIVI_TUNER_RECORDINGS
+        theTunerIsRightToOneCentOnRealGuitars();
+        aNewNoteLocksWithinTheHold();
+#endif
+    } catch(const std::exception& e) {
+        std::fprintf(stderr,"FAIL: %s\n",e.what());
+        return 1;
+    }
+    std::printf("tuner_tests: %llu checks passed\n",static_cast<unsigned long long>(checks));
+    return 0;
+}

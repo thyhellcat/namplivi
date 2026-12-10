@@ -21,6 +21,9 @@ msgstr "Codice sorgente: {0}"
 msgid "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate is a port of the TONE3000 plugin's."
 msgstr "TONE3000 è il servizio in cui Namplivi trova e scarica i suoni; il noise gate è un porting di quello del plugin TONE3000."
 
+msgid "Contributed by {0} ({1}): the Mac build; the tuner, from Chooner, a project of the same author ({2}); the delay's tempo sync, repeat equaliser and loop model; the modulation block."
+msgstr "Contributi di {0} ({1}): la versione per Mac; l’accordatore, da Chooner, un progetto dello stesso autore ({2}); la sincronizzazione all’andamento, l’equalizzatore degli echi e il modello di loop del delay; il blocco di modulazione."
+
 #. TRANSLATORS: {0} and {1} are file names.
 msgid "Licence texts: {0} and {1}, in Namplivi's folder and in its plugin."
 msgstr "Testi delle licenze: {0} e {1}, nella cartella di Namplivi e nel suo plugin."
@@ -208,6 +211,9 @@ msgstr "In attesa del ritorno del dispositivo audio."
 msgid "Waiting for the audio driver to come back."
 msgstr "In attesa del ritorno del driver audio."
 
+msgid "System mute shortcut: {0}."
+msgstr "Scelta rapida di sistema per il silenziamento: {0}."
+
 msgid "Audio driver reset; settings unchanged."
 msgstr "Driver audio reimpostato; impostazioni invariate."
 
@@ -223,6 +229,12 @@ msgstr "Questo blocco non è un blocco NAM."
 msgid "This block has no impulse response."
 msgstr "Questo blocco non ha una risposta all’impulso."
 
+msgid "This block is not a delay."
+msgstr "Questo blocco non è un delay."
+
+msgid "This delay has no loop model."
+msgstr "Questo delay non ha un modello di loop."
+
 msgid "Select a lane of a parallel section."
 msgstr "Seleziona un percorso di una sezione parallela."
 
@@ -235,6 +247,18 @@ msgstr "Una ricerca di aggiornamenti è già in corso."
 msgid "This copy of Namplivi does not look for updates."
 msgstr "Questa copia di Namplivi non cerca aggiornamenti."
 
+msgid "The audio engine cannot run the tuner."
+msgstr "Il motore audio non può eseguire l’accordatore."
+
+msgid "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
+msgstr "Il plugin di questa scheda non può eseguire l’accordatore: installate il plugin e l’applicazione alla stessa versione."
+
+msgid "There is no preset for this type of block."
+msgstr "Non c’è nessun preset per questo tipo di blocco."
+
+msgid "There is no preset to add."
+msgstr "Non c’è nessun preset da aggiungere."
+
 msgid "NAM"
 msgstr "NAM"
 
@@ -246,6 +270,9 @@ msgstr "Delay"
 
 msgid "Reverb"
 msgstr "Riverbero"
+
+msgid "Modulation"
+msgstr "Modulazione"
 
 msgid "Compressor"
 msgstr "Compressore"
@@ -383,6 +410,9 @@ msgstr "{0} o {1}"
 
 msgid "{0} opens the list."
 msgstr "{0} apre l’elenco."
+
+msgid "The folder {0} did not open."
+msgstr "La cartella {0} non si è aperta."
 
 msgid "Block {0}, of type {1}."
 msgstr "Blocco {0}, di tipo {1}."
@@ -697,6 +727,9 @@ msgstr "Dimensione unica"
 msgid "{0},{1}"
 msgstr "{0}.{1}"
 
+msgid "Loop model removed."
+msgstr "Modello di loop rimosso."
+
 msgid "Declared sample rate: {0} Hz."
 msgstr "Frequenza di campionamento dichiarata: {0} Hz."
 
@@ -760,8 +793,17 @@ msgstr "decibel fondo scala"
 msgid "milliseconds"
 msgstr "millisecondi"
 
+msgid "hertz"
+msgstr "hertz"
+
+msgid "beats per minute"
+msgstr "battiti al minuto"
+
 msgid "percent"
 msgstr "percento"
+
+msgid "cents"
+msgstr "cent"
 
 msgid "Sets the lane's level in the mix of its parallel section."
 msgstr "Regola il livello del percorso nel missaggio della sua sezione parallela."
@@ -814,6 +856,51 @@ msgstr "In Sfasamento, regola quanto più tardi arriva l’eco di un lato rispet
 msgid "In Offset, makes the echo on the right come first instead of the one on the left."
 msgstr "In Sfasamento, fa arrivare per primo l’eco di destra invece di quello di sinistra."
 
+msgid "Sets the delay's mode, time and EQ at once, for a known sound: touching one of them makes it Custom settings again."
+msgstr "Imposta in una volta modalità, tempo ed equalizzatore del delay, per un suono noto: toccarne uno lo riporta a Personalizzato."
+
+msgid "Makes the time a note value at the tempo: the music software's when the delay plays in it, otherwise the delay's own."
+msgstr "Rende il tempo un valore di nota all'andamento: quello del software musicale quando il delay suona al suo interno, altrimenti il suo."
+
+msgid "Chooses the note value the echoes follow, synced to the tempo."
+msgstr "Sceglie il valore di nota che seguono gli echi, sincronizzati all'andamento."
+
+msgid "Sets the tempo the synced echoes follow when no music software gives its own."
+msgstr "Imposta l'andamento che seguono gli echi sincronizzati quando nessun software musicale dà il suo."
+
+msgid "Removes the low frequencies under this one from the echoes, a little more at each repeat; at 20 Hz it is off."
+msgstr "Toglie dagli echi le frequenze basse sotto questa, un po' di più a ogni ripetizione; a 20 Hz è spento."
+
+msgid "Removes the high frequencies over this one from the echoes, a little more at each repeat, as on a tape or an analog delay; at 20000 Hz it is off."
+msgstr "Toglie dagli echi le frequenze alte sopra questa, un po' di più a ogni ripetizione, come un nastro o un delay analogico; a 20000 Hz è spento."
+
+msgid "Sets where the echoes' low shelf starts: it acts under this frequency."
+msgstr "Imposta dove inizia lo shelf basso degli echi: agisce sotto questa frequenza."
+
+msgid "Raises or lowers the echoes' low frequencies, again at each repeat; at 0 dB it is off."
+msgstr "Alza o abbassa i bassi degli echi, di nuovo a ogni ripetizione; a 0 dB è spento."
+
+msgid "Sets the center of the echoes' middle band."
+msgstr "Imposta il centro della banda media degli echi."
+
+msgid "Raises or lowers the echoes' middle frequencies, again at each repeat; at 0 dB it is off."
+msgstr "Alza o abbassa i medi degli echi, di nuovo a ogni ripetizione; a 0 dB è spento."
+
+msgid "Sets how narrow the middle band is: low is wide and gentle, high is narrow."
+msgstr "Imposta quanto è stretta la banda media: basso è larga e dolce, alto stretta."
+
+msgid "Sets where the echoes' high shelf starts: it acts over this frequency."
+msgstr "Imposta dove inizia lo shelf alto degli echi: agisce sopra questa frequenza."
+
+msgid "Raises or lowers the echoes' high frequencies, again at each repeat; at 0 dB it is off."
+msgstr "Alza o abbassa gli alti degli echi, di nuovo a ogni ripetizione; a 0 dB è spento."
+
+msgid "Sets how hard the echoes drive the delay's loop model, a NAM model they pass through at each repeat: the more, the more it saturates."
+msgstr "Imposta quanto gli echi spingono il modello di loop del delay, un modello NAM che attraversano a ogni ripetizione: più è alto, più satura."
+
+msgid "Raises or lowers the echoes after the loop model, which already plays them back at the level they went in."
+msgstr "Alza o abbassa gli echi dopo il modello di loop, che li restituisce già al livello con cui sono entrati."
+
 msgid "Chooses the character of the reverb: digital, a room, a plate or a spring."
 msgstr "Sceglie il carattere del riverbero: digitale, una stanza, una piastra o una molla."
 
@@ -828,6 +915,39 @@ msgstr "Regola l’equilibrio tra il suono originale e il riverbero."
 
 msgid "Sets how far the reverb spreads to the left and right: at the minimum it stays in the centre; the original sound does not move."
 msgstr "Regola quanto il riverbero si allarga a sinistra e a destra: al minimo resta al centro; il suono originale non si sposta."
+
+msgid "Chooses the effect: chorus, three-voice chorus, flanger, phaser, vibrato, or an optical, bias or harmonic tremolo; the settings that act change with it."
+msgstr "Sceglie l’effetto: chorus, chorus a tre voci, flanger, phaser, vibrato, oppure un tremolo ottico, a polarizzazione o armonico; le impostazioni che agiscono cambiano con esso."
+
+msgid "Sets how fast the effect sweeps, in cycles per second."
+msgstr "Regola la velocità dell’oscillazione dell’effetto, in cicli al secondo."
+
+msgid "Sets how far the effect sweeps: at the minimum it stays still."
+msgstr "Regola l’ampiezza dell’oscillazione dell’effetto: al minimo resta fermo."
+
+msgid "Sets the balance between the original sound and the effect's: at the minimum the original alone."
+msgstr "Regola l’equilibrio tra il suono originale e quello dell’effetto: al minimo solo l’originale."
+
+msgid "Sets how much of the flanger's or phaser's sound comes back into it, below 0 upside down: the more, the sharper its ring."
+msgstr "Regola quanto del suono del flanger o del phaser rientra in esso, invertito sotto 0: più è alto, più risuona."
+
+msgid "Sets the flanger's delay at the middle of its sweep: short is high and metallic, long is low and hollow."
+msgstr "Regola il ritardo del flanger al centro della sua oscillazione: breve è acuto e metallico, lungo è grave e cavo."
+
+msgid "Chooses how many stages the phaser has: more stages, more notches and a thicker sweep."
+msgstr "Sceglie quanti stadi ha il phaser: più stadi, più notch e un’oscillazione più densa."
+
+msgid "Sets how far apart the chorus's voices sit to the left and right: at the minimum they meet in the middle."
+msgstr "Regola la distanza tra le voci del chorus a sinistra e a destra: al minimo si incontrano al centro."
+
+msgid "Sets how worn the circuit is: the more, the darker and noisier its delay, and the more its sweep and its parts wander; at 0 it is clean."
+msgstr "Regola l’usura del circuito: più è alta, più il suo ritardo è scuro e rumoroso e più la sua oscillazione e i suoi componenti derivano; a 0 è pulito."
+
+msgid "Sets how hard the sound drives the circuit: the more, the more it saturates, at about the same level."
+msgstr "Regola quanto forte il suono spinge il circuito: più è alto, più satura, a un livello simile."
+
+msgid "Sets how much the circuit squashes the sound before its delay and expands it after: the more, the more the effect breathes and its hiss rises and falls with the playing."
+msgstr "Regola quanto il circuito comprime il suono prima del suo ritardo e lo espande dopo: più è alto, più l’effetto respira e il suo fruscio sale e scende con l’esecuzione."
 
 msgid "Chooses between a pedal compressor, with a few simple settings, and a studio compressor, with all of them; the settings that follow change with it, and each type keeps its values."
 msgstr "Sceglie tra un compressore a pedale, con poche impostazioni semplici, e un compressore da studio, con tutte le impostazioni; le impostazioni che seguono cambiano con esso, e ogni tipo conserva i suoi valori."
@@ -898,6 +1018,30 @@ msgstr "Ritarda il suono del percorso, per spostarlo rispetto agli altri percors
 msgid "Delays the faster lanes so that all the lanes of the section stay in time with each other."
 msgstr "Ritarda i percorsi più rapidi perché tutti i percorsi della sezione restino a tempo tra loro."
 
+msgid "Chooses the waveform of the tuner's reference tone."
+msgstr "Sceglie la forma d’onda del tono di riferimento dell’accordatore."
+
+msgid "Sets the frequency of A4 that the tuner counts the notes from."
+msgstr "Imposta la frequenza del La 4 da cui l’accordatore conta le note."
+
+msgid "Sets how close to its note the guitar must be for the tuner to call it in tune: within it, the tone two octaves up is heard whole."
+msgstr "Imposta quanto la chitarra deve essere vicina alla sua nota perché l’accordatore la consideri intonata: entro questo margine, il tono due ottave sopra si sente per intero."
+
+msgid "Sets how long a new note must hold before the tuner takes it, so that the attack of a note does not move it."
+msgstr "Imposta quanto a lungo una nuova nota deve durare prima che l’accordatore la prenda, perché l’attacco di una nota non lo sposti."
+
+msgid "Sets the level of the whole reference tone."
+msgstr "Imposta il livello dell’intero tono di riferimento."
+
+msgid "Sets the level of the reference tone at the note itself."
+msgstr "Imposta il livello del tono di riferimento sulla nota stessa."
+
+msgid "Sets the level of the octave above the note, which comes in as the guitar gets closer to it."
+msgstr "Imposta il livello dell’ottava sopra la nota, che entra man mano che la chitarra si avvicina."
+
+msgid "Sets the level of the note two octaves above, which comes in once the guitar is nearly in tune."
+msgstr "Imposta il livello della seconda ottava sopra la nota, che entra quando la chitarra è quasi intonata."
+
 #. TRANSLATORS: A model of a tone: {0} is its name, {1} its NAM size, such as
 #. "standard" or "lite", as TONE3000 gives it.
 #. TRANSLATORS: A row of the list of tones for a tone on the disk: {0} is its row, {1}
@@ -949,6 +1093,52 @@ msgstr "Scarto"
 msgid "Right side ahead"
 msgstr "Destra in anticipo"
 
+#. TRANSLATORS: Whether a delay's time follows the tempo, as a note value.
+msgid "Sync to tempo"
+msgstr "Sincronizza all'andamento"
+
+#. TRANSLATORS: The note value a delay synced to the tempo plays: quarter, dotted eighth…
+msgid "Note value"
+msgstr "Valore di nota"
+
+msgid "Tempo"
+msgstr "Andamento"
+
+msgid "Repeats low cut"
+msgstr "Taglio basso delle ripetizioni"
+
+msgid "Repeats high cut"
+msgstr "Taglio alto delle ripetizioni"
+
+msgid "Low shelf frequency"
+msgstr "Frequenza dello shelf basso"
+
+msgid "Low shelf gain"
+msgstr "Guadagno dello shelf basso"
+
+msgid "Middle band frequency"
+msgstr "Frequenza della banda media"
+
+msgid "Middle band gain"
+msgstr "Guadagno della banda media"
+
+#. TRANSLATORS: How narrow the delay EQ's middle band is: the more, the narrower.
+msgid "Middle band width (Q)"
+msgstr "Larghezza della banda media (Q)"
+
+msgid "High shelf frequency"
+msgstr "Frequenza dello shelf alto"
+
+msgid "High shelf gain"
+msgstr "Guadagno dello shelf alto"
+
+#. TRANSLATORS: How hard a delay drives the NAM model its repeats pass through.
+msgid "Loop model drive"
+msgstr "Spinta del modello di loop"
+
+msgid "Loop model level"
+msgstr "Livello del modello di loop"
+
 msgid "Decay"
 msgstr "Decadimento"
 
@@ -961,9 +1151,39 @@ msgid "Width"
 msgstr "Larghezza"
 
 #. TRANSLATORS: The kind of a reverb block (Digital, Room, Plate or Spring), of a boost
-#. (Clean, Treble or Middle), or of a compressor (Pedal or Studio).
+#. (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
+#. (Chorus, Phaser, Tremolo...).
 msgid "Type"
 msgstr "Tipo"
+
+#. TRANSLATORS: How fast a modulation sweeps, in hertz.
+msgid "Rate"
+msgstr "Velocità"
+
+#. TRANSLATORS: How far a modulation sweeps, in percent.
+msgid "Depth"
+msgstr "Profondità"
+
+#. TRANSLATORS: A flanger's own delay, which a pedal sets by a knob named "Manual".
+msgid "Manual"
+msgstr "Manual"
+
+#. TRANSLATORS: How many all-pass stages a phaser has: 4, 6, 8 or 12.
+msgid "Stages"
+msgstr "Stadi"
+
+#. TRANSLATORS: How worn a vintage circuit sounds: darker, noisier, its parts drifting.
+msgid "Age"
+msgstr "Età"
+
+#. TRANSLATORS: How hard the sound drives a circuit into saturation.
+msgid "Drive"
+msgstr "Drive"
+
+#. TRANSLATORS: A compander squashes the sound before a delay chip and expands it
+#. after, as analog chorus and flanger pedals do.
+msgid "Compander"
+msgstr "Compander"
 
 #. TRANSLATORS: The compressor's list of profiles: Custom settings, Light, Sustain, Squash, Limiter.
 msgid "Preset"
@@ -1018,6 +1238,33 @@ msgstr "Ritardo del percorso"
 msgid "Compensate latency differences"
 msgstr "Compensa le differenze di latenza"
 
+#. TRANSLATORS: The waveform of the tuner's reference tone.
+msgid "Waveform"
+msgstr "Forma d’onda"
+
+#. TRANSLATORS: The frequency of A4 the tuner counts its notes from, usually 440 Hz.
+msgid "Reference pitch of A4"
+msgstr "Diapason del La 4"
+
+msgid "In-tune threshold"
+msgstr "Soglia di intonazione"
+
+#. TRANSLATORS: How long a new note must hold before the tuner takes it.
+msgid "Note hold"
+msgstr "Tenuta della nota"
+
+msgid "Reference tone volume"
+msgstr "Volume del tono di riferimento"
+
+msgid "Base note volume"
+msgstr "Volume della nota di base"
+
+msgid "First octave volume"
+msgstr "Volume della prima ottava"
+
+msgid "Second octave volume"
+msgstr "Volume della seconda ottava"
+
 msgid "Raw"
 msgstr "Grezzo"
 
@@ -1038,6 +1285,78 @@ msgstr "Ping-pong"
 
 msgid "Offset"
 msgstr "Sfasamento"
+
+#. TRANSLATORS: The note values a delay synced to the tempo plays.
+msgid "Whole note"
+msgstr "Semibreve"
+
+msgid "Dotted half note"
+msgstr "Minima puntata"
+
+msgid "Half note"
+msgstr "Minima"
+
+msgid "Half note triplet"
+msgstr "Terzina di minime"
+
+msgid "Dotted quarter note"
+msgstr "Semiminima puntata"
+
+msgid "Quarter note"
+msgstr "Semiminima"
+
+msgid "Quarter note triplet"
+msgstr "Terzina di semiminime"
+
+msgid "Dotted eighth note"
+msgstr "Croma puntata"
+
+msgid "Eighth note"
+msgstr "Croma"
+
+msgid "Eighth note triplet"
+msgstr "Terzina di crome"
+
+msgid "Dotted sixteenth note"
+msgstr "Semicroma puntata"
+
+msgid "Sixteenth note"
+msgstr "Semicroma"
+
+msgid "Sixteenth note triplet"
+msgstr "Terzina di semicrome"
+
+msgid "32nd note"
+msgstr "Biscroma"
+
+#. TRANSLATORS: The delay's presets. Slapback: one short echo; Tape echo and Analog
+#. darken their repeats like a tape or a bucket-brigade chip.
+#. TRANSLATORS: The compressor's presets. Custom settings: the values set by hand. Light smooths
+#. a clean sound; Sustain holds the notes; Squash compresses hard (funk, country);
+#. Limiter only holds back the peaks.
+msgid "Custom settings"
+msgstr "Personalizzato"
+
+msgid "Slapback"
+msgstr "Slapback"
+
+msgid "Dotted eighths"
+msgstr "Crome puntate"
+
+msgid "Quarter notes"
+msgstr "Semiminime"
+
+msgid "Tape echo"
+msgstr "Eco a nastro"
+
+msgid "Analog"
+msgstr "Analogico"
+
+msgid "Ping-pong eighths"
+msgstr "Crome in ping-pong"
+
+msgid "Ambient"
+msgstr "Ambient"
 
 #. TRANSLATORS: The four kinds of reverb; Digital is the one it always had.
 msgid "Digital"
@@ -1061,12 +1380,6 @@ msgstr "Pedale"
 msgid "Studio"
 msgstr "Studio"
 
-#. TRANSLATORS: The compressor's presets. Custom settings: the values set by hand. Light smooths
-#. a clean sound; Sustain holds the notes; Squash compresses hard (funk, country);
-#. Limiter only holds back the peaks.
-msgid "Custom settings"
-msgstr "Personalizzato"
-
 msgid "Light"
 msgstr "Leggero"
 
@@ -1078,11 +1391,64 @@ msgstr "Limiter"
 
 #. TRANSLATORS: A pedal compressor's attack, the feminine "attaque" in French: Slow lets
 #. the pick through.
+#. TRANSLATORS: A modulation's types. Three-voice chorus: three chorus voices, as in
+#. string machines. The tremolos: Optical (a lamp and a photoresistor, soft and uneven), Bias
+#. (the level swings into a saturating stage), Harmonic (lows and highs swing against
+#. each other).
+msgid "Chorus"
+msgstr "Chorus"
+
+msgid "Three-voice chorus"
+msgstr "Chorus a tre voci"
+
+msgid "Flanger"
+msgstr "Flanger"
+
+msgid "Phaser"
+msgstr "Phaser"
+
+msgid "Vibrato"
+msgstr "Vibrato"
+
+msgid "Optical tremolo"
+msgstr "Tremolo ottico"
+
+msgid "Bias tremolo"
+msgstr "Tremolo a polarizzazione"
+
+msgid "Harmonic tremolo"
+msgstr "Tremolo armonico"
+
+msgid "4 stages"
+msgstr "4 stadi"
+
+msgid "6 stages"
+msgstr "6 stadi"
+
+msgid "8 stages"
+msgstr "8 stadi"
+
+msgid "12 stages"
+msgstr "12 stadi"
+
 msgid "Fast"
 msgstr "Veloce"
 
 msgid "Slow"
 msgstr "Lento"
+
+#. TRANSLATORS: The waveforms of the tuner's reference tone.
+msgid "Square"
+msgstr "Quadra"
+
+msgid "Sawtooth"
+msgstr "Dente di sega"
+
+msgid "Sine"
+msgstr "Sinusoide"
+
+msgid "Triangle"
+msgstr "Triangolare"
 
 msgid "Enter a value between {0} and {1}. The unit is optional."
 msgstr "Immetti un valore compreso tra {0} e {1}. L’unità è facoltativa."
@@ -1148,6 +1514,54 @@ msgstr "La correzione di normalizzazione è fuori dall’intervallo da −60 a +
 
 msgid "Normalized is unavailable: {0}"
 msgstr "Normalizzato non disponibile: {0}"
+
+msgid "The preset could not be read: {0}"
+msgstr "Impossibile leggere il preset: {0}"
+
+msgid "The preset exceeds the size limit of 1 MB."
+msgstr "Il preset supera il limite di dimensione di 1 MB."
+
+msgid "This preset comes from a later version of Namplivi, whose format this one does not know."
+msgstr "Questo preset viene da una versione successiva di Namplivi, di cui questa non conosce il formato."
+
+msgid "This file is damaged or is not a Namplivi preset."
+msgstr "Questo file è danneggiato o non è un preset di Namplivi."
+
+msgid "The preset was not saved: {0}"
+msgstr "Il preset non è stato salvato: {0}"
+
+msgid "Enter a name with 1 to 120 characters, without line breaks, without these characters: {0}, and not ending with a full stop."
+msgstr "Inserisci un nome da 1 a 120 caratteri, senza interruzioni di riga, senza questi caratteri: {0}, e che non finisca con un punto."
+
+msgid "The preset's model {0} declares {1} Hz, not the chain's {2} Hz: it was set aside."
+msgstr "Il modello {0} del preset dichiara {1} Hz, non i {2} Hz della catena: è stato scartato."
+
+msgid "The preset's model {0} does not declare its sample rate, which was not agreed to: it was set aside."
+msgstr "Il modello {0} del preset non dichiara la sua frequenza di campionamento, che non è stata accettata: è stato scartato."
+
+msgid "The preset's model {0} is missing or has changed: it was set aside."
+msgstr "Il modello {0} del preset manca o è cambiato: è stato scartato."
+
+msgid "The preset's impulse response {0} is missing or has changed: it was set aside."
+msgstr "La risposta all’impulso {0} del preset manca o è cambiata: è stata scartata."
+
+msgid "Preset saved: {0}."
+msgstr "Preset salvato: {0}."
+
+msgid "Preset loaded: {0}."
+msgstr "Preset caricato: {0}."
+
+msgid "A preset named {0} already exists for this type of block. Replace it?"
+msgstr "Esiste già un preset chiamato {0} per questo tipo di blocco. Sostituirlo?"
+
+msgid "Preset not used: {0} The chain is unchanged."
+msgstr "Preset non usato: {0} La catena è invariata."
+
+msgid "This preset is for a block of the type {0}: the chain is unchanged."
+msgstr "Questo preset è per un blocco del tipo {0}: la catena è invariata."
+
+msgid "The preset's impulse response is missing or has changed: a convolution block cannot play without one, and none was added."
+msgstr "La risposta all’impulso del preset manca o è cambiata: un blocco di convoluzione non può suonare senza, e non ne è stato aggiunto nessuno."
 
 msgid "Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement."
 msgstr "Riprodotto senza frequenza di campionamento dichiarata, a {0} Hz. Caricandolo verrà chiesto il suo consenso."
@@ -1311,6 +1725,9 @@ msgstr "Aggiungi un dela&y…"
 msgid "Add a re&verb…"
 msgstr "Aggiungi un &riverbero…"
 
+msgid "Add a &modulation…"
+msgstr "Aggiungi una &modulazione…"
+
 msgid "Add a c&ompressor…"
 msgstr "Aggiungi un c&ompressore…"
 
@@ -1368,6 +1785,9 @@ msgstr "&Configurazione audio…"
 msgid "Start &or stop audio"
 msgstr "Avvia &o arresta l’audio"
 
+msgid "&Tuner…"
+msgstr "&Accordatore…"
+
 msgid "Choose the block's NAM &model…"
 msgstr "Scegli il &modello NAM del blocco…"
 
@@ -1376,6 +1796,21 @@ msgstr "&Scegli una risposta all’impulso…"
 
 msgid "Remo&ve the impulse response"
 msgstr "&Rimuovi la risposta all’impulso"
+
+msgid "Remove the delay's l&oop model"
+msgstr "Rimuovi il modello di l&oop del delay"
+
+msgid "Save &block as preset…"
+msgstr "Salva il &blocco come preset…"
+
+msgid "Load pr&eset…"
+msgstr "&Carica un preset…"
+
+msgid "Add from pre&set…"
+msgstr "&Aggiungi da un preset…"
+
+msgid "Open presets &folder"
+msgstr "Apr&i la cartella dei preset"
 
 msgid "NAM &numeric meter…"
 msgstr "Misuratore &numerico NAM…"
@@ -1509,8 +1944,8 @@ msgstr "Apri la cartella delle risposte all’impulso in Esplora file: vi si tro
 msgid "Open the impulse responses folder in the Finder: the tones of impulse responses downloaded from TONE3000 are there, one folder per tone."
 msgstr "Apri la cartella delle risposte all’impulso nel Finder: vi si trovano i suoni di risposte all’impulso scaricati da TONE3000, una cartella per suono."
 
-msgid "Choose the models folder and the impulse responses folder: the next downloads go there, and choosing a model or an impulse response starts there when nothing closer is known. Nothing already there is moved."
-msgstr "Scegli la cartella dei modelli e la cartella delle risposte all’impulso: i prossimi download vanno lì, e la scelta di un modello o di una risposta all’impulso parte da lì quando non si conosce nulla di più vicino. Niente di ciò che vi si trova già viene spostato."
+msgid "Choose the models folder, the impulse responses folder and the presets folder: the next downloads go to the first two, choosing a model or an impulse response starts there when nothing closer is known, and presets are saved in the third. Nothing already there is moved."
+msgstr "Scegli la cartella dei modelli, la cartella delle risposte all’impulso e la cartella dei preset: i prossimi download vanno nelle prime due, la scelta di un modello o di una risposta all’impulso parte da lì quando non si conosce nulla di più vicino, e i preset si salvano nella terza. Niente di ciò che vi si trova già viene spostato."
 
 msgid "Close Namplivi."
 msgstr "Chiudi Namplivi."
@@ -1526,6 +1961,9 @@ msgstr "Aggiungi un delay autonomo dopo la selezione o dentro il percorso selezi
 
 msgid "Add a standalone reverb after the selection or inside the selected lane. A dialog asks for its name."
 msgstr "Aggiungi un riverbero autonomo dopo la selezione o dentro il percorso selezionato. Una finestra di dialogo ne chiede il nome."
+
+msgid "Add a modulation after the selection or inside the selected lane: chorus, three-voice chorus, flanger, phaser, vibrato or tremolo, chosen by its type. A dialog asks for its name."
+msgstr "Aggiungi una modulazione dopo la selezione o dentro il percorso selezionato: chorus, chorus a tre voci, flanger, phaser, vibrato o tremolo, scelto dal suo tipo. Una finestra di dialogo ne chiede il nome."
 
 msgid "Add a compressor after the selection or inside the selected lane. Its type comes first. Pedal is set like a pedal: Sustain holds the notes longer at about the same level, Slow attack lets the pick through. Studio is set by threshold, ratio, times, output gain and mix, or by a preset. In Studio, ratio R means R to 1: at steady state, R additional dB above the threshold produce 1 additional dB at the output. In stereo, the greater absolute level of the two channels drives detection; the same attenuation is applied to both. Times follow the JUCE convention: after a sudden rise to a constant level, the envelope has covered about 99.813% of the change at the displayed time. The 63.2% time constant is the displayed time divided by 2π. Studio is not a limiter and does not compensate level automatically; output gain is manual. A dialog asks for its name."
 msgstr "Aggiungi un compressore dopo la selezione o dentro il percorso selezionato. Il suo tipo viene per primo. Pedale si regola come un pedale: Sustain tiene le note più a lungo a un livello quasi uguale, l’attacco Lento lascia passare il plettro. Studio si regola con soglia, rapporto, tempi, guadagno di uscita e mix, o con un preset. In Studio, un rapporto R significa R a 1: a regime, R dB in più sopra la soglia producono 1 dB in più in uscita. In stereo, il livello assoluto maggiore dei due canali guida il rilevamento; la stessa attenuazione viene applicata a entrambi. I tempi seguono la convenzione JUCE: dopo un aumento improvviso a un livello costante, l’inviluppo ha coperto circa il 99,813% della variazione al tempo visualizzato. La costante di tempo al 63,2% è il tempo visualizzato diviso per 2π. Studio non è un limiter e non compensa il livello automaticamente; il guadagno di uscita è manuale. Una finestra chiede il suo nome."
@@ -1584,8 +2022,29 @@ msgstr "Scegli dispositivi, canali, frequenza di campionamento e periodo richies
 msgid "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs."
 msgstr "Un solo tasto per il suono: avvia l’audio se è arrestato, riprende il suono dopo che l’uscita è stata silenziata, arresta l’audio mentre è in funzione."
 
-msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block. Agreement is asked if its sample rate is unknown."
-msgstr "Sfoglia una cartella di modelli NAM e le sue sottocartelle, cerca in nomi, cartelle e metadati e imposta un file sul blocco selezionato. Se la sua frequenza di campionamento è sconosciuta, viene chiesto il consenso."
+msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each new note, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
+msgstr "Apre l’accordatore, che funziona finché il suo dialogo non si chiude: ascolta la chitarra prima della catena, mostra la nota e il suo scostamento in cent, pronuncia ogni nuova nota e suona un tono di riferimento sulla nota più vicina, le cui ottave entrano man mano che ci si avvicina. L’audio parte se era fermo."
+
+msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown."
+msgstr "Sfoglia una cartella di modelli NAM e le sue sottocartelle, cerca in nomi, cartelle e metadati e imposta un file sul blocco selezionato; su un delay, ogni ripetizione lo attraversa. Se la sua frequenza di campionamento è sconosciuta, viene chiesto il consenso."
+
+msgid "Take the loop model off the selected delay: its repeats no longer pass through a NAM model. Undo puts it back."
+msgstr "Rimuove il modello di loop dal delay selezionato: le sue ripetizioni non attraversano più un modello NAM. Annulla lo rimette."
+
+msgid "Save the selected block's settings and its model or impulse response as a preset of its type, under a name you choose. Replacing a preset asks first."
+msgstr "Salva le impostazioni del blocco selezionato e il suo modello o la sua risposta all’impulso come preset del suo tipo, con il nome che scegli. Sostituire un preset chiede prima conferma."
+
+msgid "Choose a preset of the selected block's type: its settings and its model or impulse response replace the block's, which keeps its name and stays active or bypassed. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back."
+msgstr "Scegli un preset del tipo del blocco selezionato: le sue impostazioni e il suo modello o la sua risposta all’impulso sostituiscono quelli del blocco, che mantiene il nome e resta attivo o bypassato. Un file del preset mancante o cambiato viene scartato, e viene detto. Annulla restituisce il blocco."
+
+msgid "Choose a preset among all of them, listed by type, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back."
+msgstr "Scegli un preset fra tutti, elencati per tipo, e aggiungi un blocco attivo con il suo nome, dopo la selezione o nel percorso selezionato. Annulla lo toglie."
+
+msgid "Open the presets folder in the Explorer: one folder per type of block, where presets are renamed, deleted or copied."
+msgstr "Apri la cartella dei preset in Esplora file: una cartella per tipo di blocco, dove i preset si rinominano, si eliminano o si copiano."
+
+msgid "Open the presets folder in the Finder: one folder per type of block, where presets are renamed, deleted or copied."
+msgstr "Apri la cartella dei preset nel Finder: una cartella per tipo di blocco, dove i preset si rinominano, si eliminano o si copiano."
 
 msgid "Choose the impulse response WAV file of the selected NAM or convolution block, checked before it is set. It replaces the block's response if it has one; undo puts that one back."
 msgstr "Scegliere il file WAV della risposta all’impulso del blocco NAM o di convoluzione selezionato, verificato prima di essere impostato. Sostituisce la risposta del blocco, se ne ha una; il comando Annulla rimette quella."
@@ -2014,6 +2473,73 @@ msgstr "Accesso a TONE3000 eseguito. Puoi tornare a Namplivi."
 msgid "Sign-in to TONE3000 failed. Return to Namplivi to know why."
 msgstr "L’accesso a TONE3000 non è riuscito. Torna a Namplivi per sapere perché."
 
+msgid "Up and Down change the value by {0}; Page Up and Page Down by {1}. The limits go from {2} to {3}, {4} by default. Type an exact value, the unit optional, then Enter or Tab. A value is applied as soon as it is accepted."
+msgstr "Su e Giù cambiano il valore di {0}; Pagina su e Pagina giù di {1}. I limiti vanno da {2} a {3}, {4} per impostazione predefinita. Digita un valore esatto, l’unità facoltativa, poi Invio o Tab. Un valore si applica appena viene accettato."
+
+msgid "Up and Down choose a value, {0} by default; it is applied at once."
+msgstr "Su e Giù scelgono un valore, {0} per impostazione predefinita; si applica subito."
+
+#. TRANSLATORS: The twelve notes, as the tuner names them: C is do, B is si (H in German).
+#. Write each as the musicians of the language name it.
+msgid "C"
+msgstr "Do"
+
+msgid "C sharp"
+msgstr "Do diesis"
+
+msgid "D"
+msgstr "Re"
+
+msgid "D sharp"
+msgstr "Re diesis"
+
+msgid "E"
+msgstr "Mi"
+
+msgid "F"
+msgstr "Fa"
+
+msgid "F sharp"
+msgstr "Fa diesis"
+
+msgid "G"
+msgstr "Sol"
+
+msgid "G sharp"
+msgstr "Sol diesis"
+
+msgid "A"
+msgstr "La"
+
+msgid "A sharp"
+msgstr "La diesis"
+
+msgid "B"
+msgstr "Si"
+
+msgid "No note heard yet"
+msgstr "Nessuna nota ancora sentita"
+
+#. TRANSLATORS: {0} is a note, such as A 2, which the guitar plays in tune.
+msgid "{0}, in tune"
+msgstr "{0}, intonato"
+
+#. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it 1 cent too high.
+msgid "{0}, 1 cent sharp"
+msgstr "{0}, 1 cent crescente"
+
+#. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it {1} cents too high.
+msgid "{0}, {1} cents sharp"
+msgstr "{0}, {1} cent crescente"
+
+#. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it 1 cent too low.
+msgid "{0}, 1 cent flat"
+msgstr "{0}, 1 cent calante"
+
+#. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it {1} cents too low.
+msgid "{0}, {1} cents flat"
+msgstr "{0}, {1} cent calante"
+
 msgid "The unsaved changes from before the update are restored."
 msgstr "Le modifiche non salvate prima dell’aggiornamento sono state ripristinate."
 
@@ -2302,14 +2828,20 @@ msgstr "Cartella dei &modelli"
 msgid "&Impulse responses folder"
 msgstr "Cartella delle &risposte all’impulso"
 
-msgid "The models folder and the impulse responses folder: each field shows a path, and the button after it chooses another. OK keeps them; Cancel changes nothing."
-msgstr "La cartella dei modelli e la cartella delle risposte all’impulso: ogni campo mostra una posizione, e il pulsante che lo segue ne sceglie un’altra. OK le conserva; Annulla non cambia nulla."
+msgid "&Presets folder"
+msgstr "Cartella dei &preset"
+
+msgid "The models folder, the impulse responses folder and the presets folder: each field shows a path, and the button after it chooses another. OK keeps them; Cancel changes nothing."
+msgstr "La cartella dei modelli, la cartella delle risposte all’impulso e la cartella dei preset: ogni campo mostra un percorso, e il pulsante che lo segue ne sceglie un altro. OK li mantiene; Annulla non cambia nulla."
 
 msgid "The folder where choosing a NAM model starts by default, and where the models downloaded from TONE3000 go."
 msgstr "La cartella in cui inizia di norma la scelta di un modello NAM, e in cui vanno i modelli scaricati da TONE3000."
 
 msgid "The folder where choosing an impulse response starts by default, and where the impulse responses downloaded from TONE3000 go."
 msgstr "La cartella in cui inizia di norma la scelta di una risposta all’impulso, e in cui vanno le risposte all’impulso scaricate da TONE3000."
+
+msgid "The folder of the block presets, one folder per type of block: saving a preset writes there, and loading or adding one lists what is there."
+msgstr "La cartella dei preset dei blocchi, una cartella per tipo di blocco: salvare un preset scrive lì, e caricarne o aggiungerne uno elenca ciò che vi si trova."
 
 msgid "Chooses another folder for the field before it. Nothing is kept before OK."
 msgstr "Sceglie un’altra cartella per il campo che lo precede. Nulla viene tenuto prima di OK."
@@ -2398,6 +2930,15 @@ msgstr "Parametri di {0}"
 
 msgid "Parameters: no setting available for the selection"
 msgstr "Parametri: nessuna impostazione disponibile per la selezione"
+
+msgid "&Presets"
+msgstr "&Preset"
+
+msgid "The presets: Up and Down choose one, Enter uses it. Cancel changes nothing."
+msgstr "I preset: Su e Giù ne scelgono uno, Invio lo usa. Annulla non cambia nulla."
+
+msgid "The type of block whose presets the list after it shows: Up and Down choose it. Enter uses the preset selected in that list."
+msgstr "Il tipo di blocco di cui l’elenco seguente mostra i preset: Su e Giù lo scelgono. Invio usa il preset selezionato in quell’elenco."
 
 msgid "Browse TONE3000"
 msgstr "Sfoglia TONE3000"
@@ -2542,11 +3083,51 @@ msgstr "Accedi nel browser che si è aperto, poi torna a Namplivi."
 msgid "Asking TONE3000 for a code…"
 msgstr "Richiesta di un codice a TONE3000…"
 
+msgid "Tuner"
+msgstr "Accordatore"
+
+msgid "The tuner runs while this dialog is open and stops when it closes. It hears the guitar before the chain. Each setting is applied as soon as it changes and kept for the next time."
+msgstr "L’accordatore funziona finché questo dialogo è aperto e si ferma quando si chiude. Ascolta la chitarra prima della catena. Ogni impostazione si applica appena cambia e viene conservata per la volta successiva."
+
+#. TRANSLATORS: The tuner's read-only field: the note heard and how far it is.
+msgid "Note heard"
+msgstr "Nota sentita"
+
+msgid "&Say the note"
+msgstr "&Pronuncia la nota"
+
+msgid "Say &notes"
+msgstr "Pronuncia le &note"
+
+msgid "Say the &deviation"
+msgstr "Pronuncia lo &scostamento"
+
+msgid "&Hear the chain"
+msgstr "&Ascolta la catena"
+
+msgid "The note the tuner heard last and how far the guitar is from it, in cents: sharp is too high, flat too low."
+msgstr "L’ultima nota sentita dall’accordatore e quanto la chitarra se ne discosta, in cent: crescente è troppo alto, calante troppo basso."
+
+msgid "Says the note heard and its deviation now, even when Say notes is unchecked; without the deviation when Say the deviation is unchecked."
+msgstr "Pronuncia ora la nota sentita e il suo scostamento, anche quando Pronuncia le note non è selezionata; senza lo scostamento quando Pronuncia lo scostamento non è selezionata."
+
+msgid "Checked, each new note the tuner takes is said."
+msgstr "Selezionata, ogni nuova nota presa dall’accordatore viene pronunciata."
+
+msgid "Checked, the deviation is said with the note; unchecked, the name of the note alone. The field always shows both."
+msgstr "Selezionata, lo scostamento viene pronunciato con la nota; non selezionata, solo il nome della nota. Il campo mostra sempre entrambi."
+
+msgid "Unchecked, the guitar is heard dry under the reference tone; checked, the chain is. The tuner always hears the guitar before the chain."
+msgstr "Non selezionata, si sente la chitarra senza effetti sotto il tono di riferimento; selezionata, la catena. L’accordatore ascolta sempre la chitarra prima della catena."
+
 msgid "Models folder: {0}."
 msgstr "Cartella dei modelli: {0}."
 
 msgid "Impulse responses folder: {0}."
 msgstr "Cartella delle risposte all’impulso: {0}."
+
+msgid "Presets folder: {0}."
+msgstr "Cartella dei preset: {0}."
 
 msgid "Input mode of the plugin's instance: what it plays. Up and Down choose it."
 msgstr "Modalità di ingresso dell’istanza del plugin: ciò che suona. Freccia su e Freccia giù la scelgono."
@@ -2604,9 +3185,6 @@ msgstr "Canale vocale: {0}."
 
 msgid "{0}."
 msgstr "{0}."
-
-msgid "System mute shortcut: {0}."
-msgstr "Scelta rapida di sistema per il silenziamento: {0}."
 
 msgid "Add a block"
 msgstr "Aggiungi un blocco"
@@ -2666,6 +3244,12 @@ msgstr "&Testo delle informazioni"
 msgid "Command help"
 msgstr "Guida del comando"
 
+msgid "Checked."
+msgstr "Spuntato."
+
+msgid "Unchecked."
+msgstr "Non spuntato."
+
 msgid "no reader available"
 msgstr "nessun lettore disponibile"
 
@@ -2686,6 +3270,9 @@ msgstr "Modalità di ingresso"
 
 msgid "Block &name (1 to 120 characters)"
 msgstr "&Nome del blocco (da 1 a 120 caratteri)"
+
+msgid "Preset &name (1 to 120 characters)"
+msgstr "&Nome del preset (da 1 a 120 caratteri)"
 
 msgid "The help just heard, followed by every command, to read again. Escape closes it."
 msgstr "La guida appena ascoltata, seguita da tutti i comandi, da rileggere. Esc la chiude."
@@ -2752,6 +3339,21 @@ msgstr "Conversione dell’IR fuori dall’intervallo numerico."
 
 msgid "IR coefficient not finite."
 msgstr "Coefficiente IR non finito."
+
+msgid "Invalid modulation preparation."
+msgstr "Preparazione della modulazione non valida."
+
+msgid "Unknown modulation parameter identifier."
+msgstr "Identificatore di parametro della modulazione sconosciuto."
+
+msgid "Modulation memory of the plan over budget."
+msgstr "Memoria della modulazione del piano oltre il budget."
+
+msgid "Memory of the modulations in flight over budget."
+msgstr "Memoria delle modulazioni in corso oltre il budget."
+
+msgid "Modulation factory returned no processor or nonzero algorithmic latency."
+msgstr "La factory della modulazione non ha restituito alcun processore o una latenza algoritmica non nulla."
 
 msgid "Invalid noise gate preparation."
 msgstr "Preparazione del noise gate non valida."
@@ -2825,8 +3427,8 @@ msgstr "Regolazione del tone stack fuori intervallo (da 0 a 10)."
 msgid "Unknown parameter identifier."
 msgstr "Identificatore di parametro sconosciuto."
 
-msgid "Delay parameters out of range."
-msgstr "Parametri del delay fuori intervallo."
+msgid "Delay parameters missing or invalid."
+msgstr "Parametri del delay mancanti o non validi."
 
 msgid "Reverb parameters out of range."
 msgstr "Parametri del riverbero fuori intervallo."
@@ -2842,6 +3444,9 @@ msgstr "Parametri del compressore a pedale fuori intervallo."
 
 msgid "Convolution parameters out of range."
 msgstr "Parametri della convoluzione fuori intervallo."
+
+msgid "Modulation parameters missing or invalid."
+msgstr "Parametri della modulazione mancanti o non validi."
 
 msgid "NAM tone stack factory missing."
 msgstr "Factory del tone stack NAM assente."
@@ -2948,26 +3553,14 @@ msgstr "Un blocco di convoluzione non ha un’IR."
 msgid "A block contains no children."
 msgstr "Un blocco non contiene figli."
 
-msgid "Only a NAM block carries a NAM model."
-msgstr "Solo un blocco NAM porta un modello NAM."
-
-msgid "The chain's NAM files exceed the loading budget."
-msgstr "I file NAM della catena superano il budget di caricamento."
-
-msgid "The noise gate factory returned no processor or a nonzero latency."
-msgstr "La factory del noise gate non ha restituito alcun processore o una latenza non nulla."
-
-msgid "The pedal compressor factory returned no processor or a nonzero latency."
-msgstr "La fabbrica del compressore a pedale non ha restituito alcun processore o una latenza diversa da zero."
-
-msgid "An active block has no NAM model."
-msgstr "Un blocco attivo non ha alcun modello NAM."
-
 msgid "NAM model not found: {0}"
 msgstr "Modello NAM non trovato: {0}"
 
 msgid "NAM file empty or too large."
 msgstr "File NAM vuoto o troppo grande."
+
+msgid "The chain's NAM files exceed the loading budget."
+msgstr "I file NAM della catena superano il budget di caricamento."
 
 msgid "Incomplete NAM read."
 msgstr "Lettura NAM incompleta."
@@ -3007,6 +3600,18 @@ msgstr "Uscita NAM non finita dopo la preparazione silenziosa."
 
 msgid "Allocations or releases after silent preparation: model refused for live use."
 msgstr "Allocazioni o rilasci dopo la preparazione silenziosa: modello rifiutato per l’uso dal vivo."
+
+msgid "Only a NAM block or a delay carries a NAM model."
+msgstr "Solo un blocco NAM o un delay porta un modello NAM."
+
+msgid "The noise gate factory returned no processor or a nonzero latency."
+msgstr "La factory del noise gate non ha restituito alcun processore o una latenza non nulla."
+
+msgid "The pedal compressor factory returned no processor or a nonzero latency."
+msgstr "La fabbrica del compressore a pedale non ha restituito alcun processore o una latenza diversa da zero."
+
+msgid "An active block has no NAM model."
+msgstr "Un blocco attivo non ha alcun modello NAM."
 
 msgid "Level metadata of the prepared model not finite."
 msgstr "Metadati di livello del modello preparato non finiti."
@@ -3077,6 +3682,15 @@ msgstr "Driver ASIO non valido."
 msgid "Invalid mute state."
 msgstr "Stato di silenziamento non valido."
 
+msgid "Incompatible tuner settings size."
+msgstr "Dimensione delle impostazioni dell’accordatore incompatibile."
+
+msgid "Invalid tuner settings."
+msgstr "Impostazioni dell’accordatore non valide."
+
+msgid "Incompatible tuner reading size."
+msgstr "Dimensione della lettura dell’accordatore incompatibile."
+
 msgid "Invalid suspension state."
 msgstr "Stato di sospensione non valido."
 
@@ -3133,6 +3747,9 @@ msgstr "Parametri duplicati."
 
 msgid "This change of delay mode needs a new plan."
 msgstr "Questo cambio di modalità del delay richiede un nuovo piano."
+
+msgid "This change of modulation type needs a new plan."
+msgstr "Questo cambio di tipo della modulazione richiede un nuovo piano."
 
 msgid "No IR prepared for this block."
 msgstr "Nessuna IR preparata per questo blocco."

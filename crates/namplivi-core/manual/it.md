@@ -71,7 +71,7 @@ Ctrl+J apre il Registro: l'elenco degli ultimi 500 eventi dall'avvio di Namplivi
 
 Ctrl+B apre la finestra di dialogo «Aggiungi un blocco». Scegli il tipo, poi il nome, che segue il tipo finché non lo cambi. Il blocco arriva dopo l'elemento selezionato, alla fine del percorso selezionato, o alla fine della catena se non è selezionato nulla.
 
-Ogni effetto ha anche la sua scorciatoia diretta, che apre la stessa finestra di dialogo con il tipo già scelto: Ctrl+Maiusc+O per un boost, Ctrl+Maiusc+D per un delay, Ctrl+Maiusc+R per un riverbero, Ctrl+Maiusc+C per un compressore, Ctrl+Maiusc+G per un noise gate. «Aggiungi una convoluzione…», nel menu Catena, apre direttamente la finestra Esplora risposte all'impulso.
+Ogni effetto ha anche la sua scorciatoia diretta, che apre la stessa finestra di dialogo con il tipo già scelto: Ctrl+Maiusc+O per un boost, Ctrl+Maiusc+D per un delay, Ctrl+Maiusc+R per un riverbero, Ctrl+Maiusc+M per una modulazione, Ctrl+Maiusc+C per un compressore, Ctrl+Maiusc+G per un noise gate. «Aggiungi una convoluzione…», nel menu Catena, apre direttamente la finestra Esplora risposte all'impulso.
 
 ### Rinominare e spostare
 
@@ -183,6 +183,14 @@ Tab, dalla catena, porta alla riga. Freccia sinistra e Freccia destra scelgono l
 - Primo eco a destra, in Ping-pong: gli echi partono da destra.
 - Scarto, in Sfasamento: di quanto l'eco di un lato arriva dopo quella dell'altro; poco allarga l'eco, di più la sdoppia.
 - Destra in anticipo, in Sfasamento: l'eco di destra arriva per prima.
+- Preset: imposta in una volta modalità, tempo, feedback ed equalizzatore per un suono noto, come Slapback o Eco a nastro; cambiarne uno lo riporta a Personalizzato.
+- Sincronizza all'andamento: il tempo diventa un valore di nota, scelto in Valore di nota. In un software musicale il plugin segue il suo andamento; altrove il delay segue il proprio Andamento.
+- Taglio basso e taglio alto delle ripetizioni: tolgono bassi e alti dagli echi, un po' di più a ogni ripetizione, come un nastro o un delay analogico.
+- Shelf basso, banda media e shelf alto: alzano o abbassano bassi, medi e alti degli echi, ciascuno con la sua frequenza; la banda media ha anche la sua larghezza (Q). A 0 dB una banda è spenta.
+- Un modello NAM su un delay: Ctrl+M, la stessa scorciatoia di un blocco NAM, mette un modello nel loop del delay. Il primo eco e ogni ripetizione lo attraversano, come una macchina a nastro o un circuito analogico; il suono originale mai, e un delay in bypass non suona alcun modello. «Rimuovi il modello di loop del delay», nel menu Blocco, lo toglie.
+- Spinta e livello del modello di loop: quanto gli echi spingono il modello, poi il loro livello dopo di esso. Il modello restituisce gli echi al livello di ciò che vi entra, seguito mentre suona: non sono mai più forti della tua chitarra.
+
+Con un modello di loop, il tempo più breve è un blocco audio.
 
 ### Riverbero
 
@@ -191,6 +199,22 @@ Tab, dalla catena, porta alla riga. Freccia sinistra e Freccia destra scelgono l
 - Smorzamento delle alte frequenze: più è forte, più il riverbero suona scuro.
 - Mix: l'equilibrio tra il suono originale e il riverbero.
 - Larghezza: l'estensione del riverbero a sinistra e a destra; il suono originale non si sposta.
+
+### Modulazione
+
+Ctrl+Maiusc+M ne aggiunge una. Il suo tipo sceglie l’effetto; le impostazioni che non usa restano non disponibili e mantengono il loro valore. I due chorus, il flanger e il vibrato imitano una linea di ritardo analogica, con il suo compander, la sua banda limitata e il suo fruscio; il phaser imita una catena di stadi passa-tutto; i tremolo imitano una lampada e una fotoresistenza (ottico), uno stadio di potenza la cui polarizzazione oscilla (polarizzazione), o un crossover i cui bassi e acuti oscillano l’uno contro l’altro (armonico). I due chorus suonano sempre in stereo.
+
+- Tipo: Chorus, Chorus a tre voci, Flanger, Phaser, Vibrato, Tremolo ottico, Tremolo a polarizzazione o Tremolo armonico.
+- Velocità: la velocità dell’oscillazione dell’effetto, in hertz.
+- Profondità: l’ampiezza dell’oscillazione; a 0 resta fermo.
+- Mix, per i due chorus, il flanger e il phaser: l’equilibrio tra il suono originale e quello dell’effetto.
+- Feedback, per flanger e phaser: quanto del suono dell’effetto rientra in esso; sotto 0 rientra invertito.
+- Manual, per il flanger: il suo ritardo al centro dell’oscillazione.
+- Stadi, per il phaser: 4, 6, 8 o 12.
+- Larghezza, per i due chorus: la distanza tra le voci a sinistra e a destra.
+- Età: l’usura del circuito, più scuro, più rumoroso e più instabile man mano che sale; a 0 è pulito.
+- Drive: quanto forte il suono spinge il circuito a saturare, a un livello simile.
+- Compander, per i due chorus, il flanger e il vibrato: quanto il circuito comprime il suono prima del suo ritardo e lo espande dopo, perché l’effetto respiri con l’esecuzione.
 
 ### Compressore
 
@@ -244,6 +268,25 @@ Le impostazioni di un percorso:
 
 L'impostazione della sezione, «Compensa le differenze di latenza», selezionata all'inizio, ritarda i percorsi più veloci perché tutti restino a tempo.
 
+## L'accordatore
+
+Ctrl+T, Comando+T su un Mac, apre l'accordatore in un dialogo; l'accordatore funziona finché il dialogo non si chiude, e l'audio parte se era fermo. L'accordatore ascolta sempre la chitarra prima della catena. Per impostazione predefinita senti la chitarra senza effetti sotto un tono di riferimento sulla nota più vicina: la sua prima ottava entra man mano che ti avvicini, la seconda quando la nota è intonata.
+
+Il dialogo contiene:
+
+- Nota sentita: la nota e quanto la chitarra se ne discosta, per esempio «La 2, 4 cent crescente»;
+- Pronuncia la nota: la pronuncia subito;
+- Pronuncia le note, selezionata all'inizio: ogni nuova nota viene pronunciata;
+- Pronuncia lo scostamento, selezionata all'inizio: non selezionata, viene pronunciato solo il nome della nota;
+- Ascolta la catena, non selezionata all'inizio: selezionata, senti la catena sotto il tono di riferimento invece della chitarra senza effetti;
+- la forma d'onda del tono di riferimento: quadra, dente di sega (all'inizio), sinusoidale o triangolare;
+- il diapason del La 4, da 400 a 480 Hz, 440 Hz all'inizio;
+- la soglia di intonazione, da 1 a 10 cent, 1 all'inizio;
+- la tenuta della nota, da 50 a 500 ms, 100 all'inizio: quanto a lungo una nuova nota deve durare prima che l'accordatore la prenda;
+- i volumi del tono di riferimento, della sua nota di base e delle sue due ottave.
+
+Ogni impostazione si applica subito e viene conservata per la volta successiva. Per regolare l'intonazione, accorda la corda a vuoto, poi suonala al 12° tasto: lo scostamento dice in che direzione spostare la sellina.
+
 ## Salvare e aprire una catena
 
 Ctrl+S salva la catena; la prima volta, Namplivi chiede dove. Ctrl+Maiusc+S la salva in un altro file. Ctrl+O apre una catena salvata. Ctrl+N svuota la catena. I file di catena hanno l'estensione `.namplivi` e vanno per impostazione predefinita in `Documents\Namplivi\Projects`.
@@ -254,9 +297,17 @@ Un file danneggiato viene rifiutato, e la catena aperta non cambia.
 
 Prima di Ctrl+N, Ctrl+O o della chiusura di Namplivi, se la catena ha modifiche non salvate, Namplivi chiede se salvarle. Nella scheda di una traccia, Ctrl+N e Ctrl+O non chiedono nulla: Ctrl+Z annulla. Durante un aggiornamento, Namplivi non chiede nulla: mette da parte le modifiche e le restituisce all'avvio successivo.
 
+## I preset dei blocchi
+
+Un preset conserva il suono di un blocco: le sue impostazioni, e il suo modello o la sua risposta all'impulso. Nel menu Blocco, «Salva il blocco come preset…» chiede un nome e salva il blocco selezionato; un preset con lo stesso nome e lo stesso tipo viene sostituito solo con il tuo consenso. «Carica un preset…» elenca i preset del tipo del blocco selezionato e gli dà quello che scegli: il blocco mantiene il nome e resta attivo o bypassato. «Aggiungi da un preset…» elenca tutti i tuoi preset per tipo e aggiunge quello che scegli come nuovo blocco attivo, con il suo nome, dove Ctrl+B aggiungerebbe un blocco. Ctrl+Z annulla un caricamento o un'aggiunta in un solo passo.
+
+Un preset non contiene il suo modello né la sua risposta all'impulso, solo dove si trovano e la loro impronta. Se uno di essi è stato spostato o è cambiato, il resto del preset si applica, e Namplivi dice quale file è stato scartato.
+
+I preset vanno in `Documents\Namplivi\Presets`, una cartella per tipo di blocco. «Apri la cartella dei preset» la apre, per rinominare, eliminare o copiare i preset. Opzioni, Cartelle… ne sceglie un'altra.
+
 ## TONE3000
 
-TONE3000 è un sito gratuito di modelli e di risposte all'impulso. Richiede un account, anch'esso gratuito. Ctrl+T apre la finestra TONE3000 di Namplivi.
+TONE3000 è un sito gratuito di modelli e di risposte all'impulso. Richiede un account, anch'esso gratuito. Ctrl+Maiusc+T apre la finestra TONE3000 di Namplivi.
 
 ### Accedere
 
@@ -291,6 +342,8 @@ La scheda di una traccia ha un'impostazione «Modalità di ingresso»: Media dei
 
 Il software musicale avvia l'audio e gestisce i dispositivi: F4 e F5 non servono in questa scheda. Può automatizzare due impostazioni del plugin, Guadagno di ingresso e Volume di uscita. La catena si salva con il progetto del software musicale; in questa scheda, Ctrl+S ne salva una copia in un file.
 
+Nella scheda di una traccia, Ctrl+T apre lo stesso accordatore, che funziona nel plugin: ascolta l'ingresso della traccia e suona il suo tono di riferimento nella traccia. Si ferma quando il dialogo si chiude o il collegamento con l'applicazione finisce, e non suona alcun tono di riferimento in un'esportazione offline.
+
 Un'istanza che non è collegata a nessuna applicazione non ha silenziamento di emergenza: usa allora i comandi del tuo software musicale.
 
 L'applicazione e il plugin devono essere della stessa versione. Il programma di installazione li installa insieme.
@@ -321,7 +374,7 @@ Namplivi parla francese, giapponese, inglese, italiano, portoghese del Brasile, 
 
 ### Cartelle
 
-Opzioni, Cartelle… sceglie la cartella dei modelli e la cartella delle risposte all'impulso. Per impostazione predefinita, sono `Documents\Namplivi\Models` e `Documents\Namplivi\Impulse responses`. Cambiare cartella non sposta alcun file.
+Opzioni, Cartelle… sceglie la cartella dei modelli, la cartella delle risposte all'impulso e la cartella dei preset. Per impostazione predefinita, sono `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` e `Documents\Namplivi\Presets`. Cambiare cartella non sposta alcun file.
 
 ### Aggiornamenti
 

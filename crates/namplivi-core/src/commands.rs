@@ -38,6 +38,7 @@ pub enum CommandId {
     AddGain,
     AddDelay,
     AddReverb,
+    AddModulation,
     AddCompressor,
     AddNoiseGate,
     /// Choose an impulse response file and add a convolution block named after it: no name
@@ -70,6 +71,9 @@ pub enum CommandId {
     AudioSettings,
     /// F5: start, resume or stop the sound, as its state asks (`audio::Transport`).
     AudioToggle,
+    /// Ctrl+T, Command-T on a Mac: the tuner's modal dialog (`tuner`), the tuner running while it
+    /// is open.
+    Tuner,
     /// Ctrl+M, Control-M on a Mac: the model browser, for the selected block.
     LoadModel,
     /// Ctrl+R: choose the selected block's impulse response, checked before it is set; it
@@ -78,6 +82,17 @@ pub enum CommandId {
     /// Ctrl+Shift+I: take the selected NAM block's impulse response off. A convolution block
     /// never loses its own.
     RemoveImpulseResponse,
+    /// Take the selected delay's loop model off: its repeats no longer pass through a model.
+    RemoveLoopModel,
+    /// "Save block as preset…": the selected block's settings and files kept in a preset file,
+    /// named in a dialog (`presets`).
+    SaveBlockPreset,
+    /// "Load a preset…": a preset of the selected block's type replaces its settings and files.
+    LoadBlockPreset,
+    /// "Add from a preset…": a block with a preset's sound added where `Add` adds one.
+    AddFromPreset,
+    /// Open the presets folder in the Explorer or the Finder.
+    OpenPresetsFolder,
     /// Ctrl+L: the numeric meter of the selected NAM block, in a window that blocks nothing.
     OpenNamMeter,
     /// Ctrl+E: the selected element's settings shown in one control, the compact row, instead of
@@ -485,16 +500,18 @@ impl Registry {
                 .chord("Delete")
                 .mac("Back", &["Ctrl+Back", "Delete"]),
             Command::new(C::Rename, Menu::Edit, Chain).chord("F2"),
-            // B: the block. No key a settings field needs, so these answer from there too.
+            // B: the block. No key a settings field needs, so these and the effect chords below
+            // answer from there too.
             Command::new(C::Add, Menu::Chain, Everywhere).chord("Ctrl+B"),
             Command::new(C::AddParallel, Menu::Chain, Everywhere).chord("Ctrl+Shift+B"),
-            // A letter of the effect's name: D, R, C and G (gate) the first, O the boost's
+            // A letter of the effect's name: D, R, M, C and G (gate) the first, O the boost's
             // second, as B is the block's.
-            Command::new(C::AddGain, Menu::Chain, Chain).chord("Ctrl+Shift+O"),
-            Command::new(C::AddDelay, Menu::Chain, Chain).chord("Ctrl+Shift+D"),
-            Command::new(C::AddReverb, Menu::Chain, Chain).chord("Ctrl+Shift+R"),
-            Command::new(C::AddCompressor, Menu::Chain, Chain).chord("Ctrl+Shift+C"),
-            Command::new(C::AddNoiseGate, Menu::Chain, Chain).chord("Ctrl+Shift+G"),
+            Command::new(C::AddGain, Menu::Chain, Everywhere).chord("Ctrl+Shift+O"),
+            Command::new(C::AddDelay, Menu::Chain, Everywhere).chord("Ctrl+Shift+D"),
+            Command::new(C::AddReverb, Menu::Chain, Everywhere).chord("Ctrl+Shift+R"),
+            Command::new(C::AddModulation, Menu::Chain, Everywhere).chord("Ctrl+Shift+M"),
+            Command::new(C::AddCompressor, Menu::Chain, Everywhere).chord("Ctrl+Shift+C"),
+            Command::new(C::AddNoiseGate, Menu::Chain, Everywhere).chord("Ctrl+Shift+G"),
             Command::new(C::AddConvolution, Menu::Chain, Chain),
             Command::new(C::MoveUp, Menu::Block, Chain).chord("Alt+Up"),
             Command::new(C::MoveDown, Menu::Block, Chain).chord("Alt+Down"),
@@ -507,6 +524,12 @@ impl Registry {
                 .after_separator(),
             Command::new(C::ImpulseResponse, Menu::Block, Everywhere).chord("Ctrl+R"),
             Command::new(C::RemoveImpulseResponse, Menu::Block, Everywhere).chord("Ctrl+Shift+I"),
+            Command::new(C::RemoveLoopModel, Menu::Block, Everywhere),
+            // No chord: the software studied gives presets none either.
+            Command::new(C::SaveBlockPreset, Menu::Block, Everywhere).after_separator(),
+            Command::new(C::LoadBlockPreset, Menu::Block, Everywhere),
+            Command::new(C::AddFromPreset, Menu::Block, Everywhere),
+            Command::new(C::OpenPresetsFolder, Menu::Block, Everywhere),
             Command::new(C::OpenNamMeter, Menu::Block, Everywhere)
                 .chord("Ctrl+L")
                 .after_separator(),
@@ -520,6 +543,9 @@ impl Registry {
                 .chord("Ctrl+Shift+Home")
                 .mac("Ctrl+Shift+Home", &["Ctrl+Shift+Down"]),
             Command::new(C::AudioToggle, Menu::Audio, Everywhere).chord("F5"),
+            Command::new(C::Tuner, Menu::Audio, Everywhere)
+                .chord("Ctrl+T")
+                .after_separator(),
             // One chord, the same: the system's answers wherever the focus is; the window's, which
             // the menu and the palette show, answers when the system's could not be registered.
             // Shift-Command-Space calls Siri.
@@ -787,6 +813,8 @@ fn entries_of<'a>(commands: impl Iterator<Item = &'a Command>) -> Vec<MenuEntry<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::block_types::add_command;
+    use crate::chain::Processor;
     use crate::platform::Platform;
 
     fn chord(text: &str) -> Chord {
@@ -959,6 +987,7 @@ mod tests {
                     "AddGain Ctrl+Shift+O",
                     "AddDelay Ctrl+Shift+D",
                     "AddReverb Ctrl+Shift+R",
+                    "AddModulation Ctrl+Shift+M",
                     "AddCompressor Ctrl+Shift+C",
                     "AddNoiseGate Ctrl+Shift+G",
                     "AddConvolution",
@@ -975,6 +1004,12 @@ mod tests {
                     "LoadModel Ctrl+M",
                     "ImpulseResponse Ctrl+R",
                     "RemoveImpulseResponse Ctrl+Shift+I",
+                    "RemoveLoopModel",
+                    "—",
+                    "SaveBlockPreset",
+                    "LoadBlockPreset",
+                    "AddFromPreset",
+                    "OpenPresetsFolder",
                     "—",
                     "OpenNamMeter Ctrl+L",
                     "—",
@@ -987,6 +1022,8 @@ mod tests {
                 Menu::Audio,
                 vec![
                     "AudioToggle F5",
+                    "—",
+                    "Tuner Ctrl+T",
                     "—",
                     "EmergencyMute Ctrl+Shift+Space",
                     "—",
@@ -1033,8 +1070,18 @@ mod tests {
             .collect();
         assert_eq!(bar, expected);
         // What the menus act on keeps its scope: the chain's edits do nothing from a text field.
-        // Adding a block or a lane takes no key a field needs: it answers from the settings too.
-        let everywhere = [CommandId::Add, CommandId::AddParallel];
+        // Adding a block, a lane or an effect by its chord takes no key a field needs: it answers
+        // from the settings too.
+        let everywhere = [
+            CommandId::Add,
+            CommandId::AddParallel,
+            CommandId::AddGain,
+            CommandId::AddDelay,
+            CommandId::AddReverb,
+            CommandId::AddModulation,
+            CommandId::AddCompressor,
+            CommandId::AddNoiseGate,
+        ];
         for menu in [Menu::Edit, Menu::Chain] {
             for command in registry.in_menu(menu) {
                 let scope = if everywhere.contains(&command.id) {
@@ -1048,6 +1095,31 @@ mod tests {
         for command in registry.in_menu(Menu::Audio) {
             // A text field does not keep them from the user.
             assert_eq!(command.scope, Scope::Everywhere, "{:?}", command.id);
+        }
+    }
+
+    #[test]
+    fn every_effect_chord_answers_where_add_a_block_answers() {
+        let registry = Registry::standard(2, Platform::Windows);
+        let add = registry.get(CommandId::Add).scope;
+        let with_chord: Vec<CommandId> = Processor::ALL
+            .into_iter()
+            .map(add_command)
+            .filter(|id| *id != CommandId::Add && registry.get(*id).chord.is_some())
+            .collect();
+        assert_eq!(
+            with_chord,
+            [
+                CommandId::AddGain,
+                CommandId::AddDelay,
+                CommandId::AddReverb,
+                CommandId::AddModulation,
+                CommandId::AddCompressor,
+                CommandId::AddNoiseGate,
+            ]
+        );
+        for id in with_chord {
+            assert_eq!(registry.get(id).scope, add, "{id:?}");
         }
     }
 
@@ -1084,6 +1156,12 @@ mod tests {
                     "LoadModel Ctrl+M",
                     "ImpulseResponse Ctrl+R",
                     "RemoveImpulseResponse Ctrl+Shift+I",
+                    "RemoveLoopModel",
+                    "—",
+                    "SaveBlockPreset",
+                    "LoadBlockPreset",
+                    "AddFromPreset",
+                    "OpenPresetsFolder",
                     "—",
                     "OpenNamMeter Ctrl+L",
                     "—",
@@ -1111,6 +1189,7 @@ mod tests {
                     "AddGain Ctrl+Shift+O",
                     "AddDelay Ctrl+Shift+D",
                     "AddReverb Ctrl+Shift+R",
+                    "AddModulation Ctrl+Shift+M",
                     "AddCompressor Ctrl+Shift+C",
                     "AddNoiseGate Ctrl+Shift+G",
                     "AddConvolution",
@@ -1303,6 +1382,7 @@ mod tests {
             "AddGain: Shift-Command-O",
             "AddDelay: Shift-Command-D",
             "AddReverb: Shift-Command-R",
+            "AddModulation: Shift-Command-M",
             "AddCompressor: Shift-Command-C",
             "AddNoiseGate: Shift-Command-G",
             "MoveUp: Option-Up Arrow",
@@ -1317,6 +1397,7 @@ mod tests {
             "PanRight: Shift-Command-Right Arrow",
             "CentrePan: Shift-Command-Home / Shift-Command-Down Arrow",
             "AudioToggle: F5",
+            "Tuner: Command-T",
             "EmergencyMute: Control-Shift-Space bar / system Control-Shift-Space bar",
             "AudioSettings: Command-Comma / F4",
             "AudioStatus: Command-I",
@@ -1340,11 +1421,36 @@ mod tests {
     }
 
     #[test]
+    fn ctrl_shift_m_adds_a_modulation_on_windows_and_shift_command_m_on_a_mac() {
+        for (platform, written) in [
+            (Platform::Windows, "Ctrl+Shift+M"),
+            (Platform::Mac, "Shift-Command-M"),
+        ] {
+            let registry = Registry::standard(2, platform);
+            let modulation = registry.get(CommandId::AddModulation);
+            let shortcut = modulation.chord.expect("the modulation has a shortcut");
+            assert_eq!(
+                crate::text::with_locale("en", || shortcut.written(platform)),
+                written,
+                "{platform:?}"
+            );
+            assert!(modulation.aliases.is_empty(), "{platform:?}");
+            assert!(!is_reserved_on_mac(shortcut, None), "{platform:?}");
+            let holders: Vec<CommandId> = registry
+                .commands()
+                .iter()
+                .filter(|c| c.chords().any(|c| c == shortcut))
+                .map(|c| c.id)
+                .collect();
+            assert_eq!(holders, [CommandId::AddModulation], "{platform:?}");
+        }
+    }
+
+    #[test]
     fn on_windows_every_chord_stays_and_tone3000_moves_to_ctrl_shift_t() {
         let registry = Registry::standard(2, Platform::Windows);
         let tone3000 = registry.get(CommandId::BrowseTone3000);
         assert_eq!(tone3000.chord, Some(chord("Ctrl+Shift+T")));
-        assert_eq!(registry.find_chord(chord("Ctrl+T")), None);
         let chords = |id| {
             let c = registry.get(id);
             (c.chord, c.aliases.clone(), c.system)
@@ -1381,10 +1487,15 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_t_is_free_and_tone3000_is_on_ctrl_shift_t_on_both_systems() {
+    fn ctrl_t_opens_the_tuner_and_tone3000_is_on_ctrl_shift_t_on_both_systems() {
         for platform in [Platform::Windows, Platform::Mac] {
             let registry = Registry::standard(2, platform);
-            assert_eq!(registry.find_chord(chord("Ctrl+T")), None, "{platform:?}");
+            assert_eq!(
+                registry.find_chord(chord("Ctrl+T")).map(|c| c.id),
+                Some(CommandId::Tuner),
+                "{platform:?}"
+            );
+            assert!(registry.get(CommandId::Tuner).aliases.is_empty());
             assert_eq!(
                 registry.find_chord(chord("Ctrl+Shift+T")).map(|c| c.id),
                 Some(CommandId::BrowseTone3000),

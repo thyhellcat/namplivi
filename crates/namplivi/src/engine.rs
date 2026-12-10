@@ -27,6 +27,7 @@ use namplivi_core::meter::{
     Availability, Channel, MeterReason, MeterState, Snapshot, SourceKind, Tap, TapResult,
 };
 pub use namplivi_core::plan::{PlanSnapshot, parameters_json, plan_json, snapshot};
+use namplivi_core::tuner::Reading;
 use serde_json::Value;
 
 use crate::engine_dll::{DLL, DLL_VARIABLE};
@@ -84,6 +85,37 @@ impl Telemetry {
     pub fn fault_count(&self) -> u64 {
         self.faults + self.rt_allocations
     }
+}
+
+/// `NampliviTunerSettings`, field for field.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct TunerSettings {
+    size: u32,
+    enabled: u32,
+    bypass_chain: u32,
+    wave: u32,
+    reference_hz: f64,
+    threshold_cents: f64,
+    hysteresis_ms: f64,
+    tone_db: f64,
+    base_db: f64,
+    octave_one_db: f64,
+    octave_two_db: f64,
+}
+
+/// `NampliviTunerReading`, field for field: the note last locked, a MIDI number, and the input's
+/// distance from it; `locks` counts the locks.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct TunerReading {
+    size: u32,
+    locked: u32,
+    note: i32,
+    reserved: i32,
+    locks: u64,
+    cents: f64,
+    frequency: f64,
 }
 
 /// `NampliviRateInfo`, field for field: the device's rate, the chain's, and the resampling boundary
@@ -298,6 +330,8 @@ api! {
     plan = "namplivi_plan": unsafe extern "C" fn(u64, *const u8, u32, u64) -> i32,
     parameters = "namplivi_parameters": unsafe extern "C" fn(u64, *const u8, u32, u64) -> i32,
     mute = "namplivi_mute": unsafe extern "C" fn(u64, u32) -> i32,
+    tuner = "namplivi_tuner": unsafe extern "C" fn(u64, *const TunerSettings, u32) -> i32,
+    tuner_poll = "namplivi_tuner_poll": unsafe extern "C" fn(u64, *mut TunerReading, u32) -> i32,
     suspend = "namplivi_suspend": unsafe extern "C" fn(u64, u32) -> i32,
     poll = "namplivi_poll": unsafe extern "C" fn(u64, *mut Telemetry, u32) -> i32,
     rate_info = "namplivi_rate_info": unsafe extern "C" fn(u64, *mut RateInfo, u32) -> i32,
@@ -771,6 +805,45 @@ impl Contract for Engine {
         })
         .map_err(|_| self.api.last_error())?;
         parse_meter(&text)
+    }
+
+    fn set_tuner(
+        &self,
+        on: bool,
+        settings: &namplivi_core::tuner::TunerSettings,
+    ) -> Result<(), String> {
+        let value = TunerSettings {
+            size: size_of::<TunerSettings>() as u32,
+            enabled: u32::from(on),
+            bypass_chain: u32::from(!settings.hear_chain),
+            wave: settings.wave(),
+            reference_hz: settings.reference_hz(),
+            threshold_cents: settings.threshold_cents(),
+            hysteresis_ms: settings.hold_ms(),
+            tone_db: settings.tone_db(),
+            base_db: settings.base_db(),
+            octave_one_db: settings.octave_one_db(),
+            octave_two_db: settings.octave_two_db(),
+        };
+        // SAFETY: `value` is the `NampliviTunerSettings` layout, of the size passed.
+        self.api.check(unsafe {
+            (self.api.tuner)(self.handle, &value, size_of::<TunerSettings>() as u32)
+        })
+    }
+
+    fn tuner_reading(&self) -> Result<Option<(Reading, u64)>, String> {
+        let mut reading = TunerReading::default();
+        // SAFETY: `reading` is the `NampliviTunerReading` layout, of the size passed.
+        self.api.check(unsafe {
+            (self.api.tuner_poll)(self.handle, &mut reading, size_of::<TunerReading>() as u32)
+        })?;
+        Ok((reading.locked != 0).then_some((
+            Reading {
+                note: reading.note,
+                cents: reading.cents,
+            },
+            reading.locks,
+        )))
     }
 }
 
@@ -1540,6 +1613,75 @@ mod tests {
         }
     }
 
+    /// The tuner through the engine: it locks the note played, and its reference tone is heard
+    /// over the dry guitar by default or over the chain when "Hear the chain" is checked; off, the
+    /// chain alone again. The guitar is fed at the device's pace until the tuner locks a note.
+    #[test]
+    fn the_tuner_locks_the_note_played_and_is_heard_over_the_dry_guitar_or_the_chain() {
+        use namplivi_core::tuner::TunerSettings;
+        let engine = engine!();
+        engine.offline(RATE, BLOCK).unwrap();
+        // A chain that all but silences the guitar.
+        let mut quiet = Node::block_of(Processor::Gain, "quiet");
+        quiet
+            .parameters
+            .set(parameters::find(&quiet, parameters::GAIN).unwrap(), -60.0);
+        engine.publish(&Chain::new(vec![quiet]).unwrap()).unwrap();
+        engine.let_in().unwrap();
+        // A2 twelve cents sharp, with two harmonics: beyond eight thresholds of a cent by more
+        // than the reading strays, so the tone plays its base note alone, -6 dB and -12 dB down:
+        // 0.125.
+        let a2 = |from: usize, frames: usize| -> Vec<f32> {
+            let hz = 110.0 * 2f64.powf(12.0 / 1200.0);
+            (from..from + frames)
+                .map(|i| {
+                    let w = 2.0 * std::f64::consts::PI * hz * i as f64 / RATE;
+                    (0.2 * (w.sin() + 0.5 * (2.0 * w).sin())) as f32
+                })
+                .collect()
+        };
+        let peak = |x: &[f32]| x.iter().fold(0f32, |m, v| m.max(v.abs()));
+        let half = |x: Vec<f32>| peak(&x[x.len() / 2..]);
+        // The engine takes at most 8192 frames a call.
+        let play = |input: Vec<f32>| -> Vec<f32> {
+            input
+                .chunks(8192)
+                .flat_map(|chunk| engine.process(chunk).unwrap())
+                .collect()
+        };
+        assert!(half(play(a2(0, 9600))) < 1e-3, "the quiet chain");
+        let dry = TunerSettings::default();
+        engine.set_tuner(true, &dry).unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut fed = 0;
+        let reading = loop {
+            if let Some((reading, _)) = engine.tuner_reading().unwrap() {
+                break reading;
+            }
+            assert!(std::time::Instant::now() < until, "no note locked in 5 s");
+            engine.process(&a2(fed, 1024)).unwrap();
+            fed += 1024;
+            std::thread::sleep(std::time::Duration::from_micros(21_333));
+        };
+        assert_eq!(reading.note, 45, "{reading:?}");
+        assert!((reading.cents - 12.0).abs() < 1.0, "{reading:?}");
+        let over_dry = half(play(a2(fed, 48_000)));
+        assert!(over_dry > 0.2, "the dry guitar and the tone: {over_dry}");
+        let mut chain = dry;
+        chain.hear_chain = true;
+        engine.set_tuner(true, &chain).unwrap();
+        let over_chain = half(play(a2(0, 48_000)));
+        assert!(
+            (over_chain - 0.125).abs() < 0.01,
+            "the tone over the quiet chain: {over_chain}"
+        );
+        engine.set_tuner(false, &chain).unwrap();
+        assert!(
+            half(play(a2(0, 9600))) < 1e-3,
+            "off: the quiet chain alone again"
+        );
+    }
+
     #[test]
     fn a_changed_model_file_is_refused_in_the_engines_words() {
         let engine = engine!();
@@ -1709,6 +1851,69 @@ mod tests {
     }
 
     #[test]
+    fn a_modulation_type_change_loads_the_chain_again_and_its_other_settings_do_not() {
+        let modulation = Node::block_of(Processor::Modulation, "Modulation");
+        let chain = Chain::new(vec![modulation.clone()]).unwrap();
+        let with = |id: &str, value: f64| {
+            let mut changed = modulation.clone();
+            let descriptor = parameters::find(&changed, id).unwrap();
+            changed.parameters.set(descriptor, value);
+            Chain::new(vec![changed]).unwrap()
+        };
+        for kind in [
+            parameters::THREE_VOICE_CHORUS,
+            parameters::FLANGER,
+            parameters::BIAS_TREMOLO,
+        ] {
+            assert_ne!(
+                structure_json(&with(parameters::MODULATION_TYPE, kind)),
+                structure_json(&chain)
+            );
+        }
+        for (id, value) in [
+            (parameters::MODULATION_RATE, 3.0),
+            (parameters::MODULATION_DEPTH, 80.0),
+            (parameters::MODULATION_AGE, 10.0),
+            (parameters::MODULATION_STAGES, 2.0),
+        ] {
+            assert_eq!(
+                structure_json(&with(id, value)),
+                structure_json(&chain),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chorus_spreads_a_mono_guitar_to_two_sides_and_a_phaser_keeps_it_mono() {
+        let engine = engine!();
+        let sine: Vec<f32> = (0..8192)
+            .map(|i| (0.1 * (i as f64 * 440.0 * std::f64::consts::TAU / 48_000.0).sin()) as f32)
+            .collect();
+        let chorus = effect(
+            Processor::Modulation,
+            &[
+                (parameters::MODULATION_MIX, 100.0),
+                (parameters::MODULATION_DEPTH, 100.0),
+            ],
+        );
+        let output = render_input(&engine, &Chain::new(vec![chorus]).unwrap(), &sine);
+        assert!(output.iter().all(|s| s.is_finite()));
+        let level = rms(&output[2048..]) / rms(&sine[2048..]);
+        assert!(
+            (0.7..1.4).contains(&level),
+            "the chorus keeps the level: {level}"
+        );
+        let phaser = effect(
+            Processor::Modulation,
+            &[(parameters::MODULATION_TYPE, parameters::PHASER)],
+        );
+        let output = render_input(&engine, &Chain::new(vec![phaser]).unwrap(), &sine);
+        assert!(output.iter().all(|s| s.is_finite()));
+        assert!(rms(&output[2048..]) > 0.01, "the phaser plays");
+    }
+
+    #[test]
     fn an_effect_block_is_sent_with_its_processor_and_plays_without_a_model() {
         let blocks = [
             Node::block_of(Processor::Gain, "Gain"),
@@ -1752,6 +1957,12 @@ mod tests {
             json!({
                 "delay.mode": 0.0, "delay.time.ms": 400.0, "delay.feedback.percent": 25.0,
                 "delay.mix.percent": 25.0, "delay.width.percent": 100.0,
+                "delay.sync": 0.0, "delay.division": 5.0, "delay.tempo.bpm": 120.0,
+                "delay.lowcut.hz": 20.0, "delay.highcut.hz": 20000.0,
+                "delay.low.hz": 200.0, "delay.low.db": 0.0,
+                "delay.mid.hz": 1000.0, "delay.mid.db": 0.0, "delay.mid.q": 0.7,
+                "delay.high.hz": 4000.0, "delay.high.db": 0.0,
+                "delay.model.input.db": 0.0, "delay.model.output.db": 0.0,
                 "delay.right.first": 0.0, "delay.spread.ms": 20.0, "delay.right.ahead": 0.0
             })
         );
@@ -1791,11 +2002,12 @@ mod tests {
     fn the_engine_plays_every_effect() {
         let engine = engine!();
         // NAMPLIVI_FEATURE_DELAY, NAMPLIVI_FEATURE_REVERB, NAMPLIVI_FEATURE_COMPRESSOR, NAMPLIVI_FEATURE_NOISE_GATE,
-        // NAMPLIVI_FEATURE_PEDAL_COMPRESSOR.
+        // NAMPLIVI_FEATURE_PEDAL_COMPRESSOR, NAMPLIVI_FEATURE_MODULATION.
         let features = namplivi_core::features::Features(engine.features());
         for processor in [
             Processor::Delay,
             Processor::Reverb,
+            Processor::Modulation,
             Processor::Compressor,
             Processor::NoiseGate,
             Processor::Convolution,
@@ -1884,6 +2096,126 @@ mod tests {
             "the echo at {echo} frames, the latency included"
         );
         assert!(output[peak].abs() > 0.1, "{}", output[peak]);
+    }
+
+    /// The two echoes' peaks of a click at frame 256 through a delay of 50 ms, the latency
+    /// included: the first around 2400 frames later, the second around 4800.
+    fn echo_peaks(output: &[f32]) -> (f32, f32) {
+        let peak =
+            |from: usize, to: usize| output[from..to].iter().fold(0f32, |m, v| m.max(v.abs()));
+        (peak(256 + 2000, 256 + 3600), peak(256 + 4400, 256 + 6000))
+    }
+
+    #[test]
+    fn a_delay_plays_its_loop_model_on_every_repeat() {
+        let settings = [
+            (parameters::DELAY_TIME, 50.0),
+            (parameters::DELAY_FEEDBACK, 50.0),
+            (parameters::DELAY_MIX, 100.0),
+        ];
+        let engine = engine!();
+        let plain = effect(Processor::Delay, &settings);
+        let output = render_input(
+            &engine,
+            &Chain::new(vec![plain.clone()]).unwrap(),
+            &click(256, 8192),
+        );
+        let (first, second) = echo_peaks(&output);
+        assert!((first - 0.5).abs() < 0.01, "the first echo: {first}");
+        assert!(
+            (second / first - 0.5).abs() < 0.02,
+            "fed back at half: {second}"
+        );
+        // A model at half scale in the loop: each repeat passes it once more, and its level is
+        // matched to what enters it.
+        let engine = engine!();
+        let mut looped = plain;
+        looped.model = block(&fixture("half-scale.nam"), None).model;
+        let output = render_input(
+            &engine,
+            &Chain::new(vec![looped]).unwrap(),
+            &click(256, 8192),
+        );
+        assert!(output.iter().all(|s| s.is_finite()));
+        let (first, second) = echo_peaks(&output);
+        // Played back at the level that entered it, the half-scale model leaves the echoes as
+        // they were without it.
+        assert!(
+            (first - 0.5).abs() < 0.01,
+            "the first echo level-matched: {first}"
+        );
+        assert!(
+            (second / first - 0.5).abs() < 0.02,
+            "and each repeat too: {second} after {first}"
+        );
+    }
+
+    #[test]
+    fn a_delays_loop_model_leaves_the_dry_sound_and_a_bypassed_delay_alone() {
+        let settings = [
+            (parameters::DELAY_TIME, 50.0),
+            (parameters::DELAY_FEEDBACK, 50.0),
+            (parameters::DELAY_MIX, 50.0),
+        ];
+        let plain = effect(Processor::Delay, &settings);
+        let mut looped = plain.clone();
+        looped.model = block(&fixture("half-scale.nam"), None).model;
+        // Each render on an engine of its own, as the other delay renders here.
+        let _first = engine!();
+        let play = |node: &Node| {
+            let engine = engine().expect("the engine was found above");
+            render_input(
+                &engine,
+                &Chain::new(vec![node.clone()]).unwrap(),
+                &click(256, 8192),
+            )
+        };
+        let (dry, wet) = (play(&plain), play(&looped));
+        // Before the first echo only the dry sound plays: the same with or without the model.
+        assert_eq!(dry[..2000], wet[..2000]);
+        assert!(
+            dry[..2000].iter().any(|s| s.abs() > 0.1),
+            "the click is heard dry"
+        );
+        // Bypassed, the delay and its model play nothing of theirs.
+        let mut off = looped.clone();
+        off.bypassed = true;
+        let mut off_plain = plain.clone();
+        off_plain.bypassed = true;
+        assert_eq!(play(&off), play(&off_plain));
+    }
+
+    #[test]
+    fn a_synced_delay_follows_its_own_tempo_without_a_host() {
+        let engine = engine!();
+        // A sixteenth note at 120 BPM: 125 ms, 6000 frames.
+        let delay = effect(
+            Processor::Delay,
+            &[
+                (parameters::DELAY_SYNC, 1.0),
+                (parameters::DELAY_DIVISION, 11.0),
+                (parameters::DELAY_TEMPO, 120.0),
+                (parameters::DELAY_FEEDBACK, 0.0),
+                (parameters::DELAY_MIX, 100.0),
+                (parameters::DELAY_HIGH_CUT, 8000.0),
+            ],
+        );
+        let output = render_input(
+            &engine,
+            &Chain::new(vec![delay]).unwrap(),
+            &click(256, 8192),
+        );
+        let peak = output
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+            .map(|(i, _)| i)
+            .unwrap();
+        let echo = peak as i64 - 256;
+        assert!(
+            (echo - 6000 - i64::from(BLOCK)).abs() <= 4,
+            "the echo at {echo} frames, the latency included"
+        );
     }
 
     #[test]

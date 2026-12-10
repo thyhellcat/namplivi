@@ -25,7 +25,7 @@ use namplivi_core::tone3000::tones::{Architecture, Tone};
 use namplivi_core::tone3000::{Error, Service};
 use wxdragon::prelude::*;
 
-use super::check_list::CheckList;
+use super::check_list::{self, CheckList};
 use super::{Browse, Controls, Labels, Outcome, favorite_button_text, session_ended};
 use crate::app_log;
 
@@ -70,6 +70,8 @@ impl ModelsView {
             .with_label(&labels.models)
             .build();
         let models = CheckList::new(panel);
+        #[cfg(target_os = "macos")]
+        models.set_label(&namplivi_core::text::plain(&labels.models));
         let made = sheet();
         let favorite = Button::builder(panel)
             .with_label(&favorite_button_text(false))
@@ -90,7 +92,7 @@ impl ModelsView {
     }
 
     /// The list of models, the favorite's button and the download's, each with its own help.
-    pub(super) fn helped(&self) -> (ListCtrl, Button, Button) {
+    pub(super) fn helped(&self) -> (check_list::Control, Button, Button) {
         (self.models.control(), self.favorite, self.download)
     }
 
@@ -290,6 +292,13 @@ impl Downloader {
                 move |_| me.open_selected()
             });
         }
+        #[cfg(target_os = "macos")]
+        {
+            let on = self.on.clone();
+            self.view
+                .models
+                .on_space_toggled(move |checked| on(&Outcome::CheckState(checked)));
+        }
         // The button follows the boxes.
         self.view.models.bind(
             {
@@ -404,7 +413,7 @@ impl Downloader {
             models,
             present,
         };
-        self.view.models.control().delete_all_items();
+        self.view.models.clear();
         self.fill(&opened);
         *self.opened.borrow_mut() = Some(opened);
         self.show_button();

@@ -23,17 +23,20 @@ fn the_users_folders_are_in_documents_namplivi_unless_set() {
         defaults.impulse_responses,
         docs.join("Namplivi").join("Impulse responses")
     );
+    assert_eq!(defaults.presets, docs.join("Namplivi").join("Presets"));
 
     let mut settings = Settings::default();
     UserFolders {
         models: PathBuf::from("D:/NAM"),
         impulse_responses: PathBuf::from("D:/IR"),
         projects: PathBuf::from("ignored"),
+        presets: PathBuf::from("D:/Presets"),
     }
     .write_to(&mut settings, docs);
     let read = UserFolders::read(&Settings::parse(&settings.to_text()), docs);
     assert_eq!(read.models, PathBuf::from("D:/NAM"));
     assert_eq!(read.impulse_responses, PathBuf::from("D:/IR"));
+    assert_eq!(read.presets, PathBuf::from("D:/Presets"));
     assert_eq!(read.projects, docs.join("Namplivi").join("Projects"));
 
     // Set back to the default, a folder follows the documents again.
@@ -152,5 +155,15 @@ fn a_remembered_models_folder_gone_gives_the_users_models_folder() {
     assert_eq!(
         start(&settings, &folders, Kind::Model, None),
         docs.join("Namplivi").join("Models")
+    );
+}
+
+#[test]
+fn a_folder_the_system_did_not_open_is_said_with_its_path() {
+    let said = crate::text::with_locale("en", || not_opened_text(Path::new("D:/Presets")));
+    assert_eq!(said, "The folder D:/Presets did not open.");
+    assert!(
+        crate::announcements::Announcement::ALL
+            .contains(&crate::announcements::Announcement::FolderNotOpened)
     );
 }

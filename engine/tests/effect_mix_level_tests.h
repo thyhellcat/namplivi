@@ -43,7 +43,7 @@ Json reverb(double mix,int type=0) {
     return {{"id","reverb"},{"kind",0},{"processor",3},{"bypassed",false},{"parameters",{{"reverb.mix.percent",mix},{"reverb.type",type}}}};
 }
 Json delay(double mix) {
-    return {{"id","delay"},{"kind",0},{"processor",2},{"bypassed",false},{"parameters",{{"delay.mix.percent",mix}}}};
+    return {{"id","delay"},{"kind",0},{"processor",2},{"bypassed",false},{"parameters",delaycontracttest::delaySettings({{"delay.mix.percent",mix}})}};
 }
 void levels() {
     std::cout<<"TEST reverb and delay keep the guitar's level as their mix rises, and leave the effect alone at 100 %\n";

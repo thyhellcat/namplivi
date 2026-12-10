@@ -18,10 +18,12 @@ use std::time::Duration;
 
 use namplivi_core::chain::Chain;
 use namplivi_core::channel::{self, Admission, Discovery, Hello, Message, kind};
+use namplivi_core::features::Features;
 use namplivi_core::meter::{InstanceNames, Snapshot};
 use namplivi_core::project::Project;
 use namplivi_core::state_package::{self, InputMode};
 use namplivi_core::tabs::InstanceId;
+use namplivi_core::tuner::{Reading, TunerSettings};
 use serde_json::{Value, json};
 
 use super::contract::Contract;
@@ -111,7 +113,13 @@ impl Remote {
             })?;
         let remote = Arc::new(Remote {
             instance: hello.instance.clone(),
-            features: hello.features,
+            // The engine's tuner feature counts only where the instance answers its requests:
+            // an older plugin would leave them unanswered.
+            features: if hello.tuner {
+                hello.features
+            } else {
+                hello.features & !Features::TUNER
+            },
             names: Mutex::new(InstanceNames {
                 host: hello.host.clone(),
                 track: hello.track.clone(),
@@ -325,7 +333,8 @@ fn rate(value: &Value) -> Option<RateInfo> {
 
 /// The remote branch of the contract.
 impl Contract for Remote {
-    /// The features of the plugin's engine, as its first message gave them.
+    /// The features of the plugin's engine, as its first message gave them, the tuner only when
+    /// the instance answers it.
     fn features(&self) -> u32 {
         self.features
     }
@@ -417,6 +426,35 @@ impl Contract for Remote {
             })?;
         let report = reply.get("report").ok_or("meter: no report")?;
         parse_meter(&report.to_string())
+    }
+
+    fn set_tuner(&self, on: bool, settings: &TunerSettings) -> Result<(), String> {
+        self.ask(
+            channel::tuner_request(on, settings),
+            Vec::new(),
+            REQUEST_LIMIT,
+        )
+        .map(drop)
+        .map_err(failure_text)
+    }
+
+    fn tuner_reading(&self) -> Result<Option<(Reading, u64)>, String> {
+        let reply = self
+            .ask(
+                json!({ "type": kind::TUNER_POLL }),
+                Vec::new(),
+                REQUEST_LIMIT,
+            )
+            .map_err(failure_text)?;
+        channel::tuner_reading(&reply)
+    }
+}
+
+/// A failure of a request that nothing cancels, in words.
+fn failure_text(failure: Failure) -> String {
+    match failure {
+        Failure::Cancelled => "cancelled".to_string(),
+        Failure::Error(error) => error,
     }
 }
 

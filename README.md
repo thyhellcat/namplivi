@@ -110,6 +110,10 @@ Report a problem in the [Issues](https://github.com/thyhellcat/namplivi/issues) 
 
 Do not report a security flaw in a public Issue: follow [SECURITY.md](SECURITY.md).
 
+## Credits
+
+[lwcarswell](https://github.com/lwcarswell) contributed the Mac build; the tuner, which comes from [Chooner](https://github.com/lwcarswell/chooner), a project of the same author; the delay's tempo sync, repeat equaliser and loop model; and the modulation block.
+
 ## License
 
 Namplivi is licensed under AGPL-3.0-or-later: see [LICENSE](LICENSE). The licenses of third-party components are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).

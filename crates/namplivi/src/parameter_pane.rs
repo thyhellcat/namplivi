@@ -18,6 +18,7 @@ use namplivi_core::session::ParameterAddress;
 use namplivi_core::text::{fill, t};
 use wxdragon::prelude::*;
 use wxdragon::sizers::Sizer;
+use wxdragon::widgets::scrolled_window::ScrollBarConfig;
 
 /// Where the focus goes once a typed value is accepted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,12 +115,17 @@ impl Row {
     }
 }
 
+/// The pixels one step of the pane's scroll bar moves.
+const SCROLL_STEP: i32 = 10;
+
 /// What the window does with the pane's events.
 type Handler = Rc<dyn Fn(PaneEvent)>;
 
 pub struct ParameterPane {
     pub panel: Panel,
     heading: StaticText,
+    /// Holds the rows and scrolls them: a block may have more settings than the window shows.
+    scroller: ScrolledWindow,
     /// The rows' own panel, recreated only when the selected node has other settings.
     rows_panel: RefCell<Option<Panel>>,
     rows: RefCell<Vec<Row>>,
@@ -145,12 +151,21 @@ impl ParameterPane {
         let heading = StaticText::builder(&panel)
             .with_label(&heading(None))
             .build();
+        let scroller = ScrolledWindow::builder(&panel)
+            .with_style(ScrolledWindowStyle::VScroll)
+            .build();
+        scroller.set_label("");
+        scroller.set_sizer(BoxSizer::builder(Orientation::Vertical).build(), true);
+        // Shown with rows only: see `fit_scroller`.
+        scroller.hide();
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         sizer.add(&heading, 0, SizerFlag::All, 4);
+        sizer.add(&scroller, 1, SizerFlag::Expand, 0);
         panel.set_sizer(sizer, true);
         Rc::new_cyclic(|me| ParameterPane {
             panel,
             heading,
+            scroller,
             rows_panel: RefCell::new(None),
             rows: RefCell::new(Vec::new()),
             node: Cell::new(None),
@@ -324,11 +339,38 @@ impl ParameterPane {
                 kept = self.focus_beside(node, index);
             }
         }
+        self.fit_scroller();
         self.panel.layout();
         if let Some(parent) = self.panel.get_parent() {
             parent.layout();
         }
         kept
+    }
+
+    /// Gives the scroller the height of its rows, where it stands: wxWidgets takes a new height
+    /// only when the window's size changes, not when its rows do. Without rows it is hidden: an
+    /// empty scrolled window takes the focus itself, an unnamed Tab stop.
+    fn fit_scroller(&self) {
+        let any = !self.rows.borrow().is_empty();
+        if self.scroller.is_shown() != any {
+            self.scroller.show(any);
+        }
+        let height = self
+            .rows_panel
+            .borrow()
+            .as_ref()
+            .map_or(0, |rows| rows.get_best_size().height);
+        let (_, at) = self.scroller.get_view_start();
+        self.scroller.set_scrollbars(ScrollBarConfig {
+            pixels_per_unit_x: 0,
+            pixels_per_unit_y: SCROLL_STEP,
+            no_units_x: 0,
+            no_units_y: (height + SCROLL_STEP - 1) / SCROLL_STEP,
+            x_pos: 0,
+            y_pos: at,
+            no_refresh: false,
+        });
+        self.scroller.layout();
     }
 
     /// Gives the focus to the first active row after `index`, else to the last active one before
@@ -357,13 +399,13 @@ impl ParameterPane {
         if descriptors.is_empty() {
             return;
         }
-        let rows_panel = Panel::builder(&self.panel).build();
+        let rows_panel = Panel::builder(&self.scroller).build();
         rows_panel.set_label("");
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let rows = self.create_rows(&rows_panel, &sizer, descriptors, 0);
         rows_panel.set_sizer(sizer, true);
-        if let Some(pane_sizer) = self.panel.get_sizer() {
-            pane_sizer.add(&rows_panel, 0, SizerFlag::Expand, 0);
+        if let Some(scroller_sizer) = self.scroller.get_sizer() {
+            scroller_sizer.add(&rows_panel, 0, SizerFlag::Expand, 0);
         }
         *self.rows.borrow_mut() = rows;
         *self.rows_panel.borrow_mut() = Some(rows_panel);

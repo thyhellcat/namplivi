@@ -72,6 +72,8 @@ public:
     void setCurrentProgram(int) override {}
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int,const juce::String&) override {}
+    // Offline, the tuner stays off: no reference tone ends up in a mixed file.
+    void setNonRealtime(bool isNonRealtime) noexcept override;
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data,int size) override;
     void updateTrackProperties(const TrackProperties& properties) override;
@@ -83,6 +85,9 @@ private:
     bool publish(const nlohmann::json& plan,InputMode mode,std::string& failure);
     uint32_t chainChannels(InputMode mode) const;
     void requireEngine() const;
+    // Gives the engine the tuner the application wants, off while the host renders offline. Under
+    // `control`.
+    void applyTuner();
     Message hello() override;
     std::optional<nlohmann::json> answer(const Message& request) override;
     nlohmann::json telemetry() override;
@@ -107,6 +112,9 @@ private:
     // The instance's stable identifier: made once, then the one its package carries.
     std::string instance;
     juce::String track;
+    // The tuner as the application last asked for it; never part of the host's state, and off
+    // once the link closes.
+    NampliviTunerSettings tuner{};
     Status current;
     mutable std::mutex statusLock;
 

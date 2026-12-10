@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use namplivi_core::about;
 use namplivi_core::announcements::{
-    Announcement, AnnouncementPolicy, Event, EventKey, Priority, QuietKey, SpeechGate, Verbosity,
-    due,
+    Announcement, AnnouncementPolicy, CheckToggle, Event, EventKey, Priority, QuietKey, SpeechGate,
+    Verbosity, check_state_said, due,
 };
 use namplivi_core::audio::{
     AudioConfiguration, ChordEffect, Outcome, Registration, Request, Say, State, Transport, Work,
@@ -59,6 +59,9 @@ use wxdragon::timer::Timer;
 use crate::add_dialog;
 use crate::app_log;
 use crate::audio_dialog;
+#[cfg(target_os = "macos")]
+use crate::chain_outline::ChainTree;
+#[cfg(not(target_os = "macos"))]
 use crate::chain_tree::ChainTree;
 use crate::compact_row::CompactRow;
 use crate::engine::remote::{Incoming, Listener, Remote, RemoteEvent, RemoteWorker};
@@ -78,11 +81,13 @@ mod help;
 mod language;
 mod meter;
 mod pan;
+mod presets;
 mod preview;
 mod projects;
 mod remote_commands;
 mod tabs;
 pub mod tone3000;
+mod tuner;
 mod updates;
 
 pub(crate) use help::TextHelp;
@@ -180,6 +185,8 @@ pub struct MainWindow {
     system_chords: RefCell<Option<platform::SystemChords>>,
     /// Runs the chords of the commands outside the menu bar, the tabs', from any control.
     key_watch: RefCell<Option<platform::KeyWatch>>,
+    /// The engine's last load failed: the commands that need it say so.
+    engine_missing: Cell<bool>,
     /// The presses of F1, to tell a second press from a first.
     help_presses: RefCell<HelpPresses>,
     help_button: Button,
@@ -304,6 +311,7 @@ impl Page {
             .with_label(&chain_label_text())
             .build();
         let chain = ChainTree::new(&panel);
+        chain.set_label(&plain(&chain_label_text()));
         // The tab's page is as tall as its content asks, and the window shares only what remains:
         // without a height of its own, the tree would shrink to a few rows under a long pane.
         chain.tree.set_min_size(Size::new(-1, TREE_MIN_HEIGHT));
@@ -316,10 +324,12 @@ impl Page {
             SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right,
             8,
         );
-        for settings in [&pane.panel, &compact_row.panel] {
+        // The pane shares the height with the tree and scrolls what it cannot show; the compact
+        // row is one line.
+        for (settings, proportion) in [(&pane.panel, 1), (&compact_row.panel, 0)] {
             sizer.add(
                 settings,
-                0,
+                proportion,
                 SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right,
                 8,
             );
@@ -374,6 +384,7 @@ impl crate::relabel::Relabel for Page {
     fn relabel(&self) {
         use crate::relabel::{relabel_choice, relabel_control};
         relabel_control(&self.chain_label, &chain_label_text());
+        self.chain.set_label(&plain(&chain_label_text()));
         if let (Some(label), Some(choice)) = (&self.input_mode_label, &self.input_mode) {
             relabel_control(label, &input_mode_label_text());
             let modes: Vec<String> = InputMode::ALL.iter().map(|mode| mode.label()).collect();
@@ -574,6 +585,7 @@ impl MainWindow {
             documents: startup.documents,
             system_chords: RefCell::new(None),
             key_watch: RefCell::new(None),
+            engine_missing: Cell::new(false),
             help_presses: RefCell::new(HelpPresses::default()),
             help_button,
             meter: RefCell::new(None),
@@ -773,20 +785,18 @@ impl MainWindow {
                     .map(|c| c.id);
                 if let Some(id) = command {
                     event.skip(false);
+                    let active = || w.session.borrow().selected().map(|n| !n.bypassed);
+                    let before = active();
                     w.run(id);
+                    if id == CommandId::Bypass
+                        && let Some(now) = active().filter(|now| Some(*now) != before)
+                    {
+                        w.announce_check_state(CheckToggle::Space, now);
+                    }
                     return;
                 }
-                // On a Mac the tree is wxWidgets' own, which wants every key, Tab included, and
-                // never passes it on: Tab and Shift+Tab move the focus as anywhere else.
-                if cfg!(target_os = "macos")
-                    && let Some(chord) = chord.filter(|c| c.key == Key::Tab)
-                    && !chord.ctrl
-                    && !chord.mac_control
-                    && !chord.alt
-                {
+                if chord.is_some_and(|chord| w.page().chain.tab_away(chord)) {
                     event.skip(false);
-                    let tree = w.page().chain.tree;
-                    tree.navigate(!chord.shift);
                 }
             }
         });
@@ -804,6 +814,14 @@ impl MainWindow {
             }
             event.skip(true);
         });
+        MainWindow::bind_chain_mouse(window, page);
+    }
+
+    /// A click on a check box is the bypass command; a right click on an item selects it before
+    /// its context menu opens, which then shows under the pointer; from the keys it shows beside
+    /// the selected item.
+    #[cfg(not(target_os = "macos"))]
+    fn bind_chain_mouse(window: &Rc<MainWindow>, page: &Rc<Page>) {
         let (w, this) = (window.clone(), page.clone());
         // A click on a check box is the bypass command, not a native toggle.
         page.chain.tree.on_mouse_left_down(move |event| {
@@ -841,6 +859,36 @@ impl MainWindow {
             });
     }
 
+    /// A press on a box, by a click or by VoiceOver, is the bypass command on its node, which
+    /// VoiceOver then reads itself. A right click on a row selects it before its context menu
+    /// opens under the pointer; VoiceOver's request opens it beside the selected row.
+    #[cfg(target_os = "macos")]
+    fn bind_chain_mouse(window: &Rc<MainWindow>, page: &Rc<Page>) {
+        page.chain.on_box_pressed(move |id, active| {
+            // Not from inside the native press: the command reloads the outline.
+            call_after(Box::new(move || {
+                crate::with_window(|w| {
+                    w.session.borrow_mut().select(Some(id));
+                    let now = w.session.borrow().selected().map(|n| !n.bypassed);
+                    if now != Some(active) {
+                        w.run(CommandId::Bypass);
+                    }
+                    // A refused command puts the box back.
+                    w.show_chain();
+                });
+            }));
+        });
+        let (w, this) = (Rc::downgrade(window), page.clone());
+        page.chain.on_menu_asked(move |at_pointer| {
+            let Some(w) = w.upgrade() else { return };
+            if at_pointer && let Some(id) = this.chain.node_under_pointer() {
+                w.session.borrow_mut().select(Some(id));
+                w.show_chain();
+            }
+            w.show_context_menu(&this, at_pointer);
+        });
+    }
+
     /// The chain's context menu, built from the registry, what cannot act greyed by the same
     /// decision as in the menu bar. A command chosen in it reaches the frame's menu handler, as
     /// from the menu bar, and acts on the selection. Nothing is announced while it is open.
@@ -848,16 +896,11 @@ impl MainWindow {
         app_log::write(LogKind::Event, "context menu");
         let mut menu = self.with_situation(|situation| context_menu(&self.registry, situation));
         let tree = &page.chain.tree;
-        let beside_item = tree
-            .get_selection()
-            .filter(|_| !at_pointer)
-            .and_then(|item| tree.get_bounding_rect(&item, true))
-            .map(|r| {
-                tree.client_to_screen(Point {
-                    x: r.x,
-                    y: r.y + r.height / 2,
-                })
-            });
+        let beside_item = if at_pointer {
+            None
+        } else {
+            page.chain.beside_selected()
+        };
         self.menu_open.set(true);
         tree.popup_menu(&mut menu, beside_item);
         self.menu_open.set(false);
@@ -937,9 +980,15 @@ impl MainWindow {
             }
             CommandId::AudioSettings => self.ask_for_devices(),
             CommandId::AudioToggle => self.audio_toggle(),
+            CommandId::Tuner => self.open_tuner(),
             CommandId::LoadModel => self.choose_model(),
             CommandId::ImpulseResponse => self.choose_impulse_response(),
             CommandId::RemoveImpulseResponse => self.remove_impulse_response(),
+            CommandId::RemoveLoopModel => self.remove_loop_model(),
+            CommandId::SaveBlockPreset => self.save_block_preset(),
+            CommandId::LoadBlockPreset => self.load_block_preset(),
+            CommandId::AddFromPreset => self.add_from_preset(),
+            CommandId::OpenPresetsFolder => self.open_presets_folder(),
             CommandId::OpenNamMeter => self.open_meter(),
             CommandId::CompactSettings => self.switch_compact_settings(),
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => self.pan(id),
@@ -949,6 +998,7 @@ impl MainWindow {
             | CommandId::AddGain
             | CommandId::AddDelay
             | CommandId::AddReverb
+            | CommandId::AddModulation
             | CommandId::AddCompressor
             | CommandId::AddNoiseGate
             | CommandId::AddConvolution
@@ -1169,8 +1219,9 @@ impl MainWindow {
         if let Some(engine) = self.engine.borrow().as_ref() {
             return Ok(engine.clone());
         }
-        let path = engine::dll_path()?;
-        let worker = Worker::load(path.clone())?;
+        let loaded = engine::dll_path().and_then(|path| Ok((Worker::load(path.clone())?, path)));
+        self.engine_missing.set(loaded.is_err());
+        let (worker, path) = loaded?;
         let engine = worker.engine().clone();
         // Counted from now: a device that comes back is tried at once.
         self.arrivals.set(platform::device_arrivals());
@@ -1216,6 +1267,7 @@ impl MainWindow {
     /// What decides whether a command can act, read now, handed to `read`.
     fn with_situation<R>(&self, read: impl FnOnce(&Situation<'_, Origin>) -> R) -> R {
         let features = self.features();
+        let presets = self.preset_kinds();
         let tabs = self.session.tabs().borrow();
         read(&Situation {
             tabs: &tabs,
@@ -1223,6 +1275,8 @@ impl MainWindow {
             meter_open: self.meter.borrow().is_some(),
             features,
             update: self.update_state(),
+            engine_missing: self.engine_missing.get(),
+            presets: &presets,
         })
     }
 
@@ -1659,41 +1713,8 @@ impl MainWindow {
     fn admit_model(&self, id: namplivi_core::chain::NodeId, info: ModelInfo) {
         let mut admission = info.admit(&self.consents.borrow());
         if let Admission::NeedsConsent { chain_rate } = admission {
-            let answer = self.modal(|| {
-                MessageDialog::builder(&self.frame, &consent_question(chain_rate), "Namplivi")
-                    .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion)
-                    .build()
-                    .show_modal()
-            });
-            if answer != ID_YES {
+            if !self.agree_to_rate(&info.path, &info.sha256, chain_rate) {
                 return;
-            }
-            self.consents.borrow_mut().grant(&info.sha256, chain_rate);
-            app_log::write(
-                LogKind::Event,
-                &format!(
-                    "model rate agreed: {} at {chain_rate} Hz ({})",
-                    info.path, info.sha256
-                ),
-            );
-            // The agreement holds for this run even when it cannot be kept for the next.
-            if let Err(error) = self.save_consents() {
-                app_log::write(
-                    LogKind::Error,
-                    &match &error {
-                        NotSaved::NoFolder => {
-                            "model rate agreement not kept: no data folder".into()
-                        }
-                        NotSaved::Write { .. } => {
-                            format!("model rate agreement not kept: {}", error.log_text())
-                        }
-                    },
-                );
-                self.announce(
-                    Announcement::AgreementNotSaved,
-                    &error.agreement_text(),
-                    Priority::Urgent,
-                );
             }
             admission = info.admit(&self.consents.borrow());
         }
@@ -1741,6 +1762,43 @@ impl MainWindow {
             }
             Admission::NeedsConsent { .. } => {}
         }
+    }
+
+    /// Asks whether the model at `path`, of unknown rate, may be tried at `chain_rate`; the
+    /// agreement is kept for its content `sha256`. Whether the user agreed.
+    pub(super) fn agree_to_rate(&self, path: &str, sha256: &str, chain_rate: u32) -> bool {
+        let answer = self.modal(|| {
+            MessageDialog::builder(&self.frame, &consent_question(chain_rate), "Namplivi")
+                .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion)
+                .build()
+                .show_modal()
+        });
+        if answer != ID_YES {
+            return false;
+        }
+        self.consents.borrow_mut().grant(sha256, chain_rate);
+        app_log::write(
+            LogKind::Event,
+            &format!("model rate agreed: {path} at {chain_rate} Hz ({sha256})"),
+        );
+        // The agreement holds for this run even when it cannot be kept for the next.
+        if let Err(error) = self.save_consents() {
+            app_log::write(
+                LogKind::Error,
+                &match &error {
+                    NotSaved::NoFolder => "model rate agreement not kept: no data folder".into(),
+                    NotSaved::Write { .. } => {
+                        format!("model rate agreement not kept: {}", error.log_text())
+                    }
+                },
+            );
+            self.announce(
+                Announcement::AgreementNotSaved,
+                &error.agreement_text(),
+                Priority::Urgent,
+            );
+        }
+        true
     }
 
     /// Ctrl+R: the impulse response browser for the selected block, then the WAV file chosen set
@@ -1878,6 +1936,24 @@ impl MainWindow {
             self.announce(
                 Announcement::ImpulseResponseRemoved,
                 &impulse::removed_text(),
+                Priority::Ordinary,
+            );
+            self.reload_if_changed(&plan);
+        }
+    }
+
+    /// Takes the selected delay's loop model off: its repeats no longer pass through a model.
+    fn remove_loop_model(&self) {
+        let Some(id) = self.session.borrow().selected().map(|n| n.id) else {
+            return;
+        };
+        let plan = engine::snapshot(&self.session.borrow().heard());
+        if self.session.borrow_mut().remove_loop_model(id) {
+            app_log::write(LogKind::Event, "delay loop model removed");
+            self.show_chain();
+            self.announce(
+                Announcement::LoopModelRemoved,
+                &namplivi_core::model::loop_model_removed_text(),
                 Priority::Ordinary,
             );
             self.reload_if_changed(&plan);
@@ -2149,14 +2225,30 @@ impl MainWindow {
         initial: &str,
         validate: impl Fn(&str) -> Result<String, NameError> + 'static,
     ) -> Option<String> {
+        self.ask_text(title, &name_label_text(), initial, move |name| {
+            validate(name).map_err(|_| {
+                t(
+                    "Enter a name with 1 to 120 characters, no line breaks, and different from the other names at this level of the chain.",
+                )
+            })
+        })
+    }
+
+    /// Asks for a name as [`MainWindow::ask_name`] does, in a field labelled `label`, `validate`
+    /// giving the name kept or the refusal said over the dialog.
+    fn ask_text(
+        &self,
+        title: &str,
+        label: &str,
+        initial: &str,
+        validate: impl Fn(&str) -> Result<String, String> + 'static,
+    ) -> Option<String> {
         self.modal(|| {
             let dialog = Dialog::builder(&self.frame, title).build();
             answer_emergency_mute(&dialog);
             let panel = Panel::builder(&dialog).build();
             panel.set_label("");
-            let caption = StaticText::builder(&panel)
-                .with_label(&name_label_text())
-                .build();
+            let caption = StaticText::builder(&panel).with_label(label).build();
             let field = TextCtrl::builder(&panel).with_value(initial).build();
             field.set_max_length(namplivi_core::chain::MAX_NAME);
             let ok = Button::builder(&panel)
@@ -2200,17 +2292,11 @@ impl MainWindow {
                         *chosen.borrow_mut() = Some(name);
                         dialog.end_modal(ID_OK);
                     }
-                    Err(_) => {
-                        MessageDialog::builder(
-                            &dialog,
-                            &t(
-                                "Enter a name with 1 to 120 characters, no line breaks, and different from the other names at this level of the chain."
-                            ),
-                            &caption_text,
-                        )
-                        .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning)
-                        .build()
-                        .show_modal();
+                    Err(refusal) => {
+                        MessageDialog::builder(&dialog, &refusal, &caption_text)
+                            .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning)
+                            .build()
+                            .show_modal();
                         field.set_focus();
                         field.select_all();
                     }
@@ -2416,10 +2502,10 @@ impl MainWindow {
             .as_deref()
             .is_some_and(platform::show_in_file_manager);
         if !opened {
-            app_log::write(
-                LogKind::Error,
-                &format!("log folder not opened: {:?}", self.log_path),
-            );
+            match self.log_path.as_deref().and_then(|log| log.parent()) {
+                Some(folder) => self.folder_not_opened(folder),
+                None => app_log::write(LogKind::Error, "log folder not opened: no log"),
+            }
         }
     }
 
@@ -2613,6 +2699,23 @@ impl MainWindow {
         app_log::event(text);
         self.policy.borrow_mut().publish(
             Event::spoken(announcement, text, priority),
+            self.now(),
+            app_log::local_now(),
+        );
+        self.write_traces();
+    }
+
+    /// The new state of a check box of the chain, whatever the level, or of a list of the
+    /// TONE3000 dialog, toggled `by`, said once if the core decides it is said.
+    fn announce_check_state(&self, by: CheckToggle, active: bool) {
+        let Some(text) = check_state_said(platform::current(), by, active) else {
+            return;
+        };
+        self.take_written();
+        app_log::event(&text);
+        self.policy.borrow_mut().answer_in_place(
+            Announcement::CheckState,
+            &text,
             self.now(),
             app_log::local_now(),
         );
@@ -2900,6 +3003,11 @@ pub fn name_label_text() -> String {
     t("Block &name (1 to 120 characters)")
 }
 
+/// The label of the field that names a preset.
+pub fn preset_name_label_text() -> String {
+    t("Preset &name (1 to 120 characters)")
+}
+
 /// Refuses `text`, typed for `descriptor`: the log records it and a message box over `parent`
 /// gives the limits, the same from the pane and from the compact settings.
 pub fn refuse_typed_value(parent: &dyn WxWidget, descriptor: &parameters::Descriptor, text: &str) {
@@ -3049,6 +3157,24 @@ mod tests {
                     t("&Cancel"),
                 ];
                 crate::mnemonics::assert_unique(&language.code, &labels, true);
+            });
+        }
+    }
+
+    #[test]
+    fn the_folders_and_preset_dialog_letters_are_unique_in_every_language() {
+        for language in languages() {
+            with_locale(&language.code, || {
+                let folders = [
+                    crate::folders_dialog::models_label(),
+                    crate::folders_dialog::impulse_responses_label(),
+                    crate::folders_dialog::presets_label(),
+                    t("&OK"),
+                    t("&Cancel"),
+                ];
+                crate::mnemonics::assert_unique(&language.code, &folders, true);
+                let preset = [crate::preset_dialog::list_label(), t("&OK"), t("&Cancel")];
+                crate::mnemonics::assert_unique(&language.code, &preset, true);
             });
         }
     }

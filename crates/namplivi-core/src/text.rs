@@ -203,6 +203,7 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::AddGain => t("Add a &boost…"),
         CommandId::AddDelay => t("Add a dela&y…"),
         CommandId::AddReverb => t("Add a re&verb…"),
+        CommandId::AddModulation => t("Add a &modulation…"),
         CommandId::AddCompressor => t("Add a c&ompressor…"),
         CommandId::AddNoiseGate => t("Add a &noise gate…"),
         CommandId::AddConvolution => t("Add a &convolution…"),
@@ -222,9 +223,15 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::Paste => t("Pa&ste"),
         CommandId::AudioSettings => t("Audio &configuration…"),
         CommandId::AudioToggle => t("Start &or stop audio"),
+        CommandId::Tuner => t("&Tuner…"),
         CommandId::LoadModel => t("Choose the block's NAM &model…"),
         CommandId::ImpulseResponse => t("Choose an im&pulse response…"),
         CommandId::RemoveImpulseResponse => t("Remo&ve the impulse response"),
+        CommandId::RemoveLoopModel => t("Remove the delay's l&oop model"),
+        CommandId::SaveBlockPreset => t("Save &block as preset…"),
+        CommandId::LoadBlockPreset => t("Load pr&eset…"),
+        CommandId::AddFromPreset => t("Add from pre&set…"),
+        CommandId::OpenPresetsFolder => t("Open presets &folder"),
         CommandId::OpenNamMeter => t("NAM &numeric meter…"),
         CommandId::CompactSettings => t("&Compact settings"),
         CommandId::PanLeft => t("Pan lef&t"),
@@ -325,7 +332,7 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
             ),
         },
         CommandId::Folders => t(
-            "Choose the models folder and the impulse responses folder: the next downloads go there, and choosing a model or an impulse response starts there when nothing closer is known. Nothing already there is moved.",
+            "Choose the models folder, the impulse responses folder and the presets folder: the next downloads go to the first two, choosing a model or an impulse response starts there when nothing closer is known, and presets are saved in the third. Nothing already there is moved.",
         ),
         CommandId::Exit => t("Close Namplivi."),
         CommandId::Add => t(
@@ -339,6 +346,9 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         ),
         CommandId::AddReverb => t(
             "Add a standalone reverb after the selection or inside the selected lane. A dialog asks for its name.",
+        ),
+        CommandId::AddModulation => t(
+            "Add a modulation after the selection or inside the selected lane: chorus, three-voice chorus, flanger, phaser, vibrato or tremolo, chosen by its type. A dialog asks for its name.",
         ),
         CommandId::AddCompressor => t(
             "Add a compressor after the selection or inside the selected lane. Its type comes first. Pedal is set like a pedal: Sustain holds the notes longer at about the same level, Slow attack lets the pick through. Studio is set by threshold, ratio, times, output gain and mix, or by a preset. In Studio, ratio R means R to 1: at steady state, R additional dB above the threshold produce 1 additional dB at the output. In stereo, the greater absolute level of the two channels drives detection; the same attenuation is applied to both. Times follow the JUCE convention: after a sudden rise to a constant level, the envelope has covered about 99.813% of the change at the displayed time. The 63.2% time constant is the displayed time divided by 2π. Studio is not a limiter and does not compensate level automatically; output gain is manual. A dialog asks for its name.",
@@ -389,9 +399,32 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::AudioToggle => t(
             "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs.",
         ),
-        CommandId::LoadModel => t(
-            "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block. Agreement is asked if its sample rate is unknown.",
+        CommandId::Tuner => t(
+            "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each new note, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped.",
         ),
+        CommandId::LoadModel => t(
+            "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown.",
+        ),
+        CommandId::RemoveLoopModel => t(
+            "Take the loop model off the selected delay: its repeats no longer pass through a NAM model. Undo puts it back.",
+        ),
+        CommandId::SaveBlockPreset => t(
+            "Save the selected block's settings and its model or impulse response as a preset of its type, under a name you choose. Replacing a preset asks first.",
+        ),
+        CommandId::LoadBlockPreset => t(
+            "Choose a preset of the selected block's type: its settings and its model or impulse response replace the block's, which keeps its name and stays active or bypassed. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back.",
+        ),
+        CommandId::AddFromPreset => t(
+            "Choose a preset among all of them, listed by type, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back.",
+        ),
+        CommandId::OpenPresetsFolder => match platform {
+            Platform::Windows => t(
+                "Open the presets folder in the Explorer: one folder per type of block, where presets are renamed, deleted or copied.",
+            ),
+            Platform::Mac => t(
+                "Open the presets folder in the Finder: one folder per type of block, where presets are renamed, deleted or copied.",
+            ),
+        },
         CommandId::ImpulseResponse => t(
             "Choose the impulse response WAV file of the selected NAM or convolution block, checked before it is set. It replaces the block's response if it has one; undo puts that one back.",
         ),

@@ -71,7 +71,7 @@ Ctrl+J abre o Diário: a lista dos últimos 500 eventos desde que o Namplivi foi
 
 Ctrl+B abre a caixa de diálogo “Adicionar um bloco”. Escolha o tipo, depois o nome, que acompanha o tipo enquanto você não o alterar. O bloco entra após o elemento selecionado, no fim da via selecionada, ou no fim da cadeia se nada estiver selecionado.
 
-Cada efeito também tem seu atalho direto, que abre a mesma caixa de diálogo com o tipo já escolhido: Ctrl+Shift+O para um boost, Ctrl+Shift+D para um delay, Ctrl+Shift+R para um reverb, Ctrl+Shift+C para um compressor, Ctrl+Shift+G para um noise gate. “Adicionar uma convolução…”, no menu Cadeia, abre diretamente o navegador de respostas ao impulso.
+Cada efeito também tem seu atalho direto, que abre a mesma caixa de diálogo com o tipo já escolhido: Ctrl+Shift+O para um boost, Ctrl+Shift+D para um delay, Ctrl+Shift+R para um reverb, Ctrl+Shift+M para uma modulação, Ctrl+Shift+C para um compressor, Ctrl+Shift+G para um noise gate. “Adicionar uma convolução…”, no menu Cadeia, abre diretamente o navegador de respostas ao impulso.
 
 ### Renomear e mover
 
@@ -183,6 +183,14 @@ Tab, a partir da cadeia, leva à linha. Seta para a esquerda e Seta para a direi
 - Primeiro eco à direita, em Ping-pong: os ecos começam pela direita.
 - Defasagem, em Deslocamento: quanto o eco de um lado chega depois do eco do outro; um pouco alarga o eco, mais o desdobra.
 - Direita adiantada, em Deslocamento: o eco da direita chega primeiro.
+- Predefinição: ajusta de uma vez o modo, o tempo, o feedback e o equalizador para um som conhecido, como Slapback ou Eco de fita; mudar um deles volta para Personalizado.
+- Sincronizar ao andamento: o tempo vira um valor de nota, escolhido em Valor de nota. Em um software de música, o plugin segue o andamento dele; fora dele, o delay segue o próprio Andamento.
+- Corte de graves e corte de agudos das repetições: tiram os graves e os agudos dos ecos, um pouco mais a cada repetição, como uma fita ou um delay analógico.
+- Prateleira grave, banda média e prateleira aguda: aumentam ou diminuem os graves, os médios e os agudos dos ecos, cada um com sua frequência; a banda média tem também sua largura (Q). Em 0 dB uma banda está desligada.
+- Um modelo NAM em um delay: Ctrl+M, o mesmo atalho de um bloco NAM, coloca um modelo no loop do delay. O primeiro eco e cada repetição o atravessam, como uma máquina de fita ou um circuito analógico; o som original nunca, e um delay em bypass não toca nenhum modelo. “Remover o modelo de loop do delay”, no menu Bloco, o tira.
+- Empurrão e nível do modelo de loop: o quanto os ecos empurram o modelo, e depois o nível deles após ele. O modelo devolve os ecos no nível do que entra nele, acompanhado enquanto toca: eles nunca ficam mais altos que sua guitarra.
+
+Com um modelo de loop, o tempo mais curto é um bloco de áudio.
 
 ### Reverb
 
@@ -191,6 +199,22 @@ Tab, a partir da cadeia, leva à linha. Seta para a esquerda e Seta para a direi
 - Amortecimento de agudos: quanto mais forte, mais escuro soa o reverb.
 - Mix: o equilíbrio entre o som original e o reverb.
 - Largura: a abertura do reverb à esquerda e à direita; o som original não se move.
+
+### Modulação
+
+Ctrl+Shift+M adiciona uma. O tipo escolhe o efeito; os ajustes que ele não usa ficam indisponíveis e mantêm o valor. Os dois chorus, o flanger e o vibrato imitam uma linha de atraso analógica, com seu compansor, sua banda limitada e seu chiado; o phaser imita uma cadeia de estágios passa-tudo; os tremolos imitam uma lâmpada e um fotorresistor (óptico), um estágio de potência cuja polarização oscila (polarização), ou um divisor cujos graves e agudos oscilam um contra o outro (harmônico). Os dois chorus tocam sempre em estéreo.
+
+- Tipo: Chorus, Chorus de três vozes, Flanger, Phaser, Vibrato, Tremolo óptico, Tremolo de polarização ou Tremolo harmônico.
+- Velocidade: a velocidade da varredura do efeito, em hertz.
+- Profundidade: a amplitude da varredura; em 0 ele fica parado.
+- Mix, para os dois chorus, o flanger e o phaser: o equilíbrio entre o som original e o do efeito.
+- Feedback, para o flanger e o phaser: quanto do som do efeito volta para ele; abaixo de 0 volta invertido.
+- Manual, para o flanger: seu atraso no meio da varredura.
+- Estágios, para o phaser: 4, 6, 8 ou 12.
+- Largura, para os dois chorus: a distância entre as vozes à esquerda e à direita.
+- Idade: o desgaste do circuito, mais escuro, mais ruidoso e mais instável à medida que sobe; em 0 ele é limpo.
+- Drive: com que força o som leva o circuito a saturar, com nível parecido.
+- Compansor, para os dois chorus, o flanger e o vibrato: quanto o circuito comprime o som antes do seu atraso e o expande depois, para que o efeito respire com o toque.
 
 ### Compressor
 
@@ -244,6 +268,25 @@ Os ajustes de uma via:
 
 O ajuste da seção, “Compensar diferenças de latência”, marcado de início, atrasa as vias mais rápidas para que todas fiquem no tempo.
 
+## O afinador
+
+Ctrl+T, Command+T no Mac, abre o afinador em um diálogo; o afinador funciona até o diálogo fechar, e o áudio inicia se estava parado. O afinador sempre ouve a guitarra antes da cadeia. Por padrão você ouve a sua guitarra sem efeitos sob um tom de referência na nota mais próxima: a primeira oitava entra à medida que você se aproxima, e a segunda quando a nota está afinada.
+
+O diálogo contém:
+
+- Nota ouvida: a nota e o quanto a guitarra está longe dela, por exemplo “Lá 2, 4 cents acima”;
+- Dizer a nota: diz na hora;
+- Dizer as notas, marcada no início: cada nota nova é dita;
+- Dizer o desvio, marcada no início: desmarcada, só o nome da nota é dito;
+- Ouvir a cadeia, desmarcada no início: marcada, você ouve a cadeia sob o tom de referência em vez da guitarra sem efeitos;
+- a forma de onda do tom de referência: quadrada, dente de serra (no início), senoidal ou triangular;
+- o diapasão do Lá 4, de 400 a 480 Hz, 440 Hz no início;
+- o limiar de afinação, de 1 a 10 cents, 1 no início;
+- a duração da nota, de 50 a 500 ms, 100 no início: quanto tempo uma nota nova deve durar antes de o afinador adotá-la;
+- os volumes do tom de referência, da sua nota base e das suas duas oitavas.
+
+Cada configuração é aplicada na hora e guardada para a próxima vez. Para ajustar a oitava, afine a corda solta e depois toque-a na 12ª casa: o desvio diz para que lado mover o rastilho.
+
 ## Salvar e abrir uma cadeia
 
 Ctrl+S salva a cadeia; na primeira vez, o Namplivi pergunta onde. Ctrl+Shift+S a salva em outro arquivo. Ctrl+O abre uma cadeia salva. Ctrl+N esvazia a cadeia. Os arquivos de cadeia têm a extensão `.namplivi` e vão por padrão para `Documents\Namplivi\Projects`.
@@ -254,9 +297,17 @@ Um arquivo danificado é recusado, e a cadeia aberta não muda.
 
 Antes de Ctrl+N, de Ctrl+O ou do fechamento do Namplivi, se a cadeia tiver alterações não salvas, o Namplivi pergunta se deve salvá-las. Na aba de uma faixa, Ctrl+N e Ctrl+O não perguntam nada: Ctrl+Z desfaz. Durante uma atualização, o Namplivi não pergunta nada: ele guarda as alterações e as devolve na próxima inicialização.
 
+## As predefinições de bloco
+
+Uma predefinição guarda o som de um bloco: suas configurações, e seu modelo ou sua resposta ao impulso. No menu Bloco, “Salvar o bloco como predefinição…” pede um nome e salva o bloco selecionado; uma predefinição com o mesmo nome e o mesmo tipo só é substituída com a sua concordância. “Carregar uma predefinição…” lista as predefinições do tipo do bloco selecionado e dá a ele a que você escolher: o bloco mantém o nome e continua ativo ou em bypass. “Adicionar a partir de uma predefinição…” lista todas as suas predefinições por tipo e adiciona a que você escolher como novo bloco ativo, com o nome dela, onde Ctrl+B adicionaria um bloco. Ctrl+Z desfaz um carregamento ou uma adição em um passo.
+
+Uma predefinição não contém seu modelo nem sua resposta ao impulso, só onde estão e sua impressão digital. Se um deles foi movido ou mudou, o resto da predefinição se aplica, e o Namplivi diz qual arquivo foi descartado.
+
+As predefinições vão para `Documents\Namplivi\Presets`, uma pasta por tipo de bloco. “Abrir a pasta de predefinições” a abre, para renomear, excluir ou copiar predefinições. Opções, Pastas… escolhe outra.
+
 ## TONE3000
 
-O TONE3000 é um site gratuito de modelos e respostas ao impulso. Ele exige uma conta, também gratuita. Ctrl+T abre a janela TONE3000 do Namplivi.
+O TONE3000 é um site gratuito de modelos e respostas ao impulso. Ele exige uma conta, também gratuita. Ctrl+Shift+T abre a janela TONE3000 do Namplivi.
 
 ### Entrar
 
@@ -291,6 +342,8 @@ A aba de uma faixa tem um ajuste “Modo de entrada”: Média dos dois canais, 
 
 O software de música inicia o áudio e gerencia os dispositivos: F4 e F5 não servem nessa aba. Ele pode automatizar dois ajustes do plugin, Ganho de entrada e Volume de saída. A cadeia é salva com o projeto do software de música; nessa aba, Ctrl+S salva uma cópia dela em um arquivo.
 
+Na aba de uma faixa, Ctrl+T abre o mesmo afinador, que funciona no plugin: ele ouve a entrada da faixa e toca o seu tom de referência na faixa. Ele para quando o diálogo fecha ou o vínculo com o aplicativo termina, e não toca nenhum tom de referência em uma exportação offline.
+
 Uma instância que não está vinculada a nenhum aplicativo não tem silenciamento de emergência: use então os comandos do seu software de música.
 
 O aplicativo e o plugin precisam ser da mesma versão. O instalador instala os dois juntos.
@@ -321,7 +374,7 @@ O Namplivi fala alemão, inglês, espanhol, francês, italiano, japonês e portu
 
 ### Pastas
 
-Opções, Pastas… escolhe a pasta dos modelos e a pasta das respostas ao impulso. Por padrão, são `Documents\Namplivi\Models` e `Documents\Namplivi\Impulse responses`. Mudar de pasta não move nenhum arquivo.
+Opções, Pastas… escolhe a pasta dos modelos, a pasta das respostas ao impulso e a pasta das predefinições. Por padrão, são `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` e `Documents\Namplivi\Presets`. Mudar de pasta não move nenhum arquivo.
 
 ### Atualizações
 

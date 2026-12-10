@@ -2185,8 +2185,7 @@ dependencies = [
 [[package]]
 name = "wxdragon"
 version = "0.9.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c7ada439c6cf4130bad122cb47aff3831e79ea54b2988abebee7f3aa41ba47d"
+source = "git+https://github.com/thyhellcat/wxDragon?rev=06d1ea116a11d8543a101d23ae3c78b81f4bbc18#06d1ea116a11d8543a101d23ae3c78b81f4bbc18"
 dependencies = [
  "bitflags",
  "log",
@@ -2198,8 +2197,7 @@ dependencies = [
 [[package]]
 name = "wxdragon-macros"
 version = "0.9.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ebd5ad27a26559b9d0679c82a814f6ead7b59abb3310850dd8409f49d3d8911d"
+source = "git+https://github.com/thyhellcat/wxDragon?rev=06d1ea116a11d8543a101d23ae3c78b81f4bbc18#06d1ea116a11d8543a101d23ae3c78b81f4bbc18"
 dependencies = [
  "proc-macro2",
  "quick-xml",
@@ -2210,8 +2208,7 @@ dependencies = [
 [[package]]
 name = "wxdragon-sys"
 version = "0.9.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbd2e7bc93a6a132da79ef2d8ea1d46cf25399f635d18fe2049a39711770c075"
+source = "git+https://github.com/thyhellcat/wxDragon?rev=06d1ea116a11d8543a101d23ae3c78b81f4bbc18#06d1ea116a11d8543a101d23ae3c78b81f4bbc18"
 dependencies = [
  "bindgen",
  "cmake",

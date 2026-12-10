@@ -71,7 +71,7 @@ Strg+J öffnet das Protokoll: die Liste der letzten 500 Ereignisse seit dem Star
 
 Strg+B öffnet das Dialogfeld „Block hinzufügen“. Wählen Sie den Typ, dann den Namen, der dem Typ folgt, solange Sie ihn nicht ändern. Der Block kommt nach dem ausgewählten Element, an das Ende des ausgewählten Pfads oder an das Ende der Kette, wenn nichts ausgewählt ist.
 
-Jeder Effekt hat auch eine eigene direkte Tastenkombination, die dasselbe Dialogfeld mit bereits gewähltem Typ öffnet: Strg+Umschalt+O für einen Boost, Strg+Umschalt+D für ein Delay, Strg+Umschalt+R für einen Hall, Strg+Umschalt+C für einen Kompressor, Strg+Umschalt+G für ein Noise-Gate. „Faltung hinzufügen…“ im Menü Kette öffnet direkt den Impulsantwort-Browser.
+Jeder Effekt hat auch eine eigene direkte Tastenkombination, die dasselbe Dialogfeld mit bereits gewähltem Typ öffnet: Strg+Umschalt+O für einen Boost, Strg+Umschalt+D für ein Delay, Strg+Umschalt+R für einen Hall, Strg+Umschalt+M für eine Modulation, Strg+Umschalt+C für einen Kompressor, Strg+Umschalt+G für ein Noise-Gate. „Faltung hinzufügen…“ im Menü Kette öffnet direkt den Impulsantwort-Browser.
 
 ### Umbenennen und verschieben
 
@@ -183,6 +183,14 @@ Tab führt von der Kette zur Reihe. Nach-links und Nach-rechts wählen die Einst
 - Erstes Echo rechts, in Ping-Pong: Die Echos beginnen rechts.
 - Abstand, in Versatz: um wie viel später das Echo der einen Seite nach dem der anderen ankommt; ein wenig verbreitert das Echo, mehr verdoppelt es.
 - Rechts voraus, in Versatz: Das rechte Echo kommt zuerst an.
+- Voreinstellung: setzt Modus, Zeit, Feedback und EQ auf einmal für einen bekannten Klang, etwa Slapback oder Bandecho; wird einer davon geändert, wird es wieder zu Eigene Werte.
+- Mit Tempo synchronisieren: Die Zeit wird zu einem Notenwert, gewählt unter Notenwert. In einer Musiksoftware folgt das Plugin deren Tempo; sonst folgt das Delay seinem eigenen Tempo.
+- Low-Cut und High-Cut der Wiederholungen: entfernen Tiefen und Höhen aus den Echos, bei jeder Wiederholung etwas mehr, wie ein Band oder ein analoges Delay.
+- Bass-Kuhfilter, Mittenband und Höhen-Kuhfilter: heben oder senken Tiefen, Mitten und Höhen der Echos, jeweils mit ihrer Frequenz; das Mittenband hat auch seine Breite (Q). Bei 0 dB ist ein Band aus.
+- Ein NAM-Modell auf einem Delay: Strg+M, dasselbe Tastenkürzel wie für einen NAM-Block, setzt ein Modell in die Schleife des Delays. Das erste Echo und jede Wiederholung durchlaufen es, wie eine Bandmaschine oder eine analoge Schaltung; der Originalklang nie, und ein Delay im Bypass spielt kein Modell. „Loop-Modell des Delays entfernen“ im Menü Block nimmt es weg.
+- Drive und Pegel des Loop-Modells: wie stark die Echos das Modell antreiben, dann ihr Pegel danach. Das Modell gibt die Echos mit dem Pegel dessen wieder, was hineingeht, verfolgt während des Spiels: Sie sind nie lauter als Ihre Gitarre.
+
+Mit einem Loop-Modell ist die kürzeste Zeit ein Audioblock.
 
 ### Hall
 
@@ -191,6 +199,22 @@ Tab führt von der Kette zur Reihe. Nach-links und Nach-rechts wählen die Einst
 - Höhendämpfung: Je stärker sie ist, desto dunkler klingt der Hall.
 - Mix: das Verhältnis zwischen dem Originalklang und dem Hall.
 - Breite: die Ausbreitung des Halls nach links und rechts; der Originalklang bewegt sich nicht.
+
+### Modulation
+
+Strg+Umschalt+M fügt eine hinzu. Ihr Typ wählt den Effekt; die Einstellungen, die er nicht nutzt, bleiben nicht verfügbar und behalten ihre Werte. Beide Chorus-Typen, Flanger und Vibrato ahmen eine analoge Eimerketten-Verzögerung nach, mit ihrem Kompander, ihrer begrenzten Bandbreite und ihrem Rauschen; der Phaser ahmt eine Kette von Allpass-Stufen nach; die Tremolos ahmen eine Lampe mit Fotowiderstand (optisch), eine Endstufe mit schwankendem Bias (Bias) oder eine Frequenzweiche nach, deren Tiefen und Höhen gegeneinander schwanken (harmonisch). Beide Chorus-Typen spielen immer in Stereo.
+
+- Typ: Chorus, Dreistimmiger Chorus, Flanger, Phaser, Vibrato, Optisches Tremolo, Bias-Tremolo oder Harmonisches Tremolo.
+- Rate: wie schnell der Effekt schwingt, in Hertz.
+- Tiefe: wie weit er schwingt; bei 0 steht er still.
+- Mix, für beide Chorus-Typen, Flanger und Phaser: das Verhältnis zwischen dem Originalklang und dem des Effekts.
+- Feedback, für Flanger und Phaser: wie viel vom Klang des Effekts in ihn zurückkehrt; unter 0 kehrt er umgepolt zurück.
+- Manual, für den Flanger: seine Verzögerung in der Mitte der Bewegung.
+- Stufen, für den Phaser: 4, 6, 8 oder 12.
+- Breite, für beide Chorus-Typen: wie weit die Stimmen links und rechts auseinanderliegen.
+- Alter: die Abnutzung der Schaltung, je höher, desto dunkler, rauschender und unsteter; bei 0 ist sie sauber.
+- Drive: wie stark der Klang die Schaltung in die Sättigung treibt, bei etwa gleichem Pegel.
+- Kompander, für beide Chorus-Typen, Flanger und Vibrato: wie stark die Schaltung den Klang vor ihrer Verzögerung staucht und danach dehnt, sodass der Effekt mit dem Spiel atmet.
 
 ### Kompressor
 
@@ -244,6 +268,25 @@ Die Einstellungen eines Pfads:
 
 Die Einstellung des Abschnitts, „Latenzunterschiede ausgleichen“, anfangs aktiviert, verzögert die schnellsten Pfade, damit alle im Takt bleiben.
 
+## Das Stimmgerät
+
+Strg+T, auf dem Mac Befehl+T, öffnet das Stimmgerät in einem Dialog; das Stimmgerät läuft, bis der Dialog geschlossen wird, und das Audio startet, falls es gestoppt war. Das Stimmgerät hört die Gitarre immer vor der Kette. Standardmäßig hören Sie Ihre Gitarre trocken unter einem Referenzton auf der nächstgelegenen Note: Seine erste Oktave setzt ein, je näher Sie kommen, die zweite, sobald die Note gestimmt ist.
+
+Der Dialog enthält:
+
+- Gehörte Note: die Note und wie weit die Gitarre davon entfernt ist, zum Beispiel „A 2, 4 Cent zu hoch“;
+- Note ansagen: sagt sie sofort an;
+- Noten ansagen, anfangs aktiviert: Jede neue Note wird angesagt;
+- Abweichung ansagen, anfangs aktiviert: deaktiviert, wird nur der Name der Note angesagt;
+- Kette hören, anfangs deaktiviert: aktiviert, hören Sie die Kette unter dem Referenzton statt der trockenen Gitarre;
+- die Wellenform des Referenztons: Rechteck, Sägezahn (anfangs), Sinus oder Dreieck;
+- der Kammerton A4, von 400 bis 480 Hz, anfangs 440 Hz;
+- die Stimm-Schwelle, von 1 bis 10 Cent, anfangs 1;
+- die Notenhaltezeit, von 50 bis 500 ms, anfangs 100: wie lange eine neue Note anhalten muss, bevor das Stimmgerät sie übernimmt;
+- die Lautstärken des Referenztons, seines Grundtons und seiner zwei Oktaven.
+
+Jede Einstellung gilt sofort und bleibt für das nächste Mal erhalten. Um die Bundreinheit einzustellen, stimmen Sie die leere Saite und spielen Sie sie dann im 12. Bund: Die Abweichung sagt, in welche Richtung der Saitenreiter zu verschieben ist.
+
 ## Eine Kette speichern und öffnen
 
 Strg+S speichert die Kette; beim ersten Mal fragt Namplivi, wohin. Strg+Umschalt+S speichert sie in einer anderen Datei. Strg+O öffnet eine gespeicherte Kette. Strg+N leert die Kette. Kettendateien haben die Endung `.namplivi` und kommen standardmäßig nach `Documents\Namplivi\Projects`.
@@ -254,9 +297,17 @@ Eine beschädigte Datei wird abgelehnt, und die geöffnete Kette ändert sich ni
 
 Vor Strg+N, Strg+O oder dem Schließen von Namplivi fragt Namplivi, ob die Änderungen gespeichert werden sollen, wenn die Kette ungespeicherte Änderungen hat. Im Tab einer Spur fragen Strg+N und Strg+O nichts: Strg+Z macht rückgängig. Während eines Updates fragt Namplivi nichts: Es legt die Änderungen beiseite und gibt sie beim nächsten Start zurück.
 
+## Blockvoreinstellungen
+
+Eine Voreinstellung bewahrt den Klang eines Blocks: seine Einstellungen und sein Modell oder seine Impulsantwort. Im Menü Block fragt „Block als Voreinstellung speichern…“ nach einem Namen und speichert den ausgewählten Block; eine Voreinstellung mit demselben Namen und Typ wird erst nach Ihrer Zustimmung ersetzt. „Voreinstellung laden…“ listet die Voreinstellungen vom Typ des ausgewählten Blocks auf und gibt ihm die gewählte: Der Block behält seinen Namen und bleibt aktiv oder im Bypass. „Aus Voreinstellung hinzufügen…“ listet alle Ihre Voreinstellungen nach Typ auf und fügt die gewählte als neuen aktiven Block mit ihrem Namen dort hinzu, wo Strg+B einen Block hinzufügen würde. Strg+Z macht ein Laden oder Hinzufügen in einem Schritt rückgängig.
+
+Eine Voreinstellung enthält weder ihr Modell noch ihre Impulsantwort, nur deren Ort und Fingerabdruck. Wurde eine davon verschoben oder geändert, gilt der Rest der Voreinstellung, und Namplivi sagt, welche Datei übergangen wurde.
+
+Voreinstellungen liegen in `Documents\Namplivi\Presets`, ein Ordner pro Blocktyp. „Ordner der Voreinstellungen öffnen“ öffnet ihn, um Voreinstellungen umzubenennen, zu löschen oder zu kopieren. Optionen, Ordner… wählt einen anderen.
+
 ## TONE3000
 
-TONE3000 ist eine kostenlose Website mit Modellen und Impulsantworten. Sie verlangt ein Konto, ebenfalls kostenlos. Strg+T öffnet das TONE3000-Fenster von Namplivi.
+TONE3000 ist eine kostenlose Website mit Modellen und Impulsantworten. Sie verlangt ein Konto, ebenfalls kostenlos. Strg+Umschalt+T öffnet das TONE3000-Fenster von Namplivi.
 
 ### Anmelden
 
@@ -291,6 +342,8 @@ Der Tab einer Spur hat eine Einstellung „Eingangsmodus“: Mittelwert beider K
 
 Die Musiksoftware startet das Audio und verwaltet die Geräte: F4 und F5 haben in diesem Tab keine Funktion. Sie kann zwei Einstellungen des Plugins automatisieren, Eingangs-Gain und Ausgangslautstärke. Die Kette wird mit dem Projekt der Musiksoftware gespeichert; in diesem Tab speichert Strg+S eine Kopie davon in einer Datei.
 
+Im Tab einer Spur öffnet Strg+T dasselbe Stimmgerät, das im Plugin läuft: Es hört den Eingang der Spur und spielt seinen Referenzton in der Spur. Es stoppt, wenn der Dialog geschlossen wird oder die Verbindung zur Anwendung endet, und spielt bei einem Offline-Export keinen Referenzton.
+
 Eine Instanz, die mit keiner Anwendung verbunden ist, hat keine Not-Stummschaltung: Verwenden Sie dann die Befehle Ihrer Musiksoftware.
 
 Die Anwendung und das Plugin müssen dieselbe Version haben. Das Installationsprogramm richtet beide zusammen ein.
@@ -321,7 +374,7 @@ Namplivi spricht Deutsch, Englisch, Spanisch, Französisch, Italienisch, Japanis
 
 ### Ordner
 
-Optionen, Ordner… wählt den Modellordner und den Impulsantwortordner. Standardmäßig sind das `Documents\Namplivi\Models` und `Documents\Namplivi\Impulse responses`. Ein Wechsel des Ordners verschiebt keine Datei.
+Optionen, Ordner… wählt den Modellordner, den Impulsantwortordner und den Ordner der Voreinstellungen. Standardmäßig sind das `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` und `Documents\Namplivi\Presets`. Ein Wechsel des Ordners verschiebt keine Datei.
 
 ### Updates
 

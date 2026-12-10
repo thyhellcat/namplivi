@@ -1,7 +1,7 @@
-//! What the About window says: the version, the licence, where the source code is, TONE3000, where
-//! the licence texts are, then each component built into the application, its engine and its
-//! plugin with its licence, one fact per line, so the reader reads it line by line. The version
-//! and the address come from the workspace's `Cargo.toml`, their only home.
+//! What the About window says: the version, the licence, where the source code is, TONE3000, who
+//! contributed, where the licence texts are, then each component built into the application, its
+//! engine and its plugin with its licence, one fact per line, so the reader reads it line by line.
+//! The version and the address come from the workspace's `Cargo.toml`, their only home.
 
 use crate::platform::Platform;
 use crate::text::{fill, t};
@@ -16,6 +16,11 @@ pub const SOURCE: &str = env!("CARGO_PKG_REPOSITORY");
 pub const LICENCE_TEXTS: &str = "THIRD-PARTY-LICENSES.txt";
 /// The file of Namplivi's own licence, beside it.
 pub const LICENCE: &str = "LICENSE";
+/// The contributor the About text credits: the name the public pull requests carry, the
+/// contributor's page, and the project the tuner comes from.
+const CONTRIBUTOR: &str = "lwcarswell";
+const CONTRIBUTOR_PAGE: &str = "https://github.com/lwcarswell";
+const CHOONER: &str = "https://github.com/lwcarswell/chooner";
 
 /// Where a component of the list comes from.
 pub enum Origin {
@@ -257,6 +262,13 @@ pub fn about_text(platform: Platform) -> String {
             "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate is a port of the TONE3000 plugin's.",
         ),
         fill(
+            // TRANSLATORS: {0} is the contributor's GitHub name, {1} and {2} web addresses.
+            &t(
+                "Contributed by {0} ({1}): the Mac build; the tuner, from Chooner, a project of the same author ({2}); the delay's tempo sync, repeat equaliser and loop model; the modulation block.",
+            ),
+            &[CONTRIBUTOR, CONTRIBUTOR_PAGE, CHOONER],
+        ),
+        fill(
             // TRANSLATORS: {0} and {1} are file names.
             &t("Licence texts: {0} and {1}, in Namplivi's folder and in its plugin."),
             &[LICENCE, LICENCE_TEXTS],
@@ -286,6 +298,7 @@ mod tests {
                  Licence: GNU Affero General Public License, version 3 or later.\n\
                  Source code: https://github.com/thyhellcat/namplivi\n\
                  TONE3000 is the service where Namplivi finds and downloads tones; the noise gate is a port of the TONE3000 plugin's.\n\
+                 Contributed by lwcarswell (https://github.com/lwcarswell): the Mac build; the tuner, from Chooner, a project of the same author (https://github.com/lwcarswell/chooner); the delay's tempo sync, repeat equaliser and loop model; the modulation block.\n\
                  Licence texts: LICENSE and THIRD-PARTY-LICENSES.txt, in Namplivi's folder and in its plugin.\n\
                  Built into Namplivi, its engine and its plugin, under their own licences:\n"
             )),
@@ -296,18 +309,23 @@ mod tests {
     #[test]
     fn each_language_says_where_the_licence_texts_are_in_its_own_words() {
         let english = with_locale("en", || about_text(Platform::Windows));
-        let english: Vec<&str> = english.lines().take(7).collect();
+        let english: Vec<&str> = english.lines().take(8).collect();
         for language in ["de", "es", "fr", "it", "ja", "pt_BR"] {
             let text = with_locale(language, || about_text(Platform::Windows));
-            let lines: Vec<&str> = text.lines().take(7).collect();
-            assert!(lines[5].contains(LICENCE_TEXTS), "{language}: {}", lines[5]);
-            for at in [1, 2, 4, 5, 6] {
+            let lines: Vec<&str> = text.lines().take(8).collect();
+            assert!(lines[6].contains(LICENCE_TEXTS), "{language}: {}", lines[6]);
+            assert!(
+                lines[5].contains("lwcarswell") && lines[5].contains("Chooner"),
+                "{language}: {}",
+                lines[5]
+            );
+            for at in [1, 2, 4, 5, 6, 7] {
                 assert_ne!(lines[at], english[at], "{language}, line {at}");
             }
         }
         let french = with_locale("fr", || about_text(Platform::Windows));
         assert_eq!(
-            french.lines().nth(5).unwrap(),
+            french.lines().nth(6).unwrap(),
             "Textes de licence : LICENSE et THIRD-PARTY-LICENSES.txt, dans le dossier de Namplivi et dans son plugin."
         );
     }

@@ -6,7 +6,8 @@ mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::{
     SystemChords, activate, bring_to_front, device_arrivals, double_click_time, focus_within,
-    in_menu_mode, register_system_chords, show_refusal, wait_for_process_end,
+    in_menu_mode, outline_beside_selected_row, outline_item_under_pointer, outline_set_label,
+    outline_two_state_boxes, register_system_chords, show_refusal, wait_for_process_end,
 };
 pub mod plugins;
 mod updates;
@@ -872,6 +873,28 @@ pub fn focus_within(_window: *mut std::ffi::c_void) -> bool {
     false
 }
 
+/// Marks the control `window` as a tab stop in its native style. wxWidgets sets that style as it
+/// creates a control, from whether Tab reaches it then: a read-only field that Tab is allowed to
+/// reach afterwards keeps a style that says the opposite.
+#[cfg(windows)]
+pub fn mark_tab_stop(window: *mut std::ffi::c_void) {
+    const GWL_STYLE: i32 = -16;
+    const WS_TABSTOP: i32 = 0x0001_0000;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetWindowLongW(window: *mut std::ffi::c_void, index: i32) -> i32;
+        fn SetWindowLongW(window: *mut std::ffi::c_void, index: i32, value: i32) -> i32;
+    }
+    // SAFETY: a live window of this thread; only its style bit is changed.
+    unsafe {
+        let style = GetWindowLongW(window, GWL_STYLE);
+        SetWindowLongW(window, GWL_STYLE, style | WS_TABSTOP);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn mark_tab_stop(_window: *mut std::ffi::c_void) {}
+
 /// Keeps the drop-down list of the native combo box `window` from choosing the item under a
 /// pointer that did not move. Windows sends a list that opens under a still pointer a mouse move,
 /// and the list selects the item there: measured under NVDA, Alt+Down on a list of 126 buffer sizes
@@ -1332,10 +1355,10 @@ pub fn mac_control_down(raw_flags: Option<u32>) -> bool {
     cfg!(target_os = "macos") && raw_flags.is_some_and(|flags| flags & (1 << 18) != 0)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn enable_tree_check_boxes(_window: *mut std::ffi::c_void) {}
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn set_tree_checks(_window: *mut std::ffi::c_void, checked: &[bool]) -> usize {
     checked.len()
 }
@@ -1431,9 +1454,6 @@ pub fn list_check(window: *mut std::ffi::c_void, item: usize) -> bool {
     };
     (state as u32 & list_view::STATE_IMAGE_MASK) >> 12 == 2
 }
-
-#[cfg(not(windows))]
-pub fn enable_list_check_boxes(_window: *mut std::ffi::c_void) {}
 
 #[cfg(windows)]
 mod win {

@@ -45,7 +45,7 @@ cargo build
 `Namplivi.vst3`, and their test programs into `build\cmake\Release\`.
 
 `cargo build` builds the application into `target\debug\namplivi.exe`. The first time, it
-downloads and builds wxWidgets into `build\wx\0.9.25\debug\`.
+downloads and builds wxWidgets into `build\wx\0.9.25-06d1ea1\debug\`.
 
 ## macOS
 

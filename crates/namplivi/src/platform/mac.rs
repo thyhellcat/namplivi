@@ -8,8 +8,13 @@ use std::time::{Duration, Instant};
 
 mod keys;
 mod menus;
+mod outline;
 pub use keys::{KeyWatch, chord_held};
 pub use menus::{MenuWatch, answer_system_chords_in_menus, select_menu_item};
+pub use outline::{
+    outline_beside_selected_row, outline_item_under_pointer, outline_set_label,
+    outline_two_state_boxes,
+};
 
 type Id = *mut c_void;
 type Sel = *const c_void;

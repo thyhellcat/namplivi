@@ -8,7 +8,8 @@ Json block(const std::string& id,int processor) {
 }
 // A chain that crosses every kind of processor, stereo from the reverb on.
 Json fullChain(const Json& manifest) {
-    return Json::array({node(asset(manifest,"wavenet"),"amp"),block("gain",1),block("comp",4),block("echo",2),block("room",3)});
+    return Json::array({node(asset(manifest,"wavenet"),"amp"),block("gain",1),block("comp",4),
+        delaycontracttest::delayBlock(),block("room",3)});
 }
 std::vector<float> tone(size_t frames,double rate) {
     std::vector<float> signal(frames);

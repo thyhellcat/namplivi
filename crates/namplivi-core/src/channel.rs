@@ -17,6 +17,9 @@
 //!
 //! After the welcome, the application asks and the plugin answers: each request carries an `id`,
 //! which its `reply` repeats. The plugin also sends, unasked, its `telemetry`.
+//!
+//! A request a plugin does not know goes unanswered: the application sends the tuner's requests
+//! only to an instance whose first message says `tuner`.
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -27,6 +30,7 @@ use crate::project::{self, Project};
 use crate::state_package::{self, InputMode, MAX_BODY_BYTES};
 use crate::tabs::InstanceId;
 use crate::text::{fill, t};
+use crate::tuner::{Reading, TunerSettings};
 
 /// The version of everything the channel carries after the welcome. Both sides refuse any other.
 pub const PROTOCOL: u32 = 2;
@@ -65,6 +69,10 @@ pub mod kind {
     /// The emergency mute on (`muted` true) or lifted: the instance's output falls to zero at
     /// once, with no fade, or comes back.
     pub const MUTE: &str = "mute";
+    /// The instance's tuner on (`on` true) or off, with every setting ([`super::tuner_request`]).
+    pub const TUNER: &str = "tuner";
+    /// What the instance's tuner heard last ([`super::tuner_reading`]).
+    pub const TUNER_POLL: &str = "tunerPoll";
 }
 
 /// One message: its JSON body and its attachment.
@@ -148,6 +156,9 @@ pub struct Hello {
     pub host: Option<String>,
     /// The `NAMPLIVI_FEATURE_*` bits of the plugin's engine.
     pub features: u32,
+    /// The instance answers the tuner's requests. Its engine's tuner feature alone does not say
+    /// so: the engine has it in plugins whose link has no such request.
+    pub tuner: bool,
 }
 
 impl Hello {
@@ -160,6 +171,7 @@ impl Hello {
             "track": self.track,
             "host": self.host,
             "features": self.features,
+            "tuner": self.tuner,
         })
     }
 
@@ -178,6 +190,7 @@ impl Hello {
             track: named("track"),
             host: named("host"),
             features: number("features").unwrap_or(0),
+            tuner: body.get("tuner").and_then(Value::as_bool).unwrap_or(false),
         })
     }
 }
@@ -342,6 +355,44 @@ pub fn discovery_path(local_data: &Path) -> PathBuf {
     local_data.join("Namplivi").join("channel.json")
 }
 
+/// The request that turns the instance's tuner on or off with `settings`.
+pub fn tuner_request(on: bool, settings: &TunerSettings) -> Value {
+    json!({
+        "type": kind::TUNER,
+        "on": on,
+        "hearChain": settings.hear_chain,
+        "wave": settings.wave(),
+        "referenceHz": settings.reference_hz(),
+        "thresholdCents": settings.threshold_cents(),
+        "holdMs": settings.hold_ms(),
+        "toneDb": settings.tone_db(),
+        "baseDb": settings.base_db(),
+        "octaveOneDb": settings.octave_one_db(),
+        "octaveTwoDb": settings.octave_two_db(),
+    })
+}
+
+/// The reading a reply to [`kind::TUNER_POLL`] carries: the note last locked and how many notes
+/// were locked since the tuner was turned on; `None` before a first note.
+pub fn tuner_reading(reply: &Value) -> Result<Option<(Reading, u64)>, String> {
+    let reading = reply.get("reading").ok_or("tuner: no reading")?;
+    if reading.is_null() {
+        return Ok(None);
+    }
+    let parsed = (|| {
+        Some((
+            Reading {
+                note: i32::try_from(reading.get("note")?.as_i64()?).ok()?,
+                cents: reading.get("cents")?.as_f64()?,
+            },
+            reading.get("locks")?.as_u64()?,
+        ))
+    })();
+    parsed
+        .map(Some)
+        .ok_or_else(|| "tuner: unreadable reading".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,6 +410,7 @@ mod tests {
             track: track.map(str::to_string),
             host: host.map(str::to_string),
             features: 0,
+            tuner: false,
         }
     }
 
@@ -463,5 +515,56 @@ mod tests {
             admit(&Message::new(stranger.to_json()), "secret"),
             Admission::Intruder
         );
+    }
+    /// The tuner's request carries every setting the engine needs, "Hear the chain" among them;
+    /// its reply's reading is the note locked and the locks counted, or nothing before a note.
+    /// Only an instance whose first message says it answers the tuner is asked: a plugin that
+    /// predates the request says nothing of it.
+    #[test]
+    fn a_tuner_request_carries_every_setting_and_only_an_instance_that_says_so_is_asked() {
+        let mut settings = TunerSettings::default();
+        settings.hear_chain = true;
+        let request = through_the_channel(&Message::new(tuner_request(true, &settings)));
+        assert_eq!(
+            request.body,
+            json!({
+                "type": "tuner", "on": true, "hearChain": true, "wave": 1,
+                "referenceHz": 440.0, "thresholdCents": 1.0, "holdMs": 100.0,
+                "toneDb": -6.0, "baseDb": -12.0, "octaveOneDb": -8.0, "octaveTwoDb": -6.0,
+            })
+        );
+        assert_eq!(tuner_request(false, &settings)["on"], json!(false));
+
+        let reply = json!({ "type": "reply", "id": 3, "ok": true,
+            "reading": { "note": 45, "cents": 7.5, "frequency": 110.48, "locks": 2 } });
+        assert_eq!(
+            tuner_reading(&reply),
+            Ok(Some((
+                Reading {
+                    note: 45,
+                    cents: 7.5
+                },
+                2
+            )))
+        );
+        let nothing = json!({ "type": "reply", "id": 4, "ok": true, "reading": null });
+        assert_eq!(tuner_reading(&nothing), Ok(None));
+        assert!(tuner_reading(&json!({ "type": "reply", "id": 5, "ok": true })).is_err());
+
+        let mut answering = hello(None, None);
+        answering.tuner = true;
+        let Admission::Welcome(received) = admit(
+            &through_the_channel(&Message::new(answering.to_json())),
+            "secret",
+        ) else {
+            panic!("not admitted")
+        };
+        assert!(received.tuner);
+        let mut older = answering.to_json();
+        older.as_object_mut().unwrap().remove("tuner");
+        let Admission::Welcome(received) = admit(&Message::new(older), "secret") else {
+            panic!("not admitted")
+        };
+        assert!(!received.tuner, "a first message without the field");
     }
 }

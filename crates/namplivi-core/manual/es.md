@@ -71,7 +71,7 @@ Ctrl+J abre el Registro: la lista de los 500 últimos eventos desde el inicio de
 
 Ctrl+B abre el diálogo «Agregar un bloque». Elija el tipo y luego el nombre, que sigue al tipo mientras usted no lo cambie. El bloque llega después del elemento seleccionado, al final de la vía seleccionada, o al final de la cadena si no hay nada seleccionado.
 
-Cada efecto tiene también su atajo directo, que abre el mismo diálogo con el tipo ya elegido: Ctrl+Mayús+O para un boost, Ctrl+Mayús+D para un delay, Ctrl+Mayús+R para una reverberación, Ctrl+Mayús+C para un compresor, Ctrl+Mayús+G para una puerta de ruido. «Agregar una convolución…», en el menú Cadena, abre directamente el Explorador de respuestas al impulso.
+Cada efecto tiene también su atajo directo, que abre el mismo diálogo con el tipo ya elegido: Ctrl+Mayús+O para un boost, Ctrl+Mayús+D para un delay, Ctrl+Mayús+R para una reverberación, Ctrl+Mayús+M para una modulación, Ctrl+Mayús+C para un compresor, Ctrl+Mayús+G para una puerta de ruido. «Agregar una convolución…», en el menú Cadena, abre directamente el Explorador de respuestas al impulso.
 
 ### Cambiar el nombre y mover
 
@@ -183,6 +183,14 @@ Tab, desde la cadena, lleva a la fila. Izquierda y Derecha eligen el ajuste. Arr
 - Primer eco a la derecha, en Ping-pong: los ecos salen de la derecha.
 - Separación, en Desfase: cuánto después llega el eco de un lado respecto al del otro; un poco ensancha el eco, más lo desdobla.
 - Derecha adelantada, en Desfase: el eco de la derecha llega primero.
+- Preajuste: ajusta a la vez el modo, el tiempo, la realimentación y el ecualizador para un sonido conocido, como Slapback o Eco de cinta; cambiar uno de ellos lo vuelve Personalizado.
+- Sincronizar al tempo: el tiempo se vuelve un valor de nota, elegido en Valor de nota. En un programa de música, el plugin sigue su tempo; en otro caso, el delay sigue su propio Tempo.
+- Corte de graves y corte de agudos de las repeticiones: quitan los graves y los agudos de los ecos, un poco más en cada repetición, como una cinta o un delay analógico.
+- Estante grave, banda media y estante agudo: suben o bajan los graves, los medios y los agudos de los ecos, cada uno con su frecuencia; la banda media tiene también su anchura (Q). A 0 dB una banda está apagada.
+- Un modelo NAM en un delay: Ctrl+M, el mismo atajo que para un bloque NAM, pone un modelo en el bucle del delay. El primer eco y cada repetición lo atraviesan, como una máquina de cinta o un circuito analógico; el sonido original nunca, y un delay omitido no suena ningún modelo. «Quitar el modelo de bucle del delay», en el menú Bloque, lo quita.
+- Empuje y nivel del modelo de bucle: cuánto empujan los ecos el modelo, y luego su nivel tras él. El modelo devuelve los ecos al nivel de lo que entra, seguido mientras suena: nunca suenan más fuerte que su guitarra.
+
+Con un modelo de bucle, el tiempo más corto es un bloque de audio.
 
 ### Reverberación
 
@@ -191,6 +199,22 @@ Tab, desde la cadena, lleva a la fila. Izquierda y Derecha eligen el ajuste. Arr
 - Amortiguación de agudos: cuanto más fuerte es, más oscura suena la reverberación.
 - Mezcla: el equilibrio entre el sonido original y la reverberación.
 - Anchura: la extensión de la reverberación a la izquierda y a la derecha; el sonido original no se mueve.
+
+### Modulación
+
+Ctrl+Mayús+M agrega una. Su tipo elige el efecto; los ajustes que no usa quedan no disponibles y conservan su valor. Los dos chorus, el flanger y el vibrato imitan una línea de retardo analógica, con su compansor, su ancho de banda limitado y su soplido; el phaser imita una cadena de etapas pasa todo; los trémolos imitan una lámpara y una fotorresistencia (óptico), una etapa de potencia cuya polarización oscila (polarización), o un divisor cuyos graves y agudos oscilan uno contra otro (armónico). Los dos chorus suenan siempre en estéreo.
+
+- Tipo: Chorus, Chorus de tres voces, Flanger, Phaser, Vibrato, Trémolo óptico, Trémolo de polarización o Trémolo armónico.
+- Velocidad: la velocidad del barrido del efecto, en hercios.
+- Profundidad: la amplitud del barrido; en 0 se queda quieto.
+- Mezcla, para los dos chorus, el flanger y el phaser: el equilibrio entre el sonido original y el del efecto.
+- Realimentación, para el flanger y el phaser: cuánto del sonido del efecto vuelve a entrar en él; por debajo de 0 vuelve invertido.
+- Manual, para el flanger: su retardo en el centro del barrido.
+- Etapas, para el phaser: 4, 6, 8 o 12.
+- Anchura, para los dos chorus: la separación entre las voces a la izquierda y a la derecha.
+- Edad: el desgaste del circuito, más oscuro, más ruidoso y más inestable cuanto más sube; en 0 está limpio.
+- Drive: con cuánta fuerza el sonido lleva el circuito a saturar, a un nivel parecido.
+- Compansor, para los dos chorus, el flanger y el vibrato: cuánto comprime el circuito el sonido antes de su retardo y lo expande después, para que el efecto respire con la interpretación.
 
 ### Compresor
 
@@ -244,6 +268,25 @@ Los ajustes de una vía:
 
 El ajuste de la sección, «Compensar las diferencias de latencia», marcado al principio, retrasa las vías más rápidas para que todas sigan a tiempo.
 
+## El afinador
+
+Ctrl+T, Comando+T en un Mac, abre el afinador en un diálogo; el afinador funciona hasta que se cierra el diálogo, y el audio se inicia si estaba detenido. El afinador siempre escucha la guitarra antes de la cadena. De forma predeterminada oye su guitarra sin efectos bajo un tono de referencia en la nota más cercana: su primera octava entra a medida que se acerca, y la segunda cuando la nota está afinada.
+
+El diálogo contiene:
+
+- Nota oída: la nota y cuánto se aleja la guitarra de ella, por ejemplo «La 2, 4 cents por encima»;
+- Decir la nota: la dice en el acto;
+- Decir las notas, marcada al principio: se dice cada nota nueva;
+- Decir la desviación, marcada al principio: desmarcada, solo se dice el nombre de la nota;
+- Oír la cadena, desmarcada al principio: marcada, oye la cadena bajo el tono de referencia en lugar de la guitarra sin efectos;
+- la forma de onda del tono de referencia: cuadrada, diente de sierra (al principio), senoidal o triangular;
+- el diapasón del La 4, de 400 a 480 Hz, 440 Hz al principio;
+- el umbral de afinación, de 1 a 10 cents, 1 al principio;
+- la duración de nota, de 50 a 500 ms, 100 al principio: cuánto debe mantenerse una nota nueva antes de que el afinador la tome;
+- los volúmenes del tono de referencia, de su nota base y de sus dos octavas.
+
+Cada ajuste se aplica en el acto y se conserva para la próxima vez. Para ajustar la octavación, afine la cuerda al aire y luego tóquela en el traste 12: la desviación indica hacia dónde mover la selleta.
+
 ## Guardar y abrir una cadena
 
 Ctrl+S guarda la cadena; la primera vez, Namplivi pregunta dónde. Ctrl+Mayús+S la guarda en otro archivo. Ctrl+O abre una cadena guardada. Ctrl+N vacía la cadena. Los archivos de cadena llevan la extensión `.namplivi` y van por defecto a `Documents\Namplivi\Projects`.
@@ -254,9 +297,17 @@ Un archivo dañado se rechaza, y la cadena abierta no cambia.
 
 Antes de Ctrl+N, Ctrl+O o del cierre de Namplivi, si la cadena tiene cambios sin guardar, Namplivi pregunta si hay que guardarlos. En la pestaña de una pista, Ctrl+N y Ctrl+O no preguntan nada: Ctrl+Z deshace. Durante una actualización, Namplivi no pregunta nada: aparta los cambios y los devuelve en el siguiente inicio.
 
+## Los preajustes de bloque
+
+Un preajuste guarda el sonido de un bloque: sus ajustes, y su modelo o su respuesta al impulso. En el menú Bloque, «Guardar el bloque como preajuste…» pide un nombre y guarda el bloque seleccionado; un preajuste del mismo nombre y tipo solo se reemplaza con su acuerdo. «Cargar un preajuste…» lista los preajustes del tipo del bloque seleccionado y le da el que elija: el bloque conserva su nombre y sigue activo u omitido. «Añadir desde un preajuste…» lista todos sus preajustes por tipo y añade el que elija como nuevo bloque activo, con su nombre, donde Ctrl+B añadiría un bloque. Ctrl+Z deshace una carga o una adición en un paso.
+
+Un preajuste no contiene su modelo ni su respuesta al impulso, solo dónde están y su huella. Si uno de ellos se ha movido o ha cambiado, el resto del preajuste se aplica, y Namplivi dice qué archivo se ha descartado.
+
+Los preajustes van a `Documents\Namplivi\Presets`, una carpeta por tipo de bloque. «Abrir la carpeta de preajustes» la abre, para cambiar el nombre de los preajustes, eliminarlos o copiarlos. Opciones, Carpetas… elige otra.
+
 ## TONE3000
 
-TONE3000 es un sitio gratuito de modelos y de respuestas al impulso. Pide una cuenta, gratuita también. Ctrl+T abre la ventana TONE3000 de Namplivi.
+TONE3000 es un sitio gratuito de modelos y de respuestas al impulso. Pide una cuenta, gratuita también. Ctrl+Mayús+T abre la ventana TONE3000 de Namplivi.
 
 ### Iniciar sesión
 
@@ -291,6 +342,8 @@ La pestaña de una pista tiene un ajuste «Modo de entrada»: Promedio de ambos 
 
 El programa de música inicia el audio y gestiona los dispositivos: F4 y F5 no sirven en esta pestaña. Puede automatizar dos ajustes del plugin, Ganancia de entrada y Volumen de salida. La cadena se guarda con el proyecto del programa de música; en esta pestaña, Ctrl+S guarda una copia en un archivo.
 
+En la pestaña de una pista, Ctrl+T abre el mismo afinador, que funciona en el plugin: escucha la entrada de la pista y toca su tono de referencia en la pista. Se detiene cuando se cierra el diálogo o termina el vínculo con la aplicación, y no toca ningún tono de referencia en una exportación sin conexión.
+
 Una instancia que no está vinculada a ninguna aplicación no tiene silencio de emergencia: use entonces los comandos de su programa de música.
 
 La aplicación y el plugin deben ser de la misma versión. El instalador instala los dos juntos.
@@ -321,7 +374,7 @@ Namplivi habla alemán, español, francés, inglés, italiano, japonés y portug
 
 ### Carpetas
 
-Opciones, Carpetas… elige la carpeta de modelos y la carpeta de respuestas al impulso. Por defecto, son `Documents\Namplivi\Models` y `Documents\Namplivi\Impulse responses`. Cambiar de carpeta no mueve ningún archivo.
+Opciones, Carpetas… elige la carpeta de modelos, la carpeta de respuestas al impulso y la carpeta de preajustes. Por defecto, son `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` y `Documents\Namplivi\Presets`. Cambiar de carpeta no mueve ningún archivo.
 
 ### Actualizaciones
 

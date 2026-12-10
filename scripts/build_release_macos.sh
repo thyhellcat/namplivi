@@ -9,12 +9,12 @@
 # wxWidgets gets release folders of its own, since its debug and release builds differ:
 # .cargo/config.toml names the debug ones and does not override variables already set. Both sit
 # under build/wx/ in this clone, or under NAMPLIVI_WX_ROOT when an optional scripts/build_folders.sh
-# sets it to a folder several clones share. A wxDragon version bump changes WX_VERSION here.
+# sets it to a folder several clones share. A new pinned wxDragon changes WX_VERSION here.
 # NAMPLIVI_ENGINE_TARGETS, when set, names the only engine targets built (scripts/build_engine.sh).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 bash scripts/build_engine.sh Release
-WX_VERSION=0.9.25
+WX_VERSION=0.9.25-06d1ea1
 NAMPLIVI_WX_ROOT="$PWD/build/wx"
 if [ -f scripts/build_folders.sh ]; then source scripts/build_folders.sh; fi
 export WXWIDGETS_DIR="$NAMPLIVI_WX_ROOT/$WX_VERSION/release/wxWidgets"

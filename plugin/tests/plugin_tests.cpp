@@ -283,13 +283,11 @@ void variableBlocksGiveTheSameSound() {
     }
 }
 
-void processingTakesNoLockAndAllocatesNothing() {
-    std::cout<<"TEST processing takes no lock and allocates nothing, a new package arriving meanwhile\n";
-    Plugin plugin(scratch("rt"));plugin.prepare(48000,512);plugin.restore(fixturePackage());
-    const auto input=guitar(48000,.5);
+// Processes `input` by blocks of 512 on another thread while this one holds the plugin's locks and
+// the engine's: a lock taken would hold the processing back past the ceiling. Whether it finished
+// in time, and the allocations it made.
+std::pair<bool,unsigned long long> processedHoldingLocks(Plugin& plugin,const std::vector<float>& input) {
     juce::AudioBuffer<float> buffer(2,512);juce::MidiBuffer midi;
-    // Half a second of sound processed on another thread while this one holds the plugin's locks
-    // and the engine's: a lock taken would hold the processing back past the ceiling.
     struct Held { std::function<void()> run; } held;
     std::promise<unsigned long long> processed;auto counted=processed.get_future();
     std::thread processing;bool finished=false;
@@ -309,8 +307,17 @@ void processingTakesNoLockAndAllocatesNothing() {
     });
     // The locks released, the processing ends in any case.
     processing.join();
+    return {finished,counted.get()};
+}
+
+void processingTakesNoLockAndAllocatesNothing() {
+    std::cout<<"TEST processing takes no lock and allocates nothing, a new package arriving meanwhile\n";
+    Plugin plugin(scratch("rt"));plugin.prepare(48000,512);plugin.restore(fixturePackage());
+    const auto input=guitar(48000,.5);
+    const auto [finished,held]=processedHoldingLocks(plugin,input);
     check(finished,"processing went on while the plugin's and the engine's locks were held");
-    check(counted.get()==0,"no allocation in processBlock");
+    check(held==0,"no allocation in processBlock");
+    juce::AudioBuffer<float> buffer(2,512);juce::MidiBuffer midi;
     // A new package published while the audio runs: the swap happens on the audio thread.
     std::atomic<bool> done{false};
     std::thread publisher([&] {for(int i=0;i<4;++i)plugin.restore(fixturePackage());done=true;});
@@ -874,6 +881,159 @@ void dualMonoDoublesTheLoad() {
     check(dual/average>1.5 && dual/average<3,"dual mono runs the chain twice");
 }
 
+// A chain that all but silences the guitar: a gain block at -60 dB, under which the tuner's tone
+// stands alone.
+std::string quietPackage() {
+    const Json quiet={{"id","quiet"},{"kind",0},{"processor",1},{"bypassed",false},{"model",nullptr},
+        {"impulseResponse",nullptr},{"parameters",{{"gain.db",-60}}},{"children",Json::array()}};
+    return makePackage(Json::array({quiet}),{});
+}
+
+// A2 eight cents sharp, with its second harmonic, from frame `from` on.
+std::vector<float> sharpA2(size_t from,size_t frames) {
+    std::vector<float> signal(frames);
+    const double hz=110*std::pow(2.0,8.0/1200);
+    for(size_t i=0;i<frames;++i) {
+        const double w=2*Pi*hz*double(from+i)/48000;
+        signal[i]=static_cast<float>(.2*(std::sin(w)+.5*std::sin(2*w)));
+    }
+    return signal;
+}
+
+// The plugin, playing the quiet chain at 48 kHz, linked to a fake application.
+struct Linked {
+    Plugin plugin;
+    FakeApplication application;
+    int next=0;
+    explicit Linked(const std::string& name)
+        : plugin(scratch(name.c_str())),application(scratch((name+"-channel").c_str())) {
+        plugin.prepare(48000);check(plugin.restore(quietPackage()),"the quiet chain restored");
+        plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
+        plugin.processor.editRequested();
+        application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
+        waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
+    }
+    // A request of the application and the plugin's reply, the telemetry in between skipped.
+    Json ask(Json body) {
+        body["id"]=++next;
+        npl::writeFrame(*application.connection,{body,{}});
+        npl::Message reply;
+        for(int i=0;i<100;++i) {
+            check(npl::readFrame(*application.connection,reply,10000),"the plugin answers");
+            if(reply.body.value("type",std::string())=="reply" && reply.body.value("id",0)==next)return reply.body;
+        }
+        throw std::runtime_error("no reply to request "+std::to_string(next));
+    }
+    // The tuner on or off with the application's default settings; `hearChain` as the dialog's box.
+    Json tuner(bool on,bool hearChain=true) {
+        return ask({{"type","tuner"},{"on",on},{"hearChain",hearChain},{"wave",1},{"referenceHz",440.0},{"thresholdCents",1.0},
+            {"holdMs",100.0},{"toneDb",-6.0},{"baseDb",-12.0},{"octaveOneDb",-8.0},{"octaveTwoDb",-6.0}});
+    }
+    Json reading() { return ask({{"type","tunerPoll"}}).at("reading"); }
+    // Plays the guitar at a device's pace for `seconds`, or until the tuner locks a note when
+    // `untilLocked`; the reading then, null if none.
+    Json play(double seconds,bool untilLocked) {
+        const auto until=std::chrono::steady_clock::now()+std::chrono::milliseconds(static_cast<int>(seconds*1000));
+        for(size_t fed=0;std::chrono::steady_clock::now()<until;fed+=1024) {
+            if(untilLocked) {const auto r=reading();if(r.is_object())return r;}
+            plugin.render(sharpA2(fed,1024));
+            std::this_thread::sleep_for(std::chrono::microseconds(21333));
+        }
+        return reading();
+    }
+    // The level of the second half of half a second of the guitar, past the ramps, left and right.
+    std::pair<double,double> level() {
+        const auto out=plugin.render(sharpA2(0,24000));
+        return {rms(out.left,12000),rms(out.right,12000)};
+    }
+};
+
+void theInstancesTunerHearsItsTrackAndPlaysItsToneThere() {
+    std::cout<<"TEST the application turns the instance's tuner on: it locks the track's note, its reading goes through the channel, its tone comes out of the track; off, the chain alone\n";
+    Linked linked("tuner");
+    check(linked.application.hello.body.value("tuner",false),"the first message says the instance answers the tuner");
+    check(linked.level().first<1e-3,"the quiet chain alone");
+    check(linked.reading().is_null(),"nothing heard before the tuner is on");
+    check(linked.tuner(true).value("ok",false),"the tuner turned on");
+    const auto reading=linked.play(5,true);
+    std::cout<<"READING "<<reading.dump()<<"\n";
+    check(reading.is_object() && reading["note"]==45 && std::abs(reading["cents"].get<double>()-8)<1,"A2 eight cents sharp");
+    check(reading["locks"].get<uint64_t>()>=1 && reading["frequency"].get<double>()>109,"the locks and the frequency");
+    // The tone's base note, -6 dB and -12 dB down, a sawtooth: 0.125 at its peak, 0.072 RMS.
+    const auto [left,right]=linked.level();
+    std::cout<<"TONE "<<left<<" "<<right<<"\n";
+    check(left>.05 && right>.05,"the reference tone comes out of the track, both sides");
+    check(linked.tuner(false).value("ok",false),"the tuner turned off");
+    check(linked.level().first<1e-3,"off, the quiet chain alone again");
+}
+
+void theInstancesTunerStopsWhenTheLinkCloses() {
+    std::cout<<"TEST the link closed, the instance's tuner stops: no tone is left in the track\n";
+    Linked linked("tuner-closed");
+    check(linked.tuner(true).value("ok",false),"the tuner turned on");
+    check(linked.play(5,true).is_object(),"a note locked");
+    check(linked.level().first>.05,"the tone plays");
+    linked.application.connection.reset();
+    waitWindow(linked.plugin,[](const npl::Status& s) {return s.link.isEmpty();});
+    check(linked.level().first<1e-3,"the link closed, the quiet chain alone");
+}
+
+void noReferenceToneInAnOfflineRender() {
+    std::cout<<"TEST in an offline render the instance's tuner stays off, and comes back with the real-time render if still wanted\n";
+    Linked linked("tuner-offline");
+    linked.plugin.processor.setNonRealtime(true);
+    check(linked.tuner(true).value("ok",false),"the tuner's request is taken");
+    check(linked.play(1,false).is_null(),"offline, the tuner hears nothing");
+    check(linked.level().first<1e-3,"offline, no tone");
+    linked.plugin.processor.setNonRealtime(false);
+    check(linked.play(5,true).is_object(),"real time again, the tuner wanted hears the note");
+    check(linked.level().first>.05,"and plays its tone");
+    linked.plugin.processor.setNonRealtime(true);
+    check(linked.level().first<1e-3,"an offline render starting cuts the tone");
+}
+
+void theEmergencyMuteCutsTheTone() {
+    std::cout<<"TEST the application's emergency mute cuts the instance's reference tone at once\n";
+    Linked linked("tuner-mute");
+    check(linked.tuner(true).value("ok",false),"the tuner turned on");
+    check(linked.play(5,true).is_object(),"a note locked");
+    npl::writeFrame(*linked.application.connection,{{{"type","mute"},{"id",0},{"muted",true}},{}});
+    for(int i=0;i<100;++i) {
+        npl::Message message;check(npl::readFrame(*linked.application.connection,message,10000),"a telemetry frame");
+        if(message.body.value("type",std::string())=="telemetry" && message.body["telemetry"].is_object()
+            && message.body["telemetry"]["muted"]==1)break;
+    }
+    const auto out=linked.plugin.render(sharpA2(0,24000));
+    check(std::all_of(out.left.begin(),out.left.end(),[](float v) {return v==0;})
+        && std::all_of(out.right.begin(),out.right.end(),[](float v) {return v==0;}),"under the mute, exactly silent");
+}
+
+void theTunerStaysOutOfTheHostsState() {
+    std::cout<<"TEST the tuner never enters the state the instance gives its host: a session reopened has no tuner\n";
+    Linked linked("tuner-state");
+    juce::MemoryBlock before;linked.plugin.processor.getStateInformation(before);
+    check(linked.tuner(true).value("ok",false),"the tuner turned on");
+    check(linked.play(5,true).is_object(),"a note locked");
+    juce::MemoryBlock during;linked.plugin.processor.getStateInformation(during);
+    check(during==before,"the state the host saves is the same, tuner on");
+    Plugin reopened(scratch("tuner-state-reopened"));reopened.prepare(48000);
+    reopened.processor.setStateInformation(during.getData(),static_cast<int>(during.getSize()));
+    check(reopened.processor.status().error.isEmpty(),"the state restored");
+    reopened.render(sharpA2(0,48000));
+    check(rms(reopened.render(sharpA2(0,24000)).left,12000)<1e-3,"the reopened session plays no tone");
+}
+
+void theTunerAddsNoLockAndNoAllocationToTheRender() {
+    std::cout<<"TEST the instance's tuner on, processing takes no lock and allocates nothing\n";
+    Linked linked("tuner-rt");
+    check(linked.tuner(true).value("ok",false),"the tuner turned on");
+    check(linked.play(5,true).is_object(),"a note locked");
+    const auto [finished,allocations]=processedHoldingLocks(linked.plugin,sharpA2(0,24000));
+    check(finished,"processing went on while the plugin's and the engine's locks were held");
+    check(allocations==0,"no allocation in processBlock");
+    check(linked.level().first>.05,"the tone played meanwhile");
+}
+
 // The plugin driven by another process through its standard input and output, as a host drives
 // it: the Rust tests play the engine contract's suite against it, through the channel. Commands,
 // one line each: "edit"; "render <frames>" then the frames as raw floats, answered by the left
@@ -1033,6 +1193,41 @@ void pluginvalPasses() {
 }
 }
 
+// A host's play head that gives a tempo, or none.
+struct TempoHead final : juce::AudioPlayHead {
+    double bpm=0;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo position;if(bpm>0)position.setBpm(bpm);return position;
+    }
+};
+void aSyncedDelayFollowsTheHostsTempo() {
+    std::cout<<"TEST a delay synced to the tempo follows the host's, and its own when the host gives none\n";
+    // An eighth note: 250 ms at the delay's own 120 BPM, 500 ms at a host's 60.
+    Json settings={{"delay.mode",0},{"delay.time.ms",400},{"delay.feedback.percent",0},{"delay.mix.percent",100},
+        {"delay.width.percent",100},{"delay.right.first",0},{"delay.spread.ms",20},{"delay.right.ahead",0},
+        {"delay.sync",1},{"delay.division",8},{"delay.tempo.bpm",120},{"delay.lowcut.hz",20},{"delay.highcut.hz",20000},
+        {"delay.low.hz",200},{"delay.low.db",0},{"delay.mid.hz",1000},{"delay.mid.db",0},{"delay.mid.q",.7},
+        {"delay.high.hz",4000},{"delay.high.db",0},{"delay.model.input.db",0},{"delay.model.output.db",0}};
+    const Json plan=Json::array({Json{{"id","echo"},{"kind",0},{"processor",2},{"bypassed",false},{"model",nullptr},
+        {"impulseResponse",nullptr},{"parameters",settings},{"children",Json::array()}}});
+    // Where the echo of a click lands, the host giving `bpm` (0: none).
+    auto echo=[&](double bpm) {
+        Plugin plugin(scratch("tempo"));plugin.prepare(48000,512);
+        check(plugin.restore(makePackage(plan,{})),"delay restored: "+plugin.processor.status().error.toStdString());
+        TempoHead head;head.bpm=bpm;plugin.processor.setPlayHead(&head);
+        std::vector<float> input(48000,0);input[0]=.5f;
+        const auto out=plugin.render(input,{512});
+        plugin.processor.setPlayHead(nullptr);
+        size_t at=0;float peak=0;
+        for(size_t i=4000;i<out.left.size();++i)if(std::abs(out.left[i])>peak) {peak=std::abs(out.left[i]);at=i;}
+        check(peak>.2f,"the echo is heard");
+        return at;
+    };
+    const auto own=echo(0),host=echo(60);
+    std::cout<<"TEMPO own "<<own<<", host 60 BPM "<<host<<"\n";
+    check(host>own && host-own>=11990 && host-own<=12010,"the host's 60 BPM doubles the eighth: 12000 frames later");
+}
+
 int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI juce;
     // The tests' texts are French, whatever language the machine's application speaks.
@@ -1072,6 +1267,13 @@ int main(int argc,char** argv) {
         run("closed",theChainKeepsPlayingWhenTheApplicationLetsGo);
         run("closed",aLinkAgainSendsTheChainLastReceived);
         run("meter",aMeasurementNamesThePluginsHostAsItsSource);
+        run("tempo",aSyncedDelayFollowsTheHostsTempo);
+        run("tuner",theInstancesTunerHearsItsTrackAndPlaysItsToneThere);
+        run("tuner",theInstancesTunerStopsWhenTheLinkCloses);
+        run("tuner",noReferenceToneInAnOfflineRender);
+        run("tuner",theEmergencyMuteCutsTheTone);
+        run("tuner",theTunerStaysOutOfTheHostsState);
+        run("tuner",theTunerAddsNoLockAndNoAllocationToTheRender);
         run("language",theLanguageIsTheApplications);
         run("language",theTextsFollowTheLanguage);
         run("pluginval",pluginvalPasses);

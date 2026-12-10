@@ -63,6 +63,12 @@ impl MainWindow {
                     &[&after.impulse_responses.display().to_string()],
                 ));
             }
+            if after.presets != before.presets {
+                said.push(fill(
+                    &t("Presets folder: {0}."),
+                    &[&after.presets.display().to_string()],
+                ));
+            }
         }
         if said.is_empty() {
             return;
@@ -70,9 +76,10 @@ impl MainWindow {
         app_log::write(
             LogKind::Event,
             &format!(
-                "folders: models {}, impulse responses {}",
+                "folders: models {}, impulse responses {}, presets {}",
                 after.models.display(),
-                after.impulse_responses.display()
+                after.impulse_responses.display(),
+                after.presets.display()
             ),
         );
         if let Err(error) = self.save_settings() {
@@ -88,10 +95,20 @@ impl MainWindow {
         let folder = folders.of(kind);
         let opened = std::fs::create_dir_all(folder).is_ok() && platform::open_folder(folder);
         if !opened {
-            app_log::write(
-                LogKind::Error,
-                &format!("folder not opened: {}", folder.display()),
-            );
+            self.folder_not_opened(folder);
         }
+    }
+
+    /// Logs and says that the system did not open `folder`.
+    pub(super) fn folder_not_opened(&self, folder: &std::path::Path) {
+        app_log::write(
+            LogKind::Error,
+            &format!("folder not opened: {}", folder.display()),
+        );
+        self.announce(
+            Announcement::FolderNotOpened,
+            &namplivi_core::folders::not_opened_text(folder),
+            Priority::Ordinary,
+        );
     }
 }

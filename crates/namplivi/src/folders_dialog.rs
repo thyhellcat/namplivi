@@ -1,5 +1,5 @@
-//! "Folders…" of the Options menu: the models folder and the impulse responses folder, each in a
-//! field that shows its path, with a button that chooses another. Nothing is written before OK.
+//! "Folders…" of the Options menu: the models folder, the impulse responses folder and the presets
+//! folder, each in a field that shows its path, with a button that chooses another. Nothing is written before OK.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -23,10 +23,14 @@ pub fn impulse_responses_label() -> String {
     t("&Impulse responses folder")
 }
 
+pub fn presets_label() -> String {
+    t("&Presets folder")
+}
+
 /// What F1 says in the window, on a control without a help of its own.
 fn help() -> String {
     t(
-        "The models folder and the impulse responses folder: each field shows a path, and the button after it chooses another. OK keeps them; Cancel changes nothing.",
+        "The models folder, the impulse responses folder and the presets folder: each field shows a path, and the button after it chooses another. OK keeps them; Cancel changes nothing.",
     )
 }
 
@@ -39,6 +43,12 @@ fn models_help() -> String {
 fn impulse_responses_help() -> String {
     t(
         "The folder where choosing an impulse response starts by default, and where the impulse responses downloaded from TONE3000 go.",
+    )
+}
+
+fn presets_help() -> String {
+    t(
+        "The folder of the block presets, one folder per type of block: saving a preset writes there, and loading or adding one lists what is there.",
     )
 }
 
@@ -66,6 +76,7 @@ impl Row {
             .build();
         // wxWidgets leaves a single-line read-only field out of Tab's round.
         field.enable_focus_from_keyboard();
+        crate::platform::mark_tab_stop(field.get_handle());
         // TRANSLATORS: The button that chooses another folder, after the field that shows one.
         let browse = Button::builder(panel).with_label(&t("Browse")).build();
         sizer.add(
@@ -117,6 +128,7 @@ pub fn show(parent: &dyn WxWidget, folders: &UserFolders) -> Option<UserFolders>
         &impulse_responses_label(),
         &folders.impulse_responses,
     );
+    let presets = Row::new(&panel, &sizer, &presets_label(), &folders.presets);
     let ok = Button::builder(&panel)
         .with_id(ID_OK)
         .with_label(&t("&OK"))
@@ -148,18 +160,22 @@ pub fn show(parent: &dyn WxWidget, folders: &UserFolders) -> Option<UserFolders>
             models: models.folder(),
             impulse_responses: impulse_responses.folder(),
             projects: projects.clone(),
+            presets: presets.folder(),
         });
         dialog.end_modal(ID_OK);
     });
-    let (models_field, impulse_responses_field) = (models.field, impulse_responses.field);
-    let browse = [models.browse, impulse_responses.browse];
+    let (models_field, impulse_responses_field, presets_field) =
+        (models.field, impulse_responses.field, presets.field);
+    let browse = [models.browse, impulse_responses.browse, presets.browse];
     let _help = crate::help_keys::register(dialog, move || {
         crate::help_keys::of_focused(
             &[
                 (&models_field, models_help),
                 (&impulse_responses_field, impulse_responses_help),
+                (&presets_field, presets_help),
                 (&browse[0], browse_help),
                 (&browse[1], browse_help),
+                (&browse[2], browse_help),
                 (&ok, ok_help),
             ],
             help,

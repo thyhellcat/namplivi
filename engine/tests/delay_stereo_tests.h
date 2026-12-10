@@ -8,7 +8,7 @@ constexpr size_t Latency=128; // The offline adapter's, at a block of 128.
 constexpr size_t Echo=480;    // 10 ms.
 constexpr uint64_t NormalReference=13377052147560396719ull;
 Json delay(Json parameters) {
-    return {{"id","echo"},{"kind",0},{"processor",2},{"bypassed",false},{"parameters",std::move(parameters)}};
+    return {{"id","echo"},{"kind",0},{"processor",2},{"bypassed",false},{"parameters",delaycontracttest::delaySettings(parameters)}};
 }
 struct Stereo { std::vector<float> left,right; };
 Stereo through(const Json& plan,const std::vector<float>& input) {
@@ -107,7 +107,7 @@ void monoInNormalOnly(const Json& manifest) {
         std::cout<<"PLAN mode="<<mode<<" channels after the delay="<<channels<<"\n";
         check(result["state"]==3 && channels==(mode==0 ? 1u : 2u),"the block after the delay receives the delay's channels");
         // Another mode with other channels needs a new plan: a parameter update does not bring it.
-        const auto other=Json::array({Json{{"id","echo"},{"parameters",{{"delay.mode",mode==0 ? 1 : 0}}}},Json{{"id","one"},{"parameters",Json::object()}}});
+        const auto other=Json::array({Json{{"id","echo"},{"parameters",delaycontracttest::delaySettings({{"delay.mode",mode==0 ? 1 : 0}})}},Json{{"id","one"},{"parameters",Json::object()}}});
         check(::parameters(e.h,other,1)==NAMPLIVI_ERROR,"a mode with other channels is refused without a new plan");
     }
 }

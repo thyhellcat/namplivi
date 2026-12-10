@@ -71,7 +71,7 @@ Ctrl+J ouvre le Journal : la liste des 500 derniers événements depuis le lance
 
 Ctrl+B ouvre le dialogue « Ajouter un bloc ». Choisissez le type, puis le nom, qui suit le type tant que vous ne le changez pas. Le bloc arrive après l'élément sélectionné, à la fin de la voie sélectionnée, ou à la fin de la chaîne si rien n'est sélectionné.
 
-Chaque effet a aussi son raccourci direct, qui ouvre le même dialogue avec le type déjà choisi : Ctrl+Maj+O pour un boost, Ctrl+Maj+D pour un delay, Ctrl+Maj+R pour une réverbération, Ctrl+Maj+C pour un compresseur, Ctrl+Maj+G pour un noise gate. « Ajouter une convolution… », dans le menu Chaîne, ouvre directement le navigateur de réponses impulsionnelles.
+Chaque effet a aussi son raccourci direct, qui ouvre le même dialogue avec le type déjà choisi : Ctrl+Maj+O pour un boost, Ctrl+Maj+D pour un delay, Ctrl+Maj+R pour une réverbération, Ctrl+Maj+M pour une modulation, Ctrl+Maj+C pour un compresseur, Ctrl+Maj+G pour un noise gate. « Ajouter une convolution… », dans le menu Chaîne, ouvre directement le navigateur de réponses impulsionnelles.
 
 ### Renommer et déplacer
 
@@ -183,6 +183,14 @@ Tab, depuis la chaîne, mène à la rangée. Gauche et Droite choisissent le ré
 - Premier écho à droite, en Ping-pong : les échos partent de la droite.
 - Écart, en Décalage : de combien l'écho d'un côté arrive après celui de l'autre ; un peu élargit l'écho, davantage le dédouble.
 - Droite en avance, en Décalage : l'écho de droite arrive en premier.
+- Préréglage : règle d’un coup le mode, la durée, la réinjection et l’égaliseur pour un son connu, comme Slapback ou Écho à bande ; en changer un le remet en Personnalisé.
+- Synchro au tempo : la durée devient une valeur de note, choisie dans Valeur de note. Dans un logiciel de musique, le plugin suit le tempo du logiciel ; ailleurs, le delay suit son propre Tempo.
+- Coupe-bas et coupe-haut des répétitions : retirent les graves et les aigus des échos, un peu plus à chaque répétition, comme une bande ou un delay analogique.
+- Plateau grave, bande médium et plateau aigu : montent ou baissent les graves, les médiums et les aigus des échos, chacun avec sa fréquence ; la bande médium a aussi sa largeur (Q). À 0 dB, une bande est coupée.
+- Un modèle NAM sur un delay : Ctrl+M, le même raccourci que pour un bloc NAM, place un modèle dans la boucle du delay. Le premier écho et chaque répétition le traversent, comme une machine à bande ou un circuit analogique ; le son d’origine jamais, et un delay contourné ne joue aucun modèle. « Retirer le modèle de boucle du delay », dans le menu Bloc, le retire.
+- Gain d’entrée et niveau du modèle de boucle : la force avec laquelle les échos attaquent le modèle, puis leur niveau après lui. Le modèle rend les échos au niveau de ce qui y entre, suivi pendant le jeu : ils ne sont jamais plus forts que votre guitare.
+
+Avec un modèle de boucle, la durée la plus courte est d’un bloc audio.
 
 ### Réverbération
 
@@ -191,6 +199,22 @@ Tab, depuis la chaîne, mène à la rangée. Gauche et Droite choisissent le ré
 - Amortissement des aigus : plus il est fort, plus la réverbération sonne sombre.
 - Mélange : l'équilibre entre le son d'origine et la réverbération.
 - Largeur : l'étalement de la réverbération à gauche et à droite ; le son d'origine ne bouge pas.
+
+### Modulation
+
+Ctrl+Maj+M en ajoute une. Son type choisit l’effet ; les réglages qu’il n’utilise pas restent indisponibles et gardent leur valeur. Les deux chorus, le flanger et le vibrato imitent une ligne à retard analogique, avec son compandeur, sa bande passante limitée et son souffle ; le phaser imite une chaîne d’étages passe-tout ; les trémolos imitent une lampe et une photorésistance (optique), un étage de puissance dont la polarisation varie (polarisation), ou un filtre séparateur dont les graves et les aigus varient l’un contre l’autre (harmonique). Les deux chorus jouent toujours en stéréo.
+
+- Type : Chorus, Chorus à trois voix, Flanger, Phaser, Vibrato, Trémolo optique, Trémolo de polarisation ou Trémolo harmonique.
+- Vitesse : la vitesse du balayage de l’effet, en hertz.
+- Profondeur : l’amplitude du balayage ; à 0, il reste immobile.
+- Mélange, pour les deux chorus, le flanger et le phaser : l’équilibre entre le son d’origine et celui de l’effet.
+- Réinjection, pour le flanger et le phaser : la part du son de l’effet qui y revient ; sous 0, elle revient inversée.
+- Manual, pour le flanger : son retard au milieu du balayage.
+- Étages, pour le phaser : 4, 6, 8 ou 12.
+- Largeur, pour les deux chorus : l’écart entre les voix à gauche et à droite.
+- Âge : l’usure du circuit, plus sombre, plus bruité et plus instable à mesure qu’elle monte ; à 0, il est propre.
+- Drive : la force avec laquelle le son pousse le circuit à saturer, à peu près au même niveau.
+- Compandeur, pour les deux chorus, le flanger et le vibrato : combien le circuit comprime le son avant son retard et le détend après, pour que l’effet respire avec le jeu.
 
 ### Compresseur
 
@@ -244,6 +268,25 @@ Les réglages d'une voie :
 
 Le réglage de la section, « Compenser les différences de latence », coché au départ, retarde les voies les plus rapides pour que toutes restent en temps.
 
+## L'accordeur
+
+Ctrl+T, Commande+T sur Mac, ouvre l'accordeur dans un dialogue ; l'accordeur tourne jusqu'à la fermeture du dialogue, et l'audio démarre s'il était arrêté. L'accordeur écoute toujours la guitare avant la chaîne. Par défaut, vous entendez votre guitare sans effet sous une note de référence à la note la plus proche : sa première octave arrive à mesure que vous vous en approchez, la deuxième une fois la note juste.
+
+Le dialogue contient :
+
+- Note entendue : la note et l'écart de la guitare, par exemple « La 2, 4 cents trop haut » ;
+- Dire la note : la dit tout de suite ;
+- Dire les notes, cochée au départ : chaque nouvelle note est dite ;
+- Dire l'écart, cochée au départ : décochée, seul le nom de la note est dit ;
+- Entendre la chaîne, décochée au départ : cochée, vous entendez la chaîne sous la note de référence au lieu de la guitare sans effet ;
+- la forme d'onde de la note de référence : carrée, dent de scie (au départ), sinusoïdale ou triangulaire ;
+- le diapason du La 4, de 400 à 480 Hz, 440 Hz au départ ;
+- le seuil de justesse, de 1 à 10 cents, 1 au départ ;
+- la tenue de note, de 50 à 500 ms, 100 au départ : combien de temps une nouvelle note doit tenir avant que l'accordeur la prenne ;
+- les volumes de la note de référence, de sa note de base et de ses deux octaves.
+
+Chaque réglage s'applique aussitôt et est gardé pour la fois suivante. Pour régler l'intonation, accordez la corde à vide, puis jouez-la à la 12e case : l'écart dit dans quel sens déplacer le pontet.
+
 ## Enregistrer et ouvrir une chaîne
 
 Ctrl+S enregistre la chaîne ; la première fois, Namplivi demande où. Ctrl+Maj+S l'enregistre dans un autre fichier. Ctrl+O ouvre une chaîne enregistrée. Ctrl+N vide la chaîne. Les fichiers de chaîne portent l'extension `.namplivi` et vont par défaut dans `Documents\Namplivi\Projects`.
@@ -254,9 +297,17 @@ Un fichier abîmé est refusé, et la chaîne ouverte ne change pas.
 
 Avant Ctrl+N, Ctrl+O ou la fermeture de Namplivi, si la chaîne a des modifications non enregistrées, Namplivi demande s'il faut les enregistrer. Dans l'onglet d'une piste, Ctrl+N et Ctrl+O ne demandent rien : Ctrl+Z annule. Pendant une mise à jour, Namplivi ne demande rien : il met les modifications de côté et les rend au démarrage suivant.
 
+## Les préréglages de bloc
+
+Un préréglage garde le son d'un bloc : ses réglages, et son modèle ou sa réponse impulsionnelle. Dans le menu Bloc, « Enregistrer le bloc comme préréglage… » demande un nom et enregistre le bloc sélectionné ; un préréglage du même nom et du même type n'est remplacé qu'avec votre accord. « Charger un préréglage… » liste les préréglages du type du bloc sélectionné et lui donne celui que vous choisissez : le bloc garde son nom et reste actif ou contourné. « Ajouter depuis un préréglage… » liste tous vos préréglages par type et ajoute celui que vous choisissez comme nouveau bloc actif, nommé d'après lui, là où Ctrl+B ajouterait un bloc. Ctrl+Z annule un chargement ou un ajout en une étape.
+
+Un préréglage ne contient pas son modèle ni sa réponse impulsionnelle, seulement leur emplacement et leur empreinte. Si l'un d'eux a été déplacé ou a changé, le reste du préréglage s'applique, et Namplivi dit quel fichier a été écarté.
+
+Les préréglages vont dans `Documents\Namplivi\Presets`, un dossier par type de bloc. « Ouvrir le dossier des préréglages » l'ouvre, pour renommer, supprimer ou copier des préréglages. Options, Dossiers… en choisit un autre.
+
 ## TONE3000
 
-TONE3000 est un site gratuit de modèles et de réponses impulsionnelles. Il demande un compte, gratuit lui aussi. Ctrl+T ouvre la fenêtre TONE3000 de Namplivi.
+TONE3000 est un site gratuit de modèles et de réponses impulsionnelles. Il demande un compte, gratuit lui aussi. Ctrl+Maj+T ouvre la fenêtre TONE3000 de Namplivi.
 
 ### Se connecter
 
@@ -291,6 +342,8 @@ L'onglet d'une piste a un réglage « Mode d'entrée » : Moyenne des deux canau
 
 Le logiciel de musique démarre l'audio et gère les périphériques : F4 et F5 ne servent pas dans cet onglet. Il peut automatiser deux réglages du plugin, Gain d'entrée et Volume de sortie. La chaîne s'enregistre avec le projet du logiciel de musique ; dans cet onglet, Ctrl+S en enregistre une copie dans un fichier.
 
+Dans l'onglet d'une piste, Ctrl+T ouvre le même accordeur, qui tourne dans le plugin : il écoute l'entrée de la piste et joue sa note de référence dans la piste. Il s'arrête quand le dialogue se ferme ou que la liaison avec l'application prend fin, et ne joue aucune note de référence dans un export hors temps réel.
+
 Une instance qui n'est reliée à aucune application n'a pas de coupure d'urgence : servez-vous alors des commandes de votre logiciel de musique.
 
 L'application et le plugin doivent être de la même version. L'installeur met en place les deux ensemble.
@@ -321,7 +374,7 @@ Namplivi parle allemand, anglais, espagnol, français, italien, japonais et port
 
 ### Dossiers
 
-Options, Dossiers… choisit le dossier des modèles et le dossier des réponses impulsionnelles. Par défaut, ce sont `Documents\Namplivi\Models` et `Documents\Namplivi\Impulse responses`. Changer de dossier ne déplace aucun fichier.
+Options, Dossiers… choisit le dossier des modèles, le dossier des réponses impulsionnelles et le dossier des préréglages. Par défaut, ce sont `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` et `Documents\Namplivi\Presets`. Changer de dossier ne déplace aucun fichier.
 
 ### Mises à jour
 

@@ -71,7 +71,7 @@ Ctrl+J opens the Journal: the list of the last 500 events since Namplivi started
 
 Ctrl+B opens the “Add a block” dialog. Choose the type, then the name, which follows the type as long as you do not change it. The block goes after the selected element, at the end of the selected lane, or at the end of the chain if nothing is selected.
 
-Each effect also has its own direct shortcut, which opens the same dialog with the type already chosen: Ctrl+Shift+O for a boost, Ctrl+Shift+D for a delay, Ctrl+Shift+R for a reverb, Ctrl+Shift+C for a compressor, Ctrl+Shift+G for a noise gate. “Add a convolution…”, in the Chain menu, opens the impulse response browser directly.
+Each effect also has its own direct shortcut, which opens the same dialog with the type already chosen: Ctrl+Shift+O for a boost, Ctrl+Shift+D for a delay, Ctrl+Shift+R for a reverb, Ctrl+Shift+M for a modulation, Ctrl+Shift+C for a compressor, Ctrl+Shift+G for a noise gate. “Add a convolution…”, in the Chain menu, opens the impulse response browser directly.
 
 ### Rename and move
 
@@ -183,6 +183,14 @@ Tab, from the chain, goes to the row. Left and Right choose the setting. Up and 
 - First echo on the right, in Ping-pong: the echoes start from the right.
 - Spread, in Offset: how much later the echo on one side arrives than the echo on the other; a little widens the echo, more doubles it.
 - Right side ahead, in Offset: the echo on the right arrives first.
+- Preset: sets the mode, time, feedback and EQ at once for a known sound, such as Slapback or Tape echo; changing one of them makes it Custom settings again.
+- Sync to tempo: the time becomes a note value, chosen in Note value. In music software the plugin follows the software's tempo; elsewhere the delay follows its own Tempo.
+- Repeats low cut and Repeats high cut: remove the lows and the highs from the echoes, a little more at each repeat, as a tape or an analog delay does.
+- Low shelf, Middle band and High shelf: raise or lower the echoes' lows, mids and highs, each with its frequency; the middle band also has its width (Q). At 0 dB a band is off.
+- A NAM model on a delay: Ctrl+M, the same shortcut as for a NAM block, sets a model in the delay's loop. The first echo and every repeat pass through it, as through a tape machine or an analog circuit; the original sound never does, and a bypassed delay plays no model. “Remove the delay's loop model”, in the Block menu, takes it off.
+- Loop model drive and Loop model level: how hard the echoes drive the model, then their level after it. The model is played back at the level of what goes into it, followed as it plays, so the echoes are never louder than your guitar.
+
+With a loop model, the shortest time is one audio block.
 
 ### Reverb
 
@@ -191,6 +199,22 @@ Tab, from the chain, goes to the row. Left and Right choose the setting. Up and 
 - High-frequency damping: the stronger it is, the darker the reverb sounds.
 - Mix: the balance between the original sound and the reverb.
 - Width: how far the reverb spreads to the left and right; the original sound does not move.
+
+### Modulation
+
+Ctrl+Shift+M adds one. Its Type chooses the effect; the settings it does not use stay unavailable and keep their values. Both choruses, the flanger and the vibrato copy a bucket-brigade delay, with its compander, its limited bandwidth and its hiss; the phaser copies a chain of all-pass stages; the tremolos copy a lamp and a photoresistor (optical), a power stage whose bias swings (bias), or a crossover whose lows and highs swing against each other (harmonic). Both choruses always play in stereo.
+
+- Type: Chorus, Three-voice chorus, Flanger, Phaser, Vibrato, Optical tremolo, Bias tremolo or Harmonic tremolo.
+- Rate: how fast the effect sweeps, in hertz.
+- Depth: how far it sweeps; at 0 it stays still.
+- Mix, for both choruses, the flanger and the phaser: the balance between the original sound and the effect's.
+- Feedback, for the flanger and phaser: how much of the effect's sound comes back into it; below 0 it comes back upside down.
+- Manual, for the flanger: its delay at the middle of the sweep.
+- Stages, for the phaser: 4, 6, 8 or 12.
+- Width, for both choruses: how far apart the voices sit to the left and right.
+- Age: the wear of the circuit, darker, noisier and wandering more as it rises; at 0 it is clean.
+- Drive: how hard the sound drives the circuit into saturation, at about the same level.
+- Compander, for both choruses, the flanger and the vibrato: how much the circuit squashes the sound before its delay and expands it after, so that the effect breathes with the playing.
 
 ### Compressor
 
@@ -244,6 +268,25 @@ The settings of a lane:
 
 The section's setting, “Compensate latency differences”, checked at the start, delays the fastest lanes so that all of them stay in time.
 
+## The tuner
+
+Ctrl+T, Command-T on a Mac, opens the tuner in a dialog; the tuner runs until the dialog closes, and the audio starts if it was stopped. The tuner always listens to the guitar before the chain. By default you hear your guitar dry under a reference tone at the nearest note: its first octave comes in as you get closer, and its second once the note is in tune.
+
+The dialog holds:
+
+- Note heard: the note and how far the guitar is from it, for example “A 2, 4 cents sharp”;
+- Say the note: says it now;
+- Say notes, checked at the start: each new note is said;
+- Say the deviation, checked at the start: unchecked, only the name of the note is said;
+- Hear the chain, unchecked at the start: checked, you hear the chain under the reference tone instead of the dry guitar;
+- the waveform of the reference tone: square, sawtooth (at the start), sine or triangle;
+- the reference pitch of A4, from 400 to 480 Hz, 440 Hz at the start;
+- the in-tune threshold, from 1 to 10 cents, 1 at the start;
+- the note hold, from 50 to 500 ms, 100 at the start: how long a new note must hold before the tuner takes it;
+- the volumes of the reference tone, of its base note and of its two octaves.
+
+Each setting applies at once and is kept for the next time. To set the intonation, tune the open string, then play it at the 12th fret: the deviation says which way to move the saddle.
+
 ## Saving and opening a chain
 
 Ctrl+S saves the chain; the first time, Namplivi asks where. Ctrl+Shift+S saves it to another file. Ctrl+O opens a saved chain. Ctrl+N empties the chain. Chain files have the `.namplivi` extension and go by default to `Documents\Namplivi\Projects`.
@@ -254,9 +297,17 @@ A damaged file is refused, and the open chain does not change.
 
 Before Ctrl+N, Ctrl+O or closing Namplivi, if the chain has unsaved changes, Namplivi asks whether to save them. In a track's tab, Ctrl+N and Ctrl+O ask nothing: Ctrl+Z undoes. During an update, Namplivi asks nothing: it sets the changes aside and gives them back at the next start.
 
+## Block presets
+
+A preset keeps the sound of one block: its settings, and its model or its impulse response. In the Block menu, “Save block as preset…” asks for a name and saves the selected block; a preset of the same name and type is replaced only once you agree. “Load preset…” lists the presets of the selected block's type and gives it the one you choose: the block keeps its name and stays active or bypassed. “Add from preset…” lists all your presets by type and adds the one you choose as a new active block, named after it, where Ctrl+B would add one. Ctrl+Z undoes a load or an addition in one step.
+
+A preset does not contain its model or its impulse response, only where they are and their fingerprint. If one of them has moved or changed, the rest of the preset applies, and Namplivi says which file was set aside.
+
+Presets go to `Documents\Namplivi\Presets`, one folder per type of block. “Open presets folder” opens it, to rename, delete or copy presets. Options, Folders… chooses another folder.
+
 ## TONE3000
 
-TONE3000 is a free website of models and impulse responses. It requires an account, also free. Ctrl+T opens Namplivi's TONE3000 window.
+TONE3000 is a free website of models and impulse responses. It requires an account, also free. Ctrl+Shift+T opens Namplivi's TONE3000 window.
 
 ### Sign in
 
@@ -291,6 +342,8 @@ A track's tab has an “Input mode” setting: Average of both channels, Left on
 
 The music software starts the audio and manages the devices: F4 and F5 are not used in this tab. It can automate two of the plugin's settings, Input gain and Output volume. The chain is saved with the music software's project; in this tab, Ctrl+S saves a copy of it to a file.
 
+In a track's tab, Ctrl+T opens the same tuner, which runs in the plugin: it listens to the track's input and plays its reference tone in the track. It stops when the dialog closes or the link to the application ends, and plays no reference tone in an offline export.
+
 An instance that is linked to no application has no emergency mute: use the commands of your music software instead.
 
 The application and the plugin must be the same version. The installer sets up both together.
@@ -321,7 +374,7 @@ Namplivi speaks German, English, Spanish, French, Italian, Japanese and Brazilia
 
 ### Folders
 
-Options, Folders… chooses the models folder and the impulse responses folder. By default, they are `Documents\Namplivi\Models` and `Documents\Namplivi\Impulse responses`. Changing folders moves no file.
+Options, Folders… chooses the models folder, the impulse responses folder and the presets folder. By default, they are `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` and `Documents\Namplivi\Presets`. Changing folders moves no file.
 
 ### Updates
 

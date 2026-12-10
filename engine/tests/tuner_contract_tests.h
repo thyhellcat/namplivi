@@ -1,0 +1,129 @@
+// The tuner through the engine's C API: the note it locks and its deviation, its reference tone
+// over the dry guitar or over the chain, the emergency mute that silences the tone, settings it
+// refuses, no allocation while it plays, and a render that the tuner turned off leaves identical
+// to the bit.
+namespace tunertest {
+constexpr double Rate=48000;
+constexpr uint32_t Block=128;
+
+// The application's defaults (namplivi-core's tuner descriptors), with the tuner on or off.
+NampliviTunerSettings settings(bool on,bool bypassChain) {
+    NampliviTunerSettings s{};
+    s.size=sizeof(s);s.enabled=on;s.bypassChain=bypassChain;s.wave=1;
+    s.referenceHz=440;s.thresholdCents=1;s.hysteresisMs=100;
+    s.toneDb=-6;s.baseDb=-12;s.octaveOneDb=-8;s.octaveTwoDb=-6;
+    return s;
+}
+
+// Stands in for a guitar string at `hz`, `frames` long from `start`: a steady sum of the fundamental
+// and two exact harmonics, with no attack, decay or inharmonicity, and no measure of a real string
+// behind it. It drives the C API's contract (lock, tone, mute); the accuracy on real strings is
+// tuner_tests' check on recordings.
+std::vector<float> string(double hz,size_t start,size_t frames) {
+    std::vector<float> out(frames);
+    for(size_t i=0;i<frames;++i) {
+        const double w=2*3.14159265358979323846*hz*double(start+i)/Rate;
+        out[i]=float(.2*(std::sin(w)+.5*std::sin(2*w)+.25*std::sin(3*w))/1.75);
+    }
+    return out;
+}
+
+NampliviTunerReading reading(uint64_t h) {
+    NampliviTunerReading r{};ok(namplivi_tuner_poll(h,&r,sizeof(r)));return r;
+}
+
+// Plays `hz` at the device's pace, block after block, until the tuner locks a note or `limit`
+// passes; returns what was heard out of the engine meanwhile.
+std::vector<float> playUntilLocked(uint64_t h,double hz,std::chrono::milliseconds limit) {
+    std::vector<float> heard;size_t at=0;
+    const auto until=std::chrono::steady_clock::now()+limit;
+    while(!reading(h).locked && std::chrono::steady_clock::now()<until) {
+        const auto out=render(h,string(hz,at,1024));at+=1024;
+        heard.insert(heard.end(),out.begin(),out.end());
+        std::this_thread::sleep_for(std::chrono::microseconds(21333));
+    }
+    return heard;
+}
+
+float peak(const std::vector<float>& v,size_t from=0) {
+    float p=0;for(size_t i=from;i<v.size();++i)p=std::max(p,std::abs(v[i]));return p;
+}
+
+// A chain that all but silences the guitar: a gain block at -60 dB.
+Json quiet() {
+    return Json::array({{{"id","g"},{"kind",0},{"processor",1},{"bypassed",false},{"parameters",{{"gain.db",-60}}}}});
+}
+
+void locksTheNoteAndPlaysItsTone() {
+    std::cout<<"TEST the tuner locks the note played, measures its deviation and plays its tone over the dry guitar\n";
+    Handle e;ok(namplivi_offline(e.h,Rate,Block));load(e.h,quiet(),1);ok(namplivi_mute(e.h,0));
+    check(namplivi_features()&NAMPLIVI_FEATURE_TUNER,"the engine says it runs a tuner");
+    check(NAMPLIVI_FEATURE_TUNER!=NAMPLIVI_FEATURE_COREAUDIO,"the tuner's bit is its own");
+    const auto before=render(e.h,string(110,0,4096));
+    check(peak(before)<.001f,"the quiet chain before the tuner");
+    auto on=settings(true,true);ok(namplivi_tuner(e.h,&on,sizeof(on)));
+    // A2 twelve cents sharp: beyond eight thresholds of a cent by more than the reading strays,
+    // so that no octave joins the tone.
+    const double sharp=110*std::pow(2.0,12/1200.0);
+    playUntilLocked(e.h,sharp,std::chrono::seconds(5));
+    const auto r=reading(e.h);
+    std::cout<<"TUNER note="<<r.note<<" cents="<<r.cents<<" locks="<<r.locks<<"\n";
+    check(r.locked && r.note==45,"A2 locked");
+    check(std::abs(r.cents-12)<1,"twelve cents sharp, within a cent");
+    // Beyond eight thresholds: the base note alone, -6 dB and -12 dB, 0.125.
+    const auto heard=render(e.h,string(sharp,0,48000));
+    std::cout<<"TUNER dry and tone peak="<<peak(heard,24000)<<std::endl;
+    check(peak(heard,24000)>.2f,"the dry guitar and the tone are heard in place of the quiet chain");
+    auto chain=settings(true,false);ok(namplivi_tuner(e.h,&chain,sizeof(chain)));
+    const auto tone=render(e.h,string(sharp,0,48000));
+    std::cout<<"TUNER chain and tone peak="<<peak(tone,24000)<<" cents="<<reading(e.h).cents<<std::endl;
+    check(std::abs(peak(tone,24000)-.125f)<.01f,"the tone over the quiet chain");
+    check(poll(e.h).rtAllocations==0 && poll(e.h).faults==0,"the tuner renders without allocation or fault");
+    ok(namplivi_mute(e.h,1));
+    const auto muted=render(e.h,string(sharp,0,4096));
+    check(peak(muted)==0,"the emergency mute silences the tone at once");
+    ok(namplivi_mute(e.h,0));
+    auto off=settings(false,true);ok(namplivi_tuner(e.h,&off,sizeof(off)));
+    const auto after=render(e.h,string(sharp,0,4096));
+    check(peak(after,1024)<.001f,"off: the quiet chain alone again");
+    ok(namplivi_tuner(e.h,&on,sizeof(on)));
+    check(!reading(e.h).locked,"a new start forgets the last note");
+    ok(namplivi_tuner(e.h,&off,sizeof(off)));
+}
+
+void refusesSettingsItCannotPlay() {
+    std::cout<<"TEST the tuner refuses settings that are not finite, or of the wrong size\n";
+    Handle e;ok(namplivi_offline(e.h,Rate,Block));
+    auto s=settings(true,false);s.referenceHz=std::numeric_limits<double>::quiet_NaN();
+    check(namplivi_tuner(e.h,&s,sizeof(s))==NAMPLIVI_ERROR,"a reference that is not a number");
+    s=settings(true,false);s.toneDb=std::numeric_limits<double>::infinity();
+    check(namplivi_tuner(e.h,&s,sizeof(s))==NAMPLIVI_ERROR,"an infinite level");
+    s=settings(true,false);s.referenceHz=0;
+    check(namplivi_tuner(e.h,&s,sizeof(s))==NAMPLIVI_ERROR,"a reference of zero");
+    s=settings(true,false);s.wave=4;
+    check(namplivi_tuner(e.h,&s,sizeof(s))==NAMPLIVI_ERROR,"an unknown waveform");
+    s=settings(true,false);
+    check(namplivi_tuner(e.h,&s,sizeof(s)-8)==NAMPLIVI_ERROR,"a size that is not the struct's");
+    NampliviTunerReading r{};
+    check(namplivi_tuner_poll(e.h,&r,sizeof(r)-8)==NAMPLIVI_ERROR,"a reading of the wrong size");
+}
+
+void offLeavesTheRenderIdentical() {
+    std::cout<<"TEST the tuner turned off leaves the engine's render identical to the bit\n";
+    const auto plan=Json::array({{{"id","g"},{"kind",0},{"processor",1},{"bypassed",false},{"parameters",{{"gain.db",-3.5}}}}});
+    const auto input=string(196,0,48000);
+    Handle never;ok(namplivi_offline(never.h,Rate,Block));load(never.h,plan,1);ok(namplivi_mute(never.h,0));
+    Handle was;ok(namplivi_offline(was.h,Rate,Block));load(was.h,plan,1);ok(namplivi_mute(was.h,0));
+    auto on=settings(true,false),off=settings(false,false);
+    ok(namplivi_tuner(was.h,&on,sizeof(on)));ok(namplivi_tuner(was.h,&off,sizeof(off)));
+    const auto a=render(never.h,input,{128,7,1000}),b=render(was.h,input,{128,7,1000});
+    check(std::memcmp(a.data(),b.data(),a.size()*sizeof(float))==0,"identical to the bit");
+    check(peak(a)>0,"the chain is heard");
+}
+
+void tunerTests() {
+    locksTheNoteAndPlaysItsTone();
+    refusesSettingsItCannotPlay();
+    offLeavesTheRenderIdentical();
+}
+}
