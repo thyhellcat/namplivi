@@ -2,6 +2,7 @@
 #include "ir_stage.h"
 #ifdef __APPLE__
 #include <mach/mach.h>
+#include <sys/sysctl.h>
 #endif
 namespace irtest {
 std::vector<uint8_t> wave(uint32_t bits=16,uint32_t channels=1,uint32_t rate=48000,uint32_t frames=16,bool floating=false) {
@@ -308,9 +309,20 @@ ProcessMemoryCounters processMemory() {
     return counters;
 }
 #endif
+// Whether this process runs in a virtual machine, where the hypervisor can take the processor from
+// a thread for longer than a block while the thread's own CPU clock keeps counting. Only macOS is
+// asked; elsewhere the answer is false.
+bool virtualMachine() {
+#ifdef __APPLE__
+    int present=0;size_t size=sizeof(present);
+    return sysctlbyname("kern.hv_vmm_present",&present,&size,nullptr,0)==0 && present!=0;
+#else
+    return false;
+#endif
+}
 // A stereo IR of 15 seconds, then one of the longest duration, at 48 kHz, the chain's rate, play
-// through a NAM block within the memory budget, without a fault, an allocation or a block rendered
-// slower than real time; a frame more is refused. Run first in its own process (suite ir-length),
+// through a NAM block within the memory budget, without a fault, an allocation or, outside a
+// virtual machine, a block rendered slower than real time; a frame more is refused. Run first in its own process (suite ir-length),
 // the peak memory of the first is its preparation's.
 void longest(const Json& manifest) {
     if(!(namplivi_features()&NAMPLIVI_FEATURE_NAM_IR))return;
@@ -346,8 +358,14 @@ void longest(const Json& manifest) {
         for(size_t offset=0;offset<guitar.size();offset+=128)
             ok(namplivi_process_stereo(e.h,guitar.data()+offset,left.data()+offset,right.data()+offset,static_cast<uint32_t>(std::min<size_t>(128,guitar.size()-offset))));
         const auto telemetry=poll(e.h);
-        std::cout<<"IR "<<seconds<<" s stereo 48 kHz: slowest block "<<telemetry.cpuMax*100<<" % of real time, overloads="<<telemetry.overloads<<"\n";
-        check(telemetry.faults==0 && telemetry.rtAllocations==0 && telemetry.overloads==0,"the IR plays without fault, allocation or overload");
+        const bool timed=!virtualMachine();
+        std::cout<<"IR "<<seconds<<" s stereo 48 kHz: slowest block "<<telemetry.cpuMax*100<<" % of real time, overloads="<<telemetry.overloads
+            <<(timed ? "" : " (not checked in a virtual machine)")<<", faults="<<telemetry.faults<<", allocations="<<telemetry.rtAllocations<<"\n";
+        check(telemetry.faults==0,"the IR plays without fault");
+        check(telemetry.rtAllocations==0,"the IR plays without allocation");
+        // In a virtual machine, a block's wall-clock time and even the thread's CPU time include
+        // the stretches the hypervisor keeps the processor: neither measures the engine's work.
+        if(timed)check(telemetry.overloads==0,"the IR plays without overload");
         double energy=0;for(float v:left)energy+=double(v)*v;
         check(energy>0 && left!=right,"the IR sounds, on both sides");
         if(seconds!=namplivi::IrMaximumSeconds)continue;
