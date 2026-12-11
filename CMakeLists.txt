@@ -1,5 +1,24 @@
 cmake_minimum_required(VERSION 3.22)
-project(Namplivi VERSION 0.1 LANGUAGES C CXX)
+# The plugins carry the application's version, `version` of [workspace.package] in Cargo.toml: a
+# version bump touches only Cargo.toml and Cargo.lock.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" NAMPLIVI_CARGO)
+string(FIND "${NAMPLIVI_CARGO}" "[workspace.package]" NAMPLIVI_SECTION)
+if(NAMPLIVI_SECTION GREATER -1)
+  string(SUBSTRING "${NAMPLIVI_CARGO}" ${NAMPLIVI_SECTION} -1 NAMPLIVI_CARGO)
+  # The section ends at the next table header, which starts a line: a `[` inside a value does not.
+  string(FIND "${NAMPLIVI_CARGO}" "\n[" NAMPLIVI_SECTION_END)
+  string(SUBSTRING "${NAMPLIVI_CARGO}" 0 ${NAMPLIVI_SECTION_END} NAMPLIVI_CARGO)
+  string(REGEX MATCH "\nversion[ \t]*=[ \t]*\"([0-9]+\\.[0-9]+\\.[0-9]+)\"" NAMPLIVI_VERSION_LINE "${NAMPLIVI_CARGO}")
+endif()
+if(NOT NAMPLIVI_VERSION_LINE)
+  # CMake's project version, the VST3 version resource and the Audio Unit's version code take only
+  # numbers: a pre-release suffix is refused here rather than cut off silently.
+  message(FATAL_ERROR "Cargo.toml: no `version = \"<major>.<minor>.<patch>\"` line, numbers only, "
+    "in [workspace.package]. The plugins take the application's version from it.")
+endif()
+set(NAMPLIVI_VERSION "${CMAKE_MATCH_1}")
+project(Namplivi VERSION ${NAMPLIVI_VERSION} LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
@@ -151,7 +170,8 @@ if(EXISTS "${ROOT}/fixtures/tuner/idmt-smt-guitar")
   target_compile_definitions(tuner_tests PRIVATE NAMPLIVI_TUNER_RECORDINGS="${ROOT}/fixtures/tuner/idmt-smt-guitar")
 endif()
 
-# The engine's pass: `ctest --test-dir build/cmake/<config>` runs engine_tests and the benches.
+# The engine's pass: `ctest --test-dir build/cmake/<config>` runs engine_tests, the benches and
+# plugin_version.
 set(ENGINE_BENCHES compressor_tests delay_tests ir_tests reverb_tests tone_tests parameter_concurrency_tests tuner_tests)
 enable_testing()
 foreach(test engine_tests ${ENGINE_BENCHES})
@@ -183,6 +203,7 @@ if(NAMPLIVI_PLUGIN)
   # The codes name the plugin in every host session that holds it: they never change.
   juce_add_plugin(NampliviPlugin
     COMPANY_NAME "Namplivi"
+    VERSION ${NAMPLIVI_VERSION}
     PLUGIN_MANUFACTURER_CODE Nmlv
     PLUGIN_CODE Nplv
     FORMATS ${NAMPLIVI_PLUGIN_FORMATS}
@@ -226,6 +247,15 @@ if(NAMPLIVI_PLUGIN)
   target_compile_definitions(plugin_tests PRIVATE $<TARGET_PROPERTY:NampliviPlugin,COMPILE_DEFINITIONS>
     NAMPLIVI_PLUGIN_BINARY="$<TARGET_FILE:NampliviPlugin_VST3>" NAMPLIVI_REPOSITORY="${ROOT}" NAMPLIVI_TEST_HOOKS=1)
   target_compile_options(plugin_tests PRIVATE ${NAMPLIVI_CXX_OPTIONS})
+  if(MSVC)
+    # The version resource of the built VST3.
+    target_link_libraries(plugin_tests PRIVATE version)
+  elseif(APPLE)
+    add_dependencies(plugin_tests NampliviPlugin_AU)
+    target_compile_definitions(plugin_tests PRIVATE NAMPLIVI_AU_BUNDLE="$<TARGET_BUNDLE_DIR:NampliviPlugin_AU>")
+  endif()
+  # The engine's pass checks the version the built plugins carry; the rest of plugin_tests runs apart.
+  add_test(NAME plugin_version COMMAND plugin_tests --suite version)
   # The bundle again beside NampliviEngine.dll, at a path that does not depend on JUCE's layout:
   # the release assembly and the tests take it there.
   set(NAMPLIVI_BUNDLE "${CMAKE_BINARY_DIR}/Namplivi.vst3")

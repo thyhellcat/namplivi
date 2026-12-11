@@ -117,9 +117,10 @@ ASIO driver do the same on a machine that has none. Cargo shows these messages o
 ctest --test-dir build/cmake/Release --output-on-failure
 ```
 
-Ctest runs seven programs: `engine_tests` and the six test benches `compressor_tests`,
-`delay_tests`, `ir_tests`, `reverb_tests`, `tone_tests` and `parameter_concurrency_tests`. With no
-ASIO driver installed, the `engine_tests` tests that need one write `SKIP` and are skipped.
+Ctest runs `engine_tests`, the seven test benches `compressor_tests`, `delay_tests`, `ir_tests`,
+`reverb_tests`, `tone_tests`, `parameter_concurrency_tests` and `tuner_tests`, and `plugin_version`,
+which checks that the built plugins carry the version of `[workspace.package]` in `Cargo.toml`. With
+no ASIO driver installed, the `engine_tests` tests that need one write `SKIP` and are skipped.
 
 ### Plugin tests
 
@@ -127,8 +128,8 @@ ASIO driver installed, the `engine_tests` tests that need one write `SKIP` and a
 build\cmake\Release\plugin_tests.exe
 ```
 
-Ctest does not run these tests. The one that runs the plugin through pluginval is skipped, with a
-`SKIP` message, if pluginval is not on the PATH, not in `C:\Program Files\pluginval\`, and not
+Ctest runs only their version test, `plugin_version`. Run directly, the test that puts the plugin
+through pluginval is skipped, with a `SKIP` message, if pluginval is not on the PATH, not in `C:\Program Files\pluginval\`, and not
 named by the `PLUGINVAL` variable.
 
 ### Formatting and lint

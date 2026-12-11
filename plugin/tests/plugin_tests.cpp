@@ -17,6 +17,7 @@
 #include <functional>
 #include <future>
 #include <iostream>
+#include <regex>
 #include <thread>
 #include <vector>
 #ifdef _WIN32
@@ -1163,6 +1164,80 @@ void theTextsFollowTheLanguage() {
     npl::Processor::setLanguageForTests("fr");
 }
 
+std::filesystem::path pluginBinary() { return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(NAMPLIVI_PLUGIN_BINARY))); }
+// TARGET_FILE is the binary inside the bundle: <bundle>/Contents/x86_64-win/Namplivi.vst3, or
+// <bundle>/Contents/MacOS/Namplivi on macOS.
+std::filesystem::path vst3Bundle() { return pluginBinary().parent_path().parent_path().parent_path(); }
+
+// The version of [workspace.package], read from Cargo.toml itself: a version the build wrote
+// anywhere else would differ from it at the next bump.
+std::string cargoVersion() {
+    const auto manifest=readFile(repository()/"Cargo.toml");
+    const auto start=manifest.find("[workspace.package]");
+    check(start!=std::string::npos,"Cargo.toml has a [workspace.package] table");
+    const auto end=manifest.find("\n[",start);
+    const auto table=manifest.substr(start,end==std::string::npos ? std::string::npos : end-start);
+    std::smatch match;
+    check(std::regex_search(table,match,std::regex(R"re(\nversion[ \t]*=[ \t]*"([^"]+)")re")),"[workspace.package] has a version");
+    return match[1];
+}
+
+// What the first group of `pattern` captures, at each of its matches in `text`.
+std::vector<std::string> captures(const std::string& text,const std::string& pattern) {
+    std::vector<std::string> values;
+    const std::regex expression(pattern);
+    for(auto it=std::sregex_iterator(text.begin(),text.end(),expression);it!=std::sregex_iterator();++it)values.push_back((*it)[1]);
+    return values;
+}
+
+void checkEach(const std::vector<std::string>& values,const std::string& expected,const std::string& where) {
+    check(!values.empty(),where+": no version found");
+    for(const auto& value:values)check(value==expected,where+" says "+value+", Cargo.toml "+expected);
+    std::cout<<"VERSION "<<where<<": "<<values.front()<<" ("<<values.size()<<")\n";
+}
+
+void thePluginsCarryTheApplicationsVersion() {
+    std::cout<<"TEST the built plugins carry the version of Cargo.toml\n";
+    const auto version=cargoVersion();
+    checkEach({JucePlugin_VersionString},version,"the plugin's code");
+    // The manifest hosts read before loading the VST3: JUCE's manifest tool writes it from the plugin's
+    // compile definitions, not from the built binary, so the binary's own version is checked apart.
+    checkEach(captures(readFile(vst3Bundle()/"Contents"/"Resources"/"moduleinfo.json"),R"re("Version": "([^"]*)")re"),version,"moduleinfo.json");
+#ifdef _WIN32
+    const auto binary=pluginBinary();
+    DWORD ignored=0;
+    const auto size=GetFileVersionInfoSizeW(binary.c_str(),&ignored);
+    check(size>0,"the VST3 binary has a version resource");
+    std::vector<char> info(size);
+    check(GetFileVersionInfoW(binary.c_str(),0,size,info.data()),"the VST3's version resource is read");
+    VS_FIXEDFILEINFO* fixed=nullptr;UINT length=0;
+    check(VerQueryValueW(info.data(),LR"(\)",reinterpret_cast<void**>(&fixed),&length) && fixed,"the VST3 has a fixed version");
+    auto numbers=[](DWORD high,DWORD low) {
+        return std::to_string(HIWORD(high))+"."+std::to_string(LOWORD(high))+"."+std::to_string(HIWORD(low))+"."+std::to_string(LOWORD(low));
+    };
+    checkEach({numbers(fixed->dwFileVersionMS,fixed->dwFileVersionLS),numbers(fixed->dwProductVersionMS,fixed->dwProductVersionLS)},
+        version+".0","the VST3's file and product version numbers");
+    std::vector<std::string> texts;
+    for(const auto* name:{LR"(\StringFileInfo\040904E4\FileVersion)",LR"(\StringFileInfo\040904E4\ProductVersion)"}) {
+        wchar_t* text=nullptr;
+        check(VerQueryValueW(info.data(),name,reinterpret_cast<void**>(&text),&length) && text,"the VST3 has its version texts");
+        texts.push_back(juce::String(text).toStdString());
+    }
+    checkEach(texts,version,"the VST3's file and product version texts");
+#else
+    // JUCE writes the bundles' Info.plist as XML. The Audio Unit's version code, 0xMMmmpp, is what
+    // auval reports as its Component Version.
+    std::smatch parts;
+    check(std::regex_match(version,parts,std::regex(R"(([0-9]+)\.([0-9]+)\.([0-9]+))")),"Cargo.toml's version "+version+" is <major>.<minor>.<patch>");
+    const auto code=(std::stoi(parts[1].str())<<16)+(std::stoi(parts[2].str())<<8)+std::stoi(parts[3].str());
+    const auto auPlist=readFile(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(NAMPLIVI_AU_BUNDLE)))/"Contents"/"Info.plist");
+    const std::string bundleVersions=R"re(<key>CFBundle(?:ShortVersionString|Version)</key>\s*<string>([^<]*)</string>)re";
+    checkEach(captures(readFile(vst3Bundle()/"Contents"/"Info.plist"),bundleVersions),version,"the VST3's Info.plist");
+    checkEach(captures(auPlist,bundleVersions),version,"the Audio Unit's Info.plist");
+    checkEach(captures(auPlist,R"re(<key>version</key>\s*<integer>([0-9]+)</integer>)re"),std::to_string(code),"the Audio Unit's version code");
+#endif
+}
+
 void pluginvalPasses() {
     std::cout<<"TEST pluginval passes at strictness 10\n";
     std::filesystem::path pluginval;
@@ -1179,9 +1254,7 @@ void pluginvalPasses() {
     if(pluginval.empty() || !std::filesystem::exists(pluginval)) {
         std::cout<<"SKIP pluginval: not found on PATH, at C:/Program Files/pluginval/pluginval.exe, or in PLUGINVAL\n";return;
     }
-    // TARGET_FILE is the binary inside the bundle: <bundle>/Contents/x86_64-win/Namplivi.vst3, or
-    // <bundle>/Contents/MacOS/Namplivi on macOS.
-    const auto bundle=std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(NAMPLIVI_PLUGIN_BINARY))).parent_path().parent_path().parent_path();
+    const auto bundle=vst3Bundle();
     juce::ChildProcess process;
     juce::StringArray arguments{juce::String(pluginval.wstring().c_str()),"--strictness-level","10","--validate",juce::String(bundle.wstring().c_str())};
     check(process.start(arguments),"pluginval started");
@@ -1276,6 +1349,7 @@ int main(int argc,char** argv) {
         run("tuner",theTunerAddsNoLockAndNoAllocationToTheRender);
         run("language",theLanguageIsTheApplications);
         run("language",theTextsFollowTheLanguage);
+        run("version",thePluginsCarryTheApplicationsVersion);
         run("pluginval",pluginvalPasses);
         std::cout<<"PASS "<<(suite.empty() ? "all" : suite)<<"\n";
         return 0;
