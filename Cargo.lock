@@ -893,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "namplivi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -911,7 +911,7 @@ dependencies = [
 
 [[package]]
 name = "namplivi-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "patois",
