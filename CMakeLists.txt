@@ -29,7 +29,8 @@ set(PLUGIN "${ROOT}/plugin")
 set(ENGINE_TESTS "${ENGINE}/tests")
 set(CORE "${ROOT}/third_party/NeuralAmpModelerCore-0.6.1")
 # What differs between the platforms. Windows: clang-cl's options, the engine built for AVX2, ASIO
-# and WASAPI, the plugin as VST3. macOS: clang's, Core Audio, the plugin as VST3 and Audio Unit.
+# and WASAPI, the plugin as VST3. macOS: clang's, Core Audio, the plugin as VST3 and as an Audio
+# Unit version 3, an app extension the application carries.
 if(MSVC)
   set(NAMPLIVI_CXX_OPTIONS /utf-8 /Zc:__cplusplus /arch:AVX2 /EHsc)
   set(NAMPLIVI_FORCE_INCLUDE /FI)
@@ -47,12 +48,22 @@ elseif(APPLE)
   set(NAMPLIVI_KEEP_ASSERTS -UNDEBUG)
   set(NAMPLIVI_DEVICE_SOURCES ${ENGINE}/asio_device.cpp ${ENGINE}/separate_output_none.cpp)
   set(NAMPLIVI_DEVICE_DEFINITIONS NAMPLIVI_COREAUDIO=1)
-  set(NAMPLIVI_PLUGIN_FORMATS VST3 AU)
+  set(NAMPLIVI_PLUGIN_FORMATS VST3 AUv3)
   set(NAMPLIVI_PLUGIN_OPTIONS BUNDLE_ID com.namplivi.plugin)
 else()
   message(FATAL_ERROR "Namplivi builds on Windows and macOS.")
 endif()
 add_subdirectory("${ROOT}/third_party/JUCE" JUCE EXCLUDE_FROM_ALL)
+if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
+  # JUCE offers the Audio Unit version 3 under the Xcode generator alone, though its targets build
+  # under Ninja too. Here juce_add_plugin accepts the plugin's two formats, and the module target
+  # of JUCE's AUv3 wrapper, which JUCE creates only under Xcode, is created the way JUCE creates
+  # the others.
+  function(_juce_get_platform_plugin_kinds out)
+    set(${out} VST3 AUv3 PARENT_SCOPE)
+  endfunction()
+  _juce_add_plugin_wrapper_target(AUv3 "${ROOT}/third_party/JUCE/modules/juce_audio_plugin_client" "${ROOT}/third_party/JUCE/modules")
+endif()
 set(NAM_SRC ${CORE}/NAM/activations.cpp ${CORE}/NAM/container.cpp ${CORE}/NAM/conv1d.cpp
   ${CORE}/NAM/convnet.cpp ${CORE}/NAM/dsp.cpp ${CORE}/NAM/get_dsp.cpp ${CORE}/NAM/linear.cpp
   ${CORE}/NAM/lstm.cpp ${CORE}/NAM/nam_file.cpp ${CORE}/NAM/ring_buffer.cpp ${CORE}/NAM/sequential.cpp
@@ -170,8 +181,8 @@ if(EXISTS "${ROOT}/fixtures/tuner/idmt-smt-guitar")
   target_compile_definitions(tuner_tests PRIVATE NAMPLIVI_TUNER_RECORDINGS="${ROOT}/fixtures/tuner/idmt-smt-guitar")
 endif()
 
-# The engine's pass: `ctest --test-dir build/cmake/<config>` runs engine_tests, the benches and
-# plugin_version.
+# The engine's pass: `ctest --test-dir build/cmake/<config>` runs engine_tests, the benches,
+# plugin_version and, on the Mac, plugin_extension.
 set(ENGINE_BENCHES compressor_tests delay_tests ir_tests reverb_tests tone_tests parameter_concurrency_tests tuner_tests)
 enable_testing()
 foreach(test engine_tests ${ENGINE_BENCHES})
@@ -217,6 +228,9 @@ if(NAMPLIVI_PLUGIN)
     NEEDS_WEB_BROWSER FALSE
     NEEDS_CURL FALSE)
   target_sources(NampliviPlugin PRIVATE ${PLUGIN}/processor.cpp ${PLUGIN}/editor.cpp ${PLUGIN}/state_package.cpp ${PLUGIN}/link.cpp ${PLUGIN}/host_focus.cpp)
+  if(APPLE)
+    target_sources(NampliviPlugin PRIVATE ${PLUGIN}/launch_mac.mm)
+  endif()
   # The embedded engine speaks the plugin's language: its texts join the plugin's catalogue.
   file(GLOB_RECURSE NAMPLIVI_ENGINE_TEXTS CONFIGURE_DEPENDS "${ENGINE}/*.cpp" "${ENGINE}/*.h")
   list(FILTER NAMPLIVI_ENGINE_TEXTS EXCLUDE REGEX "^(${TEXT}|${ENGINE_TESTS})/")
@@ -237,8 +251,41 @@ if(NAMPLIVI_PLUGIN)
   endforeach()
   target_compile_definitions(NampliviPluginEngineTests PRIVATE NAMPLIVI_TEST_HOOKS=1)
   foreach(NAMPLIVI_FORMAT ${NAMPLIVI_PLUGIN_FORMATS})
-    target_link_libraries(NampliviPlugin_${NAMPLIVI_FORMAT} PRIVATE NampliviNam NampliviPluginEngine)
+    # JUCE's Audio Unit version 3 is an app extension whose executable only loads a framework,
+    # which holds the plugin's code.
+    set(NAMPLIVI_CODE NampliviPlugin_${NAMPLIVI_FORMAT})
+    if(TARGET ${NAMPLIVI_CODE}_Framework)
+      set(NAMPLIVI_CODE ${NAMPLIVI_CODE}_Framework)
+    endif()
+    target_link_libraries(${NAMPLIVI_CODE} PRIVATE NampliviNam NampliviPluginEngine)
   endforeach()
+  if(APPLE)
+    # The extension is code of the application, Namplivi.app/Contents/PlugIns/Namplivi.appex, its
+    # framework beside the application's code in Contents/Frameworks: macOS accepts an
+    # extension only under the identifier of the application that carries it, as a prefix. JUCE
+    # names it after the VST3's, which has to stay com.namplivi.plugin.
+    get_target_property(NAMPLIVI_APPEX_PLIST NampliviPlugin_AUv3 MACOSX_BUNDLE_INFO_PLIST)
+    file(READ "${NAMPLIVI_APPEX_PLIST}" NAMPLIVI_APPEX_INFO)
+    string(REPLACE "<string>com.namplivi.plugin.pluginAUv3</string>" "<string>com.namplivi.app.audiounit</string>"
+      NAMPLIVI_APPEX_INFO "${NAMPLIVI_APPEX_INFO}")
+    if(NOT NAMPLIVI_APPEX_INFO MATCHES "<string>com.namplivi.app.audiounit</string>")
+      message(FATAL_ERROR "${NAMPLIVI_APPEX_PLIST}: JUCE no longer names the extension com.namplivi.plugin.pluginAUv3.")
+    endif()
+    # AudioComponentBundle lets a host load the framework into its own process, where the plugin
+    # would run under the host's sandbox, which denies it the discovery file, the settings and the
+    # cache without a word. Without it, every host loads the extension in its own sandbox.
+    set(NAMPLIVI_IN_PROCESS "<key>AudioComponentBundle</key>[ \t\r\n]*<string>[^<]*</string>[ \t\r\n]*")
+    if(NOT NAMPLIVI_APPEX_INFO MATCHES "${NAMPLIVI_IN_PROCESS}")
+      message(FATAL_ERROR "${NAMPLIVI_APPEX_PLIST}: no AudioComponentBundle to remove: JUCE writes the extension's Info.plist otherwise.")
+    endif()
+    string(REGEX REPLACE "${NAMPLIVI_IN_PROCESS}" "" NAMPLIVI_APPEX_INFO "${NAMPLIVI_APPEX_INFO}")
+    file(WRITE "${CMAKE_BINARY_DIR}/Namplivi.appex.plist" "${NAMPLIVI_APPEX_INFO}")
+    set_target_properties(NampliviPlugin_AUv3_Framework PROPERTIES OUTPUT_NAME NampliviAudioUnit)
+    set_target_properties(NampliviPlugin_AUv3 PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_BINARY_DIR}/Namplivi.appex.plist"
+      INSTALL_RPATH "@executable_path/../../../../Frameworks" BUILD_WITH_INSTALL_RPATH ON)
+    # An extension's executable starts in Foundation's NSExtensionMain, as Xcode links it.
+    target_link_options(NampliviPlugin_AUv3 PRIVATE LINKER:-e,_NSExtensionMain)
+  endif()
   # The tests drive the plugin's shared code directly, and load NampliviEngine.dll for reference renders.
   add_executable(plugin_tests ${PLUGIN}/tests/plugin_tests.cpp)
   add_dependencies(plugin_tests NampliviEngine NampliviPlugin_VST3)
@@ -251,11 +298,15 @@ if(NAMPLIVI_PLUGIN)
     # The version resource of the built VST3.
     target_link_libraries(plugin_tests PRIVATE version)
   elseif(APPLE)
-    add_dependencies(plugin_tests NampliviPlugin_AU)
-    target_compile_definitions(plugin_tests PRIVATE NAMPLIVI_AU_BUNDLE="$<TARGET_BUNDLE_DIR:NampliviPlugin_AU>")
+    add_dependencies(plugin_tests NampliviPlugin_AUv3)
+    target_compile_definitions(plugin_tests PRIVATE NAMPLIVI_AU_BUNDLE="$<TARGET_BUNDLE_DIR:NampliviPlugin_AUv3>"
+      NAMPLIVI_AU_FRAMEWORK="$<TARGET_BUNDLE_DIR:NampliviPlugin_AUv3_Framework>")
   endif()
   # The engine's pass checks the version the built plugins carry; the rest of plugin_tests runs apart.
   add_test(NAME plugin_version COMMAND plugin_tests --suite version)
+  if(APPLE)
+    add_test(NAME plugin_extension COMMAND plugin_tests --suite extension)
+  endif()
   # The bundle again beside NampliviEngine.dll, at a path that does not depend on JUCE's layout:
   # the release assembly and the tests take it there.
   set(NAMPLIVI_BUNDLE "${CMAKE_BINARY_DIR}/Namplivi.vst3")

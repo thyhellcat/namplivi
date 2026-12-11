@@ -102,7 +102,6 @@ subtle: BSD 3-Clause
 JUCE: GNU AGPL 3.0
 VST3 SDK: MIT
 PreSonus Plug-In Extensions: Public domain
-Audio Unit SDK: Apache 2.0
 HarfBuzz: MIT Modern Variant
 SheenBidi: Apache 2.0
 LunaSVG: MIT
@@ -1940,9 +1939,6 @@ No copyright notice in this file.
 No copyright notice in this file.
 
 --- Covers: once_cell, LICENSE-APACHE ---
-No copyright notice in this file.
-
---- Covers: Audio Unit SDK, LICENSE.txt ---
 No copyright notice in this file.
 
 --- Covers: SheenBidi, LICENSE ---
@@ -4308,7 +4304,7 @@ Licence texts: 1, 2
 Licence: zlib License
 Version 1.3.2.
 Built into JUCE.
-In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and Namplivi.component.
+In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 3
 
 
@@ -4316,7 +4312,7 @@ Licence texts: 3
 Licence: PNG Reference Library License 2
 Version 1.6.58 in JUCE.
 Built into wxWidgets, and into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 4
 
 
@@ -5069,7 +5065,7 @@ Licence texts: 9
 Licence: GNU AGPL 3.0
 Version 9.0.7.
 JUCE is offered under the GNU AGPL 3.0 or a commercial licence: Namplivi takes it under the GNU AGPL 3.0. The engine's compressor and reverb are adapted from JUCE's.
-In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and Namplivi.component.
+In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 29
 
 --- Notice: LICENSE.md ---
@@ -5132,7 +5128,7 @@ The JUCE examples are licensed under the terms of the
 Licence: MIT
 Version 3.8.0.
 Built into JUCE. VST is a trademark of Steinberg Media Technologies GmbH.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 6
 
 
@@ -5140,28 +5136,15 @@ Licence texts: 6
 Licence: Public domain
 Version NOASSERTION.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 30
-
-
-=== Component: Audio Unit SDK ===
-Licence: Apache 2.0
-Version 1.1.0.
-Built into JUCE's Audio Unit plugin.
-In the plugins, Namplivi.vst3 and Namplivi.component.
-Licence texts: 8
-
---- Notice: AUBase.cpp, its first comment ---
-!
-	@file		AudioUnitSDK/AUBase.cpp
-	@copyright	© 2000-2021 Apple Inc. All rights reserved.
 
 
 === Component: HarfBuzz ===
 Licence: MIT Modern Variant
 Version 15.0.0.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 31
 
 
@@ -5169,7 +5152,7 @@ Licence texts: 31
 Licence: Apache 2.0
 Version 2.9.0.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 8
 
 
@@ -5177,7 +5160,7 @@ Licence texts: 8
 Licence: MIT
 Version 3.5.0.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 6
 
 
@@ -5185,7 +5168,7 @@ Licence texts: 6
 Licence: MIT
 Version 1.3.2.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 6
 
 
@@ -5193,7 +5176,7 @@ Licence texts: 6
 Licence: IJG License
 Version 10.0.
 Built into JUCE. Its licence is the legal part of its README.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 32
 
 
@@ -5201,7 +5184,7 @@ Licence texts: 32
 Licence: BSD 3-Clause
 Version 1.6.0.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 33
 
 --- Notice: PATENTS ---
@@ -5308,7 +5291,7 @@ Contributors:
 Licence: BSD 3-Clause
 Version 1.5.0.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 34
 
 
@@ -5316,7 +5299,7 @@ Licence texts: 34
 Licence: BSD 3-Clause
 Version 1.3.6.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 34
 
 
@@ -5324,7 +5307,7 @@ Licence texts: 34
 Licence: BSD 3-Clause
 Version 1.3.7.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 34
 
 --- Notice: AUTHORS ---
@@ -5337,7 +5320,7 @@ and the rest of the Xiph.org Foundation.
 Licence: BSD 3-Clause
 Version 1.6.1.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 35
 
 --- Notice: LICENSE_PLEASE_READ.txt ---
@@ -5369,7 +5352,7 @@ https://datatracker.ietf.org/ipr/1526/
 Licence: BSD 3-Clause
 Version 0.12-59-g6dfd29e.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 34
 
 
@@ -5377,7 +5360,7 @@ Licence texts: 34
 Licence: BSD 3-Clause
 Version 0.3.
 Built into JUCE.
-In the plugins, Namplivi.vst3 and Namplivi.component.
+In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 34
 
 
@@ -5385,21 +5368,21 @@ Licence texts: 34
 Licence: MIT
 Version 0.6.1.
 NeuralAmpModelerCore, the library that runs the models.
-In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and Namplivi.component.
+In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 6
 
 
 === Component: JSON for Modern C++ ===
 Licence: MIT
 Built into NAM Core.
-In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and Namplivi.component.
+In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 6
 
 
 === Component: Eigen ===
 Licence: Mozilla Public License 2.0
 Version 5.0.1.
-In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and Namplivi.component.
+In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 7, 8, 36, 37
 
 --- Notice: COPYING.README ---
@@ -5415,19 +5398,19 @@ whence the other COPYING.* files here.
 Licence: MIT / zlib License
 Version commit 95cd88d5fbb31e5470298659b10e6948c46ff001.
 Its resampling container, with the code of iPlug 2 and of Cockos WDL it carries under their zlib-style licence, and its Lanczos resampler, which its author allows under MIT terms. The engine's tone stack also ports its recursive linear filter.
-In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and Namplivi.component.
+In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 3, 6, 38, 39
 
 
 === Component: Neural Amp Modeler plugin ===
 Licence: MIT
 The engine's tone stack is ported from the plugin's.
-In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and Namplivi.component.
+In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 40
 
 
 === Component: TONE3000 plugin ===
 Licence: MIT
 The engine's noise gate is ported from the plugin's.
-In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and Namplivi.component.
+In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
 Licence texts: 41

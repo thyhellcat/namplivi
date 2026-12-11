@@ -39,7 +39,8 @@ juce::File defaultCache() {
 #if JUCE_WINDOWS
     return juce::File::getSpecialLocation(juce::File::windowsLocalAppData).getChildFile("Namplivi").getChildFile("Plugin cache");
 #else
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Namplivi").getChildFile("Plugin cache");
+    // In the application's data folder, which the Audio Unit's sandbox lets it write.
+    return dataFolder().getChildFile("Plugin cache");
 #endif
 }
 }
@@ -88,6 +89,8 @@ Processor::Processor()
 Processor::~Processor() { if(engine)namplivi_destroy(engine); }
 
 void Processor::setCacheFolder(const juce::File& folder) { std::lock_guard lock(control);cache=folder; }
+
+juce::File Processor::defaultCacheFolder() { return defaultCache(); }
 
 Status Processor::status() const { std::lock_guard lock(statusLock);return current; }
 

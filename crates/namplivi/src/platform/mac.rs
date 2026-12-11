@@ -649,15 +649,6 @@ impl super::plugins::BundleCopy for BundleFiles {
     }
 }
 
-/// Ends the user's AudioComponentRegistrar, which starts again on the next demand and reads the
-/// Components folder afresh: without it, hosts list a new Audio Unit only at the next session.
-/// None running is no failure.
-pub fn restart_audio_component_registrar() {
-    let _ = std::process::Command::new("/usr/bin/killall")
-        .args(["-9", "AudioComponentRegistrar"])
-        .output();
-}
-
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFStringCreateWithBytes(

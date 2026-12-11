@@ -3,9 +3,13 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <vector>
 
 #if JUCE_MAC
 #include <CoreServices/CoreServices.h>
+#include <dlfcn.h>
+#include <pwd.h>
+#include <unistd.h>
 #endif
 #if JUCE_WINDOWS
 extern "C" __declspec(dllimport) int __stdcall AllowSetForegroundWindow(unsigned long processId);
@@ -16,7 +20,7 @@ namespace {
 using Json=nlohmann::json;
 using Clock=std::chrono::steady_clock;
 // How long the link waits for an application it launched to answer, and for the answer to its
-// first message.
+// first message, or, on the Mac, Launch Services' to the launch.
 constexpr auto LaunchWait=std::chrono::seconds(20);
 constexpr int AnswerMilliseconds=10000;
 // How often the instance's telemetry goes out while nothing else does.
@@ -51,11 +55,23 @@ juce::File defaultDiscovery() { return dataFolder().getChildFile("channel.json")
 
 }
 
+#if JUCE_MAC
+juce::File accountHome() {
+    // In the Audio Unit's sandbox, HOME and NSHomeDirectory name the extension's container; the
+    // account's own home is where the application keeps its data.
+    std::vector<char> buffer(16384);
+    passwd entry{};passwd* found=nullptr;
+    if(getpwuid_r(getuid(),&entry,buffer.data(),buffer.size(),&found)==0 && found!=nullptr && found->pw_dir!=nullptr)
+        return juce::File(juce::String::fromUTF8(found->pw_dir));
+    return juce::File::getSpecialLocation(juce::File::userHomeDirectory);
+}
+#endif
+
 juce::File dataFolder() {
 #if JUCE_WINDOWS
     const auto base=juce::File::getSpecialLocation(juce::File::windowsLocalAppData);
 #else
-    const auto base=juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Library/Application Support");
+    const auto base=accountHome().getChildFile("Library/Application Support");
 #endif
     return base.getChildFile("Namplivi");
 }
@@ -69,6 +85,18 @@ juce::String fromCF(CFStringRef text) {
     if(!CFStringGetFileSystemRepresentation(text,bytes.data(),length))return {};
     return juce::String::fromUTF8(bytes.c_str());
 }
+}
+
+juce::File enclosingApplication(const juce::File& code) {
+    for(auto folder=code.getParentDirectory();folder!=folder.getParentDirectory();folder=folder.getParentDirectory())
+        if(folder.hasFileExtension("app"))return folder;
+    return {};
+}
+
+juce::File carryingApplication() {
+    Dl_info module{};
+    if(dladdr(reinterpret_cast<const void*>(&carryingApplication),&module)==0 || module.dli_fname==nullptr)return {};
+    return enclosingApplication(juce::File(juce::String::fromUTF8(module.dli_fname)));
 }
 
 juce::File findApplication(const juce::String& recorded,const juce::String& identifier) {
@@ -94,6 +122,9 @@ juce::File registeredApplication() {
     const auto path=juce::WindowsRegistry::getValue("HKEY_CURRENT_USER\\Software\\Namplivi\\ApplicationPath");
     return path.isEmpty() ? juce::File() : juce::File(path);
 #elif JUCE_MAC
+    // The Audio Unit is code of the application that carries it, whose preferences its sandbox
+    // does not let it read.
+    if(const auto carrier=carryingApplication();carrier!=juce::File())return carrier;
     const auto value=CFPreferencesCopyAppValue(CFSTR("ApplicationPath"),CFSTR("com.namplivi.app"));
     juce::String recorded;
     if(value!=nullptr) {
@@ -184,12 +215,16 @@ bool Link::connect(juce::StreamingSocket& socket,std::string& token,juce::String
     if(attempt())return true;
     if(!launch) {failure=utf8(tr("The Namplivi application does not answer."));return false;}
 #if JUCE_MAC
-    // An application bundle, which Launch Services opens.
-    const bool present=app.isDirectory();
+    // Opened as a document, as JUCE's startAsProcess does, the bundle reaches the application
+    // from the Audio Unit's sandbox as a file it cannot open, and macOS says so in a dialog.
+    // Launch Services showed a dialog of its own for a missing bundle: only a bundle that is there
+    // is handed to it, or the one carrying this code, which the sandbox may hide.
+    const bool launched=app!=juce::File() && (app.isDirectory() || app==carryingApplication())
+        && openApplication(app,AnswerMilliseconds,stopping);
 #else
-    const bool present=app.existsAsFile();
+    const bool launched=app!=juce::File() && app.existsAsFile() && app.startAsProcess();
 #endif
-    if(app==juce::File() || !present || !app.startAsProcess()) {
+    if(!launched) {
         failure=utf8(tr("Namplivi application not found: reinstall Namplivi."));return false;
     }
     const auto deadline=Clock::now()+LaunchWait;

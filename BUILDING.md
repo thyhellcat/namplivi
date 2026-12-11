@@ -68,15 +68,17 @@ open target/debug/Namplivi.app
 `scripts/build_prism.sh` builds Prism into `build/prism/0.1.7/`; Prism speaks through VoiceOver.
 
 `scripts/build_engine.sh` builds the engine, `libNampliviEngine.dylib`, the plugin as
-`Namplivi.vst3` and `Namplivi.component`, and their test programs into `build/cmake/Release/`.
+`Namplivi.vst3` and the Audio Unit, an app extension, `Namplivi.appex` with its framework
+`NampliviAudioUnit.framework`, and their test programs into `build/cmake/Release/`.
 
 `scripts/bundle_macos.sh` assembles `target/debug/Namplivi.app`, with the engine inside it, signed
 ad hoc: enough to run on the Mac that built it. The first time the application opens an input
 device, macOS asks for access to the microphone.
 
 To try the plugin, `bash scripts/install_plugin_dev.sh target/debug/Namplivi.app` copies the VST3
-and the Audio Unit into `~/Library/Audio/Plug-Ins/VST3/` and `~/Library/Audio/Plug-Ins/Components/`,
-and records that application as the one the plugin starts.
+into `~/Library/Audio/Plug-Ins/VST3/`, puts the Audio Unit into that application, signed with its
+sandbox, and has macOS register it, and records that application as the one the VST3 starts. The
+Audio Unit starts the application that carries it.
 
 `bash scripts/build_release_macos.sh` builds the release products into `build/release/`, and
 `bash scripts/sign_macos.sh build/release <output folder>` signs them and packs them into

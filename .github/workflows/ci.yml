@@ -130,12 +130,22 @@ jobs:
           ctest --test-dir build/cmake/Release --output-on-failure
           build/cmake/Release/plugin_tests
 
+      # The Audio Unit is an app extension, which macOS finds only in an application: one that
+      # carries it and nothing else is enough for auval.
       - name: Validate the Audio Unit
         run: |
-          mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R build/cmake/Release/NampliviPlugin_artefacts/Release/AU/Namplivi.component ~/Library/Audio/Plug-Ins/Components/
-          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          app="$RUNNER_TEMP/Namplivi.app"
+          mkdir -p "$app/Contents/MacOS"
+          printf '#!/bin/sh\n' > "$app/Contents/MacOS/namplivi"
+          chmod +x "$app/Contents/MacOS/namplivi"
+          plutil -create xml1 "$app/Contents/Info.plist"
+          plutil -insert CFBundleIdentifier -string com.namplivi.app "$app/Contents/Info.plist"
+          plutil -insert CFBundleExecutable -string namplivi "$app/Contents/Info.plist"
+          plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
+          NAMPLIVI_VST3_DIR="$RUNNER_TEMP/VST3" bash scripts/install_plugin_dev.sh "$app"
           auval -v aufx Nplv Nmlv
+          # Out of process, as a sandboxed host loads it: in the extension's own sandbox.
+          auval -oop -v aufx Nplv Nmlv
 
       - name: Build Prism
         run: bash scripts/build_prism.sh

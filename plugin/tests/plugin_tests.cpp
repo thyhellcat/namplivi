@@ -26,6 +26,9 @@
 #include <io.h>
 #else
 #include <dlfcn.h>
+#include <pwd.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
 // The process id, as Windows names its call.
 static unsigned long GetCurrentProcessId() { return static_cast<unsigned long>(getpid()); }
@@ -651,6 +654,62 @@ void aFoundApplicationBundleIsLaunchedAndLinked() {
     waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
     check(application.hello.body["token"]=="jeton","the launched application's discovery file read");
 }
+
+void aGoneApplicationIsSaidNotFound() {
+    std::cout<<"TEST on the Mac a recorded application that is gone is said not found\n";
+    const auto folder=scratch("gone");
+    Plugin plugin(folder.getChildFile("cache"));plugin.prepare(48000);
+    plugin.processor.setDiscoveryFile(folder.getChildFile("channel.json"));
+    plugin.processor.setApplication(folder.getChildFile("Gone.app"));
+    plugin.processor.editRequested();
+    waitWindow(plugin,[](const npl::Status& s) {return s.linkError.isNotEmpty();});
+    check(npl::Editor::errorText(plugin.processor.status())==juce::String::fromUTF8("Application Namplivi introuvable : réinstallez Namplivi."),
+        "the application said not found");
+}
+
+// The account's home, as the system's user database gives it, whatever the environment says.
+juce::File accountHome() {
+    const auto* entry=getpwuid(getuid());
+    check(entry!=nullptr && entry->pw_dir!=nullptr,"the system names the account's home");
+    return juce::File(juce::String::fromUTF8(entry->pw_dir));
+}
+
+void inTheAudioUnitsSandboxTheDataFolderAndTheCacheStayTheApplications() {
+    std::cout<<"TEST on the Mac, in the environment the Audio Unit's sandbox gives it, the plugin reads the application's data folder and keeps its cache there\n";
+    // The App Sandbox points HOME and CFFIXED_USER_HOME, which NSHomeDirectory reads first, at the
+    // extension's container. A child process of plugin_tests, started with both set to a folder
+    // of the test, stands in for it: the sandbox's own refusals were measured on the Mac apart.
+    const auto container=scratch("container");
+    const auto self=juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName().toStdString();
+    const auto home="HOME="+container.getFullPathName().toStdString();
+    const auto fixed="CFFIXED_USER_HOME="+container.getFullPathName().toStdString();
+    const auto printed=container.getChildFile("printed.txt").getFullPathName().toStdString();
+    std::vector<char*> arguments{const_cast<char*>(self.c_str()),const_cast<char*>("--data-folder"),const_cast<char*>(printed.c_str()),nullptr};
+    std::vector<char*> environment{const_cast<char*>(home.c_str()),const_cast<char*>(fixed.c_str()),nullptr};
+    pid_t child=0;
+    check(posix_spawn(&child,self.c_str(),nullptr,nullptr,arguments.data(),environment.data())==0,"the child started");
+    int status=0;
+    check(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0,"the child ended well");
+    juce::StringArray lines;lines.addLines(container.getChildFile("printed.txt").loadFileAsString());
+    check(lines.size()>=3,"the child printed its folders");
+    std::cout<<"CHILD home "<<lines[0]<<" | data "<<lines[1]<<" | cache "<<lines[2]<<"\n";
+    check(juce::File(lines[0])==container,"the stand-in moved the child's home to the container");
+    const auto data=accountHome().getChildFile("Library/Application Support/Namplivi");
+    check(juce::File(lines[1])==data,"the data folder is the account's, not the container's");
+    check(juce::File(lines[2])==data.getChildFile("Plugin cache"),"the cache is in the application's data folder");
+}
+
+void theAudioUnitFindsTheApplicationThatCarriesIt() {
+    std::cout<<"TEST on the Mac the Audio Unit's code finds the application that carries it, without looking on disk\n";
+    const juce::File framework("/Applications/Namplivi.app/Contents/Frameworks/NampliviAudioUnit.framework/Versions/A/NampliviAudioUnit");
+    check(npl::enclosingApplication(framework)==juce::File("/Applications/Namplivi.app"),"the framework's application");
+    const juce::File extension("/Volumes/Disk/Namplivi.app/Contents/PlugIns/Namplivi.appex/Contents/MacOS/Namplivi");
+    check(npl::enclosingApplication(extension)==juce::File("/Volumes/Disk/Namplivi.app"),"the extension's application");
+    check(npl::enclosingApplication(juce::File("/Library/Audio/Plug-Ins/VST3/Namplivi.vst3/Contents/MacOS/Namplivi"))==juce::File(),
+        "an installed VST3 lies in no application");
+    check(npl::carryingApplication()==juce::File(),"plugin_tests lies in no application");
+}
+
 #endif
 
 void theTrackNameFollowsTheHost() {
@@ -1074,6 +1133,21 @@ int hostForTests(const char* discovery) {
     return 0;
 }
 
+void theCacheIsInTheApplicationsDataFolder() {
+    std::cout<<"TEST a new instance keeps its models in Plugin cache, in the application's data folder\n";
+    check(npl::Processor::defaultCacheFolder()==npl::dataFolder().getChildFile("Plugin cache"),
+        "the cache: "+npl::Processor::defaultCacheFolder().getFullPathName().toStdString());
+#ifdef _WIN32
+    wchar_t local[MAX_PATH]{};
+    check(GetEnvironmentVariableW(L"LOCALAPPDATA",local,MAX_PATH)>0,"Windows names the local application data");
+    check(npl::Processor::defaultCacheFolder()==juce::File(juce::String(local)).getChildFile("Namplivi").getChildFile("Plugin cache"),
+        "the cache is Namplivi\\Plugin cache in the local application data");
+#else
+    check(npl::Processor::defaultCacheFolder()==juce::File::getSpecialLocation(juce::File::userHomeDirectory)
+        .getChildFile("Library/Application Support/Namplivi/Plugin cache"),"the cache is in the user's Application Support");
+#endif
+}
+
 void theLanguageIsTheApplications() {
     std::cout<<"TEST the plugin takes the application's language from the settings of its data folder, otherwise the system's\n";
     using npl::text::applicationLanguage;
@@ -1083,7 +1157,8 @@ void theLanguageIsTheApplications() {
     check(GetEnvironmentVariableW(L"LOCALAPPDATA",local,MAX_PATH)>0,"Windows names the local application data");
     check(npl::dataFolder()==juce::File(juce::String(local)).getChildFile("Namplivi"),"the data folder is Namplivi in the local application data");
 #else
-    check(npl::dataFolder()==juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Library/Application Support/Namplivi"),
+    const auto home=juce::File::getSpecialLocation(juce::File::userHomeDirectory);
+    check(npl::dataFolder()==home.getChildFile("Library/Application Support/Namplivi"),
         "the data folder is Namplivi in the user's Application Support");
 #endif
     const auto folder=scratch("language");
@@ -1238,6 +1313,29 @@ void thePluginsCarryTheApplicationsVersion() {
 #endif
 }
 
+#if JUCE_MAC
+void theAudioUnitIsTheApplicationsExtension() {
+    std::cout<<"TEST the Audio Unit is an app extension the application carries, under the application's identifier, with its codes\n";
+    const std::filesystem::path appex(std::u8string(reinterpret_cast<const char8_t*>(NAMPLIVI_AU_BUNDLE)));
+    check(appex.extension()==".appex","the Audio Unit is an app extension");
+    const auto plist=readFile(appex/"Contents"/"Info.plist");
+    auto value=[&](const std::string& key) {
+        const auto found=captures(plist,"<key>"+key+R"re(</key>\s*<string>([^<]*)</string>)re");
+        return found.size()==1 ? found[0] : std::string("(absent or repeated)");
+    };
+    // macOS takes an extension only under its application's identifier, as a prefix.
+    check(value("CFBundleIdentifier")=="com.namplivi.app.audiounit","the extension's identifier: "+value("CFBundleIdentifier"));
+    check(value("NSExtensionPointIdentifier")=="com.apple.AudioUnit-UI","an Audio Unit extension");
+    // The codes name the plugin in every host session that holds it.
+    check(value("type")=="aufx" && value("subtype")=="Nplv" && value("manufacturer")=="Nmlv","the codes aufx Nplv Nmlv");
+    // No framework offered for loading into the host's process, where the host's sandbox would
+    // refuse the plugin its files: every host loads the extension in its own sandbox.
+    check(plist.find("AudioComponentBundle")==std::string::npos,"the extension offers no in-process loading");
+    check(std::filesystem::is_directory(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(NAMPLIVI_AU_FRAMEWORK)))),
+        "the framework that holds the extension's code is built");
+}
+#endif
+
 void pluginvalPasses() {
     std::cout<<"TEST pluginval passes at strictness 10\n";
     std::filesystem::path pluginval;
@@ -1310,6 +1408,12 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string(argv[1])=="--registered-application") {
         std::cout<<npl::registeredApplication().getFullPathName()<<"\n";return 0;
     }
+    // The home, the data folder and the cache this process finds, for the sandbox's stand-in.
+    if(argc==3 && std::string(argv[1])=="--data-folder") {
+        juce::StringArray lines{juce::File::getSpecialLocation(juce::File::userHomeDirectory).getFullPathName(),
+            npl::dataFolder().getFullPathName(),npl::Processor::defaultCacheFolder().getFullPathName()};
+        return juce::File(juce::String::fromUTF8(argv[2])).replaceWithText(lines.joinIntoString("\n")) ? 0 : 1;
+    }
     try {
         const std::string suite=argc==3 && std::string(argv[1])=="--suite" ? argv[2] : "";
         auto run=[&](const char* name,void(*test)()) {if(suite.empty() || suite==name)test();};
@@ -1332,6 +1436,10 @@ int main(int argc,char** argv) {
 #if JUCE_MAC
         run("find",theApplicationIsFoundByItsRecordedPathOtherwiseByItsIdentifier);
         run("find",aFoundApplicationBundleIsLaunchedAndLinked);
+        run("find",aGoneApplicationIsSaidNotFound);
+        run("cache",inTheAudioUnitsSandboxTheDataFolderAndTheCacheStayTheApplications);
+        run("find",theAudioUnitFindsTheApplicationThatCarriesIt);
+        run("extension",theAudioUnitIsTheApplicationsExtension);
 #endif
         run("track",theTrackNameFollowsTheHost);
         run("session",everyChangeReceivedIsSignalledToTheHost);
@@ -1347,6 +1455,7 @@ int main(int argc,char** argv) {
         run("tuner",theEmergencyMuteCutsTheTone);
         run("tuner",theTunerStaysOutOfTheHostsState);
         run("tuner",theTunerAddsNoLockAndNoAllocationToTheRender);
+        run("cache",theCacheIsInTheApplicationsDataFolder);
         run("language",theLanguageIsTheApplications);
         run("language",theTextsFollowTheLanguage);
         run("version",thePluginsCarryTheApplicationsVersion);

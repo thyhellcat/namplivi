@@ -41,6 +41,8 @@ public:
     bool restore(const void* data,size_t size);
     // The cache the package's files go to; tests point it elsewhere.
     void setCacheFolder(const juce::File& folder);
+    // The cache of a new instance: Plugin cache in the application's data folder.
+    static juce::File defaultCacheFolder();
     // Where the link finds the application, for the tests (Link::setDiscoveryFile, setApplication).
     void setDiscoveryFile(const juce::File& file) { link.setDiscoveryFile(file); }
     void setApplication(const juce::File& application) { link.setApplication(application); }

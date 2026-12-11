@@ -189,11 +189,11 @@ jobs:
       - name: M5. Build Prism
         run: bash scripts/build_prism.sh
 
-      # The engine, the plugin as VST3 and Audio Unit, the application in its bundle, in
-      # build/release, signed ad hoc: the signing job signs them.
+      # The engine, the plugin as VST3 and as the Audio Unit app extension, the application in
+      # its bundle, in build/release, signed ad hoc: the signing job signs them.
       - name: M6. Build the release products
         env:
-          NAMPLIVI_ENGINE_TARGETS: NampliviEngine NampliviPlugin_VST3 NampliviPlugin_AU
+          NAMPLIVI_ENGINE_TARGETS: NampliviEngine NampliviPlugin_VST3 NampliviPlugin_AUv3
         run: bash scripts/build_release_macos.sh
 
       # The Mac's own list, THIRD-PARTY-LICENSES-macOS.txt, against what this build compiled. The

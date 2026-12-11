@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # macOS: signs the release products scripts/build_release_macos.sh assembled, and packs them for
 # distribution in Namplivi.dmg, the application's disk image, which ship-shape updates from. The
-# application carries the VST3 and the Audio Unit in Contents/PlugIns and installs them itself. It
+# application carries the VST3 and the Audio Unit in Contents/PlugIns: it installs the VST3 itself,
+# and macOS finds the Audio Unit, an app extension, in the application. It
 # runs no other code of the repository and builds nothing: the release workflow's signing job runs
 # it with the Apple secrets, after the build that had none.
 # Usage: sign_macos.sh <release folder> <output folder>
@@ -39,8 +40,10 @@ if [ "$notarise" = yes ] && [ -z "$application" ]; then
   echo "sign_macos.sh: Apple notarises only what a Developer ID signs: the identity is missing." >&2
   exit 1
 fi
-plugins=(Namplivi.app/Contents/PlugIns/Namplivi.vst3 Namplivi.app/Contents/PlugIns/Namplivi.component)
-for product in Namplivi.app "${plugins[@]}"; do
+vst3=Namplivi.app/Contents/PlugIns/Namplivi.vst3
+appex=Namplivi.app/Contents/PlugIns/Namplivi.appex
+framework=Namplivi.app/Contents/Frameworks/NampliviAudioUnit.framework
+for product in Namplivi.app "$vst3" "$appex" "$framework"; do
   [ -d "$release/$product" ] || { echo "sign_macos.sh: $release/$product is missing." >&2; exit 1; }
 done
 
@@ -60,28 +63,37 @@ trap 'rm -rf "$work"' EXIT
 ditto "$release/Namplivi.app" "$work/Namplivi.app"
 app="$work/Namplivi.app"
 
-# Inside out: the engine and the plugins, nested code the application's signature seals, then the
-# application, with its one entitlement, the audio input, without which macOS gives the hardened
-# application silence instead of the guitar. The plugins run in a host's process, whose own
-# entitlements apply: they get none.
-# Signed locally, the hardened application refuses its own engine: library validation loads only a
-# library of the application's team, and an ad hoc signature has none. That signature alone
-# switches the validation off; a Developer ID signature keeps it.
-entitlements="$macos/Namplivi.entitlements"
-if [ -z "$application" ]; then
-  cp "$macos/Namplivi.entitlements" "$work/local.entitlements"
-  /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" \
-    "$work/local.entitlements"
-  entitlements="$work/local.entitlements"
-fi
+# Inside out: the engine, the VST3, the Audio Unit's framework and its extension, nested code the
+# application's signature seals, then the application. The application has one entitlement, the
+# audio input, without which macOS gives the hardened application silence instead of the guitar.
+# The VST3 runs in a host's process, whose own entitlements apply: it gets none. The extension
+# runs in a sandbox of its own, which its entitlements open to the loopback address and to the
+# application's data folder, where the channel's discovery file, the settings and the plugin's
+# cache are.
+# Signed locally, hardened code refuses the libraries it loads: library validation loads only a
+# library of the same team, and an ad hoc signature has none. That signature alone switches the
+# validation off; a Developer ID signature keeps it.
+local_entitlements() {
+  cp "$macos/$1" "$work/$1"
+  if [ -z "$application" ]; then
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$work/$1"
+  fi
+  echo "$work/$1"
+}
+entitlements="$(local_entitlements Namplivi.entitlements)"
+extension_entitlements="$(local_entitlements NampliviAudioUnit.entitlements)"
 codesign "${signing[@]}" "$app/Contents/MacOS/libNampliviEngine.dylib"
-for plugin in "${plugins[@]}"; do
-  codesign "${signing[@]}" "$work/$plugin"
-done
+codesign "${signing[@]}" "$work/$vst3"
+codesign "${signing[@]}" "$work/$framework"
+codesign "${signing[@]}" --entitlements "$extension_entitlements" "$work/$appex"
 codesign "${signing[@]}" --entitlements "$entitlements" "$app"
 codesign --verify --deep --strict "$app"
 codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "com.apple.security.device.audio-input" || {
   echo "sign_macos.sh: the application lacks the audio-input entitlement." >&2
+  exit 1
+}
+codesign -d --entitlements - --xml "$work/$appex" 2>/dev/null | grep -q "com.apple.security.app-sandbox" || {
+  echo "sign_macos.sh: the Audio Unit lacks its sandbox: macOS would refuse it." >&2
   exit 1
 }
 

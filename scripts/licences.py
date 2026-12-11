@@ -150,12 +150,12 @@ SYSTEMS = {
         "target": "aarch64-apple-darwin",
         "output": os.path.join(ROOT, "THIRD-PARTY-LICENSES-macOS.txt"),
         "object": ".o",
-        "shipped": {**SHIPPED, "NampliviPlugin_AU": "plugin"},
+        "shipped": {**SHIPPED, "NampliviPlugin_AUv3": "plugin", "NampliviPlugin_AUv3_Framework": "plugin"},
         "where": {
             ("engine",): "In the engine, libNampliviEngine.dylib.",
-            ("plugin",): "In the plugins, Namplivi.vst3 and Namplivi.component.",
+            ("plugin",): "In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.",
             ("engine", "plugin"): "In the engine, libNampliviEngine.dylib, and in the plugins, "
-                                  "Namplivi.vst3 and Namplivi.component.",
+                                  "Namplivi.vst3 and the Audio Unit, Namplivi.appex.",
         },
         "head": HEAD_MAC,
     },
@@ -168,7 +168,6 @@ def host_system():
 # The component of a library JUCE's bill of materials names, when the list calls it otherwise.
 JUCE_NAMES = {
     "pslextensions": "PreSonus Plug-In Extensions", "jpeglib": "IJG JPEG library",
-    "AudioUnitSDK": "Audio Unit SDK",
 }
 # The files of Namplivi's `engine/` and `plugin/` that carry another's notice: the component they
 # come from.
@@ -261,14 +260,6 @@ NOT_CRATES = {
             "JUCE/modules/juce_audio_processors_headless/format_types/pslextensions/ipslcontextinfo.h",
         )],
         "notes": ["Built into JUCE."],
-        "native": True,
-    },
-    "Audio Unit SDK": {
-        "sources": [
-            ("tp", "JUCE/modules/juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt"),
-            ("tp-header-notice", "JUCE/modules/juce_audio_plugin_client/AU/AudioUnitSDK/AUBase.cpp"),
-        ],
-        "notes": ["Built into JUCE's Audio Unit plugin."],
         "native": True,
     },
     "HarfBuzz": {

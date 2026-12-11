@@ -1,6 +1,8 @@
-//! The plugins a released `Namplivi.app` carries in `Contents/PlugIns`, installed at launch in the
-//! user's plug-in folders: an update replaces the application bundle alone, and the plugins it
-//! carries follow it there. A development bundle carries none and installs nothing.
+//! The plugins a released `Namplivi.app` carries in `Contents/PlugIns`. The VST3 is installed at
+//! launch in the user's VST3 folder: an update replaces the application bundle alone, and the VST3
+//! it carries follows it there. The Audio Unit is an app extension, which macOS finds in the
+//! application itself: nothing installs it. A development bundle carries no plugin and installs
+//! nothing.
 //!
 //! The decisions are plain file-system code, tested on every system; the copy, the exchange of two
 //! folders and the preference the plugin reads are macOS calls.
@@ -31,22 +33,23 @@ impl Format {
         }
     }
 
-    /// The bundle's name, inside `Contents/PlugIns` and in the user's folder.
+    /// The bundle's name, inside `Contents/PlugIns` and, installed, in the user's folder.
     #[cfg(any(test, target_os = "macos"))]
     fn bundle(self) -> &'static str {
         match self {
             Format::Vst3 => "Namplivi.vst3",
-            Format::AudioUnit => "Namplivi.component",
+            Format::AudioUnit => "Namplivi.appex",
         }
     }
 
-    /// The user's plug-in folder of this format, relative to the home folder: one the user can
-    /// write without an administrator's password.
+    /// The user's plug-in folder the format is installed in, relative to the home folder: one the
+    /// user can write without an administrator's password. None for the Audio Unit, which stays
+    /// in the application.
     #[cfg(any(test, target_os = "macos"))]
-    fn folder(self) -> &'static str {
+    fn folder(self) -> Option<&'static str> {
         match self {
-            Format::Vst3 => "Library/Audio/Plug-Ins/VST3",
-            Format::AudioUnit => "Library/Audio/Plug-Ins/Components",
+            Format::Vst3 => Some("Library/Audio/Plug-Ins/VST3"),
+            Format::AudioUnit => None,
         }
     }
 }
@@ -135,11 +138,6 @@ fn install_from_running_application() -> Vec<Outcome> {
                 let installed = change == Change::Installed;
                 let done = if installed { "installed" } else { "updated" };
                 write(LogKind::Landmark, &format!("plugins: {name} {done}"));
-                if format == Format::AudioUnit {
-                    // Hosts list a new Audio Unit only once the user's registrar has read the
-                    // Components folder again, which it does when it starts.
-                    super::mac::restart_audio_component_registrar();
-                }
                 outcomes.push(if installed {
                     Outcome::Installed(format)
                 } else {
@@ -260,7 +258,7 @@ pub(super) trait BundleCopy {
     fn exchange(&self, a: &Path, b: &Path) -> io::Result<()>;
 }
 
-/// Installs each plugin the bundle carries in the user's folders under `home`.
+/// Installs each plugin the bundle carries that has a user's folder, under `home`.
 #[cfg(any(test, target_os = "macos"))]
 fn install_all(
     bundle: &Path,
@@ -270,14 +268,15 @@ fn install_all(
     let carried = bundle.join("Contents").join("PlugIns");
     Format::ALL
         .iter()
-        .map(|&format| {
+        .filter_map(|&format| {
+            let folder = format.folder()?;
             let change = install(
                 &carried.join(format.bundle()),
-                &home.join(format.folder()),
+                &home.join(folder),
                 format.bundle(),
                 system,
             );
-            (format, change)
+            Some((format, change))
         })
         .collect()
 }

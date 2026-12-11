@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 
 use super::{BundleCopy, Change, Format, Skip, carrying_bundle, install_all};
 
+/// The formats installed in the user's folders: the Audio Unit stays in the application.
+const INSTALLED: [Format; 1] = [Format::Vst3];
+
 /// A fresh folder of its own for one test, removed when dropped.
 struct Folder(PathBuf);
 
@@ -60,7 +63,8 @@ fn application(root: &Path, executable: &str, seal: &str) -> PathBuf {
 }
 
 fn installed(home: &Path, format: Format) -> PathBuf {
-    home.join(format.folder()).join(format.bundle())
+    home.join(format.folder().expect("an installed format"))
+        .join(format.bundle())
 }
 
 fn read(path: &Path) -> String {
@@ -69,10 +73,11 @@ fn read(path: &Path) -> String {
 
 /// The names in the plug-in folder of `format`, sorted: a staged copy left behind shows here.
 fn names(home: &Path, format: Format) -> Vec<String> {
-    let mut found: Vec<String> = fs::read_dir(home.join(format.folder()))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
+    let mut found: Vec<String> =
+        fs::read_dir(home.join(format.folder().expect("an installed format")))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
     found.sort();
     found
 }
@@ -130,14 +135,8 @@ fn absent_plugins_are_installed_in_the_users_folders() {
     let home = folder.0.join("home");
     let system = System::default();
     let changes = install_all(&bundle, &home, &system);
-    assert_eq!(
-        changes,
-        [
-            (Format::Vst3, Ok(Change::Installed)),
-            (Format::AudioUnit, Ok(Change::Installed)),
-        ]
-    );
-    for format in Format::ALL {
+    assert_eq!(changes, [(Format::Vst3, Ok(Change::Installed)),]);
+    for format in INSTALLED {
         let plugin = installed(&home, format);
         assert_eq!(
             read(&plugin.join("Contents").join("MacOS").join("Namplivi")),
@@ -153,9 +152,13 @@ fn absent_plugins_are_installed_in_the_users_folders() {
         home.join("Library/Audio/Plug-Ins/VST3/Namplivi.vst3"),
         installed(&home, Format::Vst3)
     );
+    // The Audio Unit, an app extension, stays in the application: nothing of it in the home.
+    assert!(!home.join("Library/Audio/Plug-Ins/Components").exists());
     assert_eq!(
-        home.join("Library/Audio/Plug-Ins/Components/Namplivi.component"),
-        installed(&home, Format::AudioUnit)
+        fs::read_dir(home.join("Library/Audio/Plug-Ins"))
+            .unwrap()
+            .count(),
+        1
     );
 }
 
@@ -164,7 +167,7 @@ fn identical_plugins_are_left_alone() {
     let folder = Folder::new("identical");
     let bundle = application(&folder.0, "build 2", "seal 2");
     let home = folder.0.join("home");
-    for format in Format::ALL {
+    for format in INSTALLED {
         plugin(&installed(&home, format), "build 2", "seal 2");
         // A file the comparison does not read: the seal stands for it.
         write(
@@ -174,15 +177,9 @@ fn identical_plugins_are_left_alone() {
     }
     let system = System::default();
     let changes = install_all(&bundle, &home, &system);
-    assert_eq!(
-        changes,
-        [
-            (Format::Vst3, Ok(Change::Unchanged)),
-            (Format::AudioUnit, Ok(Change::Unchanged)),
-        ]
-    );
+    assert_eq!(changes, [(Format::Vst3, Ok(Change::Unchanged)),]);
     assert_eq!(system.copies.get(), 0);
-    for format in Format::ALL {
+    for format in INSTALLED {
         assert_eq!(
             read(&installed(&home, format).join("Contents/Resources/note.txt")),
             "left here"
@@ -200,7 +197,7 @@ fn a_plugin_that_differs_by_its_executable_or_its_seal_is_replaced() {
         let folder = Folder::new(&format!("differs-{name}"));
         let bundle = application(&folder.0, "build 2", "seal 2");
         let home = folder.0.join("home");
-        for format in Format::ALL {
+        for format in INSTALLED {
             plugin(&installed(&home, format), executable, seal);
             write(
                 &installed(&home, format).join("Contents/Resources/old.txt"),
@@ -208,15 +205,8 @@ fn a_plugin_that_differs_by_its_executable_or_its_seal_is_replaced() {
             );
         }
         let changes = install_all(&bundle, &home, &System::default());
-        assert_eq!(
-            changes,
-            [
-                (Format::Vst3, Ok(Change::Updated)),
-                (Format::AudioUnit, Ok(Change::Updated)),
-            ],
-            "{name}"
-        );
-        for format in Format::ALL {
+        assert_eq!(changes, [(Format::Vst3, Ok(Change::Updated)),], "{name}");
+        for format in INSTALLED {
             let plugin = installed(&home, format);
             assert_eq!(read(&plugin.join("Contents/MacOS/Namplivi")), "build 2");
             assert_eq!(
@@ -238,29 +228,28 @@ fn an_installed_plugin_with_an_executable_more_or_less_is_replaced() {
     let folder = Folder::new("more-executables");
     let bundle = application(&folder.0, "build 2", "seal 2");
     let home = folder.0.join("home");
-    for format in Format::ALL {
+    for format in INSTALLED {
         plugin(&installed(&home, format), "build 2", "seal 2");
     }
     write(
         &installed(&home, Format::Vst3).join("Contents/MacOS/Other"),
         "x",
     );
-    fs::remove_file(
-        installed(&home, Format::AudioUnit).join("Contents/_CodeSignature/CodeResources"),
-    )
-    .unwrap();
     let changes = install_all(&bundle, &home, &System::default());
-    assert_eq!(
-        changes,
-        [
-            (Format::Vst3, Ok(Change::Updated)),
-            (Format::AudioUnit, Ok(Change::Updated)),
-        ]
-    );
+    assert_eq!(changes, [(Format::Vst3, Ok(Change::Updated))]);
     assert!(
         !installed(&home, Format::Vst3)
             .join("Contents/MacOS/Other")
             .exists()
+    );
+    // One file less: the seal.
+    fs::remove_file(installed(&home, Format::Vst3).join("Contents/_CodeSignature/CodeResources"))
+        .unwrap();
+    let changes = install_all(&bundle, &home, &System::default());
+    assert_eq!(changes, [(Format::Vst3, Ok(Change::Updated))]);
+    assert_eq!(
+        read(&installed(&home, Format::Vst3).join("Contents/_CodeSignature/CodeResources")),
+        "seal 2"
     );
 }
 
@@ -276,20 +265,19 @@ fn a_copy_that_fails_leaves_the_installed_plugin_as_it_was() {
     };
     let changes = install_all(&bundle, &home, &system);
     let reason = "No space left on device".to_string();
-    assert_eq!(
-        changes,
-        [
-            (Format::Vst3, Err(reason.clone())),
-            (Format::AudioUnit, Err(reason)),
-        ]
-    );
+    assert_eq!(changes, [(Format::Vst3, Err(reason.clone()))]);
     assert_eq!(
         read(&installed(&home, Format::Vst3).join("Contents/MacOS/Namplivi")),
         "build 1"
     );
     assert_eq!(names(&home, Format::Vst3), ["Namplivi.vst3"]);
     // Absent before, absent after: no half-copied plugin for a host to find.
-    assert!(names(&home, Format::AudioUnit).is_empty());
+    let empty = folder.0.join("empty home");
+    assert_eq!(
+        install_all(&bundle, &empty, &system),
+        [(Format::Vst3, Err(reason))]
+    );
+    assert!(names(&empty, Format::Vst3).is_empty());
 }
 
 #[test]
@@ -297,7 +285,7 @@ fn an_exchange_that_fails_leaves_the_installed_plugin_as_it_was() {
     let folder = Folder::new("exchange-fails");
     let bundle = application(&folder.0, "build 2", "seal 2");
     let home = folder.0.join("home");
-    for format in Format::ALL {
+    for format in INSTALLED {
         plugin(&installed(&home, format), "build 1", "seal 1");
     }
     let system = System {
@@ -309,7 +297,7 @@ fn an_exchange_that_fails_leaves_the_installed_plugin_as_it_was() {
         changes.iter().all(|(_, change)| change.is_err()),
         "{changes:?}"
     );
-    for format in Format::ALL {
+    for format in INSTALLED {
         assert_eq!(
             read(&installed(&home, format).join("Contents/MacOS/Namplivi")),
             "build 1"
@@ -323,10 +311,10 @@ fn a_copy_left_half_way_by_an_earlier_run_is_replaced() {
     let folder = Folder::new("left-half-way");
     let bundle = application(&folder.0, "build 2", "seal 2");
     let home = folder.0.join("home");
-    for format in Format::ALL {
+    for format in INSTALLED {
         write(
             &home
-                .join(format.folder())
+                .join(format.folder().expect("an installed format"))
                 .join(format!(".{}.new", format.bundle()))
                 .join("Contents/Info.plist"),
             "<plist>",
@@ -339,7 +327,7 @@ fn a_copy_left_half_way_by_an_earlier_run_is_replaced() {
             .all(|(_, change)| change == &Ok(Change::Installed)),
         "{changes:?}"
     );
-    for format in Format::ALL {
+    for format in INSTALLED {
         assert_eq!(names(&home, format), [format.bundle()]);
     }
 }
@@ -413,5 +401,21 @@ fn an_installed_application_carrying_both_plugins_installs_them() {
     assert_eq!(
         carrying_bundle(&bundle.join("Contents/MacOS/namplivi"), |_| false),
         Ok(bundle)
+    );
+}
+
+#[test]
+fn a_bundle_carrying_the_audio_unit_version_2_is_no_release() {
+    let folder = Folder::new("earlier-release");
+    let bundle = application(&folder.0, "build", "seal");
+    let carried = bundle.join("Contents/PlugIns");
+    fs::rename(
+        carried.join("Namplivi.appex"),
+        carried.join("Namplivi.component"),
+    )
+    .unwrap();
+    assert_eq!(
+        carrying_bundle(&bundle.join("Contents/MacOS/namplivi"), |_| false),
+        Err(Skip::NoPlugins)
     );
 }

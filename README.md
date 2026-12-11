@@ -32,7 +32,7 @@ The installer sets up:
 
 An impulse response is a WAV file that gives the sound the color of a cabinet or a room.
 
-TONE3000 is a free website of models and impulse responses. It requires an account, also free. Ctrl+T opens Namplivi's TONE3000 window: you sign in to your account once, then you search and download. Models go to your models folder, impulse responses to your impulse responses folder.
+TONE3000 is a free website of models and impulse responses. It requires an account, also free. Ctrl+Shift+T opens Namplivi's TONE3000 window: you sign in to your account once, then you search and download. Models go to your models folder, impulse responses to your impulse responses folder.
 
 Any `.nam` or WAV file from elsewhere works too.
 

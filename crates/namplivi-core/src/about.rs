@@ -46,7 +46,7 @@ pub const MAC: &[Platform] = &[Platform::Mac];
 /// `scripts/licences.py` writes the licence texts of each system's list and refuses a list that is
 /// not what Cargo links for that system and what its engine's build compiles. A component named
 /// twice, once per system, covers other crates on each.
-pub const COMPONENTS: [(&str, &str, Origin, &[Platform]); 114] = [
+pub const COMPONENTS: [(&str, &str, Origin, &[Platform]); 113] = [
     (
         "wxWidgets",
         "wxWindows Library Licence 3.1",
@@ -219,7 +219,6 @@ pub const COMPONENTS: [(&str, &str, Origin, &[Platform]); 114] = [
         NotACrate,
         BOTH,
     ),
-    ("Audio Unit SDK", "Apache 2.0", NotACrate, MAC),
     ("HarfBuzz", "MIT Modern Variant", NotACrate, BOTH),
     ("SheenBidi", "Apache 2.0", NotACrate, BOTH),
     ("LunaSVG", "MIT", NotACrate, BOTH),

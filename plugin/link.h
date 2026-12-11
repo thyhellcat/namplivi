@@ -32,18 +32,29 @@ void writeFrame(juce::StreamingSocket& socket,const Message& message);
 bool readFrame(juce::StreamingSocket& socket,Message& message,int milliseconds);
 
 // The application as the installer, or the development script, registers it; none when absent.
-// On the Mac: the bundle whose path the preferences domain com.namplivi.app holds as
+// On the Mac: the application bundle the plugin's own code lies in, as the Audio Unit does,
+// otherwise the bundle whose path the preferences domain com.namplivi.app holds as
 // ApplicationPath, otherwise the application Launch Services knows as com.namplivi.app.
 juce::File registeredApplication();
 
 #if JUCE_MAC
+// The nearest application bundle holding `code`; none when `code` lies in none.
+juce::File enclosingApplication(const juce::File& code);
+// The application bundle holding the plugin's own code, as the Audio Unit's lies in Namplivi.app;
+// none for a plugin installed apart, as the VST3 is.
+juce::File carryingApplication();
+// Asks Launch Services to launch the application `bundle`, as an application and not as a
+// document to open, without any dialog of its own, and waits at most `milliseconds` for its
+// answer, less once `stopping` is set: false when it refuses.
+bool openApplication(const juce::File& bundle,int milliseconds,const std::atomic<bool>& stopping);
 // The application bundle at `recorded` when it is there, otherwise the one Launch Services
 // prefers among those of `identifier`; none when neither is found.
 juce::File findApplication(const juce::String& recorded,const juce::String& identifier);
 #endif
 
 // The user's data folder of the application, where it keeps its settings and the channel's
-// discovery file: Namplivi in the local application data.
+// discovery file: Namplivi in the local application data. On the Mac, in the Application Support
+// of the account's home, whatever HOME says.
 juce::File dataFolder();
 
 // What the instance gives the link. Called on the link's thread.

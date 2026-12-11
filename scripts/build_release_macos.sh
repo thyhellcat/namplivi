@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # macOS: builds Namplivi's release products in this clone and assembles them in build/release/:
-# Namplivi.app with its engine and, in Contents/PlugIns, the plugin as Namplivi.vst3 and
-# Namplivi.component, which the application installs in the user's plug-in folders at launch;
-# beside it, LICENSE and THIRD-PARTY-LICENSES.txt (the clone's THIRD-PARTY-LICENSES-macOS.txt),
-# also in each plugin's resources. Everything is signed ad hoc: scripts/sign_macos.sh signs,
+# Namplivi.app with its engine and, in Contents/PlugIns, the plugin as Namplivi.vst3, which the
+# application installs in the user's VST3 folder at launch, and as Namplivi.appex, the Audio Unit,
+# an app extension macOS finds in the application itself, its code in Contents/Frameworks/
+# NampliviAudioUnit.framework; beside it, LICENSE and THIRD-PARTY-LICENSES.txt (the clone's
+# THIRD-PARTY-LICENSES-macOS.txt), also in the VST3's resources. Everything is signed ad hoc, the
+# extension with its sandbox (installer/macos/NampliviAudioUnit.entitlements), without which macOS
+# refuses it: scripts/sign_macos.sh signs,
 # packs and notarises them. scripts\build_release.cmd is its Windows counterpart. Apple Silicon
 # only.
 # wxWidgets gets release folders of its own, since its debug and release builds differ:
@@ -31,17 +34,21 @@ mkdir -p "$out"
 ditto target/release/Namplivi.app "$out/Namplivi.app"
 cp LICENSE "$out/LICENSE"
 cp THIRD-PARTY-LICENSES-macOS.txt "$out/THIRD-PARTY-LICENSES.txt"
-# Contents/PlugIns is where codesign seals nested bundles as code of the application.
+# Contents/PlugIns and Contents/Frameworks are where codesign seals nested bundles as code of the
+# application.
 carried="$out/Namplivi.app/Contents/PlugIns"
-mkdir -p "$carried"
+frameworks="$out/Namplivi.app/Contents/Frameworks"
+mkdir -p "$carried" "$frameworks"
 ditto "$built/VST3/Namplivi.vst3" "$carried/Namplivi.vst3"
-ditto "$built/AU/Namplivi.component" "$carried/Namplivi.component"
-for plugin in "$carried/Namplivi.vst3" "$carried/Namplivi.component"; do
-  mkdir -p "$plugin/Contents/Resources"
-  cp "$out/LICENSE" "$out/THIRD-PARTY-LICENSES.txt" "$plugin/Contents/Resources/"
-  # The files added to its resources void the build's signature: signed again, ad hoc.
-  codesign --force --sign - "$plugin"
-done
+ditto "$built/AUv3/Namplivi.appex" "$carried/Namplivi.appex"
+ditto build/cmake/Release/NampliviAudioUnit.framework "$frameworks/NampliviAudioUnit.framework"
+# The VST3 leaves the application for the user's plug-in folder: it takes the licences with it.
+mkdir -p "$carried/Namplivi.vst3/Contents/Resources"
+cp "$out/LICENSE" "$out/THIRD-PARTY-LICENSES.txt" "$carried/Namplivi.vst3/Contents/Resources/"
+# The files added to its resources void the build's signature: signed again, ad hoc, inside out.
+codesign --force --sign - "$carried/Namplivi.vst3"
+codesign --force --sign - "$frameworks/NampliviAudioUnit.framework"
+codesign --force --sign - --entitlements installer/macos/NampliviAudioUnit.entitlements "$carried/Namplivi.appex"
 # The plugins added to it void the application's signature: signed again, ad hoc, after them.
 codesign --force --sign - "$out/Namplivi.app"
 echo "Release products in $PWD/$out"
