@@ -4,20 +4,20 @@ Namplivi ist ein Gitarren-Pedalboard auf der Grundlage von Neural Amp Modeler. S
 
 ## Bevor Sie beginnen
 
-Namplivi benötigt Windows 11 in 64 Bit, auf einem Prozessor mit AVX2-Befehlen, einen ASIO-Treiber und einen Screenreader. Windows 10 sollte funktionieren, wurde aber nicht ausprobiert. Das Installationsprogramm laden Sie von der [Seite der Versionen](https://github.com/thyhellcat/namplivi/releases/latest) herunter.
+Namplivi benötigt Windows 11 in 64 Bit, auf einem Prozessor mit AVX2-Befehlen, einen ASIO-Treiber und einen Screenreader. Windows 10 sollte funktionieren, wurde aber nicht ausprobiert. Das Installationsprogramm laden Sie von der [Seite der Versionen](https://github.com/thyhellcat/namplivi/releases/latest) herunter. Auf dem Mac laden Sie von derselben Seite das Festplattenimage Namplivi.dmg herunter, ziehen Namplivi in den Ordner Programme und starten es einmal; das Kapitel „Namplivi auf dem Mac“ nennt, was es benötigt.
 
 ## Die Not-Stummschaltung
 
 Eine Rückkopplung oder ein Modell, das viel lauter ist als das vorherige, kann sehr laut aus Kopfhörern oder Lautsprechern kommen.
 
-Strg+Umschalt+Leertaste schaltet den Ton sofort stumm, ohne Ausblenden, auch wenn Namplivi nicht den Fokus hat. Die Stummschaltung gilt für den lokalen Tab und für jede mit der Anwendung verbundene Instanz des Plugins.
+Strg+Umschalt+Leertaste schaltet den Ton sofort stumm, ohne Ausblenden, auch wenn Namplivi nicht den Fokus hat. Die Stummschaltung gilt für den lokalen Tab und für jede mit der Anwendung verbundene Instanz des Plugins. Auf dem Mac ist die Stummschaltung <!-- mute-chord-mac -->.
 
 Ein erneuter Druck bringt den Ton zurück. In den 1,5 Sekunden nach dem letzten Druck schaltet ein Druck nur stumm: Die Tastenwiederholung bringt den Ton nicht versehentlich zurück. F5 bringt den Ton ebenfalls zurück.
 
 ## Der erste Ton
 
 1. Starten Sie Namplivi.
-2. F4 öffnet die Audiokonfiguration. Wählen Sie den ASIO-Treiber, den Eingangskanal Ihrer Gitarre und das Ausgangsgerät, dann „Übernehmen“.
+2. F4 öffnet die Audiokonfiguration. Wählen Sie den ASIO-Treiber (auf dem Mac das Eingangsgerät), den Eingangskanal Ihrer Gitarre und das Ausgangsgerät, dann „Übernehmen“.
 3. Strg+B öffnet das Dialogfeld „Block hinzufügen“. Der Typ NAM ist bereits gewählt. Wählen Sie „OK“.
 4. Strg+M öffnet den NAM-Modellbrowser. Wählen Sie ein Modell, dann „Laden“.
 5. F5 startet den Ton. Ein erneuter Druck auf F5 stoppt ihn.
@@ -83,7 +83,7 @@ Alt+Nach-oben und Alt+Nach-unten verschieben das Element vor oder hinter seinen 
 
 Entf löscht das ausgewählte Element, ohne Rückfrage: Strg+Z bringt es zurück. Der Fokus geht zum nächsten Element, sonst zum vorherigen, sonst zum übergeordneten.
 
-Strg+X schneidet aus, Strg+C kopiert, Strg+V fügt ein, Strg+D dupliziert. Diese Zwischenablage gehört der Kette, nicht Windows.
+Strg+X schneidet aus, Strg+C kopiert, Strg+V fügt ein, Strg+D dupliziert. Diese Zwischenablage gehört der Kette, nicht dem System.
 
 Ein Pfad lässt sich nicht allein verschieben, löschen oder kopieren. Ein Abschnitt lässt sich nur auf der ersten Ebene einfügen.
 
@@ -289,7 +289,7 @@ Jede Einstellung gilt sofort und bleibt für das nächste Mal erhalten. Um die B
 
 ## Eine Kette speichern und öffnen
 
-Strg+S speichert die Kette; beim ersten Mal fragt Namplivi, wohin. Strg+Umschalt+S speichert sie in einer anderen Datei. Strg+O öffnet eine gespeicherte Kette. Strg+N leert die Kette. Kettendateien haben die Endung `.namplivi` und kommen standardmäßig nach `Documents\Namplivi\Projects`.
+Strg+S speichert die Kette; beim ersten Mal fragt Namplivi, wohin. Strg+Umschalt+S speichert sie in einer anderen Datei. Strg+O öffnet eine gespeicherte Kette. Strg+N leert die Kette. Kettendateien haben die Endung `.namplivi` und kommen standardmäßig nach `Documents\Namplivi\Projects`, auf dem Mac nach `~/Documents/Namplivi/Projects`.
 
 Die Datei speichert die Kette, ihre Namen und ihre Einstellungen sowie den Speicherort der Modelle und Impulsantworten, relativ zum Ordner der Datei, wenn sie auf demselben Laufwerk liegen. Sie enthält diese Dateien nicht: Verschieben Sie die Kette und ihre Dateien zusammen, sonst findet sie sie nicht mehr. Sie speichert auch nicht die Audiokonfiguration, die zum Computer gehört. Bei jedem Speichern wird die vorherige Version zu einer `.bak`-Datei.
 
@@ -303,7 +303,7 @@ Eine Voreinstellung bewahrt den Klang eines Blocks: seine Einstellungen und sein
 
 Eine Voreinstellung enthält weder ihr Modell noch ihre Impulsantwort, nur deren Ort und Fingerabdruck. Wurde eine davon verschoben oder geändert, gilt der Rest der Voreinstellung, und Namplivi sagt, welche Datei übergangen wurde.
 
-Voreinstellungen liegen in `Documents\Namplivi\Presets`, ein Ordner pro Blocktyp. „Ordner der Voreinstellungen öffnen“ öffnet ihn, um Voreinstellungen umzubenennen, zu löschen oder zu kopieren. Optionen, Ordner… wählt einen anderen.
+Voreinstellungen liegen in `Documents\Namplivi\Presets` (auf dem Mac `~/Documents/Namplivi/Presets`), ein Ordner pro Blocktyp. „Ordner der Voreinstellungen öffnen“ öffnet ihn, um Voreinstellungen umzubenennen, zu löschen oder zu kopieren. Optionen, Ordner… wählt einen anderen.
 
 ## TONE3000
 
@@ -311,7 +311,7 @@ TONE3000 ist eine kostenlose Website mit Modellen und Impulsantworten. Sie verla
 
 ### Anmelden
 
-„Bei TONE3000 anmelden“ öffnet Ihren Browser; sobald Sie angemeldet sind, schickt er Sie zu Namplivi zurück. Wenn das nicht funktioniert, zeigt „Mit einem Code anmelden“ einen Code, den Sie auf der Anmeldeseite von TONE3000 eintippen: „Code kopieren“ kopiert ihn, „Anmeldeseite öffnen“ kopiert ihn und öffnet die Seite. Namplivi bewahrt die Anmeldung in der Windows-Anmeldeinformationsverwaltung auf. TONE3000, Von TONE3000 abmelden vergisst sie.
+„Bei TONE3000 anmelden“ öffnet Ihren Browser; sobald Sie angemeldet sind, schickt er Sie zu Namplivi zurück. Wenn das nicht funktioniert, zeigt „Mit einem Code anmelden“ einen Code, den Sie auf der Anmeldeseite von TONE3000 eintippen: „Code kopieren“ kopiert ihn, „Anmeldeseite öffnen“ kopiert ihn und öffnet die Seite. Namplivi bewahrt die Anmeldung in der Windows-Anmeldeinformationsverwaltung auf, auf dem Mac in Ihrem Anmeldeschlüsselbund. TONE3000, Von TONE3000 abmelden vergisst sie.
 
 ### Suchen
 
@@ -332,7 +332,7 @@ Die Modelle kommen in Ihren Modellordner, die Impulsantworten in Ihren Impulsant
 
 ## Das Plugin in einer Musiksoftware
 
-Das Installationsprogramm legt das VST3-Plugin in den VST3-Ordner von Windows. Fügen Sie den Effekt Namplivi auf einer Spur Ihrer Musiksoftware ein.
+Unter Windows legt das Installationsprogramm das VST3-Plugin in den VST3-Ordner von Windows. Auf dem Mac installiert die Anwendung das VST3-Plugin bei jedem Start in Ihren VST3-Ordner, wenn es fehlt oder von ihrem eigenen abweicht, und trägt eine Audio Unit Version 3 in sich, die macOS in ihr findet: Logic und GarageBand laden nur die Audio Unit. Fügen Sie den Effekt Namplivi auf einer Spur Ihrer Musiksoftware ein.
 
 Das Fenster des Plugins hat eine Schaltfläche „In Namplivi bearbeiten“. Sie startet die Anwendung, wenn sie nicht geöffnet ist, und öffnet darin einen Tab für diese Spur. Der Tab trägt den Namen der Spur, gefolgt vom Namen der Musiksoftware, wenn sie ihn angibt; benennt die Software die Spur nicht, heißt er „Instanz 1“, „Instanz 2“. In diesem Tab bauen Sie die Kette wie im lokalen Tab auf.
 
@@ -346,7 +346,7 @@ Im Tab einer Spur öffnet Strg+T dasselbe Stimmgerät, das im Plugin läuft: Es 
 
 Eine Instanz, die mit keiner Anwendung verbunden ist, hat keine Not-Stummschaltung: Verwenden Sie dann die Befehle Ihrer Musiksoftware.
 
-Die Anwendung und das Plugin müssen dieselbe Version haben. Das Installationsprogramm richtet beide zusammen ein.
+Die Anwendung und das Plugin müssen dieselbe Version haben. Unter Windows richtet das Installationsprogramm beide zusammen ein; auf dem Mac bringt die Anwendung ihre Plugins beim Start auf den neuesten Stand.
 
 ## Die Einstellungen der Anwendung
 
@@ -370,11 +370,11 @@ Strg+L öffnet die numerische Messanzeige des ausgewählten NAM-Blocks. „Zwei 
 
 ### Sprache
 
-Namplivi spricht Deutsch, Englisch, Spanisch, Französisch, Italienisch, Japanisch und brasilianisches Portugiesisch. Es übernimmt die Sprache von Windows, oder Englisch, wenn Windows eine andere spricht. Das Untermenü Optionen, Sprache wechselt sie sofort, und Namplivi merkt sich Ihre Wahl.
+Namplivi spricht Deutsch, Englisch, Spanisch, Französisch, Italienisch, Japanisch und brasilianisches Portugiesisch. Unter Windows übernimmt es die Sprache von Windows, oder Englisch, wenn Windows eine andere spricht. Auf dem Mac übernimmt es die erste der in macOS eingestellten bevorzugten Sprachen, die es spricht, oder Englisch, wenn es keine davon spricht. Das Untermenü Optionen, Sprache wechselt sie sofort, und Namplivi merkt sich Ihre Wahl.
 
 ### Ordner
 
-Optionen, Ordner… wählt den Modellordner, den Impulsantwortordner und den Ordner der Voreinstellungen. Standardmäßig sind das `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` und `Documents\Namplivi\Presets`. Ein Wechsel des Ordners verschiebt keine Datei.
+Optionen, Ordner… wählt den Modellordner, den Impulsantwortordner und den Ordner der Voreinstellungen. Standardmäßig sind das `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` und `Documents\Namplivi\Presets`; auf dem Mac dieselben Ordner unter `~/Documents/Namplivi`. Ein Wechsel des Ordners verschiebt keine Datei.
 
 ### Updates
 

@@ -4,20 +4,20 @@ Namplivi è una pedaliera per chitarra basata su Neural Amp Modeler. Si comanda 
 
 ## Prima di iniziare
 
-Namplivi richiede Windows 11 a 64 bit, su un processore che supporta le istruzioni AVX2, un driver ASIO e uno screen reader. Windows 10 dovrebbe funzionare, ma non è stato provato. Il programma di installazione si scarica dalla [pagina delle versioni](https://github.com/thyhellcat/namplivi/releases/latest).
+Namplivi richiede Windows 11 a 64 bit, su un processore che supporta le istruzioni AVX2, un driver ASIO e uno screen reader. Windows 10 dovrebbe funzionare, ma non è stato provato. Il programma di installazione si scarica dalla [pagina delle versioni](https://github.com/thyhellcat/namplivi/releases/latest). Su Mac, scarica dalla stessa pagina l'immagine disco Namplivi.dmg, trascina Namplivi nella cartella Applicazioni, poi aprilo una volta; il capitolo «Namplivi su Mac» dice cosa richiede.
 
 ## Il silenziamento di emergenza
 
 Un innesco, o un modello molto più forte del precedente, può uscire molto forte in una cuffia o negli altoparlanti.
 
-Ctrl+Maiusc+Spazio silenzia subito l'audio, senza dissolvenza, anche quando Namplivi non ha il focus. Il silenziamento vale per la scheda locale e per ogni istanza del plugin collegata all'applicazione.
+Ctrl+Maiusc+Spazio silenzia subito l'audio, senza dissolvenza, anche quando Namplivi non ha il focus. Il silenziamento vale per la scheda locale e per ogni istanza del plugin collegata all'applicazione. Su Mac, il silenziamento è <!-- mute-chord-mac -->.
 
 Una nuova pressione riporta l'audio. Per 1,5 secondi dopo l'ultima pressione, una pressione silenzia soltanto: la ripetizione del tasto non riporta l'audio per errore. Anche F5 riporta l'audio.
 
 ## Primo suono
 
 1. Avvia Namplivi.
-2. F4 apre la configurazione audio. Scegli il driver ASIO, il canale di ingresso della tua chitarra e il dispositivo di uscita, poi «Applica».
+2. F4 apre la configurazione audio. Scegli il driver ASIO (su Mac, il dispositivo di ingresso), il canale di ingresso della tua chitarra e il dispositivo di uscita, poi «Applica».
 3. Ctrl+B apre la finestra di dialogo «Aggiungi un blocco». Il tipo NAM è già scelto. Scegli «OK».
 4. Ctrl+M apre la finestra Esplora modelli NAM. Scegli un modello, poi «Carica».
 5. F5 avvia l'audio. Una nuova pressione di F5 lo arresta.
@@ -83,7 +83,7 @@ Alt+Freccia su e Alt+Freccia giù spostano l'elemento prima o dopo il suo vicino
 
 Canc elimina l'elemento selezionato, senza chiedere: Ctrl+Z lo ripristina. Il focus va all'elemento successivo, altrimenti al precedente, altrimenti al genitore.
 
-Ctrl+X taglia, Ctrl+C copia, Ctrl+V incolla, Ctrl+D duplica. Questi appunti sono quelli della catena, non quelli di Windows.
+Ctrl+X taglia, Ctrl+C copia, Ctrl+V incolla, Ctrl+D duplica. Questi appunti sono quelli della catena, non quelli del sistema.
 
 Un percorso non si sposta, non si elimina e non si copia da solo. Una sezione si incolla solo al primo livello.
 
@@ -289,7 +289,7 @@ Ogni impostazione si applica subito e viene conservata per la volta successiva. 
 
 ## Salvare e aprire una catena
 
-Ctrl+S salva la catena; la prima volta, Namplivi chiede dove. Ctrl+Maiusc+S la salva in un altro file. Ctrl+O apre una catena salvata. Ctrl+N svuota la catena. I file di catena hanno l'estensione `.namplivi` e vanno per impostazione predefinita in `Documents\Namplivi\Projects`.
+Ctrl+S salva la catena; la prima volta, Namplivi chiede dove. Ctrl+Maiusc+S la salva in un altro file. Ctrl+O apre una catena salvata. Ctrl+N svuota la catena. I file di catena hanno l'estensione `.namplivi` e vanno per impostazione predefinita in `Documents\Namplivi\Projects`, su Mac in `~/Documents/Namplivi/Projects`.
 
 Il file conserva la catena, i suoi nomi e le sue impostazioni, e la posizione dei modelli e delle risposte all'impulso, relativa alla cartella del file quando sono sullo stesso disco. Non contiene quei file: sposta la catena e i suoi file insieme, altrimenti non li trova più. Non conserva nemmeno la configurazione audio, che appartiene al computer. A ogni salvataggio, la versione precedente diventa un file `.bak`.
 
@@ -303,7 +303,7 @@ Un preset conserva il suono di un blocco: le sue impostazioni, e il suo modello 
 
 Un preset non contiene il suo modello né la sua risposta all'impulso, solo dove si trovano e la loro impronta. Se uno di essi è stato spostato o è cambiato, il resto del preset si applica, e Namplivi dice quale file è stato scartato.
 
-I preset vanno in `Documents\Namplivi\Presets`, una cartella per tipo di blocco. «Apri la cartella dei preset» la apre, per rinominare, eliminare o copiare i preset. Opzioni, Cartelle… ne sceglie un'altra.
+I preset vanno in `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` su Mac), una cartella per tipo di blocco. «Apri la cartella dei preset» la apre, per rinominare, eliminare o copiare i preset. Opzioni, Cartelle… ne sceglie un'altra.
 
 ## TONE3000
 
@@ -311,7 +311,7 @@ TONE3000 è un sito gratuito di modelli e di risposte all'impulso. Richiede un a
 
 ### Accedere
 
-«Accedi a TONE3000» apre il tuo browser; una volta effettuato l'accesso, ti riporta a Namplivi. Se non funziona, «Accedi con un codice» mostra un codice da digitare nella pagina di accesso di TONE3000: «Copia il codice» lo copia, «Apri la pagina di accesso» lo copia e apre la pagina. Namplivi conserva l'accesso in Gestione credenziali di Windows. TONE3000, Disconnetti da TONE3000 lo dimentica.
+«Accedi a TONE3000» apre il tuo browser; una volta effettuato l'accesso, ti riporta a Namplivi. Se non funziona, «Accedi con un codice» mostra un codice da digitare nella pagina di accesso di TONE3000: «Copia il codice» lo copia, «Apri la pagina di accesso» lo copia e apre la pagina. Namplivi conserva l'accesso in Gestione credenziali di Windows, o su Mac nel tuo portachiavi login. TONE3000, Disconnetti da TONE3000 lo dimentica.
 
 ### Cercare
 
@@ -332,7 +332,7 @@ I modelli vanno nella tua cartella dei modelli, le risposte all'impulso nella tu
 
 ## Il plugin in un software musicale
 
-Il programma di installazione mette il plugin VST3 nella cartella VST3 di Windows. Aggiungi l'effetto Namplivi su una traccia del tuo software musicale.
+Su Windows, il programma di installazione mette il plugin VST3 nella cartella VST3 di Windows. Su Mac, l'applicazione installa il plugin VST3 nella tua cartella VST3 a ogni avvio, se manca o è diverso dal suo, e porta con sé una Audio Unit versione 3, che macOS trova al suo interno: Logic e GarageBand caricano solo la Audio Unit. Aggiungi l'effetto Namplivi su una traccia del tuo software musicale.
 
 La finestra del plugin ha un pulsante «Modifica in Namplivi». Avvia l'applicazione se non è aperta, e le apre una scheda per quella traccia. La scheda porta il nome della traccia, seguito dal nome del software musicale se lo fornisce; se il software non dà un nome alla traccia, si chiama «Istanza 1», «Istanza 2». In questa scheda, costruisci la catena come nella scheda locale.
 
@@ -346,7 +346,7 @@ Nella scheda di una traccia, Ctrl+T apre lo stesso accordatore, che funziona nel
 
 Un'istanza che non è collegata a nessuna applicazione non ha silenziamento di emergenza: usa allora i comandi del tuo software musicale.
 
-L'applicazione e il plugin devono essere della stessa versione. Il programma di installazione li installa insieme.
+L'applicazione e il plugin devono essere della stessa versione. Su Windows, il programma di installazione li installa insieme; su Mac, l'applicazione aggiorna i suoi plugin all'avvio.
 
 ## Le impostazioni dell'applicazione
 
@@ -370,11 +370,11 @@ Ctrl+L apre il Misuratore numerico NAM del blocco NAM selezionato. «Misura due 
 
 ### Lingua
 
-Namplivi parla francese, giapponese, inglese, italiano, portoghese del Brasile, spagnolo e tedesco. Prende la lingua di Windows, o l'inglese se Windows ne parla un'altra. Il sottomenu Opzioni, Lingua la cambia subito, e Namplivi ricorda la tua scelta.
+Namplivi parla francese, giapponese, inglese, italiano, portoghese del Brasile, spagnolo e tedesco. Su Windows, prende la lingua di Windows, o l'inglese se Windows ne parla un'altra. Su Mac, prende la prima delle lingue preferite impostate in macOS che parla, o l'inglese se non ne parla nessuna. Il sottomenu Opzioni, Lingua la cambia subito, e Namplivi ricorda la tua scelta.
 
 ### Cartelle
 
-Opzioni, Cartelle… sceglie la cartella dei modelli, la cartella delle risposte all'impulso e la cartella dei preset. Per impostazione predefinita, sono `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` e `Documents\Namplivi\Presets`. Cambiare cartella non sposta alcun file.
+Opzioni, Cartelle… sceglie la cartella dei modelli, la cartella delle risposte all'impulso e la cartella dei preset. Per impostazione predefinita, sono `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` e `Documents\Namplivi\Presets`; su Mac, le stesse cartelle sotto `~/Documents/Namplivi`. Cambiare cartella non sposta alcun file.
 
 ### Aggiornamenti
 

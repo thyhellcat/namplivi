@@ -4,20 +4,20 @@ O Namplivi é uma pedaleira de guitarra construída sobre o Neural Amp Modeler. 
 
 ## Antes de começar
 
-O Namplivi requer o Windows 11 de 64 bits, em um processador compatível com as instruções AVX2, um driver ASIO e um leitor de tela. O Windows 10 deve funcionar, mas não foi testado. O instalador pode ser baixado na [página de versões](https://github.com/thyhellcat/namplivi/releases/latest).
+O Namplivi requer o Windows 11 de 64 bits, em um processador compatível com as instruções AVX2, um driver ASIO e um leitor de tela. O Windows 10 deve funcionar, mas não foi testado. O instalador pode ser baixado na [página de versões](https://github.com/thyhellcat/namplivi/releases/latest). No Mac, baixe na mesma página a imagem de disco Namplivi.dmg, arraste o Namplivi para a pasta Aplicativos e abra-o uma vez; o capítulo “O Namplivi no Mac” diz o que ele requer.
 
 ## O silenciamento de emergência
 
 Uma microfonia, ou um modelo muito mais alto que o anterior, pode sair muito alto em um fone de ouvido ou em caixas de som.
 
-Ctrl+Shift+Espaço silencia o som na hora, sem fade, mesmo quando o Namplivi não está com o foco. O silenciamento vale para a aba local e para cada instância do plugin vinculada ao aplicativo.
+Ctrl+Shift+Espaço silencia o som na hora, sem fade, mesmo quando o Namplivi não está com o foco. O silenciamento vale para a aba local e para cada instância do plugin vinculada ao aplicativo. No Mac, o silenciamento é <!-- mute-chord-mac -->.
 
 Pressionar de novo devolve o som. Durante 1,5 segundo após o último pressionamento, pressionar apenas silencia: a repetição da tecla não devolve o som por engano. F5 também devolve o som.
 
 ## Primeiro som
 
 1. Inicie o Namplivi.
-2. F4 abre a configuração de áudio. Escolha o driver ASIO, o canal de entrada da sua guitarra e o dispositivo de saída, depois “Aplicar”.
+2. F4 abre a configuração de áudio. Escolha o driver ASIO (no Mac, o dispositivo de entrada), o canal de entrada da sua guitarra e o dispositivo de saída, depois “Aplicar”.
 3. Ctrl+B abre a caixa de diálogo “Adicionar um bloco”. O tipo NAM já está escolhido. Escolha “OK”.
 4. Ctrl+M abre o navegador de modelos NAM. Escolha um modelo, depois “Carregar”.
 5. F5 inicia o som. Pressionar F5 de novo o interrompe.
@@ -83,7 +83,7 @@ Alt+Seta para cima e Alt+Seta para baixo movem o elemento para antes ou depois d
 
 Del exclui o elemento selecionado, sem perguntar: Ctrl+Z o devolve. O foco vai para o elemento seguinte, senão para o anterior, senão para o pai.
 
-Ctrl+X recorta, Ctrl+C copia, Ctrl+V cola, Ctrl+D duplica. Esta área de transferência é a da cadeia, não a do Windows.
+Ctrl+X recorta, Ctrl+C copia, Ctrl+V cola, Ctrl+D duplica. Esta área de transferência é a da cadeia, não a do sistema.
 
 Uma via não pode ser movida, excluída nem copiada sozinha. Uma seção só pode ser colada no primeiro nível.
 
@@ -289,7 +289,7 @@ Cada configuração é aplicada na hora e guardada para a próxima vez. Para aju
 
 ## Salvar e abrir uma cadeia
 
-Ctrl+S salva a cadeia; na primeira vez, o Namplivi pergunta onde. Ctrl+Shift+S a salva em outro arquivo. Ctrl+O abre uma cadeia salva. Ctrl+N esvazia a cadeia. Os arquivos de cadeia têm a extensão `.namplivi` e vão por padrão para `Documents\Namplivi\Projects`.
+Ctrl+S salva a cadeia; na primeira vez, o Namplivi pergunta onde. Ctrl+Shift+S a salva em outro arquivo. Ctrl+O abre uma cadeia salva. Ctrl+N esvazia a cadeia. Os arquivos de cadeia têm a extensão `.namplivi` e vão por padrão para `Documents\Namplivi\Projects`, no Mac para `~/Documents/Namplivi/Projects`.
 
 O arquivo guarda a cadeia, seus nomes e seus ajustes, e o local dos modelos e das respostas ao impulso, em relação à pasta do arquivo quando estão no mesmo disco. Ele não contém esses arquivos: mova a cadeia e seus arquivos juntos, senão ela não os encontra mais. Ele também não guarda a configuração de áudio, que pertence ao computador. A cada salvamento, a versão anterior se torna um arquivo `.bak`.
 
@@ -303,7 +303,7 @@ Uma predefinição guarda o som de um bloco: suas configurações, e seu modelo 
 
 Uma predefinição não contém seu modelo nem sua resposta ao impulso, só onde estão e sua impressão digital. Se um deles foi movido ou mudou, o resto da predefinição se aplica, e o Namplivi diz qual arquivo foi descartado.
 
-As predefinições vão para `Documents\Namplivi\Presets`, uma pasta por tipo de bloco. “Abrir a pasta de predefinições” a abre, para renomear, excluir ou copiar predefinições. Opções, Pastas… escolhe outra.
+As predefinições vão para `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` no Mac), uma pasta por tipo de bloco. “Abrir a pasta de predefinições” a abre, para renomear, excluir ou copiar predefinições. Opções, Pastas… escolhe outra.
 
 ## TONE3000
 
@@ -311,7 +311,7 @@ O TONE3000 é um site gratuito de modelos e respostas ao impulso. Ele exige uma 
 
 ### Entrar
 
-“Entrar no TONE3000” abre o seu navegador; depois de entrar, ele leva você de volta ao Namplivi. Se isso não funcionar, “Entrar com um código” mostra um código para digitar na página de acesso do TONE3000: “Copiar o código” o copia, “Abrir a página de acesso” o copia e abre a página. O Namplivi guarda o acesso no Gerenciador de Credenciais do Windows. TONE3000, Sair do TONE3000 o esquece.
+“Entrar no TONE3000” abre o seu navegador; depois de entrar, ele leva você de volta ao Namplivi. Se isso não funcionar, “Entrar com um código” mostra um código para digitar na página de acesso do TONE3000: “Copiar o código” o copia, “Abrir a página de acesso” o copia e abre a página. O Namplivi guarda o acesso no Gerenciador de Credenciais do Windows, ou no Mac nas suas chaves de início de sessão. TONE3000, Sair do TONE3000 o esquece.
 
 ### Pesquisar
 
@@ -332,7 +332,7 @@ Os modelos vão para a sua pasta de modelos, as respostas ao impulso para a sua 
 
 ## O plugin em um software de música
 
-O instalador coloca o plugin VST3 na pasta VST3 do Windows. Adicione o efeito Namplivi em uma faixa do seu software de música.
+No Windows, o instalador coloca o plugin VST3 na pasta VST3 do Windows. No Mac, o aplicativo instala o plugin VST3 na sua pasta VST3 cada vez que é iniciado, se ele faltar ou for diferente do seu, e traz uma Audio Unit versão 3, que o macOS encontra nele: o Logic e o GarageBand carregam apenas a Audio Unit. Adicione o efeito Namplivi em uma faixa do seu software de música.
 
 A janela do plugin tem um botão “Editar no Namplivi”. Ele inicia o aplicativo se ele não estiver aberto, e abre nele uma aba para essa faixa. A aba tem o nome da faixa, seguido do nome do software de música se ele o informar; se o software não der nome à faixa, ela se chama “Instância 1”, “Instância 2”. Nessa aba, você monta a cadeia como na aba local.
 
@@ -346,7 +346,7 @@ Na aba de uma faixa, Ctrl+T abre o mesmo afinador, que funciona no plugin: ele o
 
 Uma instância que não está vinculada a nenhum aplicativo não tem silenciamento de emergência: use então os comandos do seu software de música.
 
-O aplicativo e o plugin precisam ser da mesma versão. O instalador instala os dois juntos.
+O aplicativo e o plugin precisam ser da mesma versão. No Windows, o instalador instala os dois juntos; no Mac, o aplicativo atualiza seus plugins ao ser iniciado.
 
 ## Os ajustes do aplicativo
 
@@ -370,11 +370,11 @@ Ctrl+L abre o medidor numérico do bloco NAM selecionado. “Medir dois segundos
 
 ### Idioma
 
-O Namplivi fala alemão, inglês, espanhol, francês, italiano, japonês e português do Brasil. Ele usa o idioma do Windows, ou o inglês se o Windows usar outro. O submenu Opções, Idioma o muda na hora, e o Namplivi lembra sua escolha.
+O Namplivi fala alemão, inglês, espanhol, francês, italiano, japonês e português do Brasil. No Windows, ele usa o idioma do Windows, ou o inglês se o Windows usar outro. No Mac, ele usa o primeiro dos idiomas preferidos definidos no macOS que ele fala, ou o inglês se não falar nenhum deles. O submenu Opções, Idioma o muda na hora, e o Namplivi lembra sua escolha.
 
 ### Pastas
 
-Opções, Pastas… escolhe a pasta dos modelos, a pasta das respostas ao impulso e a pasta das predefinições. Por padrão, são `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` e `Documents\Namplivi\Presets`. Mudar de pasta não move nenhum arquivo.
+Opções, Pastas… escolhe a pasta dos modelos, a pasta das respostas ao impulso e a pasta das predefinições. Por padrão, são `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` e `Documents\Namplivi\Presets`; no Mac, as mesmas pastas em `~/Documents/Namplivi`. Mudar de pasta não move nenhum arquivo.
 
 ### Atualizações
 

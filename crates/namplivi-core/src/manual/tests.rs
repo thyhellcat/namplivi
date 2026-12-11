@@ -190,23 +190,28 @@ fn mac_chapters(source: &str) -> &str {
 
 #[test]
 fn the_mac_chapters_write_each_chord_as_the_application_writes_it_on_a_mac() {
+    use crate::commands::CommandId;
     let registry = Registry::standard(languages().len(), Platform::Mac);
-    let settings = registry
-        .get(crate::commands::CommandId::AudioSettings)
-        .chord
-        .expect("the settings' chord");
+    let chords = [CommandId::AudioSettings, CommandId::EmergencyMute]
+        .map(|id| registry.get(id).chord.expect("the command's chord"));
     for (code, source) in SOURCES {
         assert!(
             !mac_chapters(source).contains('+'),
             "{code}: a chord written by hand in the Mac's chapters"
         );
+        assert!(
+            source.contains(MAC_MUTE_CHORD),
+            "{code}: the mute's Mac chord"
+        );
         with_locale(code, || {
-            let written = escape(&settings.written(Platform::Mac));
-            for platform in [Platform::Windows, Platform::Mac] {
-                assert!(
-                    page(code, platform).contains(&written),
-                    "{code} {platform:?}: {written}"
-                );
+            for chord in chords {
+                let written = escape(&chord.written(Platform::Mac));
+                for platform in [Platform::Windows, Platform::Mac] {
+                    assert!(
+                        page(code, platform).contains(&written),
+                        "{code} {platform:?}: {written}"
+                    );
+                }
             }
         });
     }

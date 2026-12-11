@@ -4,20 +4,20 @@ Namplivi est un pédalier de guitare construit sur Neural Amp Modeler. Il se pil
 
 ## Avant de commencer
 
-Namplivi demande Windows 11 en 64 bits, sur un processeur qui gère les instructions AVX2, un pilote ASIO et un lecteur d'écran. Windows 10 devrait marcher, mais n'a pas été essayé. L'installeur se télécharge sur la [page des versions](https://github.com/thyhellcat/namplivi/releases/latest).
+Namplivi demande Windows 11 en 64 bits, sur un processeur qui gère les instructions AVX2, un pilote ASIO et un lecteur d'écran. Windows 10 devrait marcher, mais n'a pas été essayé. L'installeur se télécharge sur la [page des versions](https://github.com/thyhellcat/namplivi/releases/latest). Sur Mac, téléchargez sur la même page l'image disque Namplivi.dmg, glissez Namplivi dans le dossier Applications, puis lancez-le une fois ; le chapitre « Namplivi sur Mac » dit ce qu'il demande.
 
 ## La coupure d'urgence
 
 Un larsen, ou un modèle bien plus fort que le précédent, peut sortir très fort dans un casque ou des enceintes.
 
-Ctrl+Maj+Espace coupe le son tout de suite, sans fondu, même quand Namplivi n'a pas le focus. La coupure vaut pour l'onglet local et pour chaque instance du plugin reliée à l'application.
+Ctrl+Maj+Espace coupe le son tout de suite, sans fondu, même quand Namplivi n'a pas le focus. La coupure vaut pour l'onglet local et pour chaque instance du plugin reliée à l'application. Sur Mac, la coupure est <!-- mute-chord-mac -->.
 
 Un nouvel appui rend le son. Pendant 1,5 seconde après le dernier appui, un appui coupe seulement : la répétition de la touche ne rend pas le son par erreur. F5 rend aussi le son.
 
 ## Premier son
 
 1. Lancez Namplivi.
-2. F4 ouvre la configuration audio. Choisissez le pilote ASIO, le canal d'entrée de votre guitare et le périphérique de sortie, puis « Appliquer ».
+2. F4 ouvre la configuration audio. Choisissez le pilote ASIO (sur Mac, le périphérique d'entrée), le canal d'entrée de votre guitare et le périphérique de sortie, puis « Appliquer ».
 3. Ctrl+B ouvre le dialogue « Ajouter un bloc ». Le type NAM est déjà choisi. Choisissez « Valider ».
 4. Ctrl+M ouvre le navigateur de modèles NAM. Choisissez un modèle, puis « Charger ».
 5. F5 démarre le son. Un nouvel appui sur F5 l'arrête.
@@ -83,7 +83,7 @@ Alt+Haut et Alt+Bas déplacent l'élément avant ou après son voisin.
 
 Suppr supprime l'élément sélectionné, sans question : Ctrl+Z le rend. Le focus va à l'élément suivant, sinon au précédent, sinon au parent.
 
-Ctrl+X coupe, Ctrl+C copie, Ctrl+V colle, Ctrl+D duplique. Ce presse-papiers est celui de la chaîne, pas celui de Windows.
+Ctrl+X coupe, Ctrl+C copie, Ctrl+V colle, Ctrl+D duplique. Ce presse-papiers est celui de la chaîne, pas celui du système.
 
 Une voie ne se déplace, ne se supprime ni ne se copie seule. Une section ne se colle qu'au premier niveau.
 
@@ -289,7 +289,7 @@ Chaque réglage s'applique aussitôt et est gardé pour la fois suivante. Pour r
 
 ## Enregistrer et ouvrir une chaîne
 
-Ctrl+S enregistre la chaîne ; la première fois, Namplivi demande où. Ctrl+Maj+S l'enregistre dans un autre fichier. Ctrl+O ouvre une chaîne enregistrée. Ctrl+N vide la chaîne. Les fichiers de chaîne portent l'extension `.namplivi` et vont par défaut dans `Documents\Namplivi\Projects`.
+Ctrl+S enregistre la chaîne ; la première fois, Namplivi demande où. Ctrl+Maj+S l'enregistre dans un autre fichier. Ctrl+O ouvre une chaîne enregistrée. Ctrl+N vide la chaîne. Les fichiers de chaîne portent l'extension `.namplivi` et vont par défaut dans `Documents\Namplivi\Projects`, sur Mac `~/Documents/Namplivi/Projects`.
 
 Le fichier garde la chaîne, ses noms et ses réglages, et l'emplacement des modèles et des réponses impulsionnelles, par rapport au dossier du fichier quand ils sont sur le même disque. Il ne contient pas ces fichiers : déplacez la chaîne et ses fichiers ensemble, sinon elle ne les trouve plus. Il ne garde pas non plus la configuration audio, qui appartient à l'ordinateur. À chaque enregistrement, la version précédente devient un fichier `.bak`.
 
@@ -303,7 +303,7 @@ Un préréglage garde le son d'un bloc : ses réglages, et son modèle ou sa ré
 
 Un préréglage ne contient pas son modèle ni sa réponse impulsionnelle, seulement leur emplacement et leur empreinte. Si l'un d'eux a été déplacé ou a changé, le reste du préréglage s'applique, et Namplivi dit quel fichier a été écarté.
 
-Les préréglages vont dans `Documents\Namplivi\Presets`, un dossier par type de bloc. « Ouvrir le dossier des préréglages » l'ouvre, pour renommer, supprimer ou copier des préréglages. Options, Dossiers… en choisit un autre.
+Les préréglages vont dans `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` sur Mac), un dossier par type de bloc. « Ouvrir le dossier des préréglages » l'ouvre, pour renommer, supprimer ou copier des préréglages. Options, Dossiers… en choisit un autre.
 
 ## TONE3000
 
@@ -311,7 +311,7 @@ TONE3000 est un site gratuit de modèles et de réponses impulsionnelles. Il dem
 
 ### Se connecter
 
-« Se connecter à TONE3000 » ouvre votre navigateur ; une fois connecté, il vous renvoie à Namplivi. Si cela ne marche pas, « Se connecter par un code » affiche un code à taper sur la page de connexion de TONE3000 : « Copier le code » le copie, « Ouvrir la page de connexion » le copie et ouvre la page. Namplivi garde la connexion dans le gestionnaire d'identifiants de Windows. TONE3000, Se déconnecter de TONE3000 l'oublie.
+« Se connecter à TONE3000 » ouvre votre navigateur ; une fois connecté, il vous renvoie à Namplivi. Si cela ne marche pas, « Se connecter par un code » affiche un code à taper sur la page de connexion de TONE3000 : « Copier le code » le copie, « Ouvrir la page de connexion » le copie et ouvre la page. Namplivi garde la connexion dans le gestionnaire d'identifiants de Windows, ou sur Mac dans votre trousseau de session. TONE3000, Se déconnecter de TONE3000 l'oublie.
 
 ### Chercher
 
@@ -332,7 +332,7 @@ Les modèles vont dans votre dossier des modèles, les réponses impulsionnelles
 
 ## Le plugin dans un logiciel de musique
 
-L'installeur met le plugin VST3 dans le dossier VST3 de Windows. Ajoutez l'effet Namplivi sur une piste de votre logiciel de musique.
+Sous Windows, l'installeur met le plugin VST3 dans le dossier VST3 de Windows. Sur Mac, l'application installe le plugin VST3 dans votre dossier VST3 à chaque démarrage, s'il manque ou diffère du sien, et porte une Audio Unit version 3, que macOS trouve en elle : Logic et GarageBand ne chargent que l'Audio Unit. Ajoutez l'effet Namplivi sur une piste de votre logiciel de musique.
 
 La fenêtre du plugin a un bouton « Éditer dans Namplivi ». Il lance l'application si elle n'est pas ouverte, et lui ouvre un onglet pour cette piste. L'onglet porte le nom de la piste, suivi du nom du logiciel de musique s'il le donne ; si le logiciel ne nomme pas la piste, il s'appelle « Instance 1 », « Instance 2 ». Dans cet onglet, vous construisez la chaîne comme dans l'onglet local.
 
@@ -346,7 +346,7 @@ Dans l'onglet d'une piste, Ctrl+T ouvre le même accordeur, qui tourne dans le p
 
 Une instance qui n'est reliée à aucune application n'a pas de coupure d'urgence : servez-vous alors des commandes de votre logiciel de musique.
 
-L'application et le plugin doivent être de la même version. L'installeur met en place les deux ensemble.
+L'application et le plugin doivent être de la même version. Sous Windows, l'installeur met en place les deux ensemble ; sur Mac, l'application met ses plugins à jour à son démarrage.
 
 ## Les réglages de l'application
 
@@ -370,11 +370,11 @@ Ctrl+L ouvre le relevé numérique du bloc NAM sélectionné. « Relever deux se
 
 ### Langue
 
-Namplivi parle allemand, anglais, espagnol, français, italien, japonais et portugais du Brésil. Il prend la langue de Windows, ou l'anglais si Windows en parle une autre. Le sous-menu Options, Langue en change tout de suite, et Namplivi retient votre choix.
+Namplivi parle allemand, anglais, espagnol, français, italien, japonais et portugais du Brésil. Sous Windows, il prend la langue de Windows, ou l'anglais si Windows en parle une autre. Sur Mac, il prend la première des langues préférées réglées dans macOS qu'il parle, ou l'anglais s'il n'en parle aucune. Le sous-menu Options, Langue en change tout de suite, et Namplivi retient votre choix.
 
 ### Dossiers
 
-Options, Dossiers… choisit le dossier des modèles, le dossier des réponses impulsionnelles et le dossier des préréglages. Par défaut, ce sont `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` et `Documents\Namplivi\Presets`. Changer de dossier ne déplace aucun fichier.
+Options, Dossiers… choisit le dossier des modèles, le dossier des réponses impulsionnelles et le dossier des préréglages. Par défaut, ce sont `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` et `Documents\Namplivi\Presets` ; sur Mac, les mêmes dossiers sous `~/Documents/Namplivi`. Changer de dossier ne déplace aucun fichier.
 
 ### Mises à jour
 

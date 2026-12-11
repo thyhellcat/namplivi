@@ -4,20 +4,20 @@ Namplivi is a guitar pedalboard built on Neural Amp Modeler. You control it enti
 
 ## Before you start
 
-Namplivi requires 64-bit Windows 11, on a processor that supports AVX2 instructions, an ASIO driver and a screen reader. Windows 10 should work, but has not been tried. You can download the installer from the [releases page](https://github.com/thyhellcat/namplivi/releases/latest).
+Namplivi requires 64-bit Windows 11, on a processor that supports AVX2 instructions, an ASIO driver and a screen reader. Windows 10 should work, but has not been tried. You can download the installer from the [releases page](https://github.com/thyhellcat/namplivi/releases/latest). On a Mac, download the disk image Namplivi.dmg from the same page, drag Namplivi into the Applications folder, then launch it once; the chapter “Namplivi on a Mac” says what it requires.
 
 ## The emergency mute
 
 Feedback, or a model much louder than the previous one, can come out very loud in headphones or speakers.
 
-Ctrl+Shift+Space cuts the sound at once, with no fade, even when Namplivi does not have the focus. The mute applies to the local tab and to every plugin instance linked to the application.
+Ctrl+Shift+Space cuts the sound at once, with no fade, even when Namplivi does not have the focus. The mute applies to the local tab and to every plugin instance linked to the application. On a Mac, the mute is <!-- mute-chord-mac -->.
 
 Pressing it again brings the sound back. For 1.5 seconds after the last press, a press only cuts: key repeat does not bring the sound back by mistake. F5 also brings the sound back.
 
 ## First sound
 
 1. Start Namplivi.
-2. F4 opens the audio configuration. Choose the ASIO driver, the input channel of your guitar and the output device, then “Apply”.
+2. F4 opens the audio configuration. Choose the ASIO driver (on a Mac, the input device), the input channel of your guitar and the output device, then “Apply”.
 3. Ctrl+B opens the “Add a block” dialog. The NAM type is already chosen. Choose “OK”.
 4. Ctrl+M opens the NAM model browser. Choose a model, then “Load”.
 5. F5 starts the sound. Pressing F5 again stops it.
@@ -83,7 +83,7 @@ Alt+Up and Alt+Down move the element before or after its neighbor.
 
 Delete deletes the selected element, without asking: Ctrl+Z brings it back. The focus goes to the next element, otherwise to the previous one, otherwise to the parent.
 
-Ctrl+X cuts, Ctrl+C copies, Ctrl+V pastes, Ctrl+D duplicates. This clipboard belongs to the chain, not to Windows.
+Ctrl+X cuts, Ctrl+C copies, Ctrl+V pastes, Ctrl+D duplicates. This clipboard belongs to the chain, not to the system.
 
 A lane cannot be moved, deleted or copied on its own. A section can only be pasted at the first level.
 
@@ -289,7 +289,7 @@ Each setting applies at once and is kept for the next time. To set the intonatio
 
 ## Saving and opening a chain
 
-Ctrl+S saves the chain; the first time, Namplivi asks where. Ctrl+Shift+S saves it to another file. Ctrl+O opens a saved chain. Ctrl+N empties the chain. Chain files have the `.namplivi` extension and go by default to `Documents\Namplivi\Projects`.
+Ctrl+S saves the chain; the first time, Namplivi asks where. Ctrl+Shift+S saves it to another file. Ctrl+O opens a saved chain. Ctrl+N empties the chain. Chain files have the `.namplivi` extension and go by default to `Documents\Namplivi\Projects`, on a Mac `~/Documents/Namplivi/Projects`.
 
 The file keeps the chain, its names and its settings, and the location of the models and impulse responses, relative to the file's folder when they are on the same drive. It does not contain these files: move the chain and its files together, otherwise it no longer finds them. It does not keep the audio configuration either, which belongs to the computer. At each save, the previous version becomes a `.bak` file.
 
@@ -303,7 +303,7 @@ A preset keeps the sound of one block: its settings, and its model or its impuls
 
 A preset does not contain its model or its impulse response, only where they are and their fingerprint. If one of them has moved or changed, the rest of the preset applies, and Namplivi says which file was set aside.
 
-Presets go to `Documents\Namplivi\Presets`, one folder per type of block. “Open presets folder” opens it, to rename, delete or copy presets. Options, Folders… chooses another folder.
+Presets go to `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` on a Mac), one folder per type of block. “Open presets folder” opens it, to rename, delete or copy presets. Options, Folders… chooses another folder.
 
 ## TONE3000
 
@@ -311,7 +311,7 @@ TONE3000 is a free website of models and impulse responses. It requires an accou
 
 ### Sign in
 
-“Sign in to TONE3000” opens your browser; once you are signed in, it sends you back to Namplivi. If that does not work, “Sign in with a code” shows a code to type on TONE3000's sign-in page: “Copy the code” copies it, “Open the sign-in page” copies it and opens the page. Namplivi keeps the sign-in in the Windows Credential Manager. TONE3000, Sign out of TONE3000 forgets it.
+“Sign in to TONE3000” opens your browser; once you are signed in, it sends you back to Namplivi. If that does not work, “Sign in with a code” shows a code to type on TONE3000's sign-in page: “Copy the code” copies it, “Open the sign-in page” copies it and opens the page. Namplivi keeps the sign-in in the Windows Credential Manager, or on a Mac in your login keychain. TONE3000, Sign out of TONE3000 forgets it.
 
 ### Search
 
@@ -332,7 +332,7 @@ Models go to your models folder, impulse responses to your impulse responses fol
 
 ## The plugin in music software
 
-The installer puts the VST3 plugin in the Windows VST3 folder. Add the Namplivi effect to a track in your music software.
+On Windows, the installer puts the VST3 plugin in the Windows VST3 folder. On a Mac, the application installs the VST3 plugin in your VST3 folder each time it starts, if it is missing or differs from its own, and carries an Audio Unit version 3, which macOS finds in it: Logic and GarageBand load only the Audio Unit. Add the Namplivi effect to a track in your music software.
 
 The plugin window has an “Edit in Namplivi” button. It starts the application if it is not open, and opens a tab in it for this track. The tab bears the track's name, followed by the name of the music software if it gives one; if the software does not name the track, the tab is called “Instance 1”, “Instance 2”. In this tab, you build the chain as in the local tab.
 
@@ -346,7 +346,7 @@ In a track's tab, Ctrl+T opens the same tuner, which runs in the plugin: it list
 
 An instance that is linked to no application has no emergency mute: use the commands of your music software instead.
 
-The application and the plugin must be the same version. The installer sets up both together.
+The application and the plugin must be the same version. On Windows, the installer sets up both together; on a Mac, the application brings its plugins up to date when it starts.
 
 ## Application settings
 
@@ -370,11 +370,11 @@ Ctrl+L opens the numeric meter of the selected NAM block. “Measure two seconds
 
 ### Language
 
-Namplivi speaks German, English, Spanish, French, Italian, Japanese and Brazilian Portuguese. It takes the language of Windows, or English if Windows uses another one. The Options, Language submenu changes it at once, and Namplivi remembers your choice.
+Namplivi speaks German, English, Spanish, French, Italian, Japanese and Brazilian Portuguese. On Windows, it takes the language of Windows, or English if Windows uses another one. On a Mac, it takes the first of the preferred languages set in macOS that it speaks, or English if it speaks none of them. The Options, Language submenu changes it at once, and Namplivi remembers your choice.
 
 ### Folders
 
-Options, Folders… chooses the models folder, the impulse responses folder and the presets folder. By default, they are `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` and `Documents\Namplivi\Presets`. Changing folders moves no file.
+Options, Folders… chooses the models folder, the impulse responses folder and the presets folder. By default, they are `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` and `Documents\Namplivi\Presets`; on a Mac, the same folders under `~/Documents/Namplivi`. Changing folders moves no file.
 
 ### Updates
 

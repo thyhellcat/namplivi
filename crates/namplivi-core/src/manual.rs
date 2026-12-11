@@ -20,6 +20,10 @@ const MAC_SHORTCUTS: &str = "<!-- shortcuts-mac -->";
 /// from the registry, as the application writes it on a Mac.
 const MAC_SETTINGS_CHORD: &str = "<!-- settings-chord-mac -->";
 
+/// Where the emergency mute's chapter names its chord on a Mac, which takes Control rather than
+/// Command: written from the registry, as the application writes it on a Mac.
+const MAC_MUTE_CHORD: &str = "<!-- mute-chord-mac -->";
+
 /// Each language's source, by the code `text::languages` gives it.
 const SOURCES: [(&str, &str); 7] = [
     ("en", include_str!("../manual/en.md")),
@@ -100,8 +104,7 @@ pub fn page(code: &str, platform: Platform) -> String {
 }
 
 /// The Markdown of `source` as HTML, written to `html`. Only what the manuals use: headings,
-/// paragraphs, lists, links, inline code, emphasis, the shortcuts' places and the Mac's settings
-/// chord.
+/// paragraphs, lists, links, inline code, emphasis, the shortcuts' places and the Mac's chords.
 fn body(source: &str, platform: Platform, html: &mut String) {
     for event in Parser::new_ext(source, Options::empty()) {
         match event {
@@ -140,7 +143,10 @@ fn body(source: &str, platform: Platform, html: &mut String) {
             Event::Html(block) if block.trim() == SHORTCUTS => shortcuts(platform, html),
             Event::Html(block) if block.trim() == MAC_SHORTCUTS => shortcuts(Platform::Mac, html),
             Event::InlineHtml(mark) if mark.trim() == MAC_SETTINGS_CHORD => {
-                html.push_str(&escape(&mac_settings_chord()));
+                html.push_str(&escape(&mac_chord(CommandId::AudioSettings)));
+            }
+            Event::InlineHtml(mark) if mark.trim() == MAC_MUTE_CHORD => {
+                html.push_str(&escape(&mac_chord(CommandId::EmergencyMute)));
             }
             other => panic!("the manual uses {other:?}, which it does not write"),
         }
@@ -211,12 +217,12 @@ fn shortcuts(platform: Platform, html: &mut String) {
     }
 }
 
-/// The chord of the audio configuration on a Mac, in the interface's language.
-fn mac_settings_chord() -> String {
+/// The chord of `command` on a Mac, in the interface's language.
+fn mac_chord(command: CommandId) -> String {
     Registry::standard(languages().len(), Platform::Mac)
-        .get(CommandId::AudioSettings)
+        .get(command)
         .chord
-        .expect("the audio configuration has a chord")
+        .expect("a command the manual names by its Mac chord has one")
         .written(Platform::Mac)
 }
 
