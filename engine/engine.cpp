@@ -450,6 +450,8 @@ struct Engine : juce::AudioIODeviceCallback {
     // The device the input comes from: the open device's own name, unless the system opens an
     // input device apart from the output one (Core Audio). Under control.
     juce::String inputName;
+    // The open device as the system has it now, against what it was at the open. Under control.
+    std::optional<npl::SetupWatch> setupWatch;
     // One producer/control, one consumer/audio. Three plans maximum. No audio
     // ownership operations: only raw pointer transfers; destruction on control.
     std::atomic<Plan*> pending{nullptr}, retired{nullptr};
@@ -551,6 +553,7 @@ struct Engine : juce::AudioIODeviceCallback {
         meter.cancelCurrent(reason);
         muted=true; running=false;
         if(device) { std::lock_guard drivers(asioDrivers);device->stop(); device->close(); device.reset(); }
+        setupWatch.reset();
         dropSeparate();
         meterView(); // Audio joined: retain the same-ID terminal snapshot before retiring plans.
         type.reset(); // No more callbacks: active and both slots belong to control.
@@ -849,7 +852,7 @@ void reopen(Engine& e) {
     const auto ins=e.device->getActiveInputChannels(),outs=e.device->getActiveOutputChannels();
     const int played=e.effective,preferred=e.preferredAtOpen;
     std::lock_guard drivers(asioDrivers);
-    e.running=false;e.device->stop();e.device->close();e.device.reset();
+    e.running=false;e.device->stop();e.device->close();e.device.reset();e.setupWatch.reset();
     e.device.reset(e.type->createDevice(name,e.inputName.isEmpty() ? name : e.inputName));
     if(!e.device) {e.lose(npl::tr("The device could not be created."));return;}
     if(const auto failure=load(*e.device);failure.isNotEmpty()) {e.lose(failure.toStdString());return;}
@@ -857,6 +860,7 @@ void reopen(Engine& e) {
     const int frames=now!=preferred || !e.device->getAvailableBufferSizes().contains(played) ? now : played;
     const auto failure=e.device->open(ins,outs,e.device->getCurrentSampleRate(),frames);
     if(failure.isNotEmpty()) {e.lose(failure.toStdString());return;}
+    e.setupWatch.emplace(name,e.inputName.isEmpty() ? name : e.inputName);
     e.preferredAtOpen=e.device->getDefaultBufferSize();
     e.follow(*e.device);
     if(!e.running)return;
@@ -1323,7 +1327,13 @@ NAMPLIVI_API int32_t namplivi_error_reason(char* out,uint32_t cap,uint32_t* need
     } catch(...) {return NAMPLIVI_ERROR;}
 }
 NAMPLIVI_API int32_t namplivi_create(uint64_t* handle) { return guard([&] { require(handle,npl::tr("Handle pointer missing."));
-#if !defined(NAMPLIVI_EMBEDDED) || !NAMPLIVI_EMBEDDED
+    // macOS: no message manager. JUCE's delivers its messages on the main thread's run loop, whatever
+    // thread created it, and there its Core Audio device type rescans its list on each device change
+    // while the engine's thread reads, uses or destroys the same type: both threads then crash in
+    // scanForDevices (measured). Without it JUCE drops these messages: the engine reads the list on
+    // its own thread when it lists or opens the devices, and follows a change of rate or period, and
+    // a loss, itself (SetupWatch).
+#if (!defined(NAMPLIVI_EMBEDDED) || !NAMPLIVI_EMBEDDED) && !(defined(NAMPLIVI_COREAUDIO) && NAMPLIVI_COREAUDIO)
     static juce::ScopedJuceInitialiser_GUI runtime; // An embedding JUCE program initialises JUCE itself.
 #endif
     auto e=std::make_shared<Engine>(); std::lock_guard lock(enginesMutex);require(nextHandle!=0,npl::tr("Handles exhausted."));
@@ -1412,6 +1422,12 @@ NAMPLIVI_API int32_t namplivi_device_settle(uint64_t h) { return guard([&] {
     if(!e->device || !e->asio)return;
     // Reopened by the engine first, the device is closed, which stops JUCE's timer: the driver
     // keeps the settings it took.
+    if(e->setupWatch && e->running) {
+        const auto setup=e->setupWatch->check();
+        // JUCE stops its processing on a loss and tells nothing: the loss is the engine's to report.
+        if(setup==npl::SetupWatch::Setup::gone) {e->running=false;e->lose(npl::tr("The device stopped."));return;}
+        if(setup==npl::SetupWatch::Setup::changed) {reopen(*e);return;}
+    }
     if(reopened || resetPending(*e->device))reopen(*e);
 }); }
 NAMPLIVI_API int32_t namplivi_driver_panel(uint64_t h,const char* name,uint32_t length,uint32_t* reopened) { return guard([&] {
@@ -1523,6 +1539,7 @@ NAMPLIVI_API int32_t namplivi_open(uint64_t h,const char* data,uint32_t length) 
         e->outLeft=namplivi::outputSlot(physicalLeft,physicalRight);
         e->outRight=namplivi::outputSlot(physicalRight,physicalLeft);
         if(const auto output=json.find("output");output!=json.end() && !output->is_null())openSeparate(*e,output->get<std::string>());
+        e->setupWatch.emplace(driver,inputDevice);
         play(*e);
         require(e->device->isPlaying(),npl::tr("The device did not start."));
     } catch(...) { e->starting=false;e->stop();throw; }

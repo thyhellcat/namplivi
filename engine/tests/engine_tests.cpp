@@ -359,6 +359,9 @@ void deviceTest(const char* configPath,const char* planPath) {
 #include "convolution_tests.h"
 #include "room_level_tests.h"
 #include "tuner_contract_tests.h"
+#ifdef __APPLE__
+#include "core_audio_tests.h"
+#endif
 // A configuration names an ASIO driver, or on macOS Core Audio devices, and the list reads each
 // one. No device opens: the names are absent ones.
 void driverTests() {
@@ -528,6 +531,9 @@ int main(int argc,char** argv) {
     if(suite=="ir-length")irtest::longest(manifest);
     if(suite.empty() || suite=="drivers")driverTests();
     if(suite.empty() || suite=="drivers")concurrentListingTests();
+#ifdef __APPLE__
+    if(suite.empty() || suite=="drivers") {deviceListChangeTests();coreAudioRateChangeTests();coreAudioPeriodChangeTests();coreAudioLossTests();}
+#endif
     if(suite.empty() || suite=="block-size")blockSizeTests();
     if(suite.empty() || suite=="device-events")deviceEventTests();
     if(suite.empty() || suite=="drift") {driftControllerTests();sampleKindTests();separateOutputTests();wasapiListingTests();wasapiSeparateTests();}

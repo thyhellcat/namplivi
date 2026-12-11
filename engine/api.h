@@ -147,8 +147,12 @@ NAMPLIVI_API int32_t namplivi_device_state(uint64_t handle, char* out, uint32_t 
 // or JUCE reopened it by itself, reopens it with the rate and buffer size the driver has now,
 // counted as one restart (namplivi_device_state). JUCE's own reopening, which a reset pending here
 // forestalls, keeps the old size and asks the driver for the old rate; after it the engine plays
-// nothing until this call. Nothing to do otherwise. Call it on the thread that opens and closes
-// drivers and dispatches JUCE's messages, before and after dispatching them.
+// nothing until this call. On macOS, once Core Audio changed the rate of a device the engine
+// opened, or the period it plays at, reopens it with the device's rate, counted as one restart;
+// once the device is gone, takes it for lost (namplivi_device_state). Nothing to do otherwise.
+// Call it on the thread that opens and closes drivers: on Windows, which dispatches JUCE's
+// messages, before and after dispatching them; on macOS, where the engine has no JUCE message
+// loop, regularly, as the application does between jobs.
 NAMPLIVI_API int32_t namplivi_device_settle(uint64_t handle);
 // Additive ABI-1, feature ASIO: shows the named ASIO driver's own panel, in its modal loop, on the
 // calling thread: the thread that opens and closes drivers. On the driver the handle plays through,
