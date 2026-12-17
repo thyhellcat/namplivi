@@ -23,7 +23,8 @@ use crate::text::{fill, system_words, t};
 
 /// The extension of a preset file.
 pub const EXTENSION: &str = "namplivi-preset";
-/// The format this application writes, and the only one it reads.
+/// The format this application writes, and the only one it reads: no published version wrote
+/// another.
 pub const VERSION: i64 = 1;
 /// A larger file is refused before it is parsed: a preset holds one block.
 pub const MAX_BYTES: usize = 1024 * 1024;

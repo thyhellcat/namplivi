@@ -10,7 +10,7 @@
 //! and the plugin points them at its own copies.
 //!
 //! The plugin reads this layout in `plugin/state_package.h`; both change together, under a
-//! new format number.
+//! new format number, and both keep reading every earlier one.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};

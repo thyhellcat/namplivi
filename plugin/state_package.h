@@ -1,6 +1,7 @@
 #pragma once
 // The state package the application's core makes (crates/namplivi-core/src/state_package.rs, which
-// describes the layout). Both sides change together, under a new format number.
+// describes the layout). Both sides change together, under a new format number, and both keep reading
+// every earlier one.
 #include <juce_core/juce_core.h>
 #include <json.hpp>
 #include <cstdint>

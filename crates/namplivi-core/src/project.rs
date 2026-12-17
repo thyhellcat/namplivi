@@ -833,7 +833,7 @@ mod tests {
     }
 
     #[test]
-    fn every_version_but_the_current_one_is_refused() {
+    fn a_version_no_published_build_wrote_is_refused() {
         for version in [0, 1, 4, 7] {
             let file = edited("\"version\": 6", &format!("\"version\": {version}"));
             assert_eq!(parse(&file, &folder()), Err(ProjectError::UnknownVersion));
