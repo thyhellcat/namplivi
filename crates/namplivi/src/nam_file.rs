@@ -77,6 +77,7 @@ pub fn inspect_bytes(path: &str, bytes: &[u8]) -> Result<ModelInfo, String> {
         loudness_db: facts.loudness_db,
         input_level_dbu: facts.input_level_dbu,
         output_level_dbu: facts.output_level_dbu,
+        gear_type: facts.gear_type,
         sizes,
         submodel,
     })
@@ -113,7 +114,15 @@ fn declared(document: &Value, shared: Option<&Value>) -> Result<ModelSize, Strin
         loudness_db: declared_number("loudness")?,
         input_level_dbu: declared_number("input_level_dbu")?,
         output_level_dbu: declared_number("output_level_dbu")?,
+        gear_type: label(metadata, "gear_type").or_else(|| label(shared_metadata, "gear_type")),
     })
+}
+
+/// A label the file declares: none when absent, null, blank or not a text. Unlike the other
+/// texts, a malformed label does not refuse the file: it only says nothing of the model.
+fn label(value: Option<&Value>, key: &str) -> Option<String> {
+    let text = value?.get(key)?.as_str()?.trim();
+    (!text.is_empty() && text.chars().count() <= MAX_TEXT).then(|| text.to_string())
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -306,6 +315,52 @@ mod tests {
         assert_eq!(blank.name, None);
         assert_eq!(blank.loudness_db, None);
         assert_eq!(blank.author.as_deref(), Some("Ada"));
+    }
+
+    #[test]
+    fn the_gear_type_is_read_as_the_file_writes_it_and_unknown_when_it_says_none() {
+        let gear = |metadata: &str| {
+            inspect_bytes(
+                "x.nam",
+                format!(
+                    r#"{{"architecture":"Linear","version":"0.5.4","config":{{}},"weights":[],"metadata":{metadata}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap()
+            .gear_type
+        };
+        assert_eq!(gear(r#"{"gear_type":"pedal"}"#).as_deref(), Some("pedal"));
+        // A value outside NAM's list is kept as written.
+        assert_eq!(
+            gear(r#"{"gear_type":"full-rig"}"#).as_deref(),
+            Some("full-rig")
+        );
+        assert_eq!(gear(r#"{"gear_type":null}"#), None);
+        assert_eq!(gear(r#"{"gear_type":" "}"#), None);
+        assert_eq!(gear("{}"), None);
+        // A label that is not a text says nothing of the gear; the model stays playable.
+        assert_eq!(gear(r#"{"gear_type":3}"#), None);
+        assert_eq!(inspect(&fixture("fir.nam")).unwrap().gear_type, None);
+        // A container's size says its own, else the container's.
+        let container = inspect_bytes(
+            "x.nam",
+            br#"{"architecture":"SlimmableContainer","version":"0.7.0","weights":[],
+                "metadata":{"gear_type":"amp"},
+                "config":{"submodels":[
+                  {"max_value":0.5,"model":{"architecture":"Linear","version":"0.7.0",
+                    "config":{},"weights":[1],"metadata":{"gear_type":"pedal"}}},
+                  {"max_value":1.0,"model":{"architecture":"Linear","version":"0.7.0",
+                    "config":{},"weights":[1,2]}}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(container.sizes[0].gear_type.as_deref(), Some("pedal"));
+        assert_eq!(container.sizes[1].gear_type.as_deref(), Some("amp"));
+        assert_eq!(container.gear_type.as_deref(), Some("amp"));
+        assert_eq!(
+            container.at_size(0).unwrap().gear_type.as_deref(),
+            Some("pedal")
+        );
     }
 
     #[test]

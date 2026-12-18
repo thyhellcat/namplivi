@@ -85,7 +85,15 @@ function(namplivi_catalogue target)
   target_include_directories(${target} PUBLIC "${TEXT}")
 endfunction()
 
-add_library(NampliviEngine SHARED ${ENGINE}/engine.cpp ${NAMPLIVI_DEVICE_SOURCES}
+# The recording every model's loudness is measured on, built into the engine, and so into the plugin.
+set(NAMPLIVI_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/reference/guitar_di.cpp")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/reference")
+add_custom_command(OUTPUT "${NAMPLIVI_REFERENCE}"
+  COMMAND "${CMAKE_COMMAND}" "-DINPUT=${ENGINE}/reference/guitar-di.wav" "-DOUTPUT=${NAMPLIVI_REFERENCE}"
+    -P "${ENGINE}/reference/embed.cmake"
+  DEPENDS "${ENGINE}/reference/guitar-di.wav" "${ENGINE}/reference/embed.cmake"
+  VERBATIM)
+add_library(NampliviEngine SHARED ${ENGINE}/engine.cpp ${ENGINE}/reference/recording.cpp "${NAMPLIVI_REFERENCE}" ${NAMPLIVI_DEVICE_SOURCES}
   ${ENGINE}/allocation.cpp ${ENGINE}/allocation_selftest.cpp ${NAM_SRC}
   ${ENGINE}/effects/noise_gate.cpp ${ENGINE}/effects/tone_stack.cpp ${ENGINE}/effects/ir.cpp
   ${ENGINE}/effects/compressor.cpp ${ENGINE}/effects/pedal_compressor.cpp ${ENGINE}/effects/reverb.cpp ${ENGINE}/effects/delay.cpp
@@ -138,6 +146,11 @@ target_include_directories(engine_tests PRIVATE ${ENGINE} ${CORE}/Dependencies/n
 target_compile_options(engine_tests PRIVATE ${NAMPLIVI_CXX_OPTIONS})
 # The room level tests play through two of NAM Core's example models, trained amplifiers.
 target_compile_definitions(engine_tests PRIVATE NAMPLIVI_TEST_HOOKS=1 NAMPLIVI_CORE_MODELS="${CORE}/example_models")
+# The normalization tests play real guitar notes, which stay in the workshop: a public clone runs
+# without them.
+if(EXISTS "${ROOT}/fixtures/tuner/idmt-smt-guitar")
+  target_compile_definitions(engine_tests PRIVATE NAMPLIVI_GUITAR_RECORDINGS="${ROOT}/fixtures/tuner/idmt-smt-guitar")
+endif()
 target_link_libraries(engine_tests PRIVATE NampliviEngineTests)
 if(APPLE)
   target_sources(engine_tests PRIVATE ${ENGINE_TESTS}/core_audio_system.cpp)

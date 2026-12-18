@@ -127,11 +127,11 @@ Un modelo que no declara su frecuencia pide su permiso antes de cargarse a 48 kH
 
 El ajuste «Modo de salida NAM» de un bloque NAM tiene dos valores. Sin normalizar reproduce el modelo al nivel en que se grabó. Normalizado lleva su volumen percibido a un nivel común, para comparar los modelos.
 
-Cuando usted carga un modelo, el bloque pasa a Normalizado si el modelo lo permite, salvo si eligió Sin normalizar a mano en ese bloque. Normalizado no está disponible cuando el bloque no tiene modelo, cuando el modelo no declara su volumen percibido, o cuando la corrección superaría 60 dB.
+Cuando usted carga un modelo, el bloque empieza en Sin normalizar si el archivo del modelo dice que es un pedal, y en Normalizado en los demás casos. Una vez que usted elige Sin normalizar o Normalizado a mano en ese bloque, conserva ese modo con cualquier modelo que cargue después. Normalizado funciona incluso con un modelo que no declara su volumen percibido: Namplivi lo mide reproduciendo una grabación de guitarra a través del modelo. No está disponible cuando el bloque no tiene modelo, cuando la medición falla, o cuando la corrección superaría 60 dB.
 
 ### Un pedal antes del amplificador
 
-Si coloca un modelo de pedal antes de un modelo de amplificador, pase el bloque del pedal a Sin normalizar. En Normalizado, su nivel de salida cambia, y el amplificador ya no recibe la señal como la daría el pedal real.
+Un modelo de pedal empieza por sí solo en Sin normalizar: en Normalizado, su nivel de salida cambiaría, y el amplificador que lo sigue ya no recibiría la señal como la daría el pedal real. No todos los archivos dicen qué equipo capturan: si un pedal empieza en Normalizado, pase su bloque a Sin normalizar. Los detalles del explorador de modelos dan el tipo de equipo.
 
 ## Las respuestas al impulso
 

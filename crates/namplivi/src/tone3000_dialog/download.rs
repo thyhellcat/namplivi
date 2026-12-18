@@ -19,7 +19,7 @@ use namplivi_core::folders::UserFolders;
 use namplivi_core::log::LogKind;
 use namplivi_core::text::{fill, t};
 use namplivi_core::tone3000::download::{
-    Files, Model, Summary, ToneFolder, button_text, downloaded_text, on_disk, progress_text,
+    Files, Model, Step, Summary, ToneFolder, button_text, downloaded_text, on_disk, progress_text,
 };
 use namplivi_core::tone3000::tones::{Architecture, Tone};
 use namplivi_core::tone3000::{Error, Service};
@@ -28,6 +28,7 @@ use wxdragon::prelude::*;
 use super::check_list::{self, CheckList};
 use super::{Browse, Controls, Labels, Outcome, favorite_button_text, session_ended};
 use crate::app_log;
+use crate::engine::Loudness;
 
 /// The row of a tone in the list of tones: its row, and how much of it is on the disk.
 pub(super) fn row(
@@ -210,6 +211,8 @@ pub(super) struct Downloader {
     on: Rc<dyn Fn(&Outcome)>,
     base: String,
     folders: UserFolders,
+    /// Measures each model downloaded.
+    loudness: Loudness,
     opened: RefCell<Option<Opened>>,
     /// The number of the tone asked for last: the models of another one are dropped.
     opening: Cell<u64>,
@@ -231,6 +234,7 @@ impl Downloader {
         on: Rc<dyn Fn(&Outcome)>,
         base: &str,
         folders: UserFolders,
+        loudness: Loudness,
     ) -> Rc<Downloader> {
         let (sender, receiver) = channel();
         browse.borrow_mut().on_disk = on_disk_in(&folders);
@@ -242,6 +246,7 @@ impl Downloader {
             on,
             base: base.to_string(),
             folders,
+            loudness,
             opened: RefCell::new(None),
             opening: Cell::new(0),
             cancel: RefCell::new(None),
@@ -549,6 +554,7 @@ impl Downloader {
         self.view.progress.show(true);
         self.controls.panel.layout();
         let (base, sender) = (self.base.clone(), self.sender.clone());
+        let loudness = self.loudness.clone();
         let files = Files::of(&tone);
         std::thread::spawn(move || {
             let mut finish = Finish {
@@ -561,8 +567,15 @@ impl Downloader {
                 &tone,
                 &chosen,
                 &cancel,
-                |n, total| {
-                    let _ = sender.send(Message::Progress(files, n, total));
+                |step| match step {
+                    Step::Started(n, total) => {
+                        let _ = sender.send(Message::Progress(files, n, total));
+                    }
+                    Step::Finished(path) => {
+                        if files == Files::Models {
+                            loudness.measure_file(path);
+                        }
+                    }
                 },
             ));
         });

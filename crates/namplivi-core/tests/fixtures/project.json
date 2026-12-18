@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "board": {
     "roots": [
       {
@@ -7,7 +7,7 @@
         "kind": "block",
         "name": "Ampli \u00E9t\u00E9",
         "bypassed": false,
-        "rawOutputChosen": false,
+        "outputModeChosen": false,
         "children": [],
         "processor": "nam",
         "parameters": {
@@ -34,21 +34,21 @@
         "kind": "split",
         "name": "Parall\u00E8le",
         "bypassed": false,
-        "rawOutputChosen": false,
+        "outputModeChosen": false,
         "children": [
           {
             "id": "b68cda6a-c623-4cd5-9bdb-6a1990d24c2c",
             "kind": "lane",
             "name": "droite",
             "bypassed": true,
-            "rawOutputChosen": false,
+            "outputModeChosen": false,
             "children": [
               {
                 "id": "631e079a-8992-43de-aa20-25049ccad6b1",
                 "kind": "block",
                 "name": "amp",
                 "bypassed": true,
-                "rawOutputChosen": false,
+                "outputModeChosen": false,
                 "children": [],
                 "processor": "nam",
                 "parameters": {},
@@ -71,7 +71,7 @@
             "kind": "lane",
             "name": "gauche",
             "bypassed": false,
-            "rawOutputChosen": false,
+            "outputModeChosen": false,
             "children": [],
             "processor": "nam",
             "parameters": {},

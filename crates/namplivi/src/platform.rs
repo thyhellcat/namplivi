@@ -2369,6 +2369,25 @@ mod tests {
         unsafe extern "system" {
             fn GetModuleHandleW(name: *const u16) -> *mut std::ffi::c_void;
         }
+        // In a process of its own: the test that lists the devices through the engine loads every
+        // driver, and a DLL is loaded for the whole process.
+        const ALONE: &str = "NAMPLIVI_TEST_ASIO_ALONE";
+        if std::env::var_os(ALONE).is_none() {
+            let name =
+                "platform::tests::reading_this_machines_asio_drivers_loads_none_of_their_dlls";
+            let run = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([name, "--exact", "--nocapture"])
+                .env(ALONE, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&run.stdout);
+            let errors = String::from_utf8_lossy(&run.stderr);
+            assert!(
+                run.status.success() && said.contains("1 passed"),
+                "{said}{errors}"
+            );
+            return;
+        }
         let names = asio_drivers();
         let dlls = asio::driver_dlls();
         if dlls.is_empty() {

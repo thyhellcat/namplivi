@@ -1123,6 +1123,9 @@ Copyright (c) 2013-2025 Niels Lohmann
 --- Covers: AudioDSPTools, LICENSE ---
 Copyright (c) 2023 Steven Atkinson
 
+--- Covers: Neural Amp Modeler plugin, neural-amp-modeler-plugin/LICENSE ---
+Copyright (c) 2022 Steven Atkinson
+
 
 === Text 6: Apache License ===
                               Apache License
@@ -5794,9 +5797,9 @@ Licence texts: 3, 5, 40, 41
 
 === Component: Neural Amp Modeler plugin ===
 Licence: MIT
-The engine's tone stack is ported from the plugin's.
+The engine's tone stack is ported from the plugin's. The guitar recording the engine measures each model's loudness on is the plugin's REAPER/Guitar DI.wav, unchanged.
 In the engine, NampliviEngine.dll, and in the plugin, Namplivi.vst3.
-Licence texts: 42
+Licence texts: 5, 42
 
 
 === Component: TONE3000 plugin ===

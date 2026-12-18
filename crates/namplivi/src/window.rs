@@ -65,10 +65,9 @@ use crate::chain_outline::ChainTree;
 use crate::chain_tree::ChainTree;
 use crate::compact_row::CompactRow;
 use crate::engine::remote::{Incoming, Listener, Remote, RemoteEvent, RemoteWorker};
-use crate::engine::{self, Contract, DeviceEvent, Devices, Engine, Job, Reply, Worker};
+use crate::engine::{self, Contract, DeviceEvent, Devices, Engine, Job, Loudness, Reply, Worker};
 use crate::file_browser::{self, FileKind};
 use crate::journal_window::{self, JournalWindow};
-use crate::nam_file;
 use crate::nam_meter::{Action, MeterWindow};
 use crate::palette_dialog;
 use crate::parameter_pane::{PaneEvent, ParameterPane};
@@ -176,9 +175,10 @@ pub struct MainWindow {
     /// The agreements to try a model of unknown rate, for this session.
     consents: RefCell<Consents>,
     consents_path: Option<PathBuf>,
-    /// The reference loudness each model declares, by content hash, once read: whether its
-    /// block may play normalized.
-    loudness: RefCell<HashMap<String, Option<f64>>>,
+    /// Measures the loudness of the models listed, downloaded and played.
+    loudness: Loudness,
+    /// The blocks the user knows Normalized cannot correct, for each tab, the local one `None`.
+    told_uncorrected: RefCell<HashMap<Option<InstanceId>, namplivi_core::loudness::Told>>,
     /// The user's documents, where the user's folders are by default (`folders`).
     documents: PathBuf,
     /// The chords registered with the system; dropping them gives them back.
@@ -425,6 +425,8 @@ pub struct Startup {
     /// in; `None`: no data folder, they last this run only.
     pub consents: Consents,
     pub consents_path: Option<PathBuf>,
+    /// What measures the loudness of the models, with the measurements of the runs before.
+    pub loudness: Loudness,
     /// Where unsaved changes are kept when Namplivi leaves for an installation, and found again at
     /// the next start; `None`: no data folder, they are asked about as at any exit.
     pub rescue_path: Option<PathBuf>,
@@ -581,7 +583,8 @@ impl MainWindow {
             try_error: RefCell::new(String::new()),
             consents: RefCell::new(startup.consents),
             consents_path: startup.consents_path,
-            loudness: RefCell::new(HashMap::new()),
+            loudness: startup.loudness,
+            told_uncorrected: RefCell::default(),
             documents: startup.documents,
             system_chords: RefCell::new(None),
             key_watch: RefCell::new(None),
@@ -697,6 +700,7 @@ impl MainWindow {
             w.key_watch.borrow_mut().take();
             w.shut_down_audio();
             w.end_remote_previews();
+            w.loudness.close(SHUTDOWN_LIMIT);
             // No instance links to a window that goes; those linked go on playing what they have.
             w.listener.borrow_mut().take();
             w.remotes.borrow_mut().clear();
@@ -1219,7 +1223,8 @@ impl MainWindow {
         if let Some(engine) = self.engine.borrow().as_ref() {
             return Ok(engine.clone());
         }
-        let loaded = engine::dll_path().and_then(|path| Ok((Worker::load(path.clone())?, path)));
+        let loaded = engine::dll_path()
+            .and_then(|path| Ok((Worker::load(path.clone(), self.loudness.clone())?, path)));
         self.engine_missing.set(loaded.is_err());
         let (worker, path) = loaded?;
         let engine = worker.engine().clone();
@@ -1334,6 +1339,7 @@ impl MainWindow {
         loop {
             let reply = self.worker.borrow().as_ref().and_then(Worker::try_reply);
             let Some(reply) = reply else { break };
+            let started = matches!(reply, Reply::Started { .. });
             let waiting = self.transport.borrow().state() == State::Waiting;
             match &reply {
                 Reply::Device(event) => {
@@ -1377,6 +1383,9 @@ impl MainWindow {
             };
             if let Some(say) = say {
                 self.say(say);
+            }
+            if started {
+                self.say_uncorrected();
             }
         }
         let arrived = self
@@ -1620,16 +1629,20 @@ impl MainWindow {
                     worker.update_parameters(chain);
                 }
             }
+            self.say_uncorrected();
             return;
         }
         let outcome = if now.structure != plan.structure {
-            self.transport.borrow_mut().chain_changed()
+            Some(self.transport.borrow_mut().chain_changed())
         } else if now.parameters != plan.parameters {
-            self.transport.borrow_mut().parameters_changed()
+            Some(self.transport.borrow_mut().parameters_changed())
         } else {
-            return;
+            None
         };
-        self.follow(outcome);
+        if let Some(outcome) = outcome {
+            self.follow(outcome);
+        }
+        self.say_uncorrected();
     }
 
     /// Ctrl+M: the model browser for the selected block, then the sample-rate rule, then the
@@ -1696,6 +1709,7 @@ impl MainWindow {
                 block_file.as_deref(),
                 choices,
                 previewer,
+                self.loudness.clone(),
             )
         });
         if let Some(folder) = &chosen.folder_read {
@@ -1720,9 +1734,6 @@ impl MainWindow {
         }
         match admission {
             Admission::Admitted(asset) => {
-                self.loudness
-                    .borrow_mut()
-                    .insert(info.sha256.clone(), info.loudness_db);
                 let plan = engine::snapshot(&self.session.borrow().heard());
                 let file = std::path::Path::new(&asset.path)
                     .file_name()
@@ -1740,7 +1751,7 @@ impl MainWindow {
                 if self
                     .session
                     .borrow_mut()
-                    .set_model(id, asset, info.loudness_db)
+                    .set_model(id, asset, info.gear_type.as_deref())
                 {
                     self.show_chain();
                     self.announce(Announcement::ModelChosen, &text, Priority::Ordinary);
@@ -2142,49 +2153,59 @@ impl MainWindow {
         self.set_parameter(address, value);
     }
 
-    /// Whether setting `value` at `address` is Normalized without the model's reference
-    /// loudness it needs: then the reason is said, and nothing is set.
+    /// Says, once for each, why Normalized cannot correct the model of a block that asks for it:
+    /// the block plays Raw. A file only tried is not spoken of. Asked at each change too, since a
+    /// model chosen as it was tried already plays, and a mode may come back by an undo.
+    fn say_uncorrected(&self) {
+        let Some(found) = self.connection().map(|c| c.uncorrected()) else {
+            return;
+        };
+        let reasons = {
+            let session = self.session.borrow();
+            if session.preview().is_some() {
+                return;
+            }
+            self.told_uncorrected
+                .borrow_mut()
+                .entry(self.current_instance())
+                .or_default()
+                .news(found, session.chain())
+        };
+        for reason in reasons {
+            self.say_normalized_unavailable(&reason);
+        }
+    }
+
+    fn say_normalized_unavailable(&self, reason: &str) {
+        app_log::write(LogKind::Event, reason);
+        self.announce(
+            Announcement::NormalizedUnavailable,
+            reason,
+            Priority::Ordinary,
+        );
+    }
+
+    /// Whether setting `value` at `address` is Normalized on a block without a model, or on one
+    /// whose model plays and cannot be corrected: then the reason is said, and nothing is set.
     fn normalized_refused(&self, address: ParameterAddress, value: f64) -> bool {
         if address.id != parameters::OUTPUT_MODE || value != parameters::NORMALIZED {
             return false;
         }
-        let model = self
-            .session
-            .borrow()
-            .chain()
-            .node(address.node)
-            .and_then(|n| n.model.clone());
-        let loudness = model.map(|asset| self.model_loudness(&asset));
-        let Some(refusal) = parameters::normalization(loudness).refusal_text() else {
+        let refusal = {
+            let session = self.session.borrow();
+            let node = session.chain().node(address.node);
+            let has_model = node.is_some_and(|n| n.model.is_some());
+            parameters::normalized_refusal(has_model).or_else(|| {
+                let (node, found) = (node?, self.connection()?.uncorrected());
+                let block = found.into_iter().find(|block| block.is(node));
+                block.map(|block| block.reason)
+            })
+        };
+        let Some(refusal) = refusal else {
             return false;
         };
-        app_log::write(LogKind::Event, &refusal);
-        self.announce(
-            Announcement::NormalizedUnavailable,
-            &refusal,
-            Priority::Ordinary,
-        );
+        self.say_normalized_unavailable(&refusal);
         true
-    }
-
-    /// The reference loudness `asset` declares, read from its file the first time. A file that
-    /// cannot be read, or changed since it was chosen, gives none.
-    fn model_loudness(&self, asset: &namplivi_core::model::ModelAsset) -> Option<f64> {
-        if let Some(known) = self.loudness.borrow().get(&asset.sha256) {
-            return *known;
-        }
-        let loudness = match nam_file::inspect(std::path::Path::new(&asset.path)) {
-            Ok(info) if info.sha256 == asset.sha256 => info.loudness_db,
-            Ok(_) => None,
-            Err(error) => {
-                app_log::write(LogKind::Error, &format!("{}: {error}", asset.path));
-                None
-            }
-        };
-        self.loudness
-            .borrow_mut()
-            .insert(asset.sha256.clone(), loudness);
-        loudness
     }
 
     /// Greys, while a menu is open, what cannot act now, and enables every item again as the last

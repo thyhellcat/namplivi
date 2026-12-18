@@ -134,6 +134,7 @@ impl MainWindow {
                     choices,
                     search: self.tone3000_search.clone(),
                     folders,
+                    loudness: self.loudness.clone(),
                     keeper,
                 },
                 move |outcome| {

@@ -51,6 +51,7 @@ use namplivi_core::launch::{
     documents_folder, lacks_avx2, session_name,
 };
 use namplivi_core::log::LogKind;
+use namplivi_core::loudness::Measurements;
 use namplivi_core::model::Consents;
 use namplivi_core::settings::Settings;
 use namplivi_core::text;
@@ -170,6 +171,11 @@ fn main() {
                 })
             })
             .unwrap_or_default();
+        let (loudness, unread) =
+            Measurements::open(files.as_ref().map(|files| files.loudness.clone()));
+        if let Some(reason) = unread {
+            app_log::write(LogKind::Event, &format!("measured again: {reason}"));
+        }
         text::init(&language);
         app_log::write(
             LogKind::Event,
@@ -202,6 +208,7 @@ fn main() {
             detailed,
             consents,
             consents_path,
+            loudness: engine::Loudness::new(engine::dll_path(), loudness),
             rescue_path: files.as_ref().map(|files| files.rescue.clone()),
             fake_voice: command_line_fake_voice(&args),
             no_system_shortcut: command_line_no_system_shortcut(&args),

@@ -1,5 +1,5 @@
 //! The project file: the chain, in JSON. Namplivi writes one version of it, reads that one and
-//! the one before, and refuses every other. The audio configuration belongs to the machine, not
+//! those published before it, and refuses every other. The audio configuration belongs to the machine, not
 //! to a project.
 //!
 //! Reading validates the whole document before anything is returned: a damaged file never
@@ -17,9 +17,14 @@ use crate::parameters::{self, Parameters};
 use crate::text::{fill, system_words, t};
 
 /// The version this application writes.
-pub const VERSION: i64 = 6;
-/// The version before, which opens too: a NAM block had no `rawOutputChosen`.
-const PREVIOUS: i64 = 5;
+pub const VERSION: i64 = 7;
+/// The versions that open.
+const READ: [i64; 3] = [5, 6, VERSION];
+/// Whether the user chose the block's output mode, Raw or Normalized.
+pub(crate) const OUTPUT_MODE_CHOSEN: &str = "outputModeChosen";
+/// What stood there before: whether the user chose Raw. Normalized chosen by hand was not told from
+/// Normalized by default, so `false` says no more than that nothing is known to be chosen.
+pub(crate) const RAW_OUTPUT_CHOSEN: &str = "rawOutputChosen";
 /// The limits of a project file: a larger document is refused before it is parsed.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_NODES: usize = 4096;
@@ -31,7 +36,7 @@ const NODE_FIELDS: [&str; 10] = [
     "kind",
     "name",
     "bypassed",
-    "rawOutputChosen",
+    OUTPUT_MODE_CHOSEN,
     "children",
     "model",
     "processor",
@@ -40,7 +45,7 @@ const NODE_FIELDS: [&str; 10] = [
 ];
 /// The fields of [`NODE_FIELDS`] that [`written_block`] writes.
 pub(crate) const BLOCK_FIELDS: [&str; 5] = [
-    "rawOutputChosen",
+    OUTPUT_MODE_CHOSEN,
     "model",
     "processor",
     "parameters",
@@ -58,7 +63,7 @@ pub enum ProjectError {
     /// The file could not be read: the system's error in full, for the log.
     Read(String),
     TooLarge,
-    /// Any version but [`VERSION`] and the one before.
+    /// Any version but [`READ`]'s.
     UnknownVersion,
     /// Not a project, or a damaged one: what was wrong, for the log.
     Damaged(String),
@@ -211,7 +216,7 @@ pub fn parse(bytes: &[u8], folder: &Path) -> Result<Project, ProjectError> {
 pub(crate) fn from_value(root: &Value, folder: &Path) -> Result<Project, ProjectError> {
     let root = object(root, &["version", "board"])?;
     let version = integer(root, "version")?;
-    if version != VERSION && version != PREVIOUS {
+    if !READ.contains(&version) {
         return Err(ProjectError::UnknownVersion);
     }
     let board = object(&root["board"], &["roots"])?;
@@ -328,7 +333,8 @@ fn written_node(node: &Node, folder: Option<&Path>) -> Value {
 }
 
 /// What a block's sound depends on, as a project writes it and a preset too: its processor, its
-/// settings by stable identifier, its model and its impulse response, and whether Raw was chosen.
+/// settings by stable identifier, its model and its impulse response, and whether the user chose its
+/// output mode.
 pub(crate) fn written_block(node: &Node, folder: Option<&Path>) -> Map<String, Value> {
     let values: Map<String, Value> = node
         .parameters
@@ -354,7 +360,7 @@ pub(crate) fn written_block(node: &Node, folder: Option<&Path>) -> Map<String, V
         })
     });
     let mut map = Map::new();
-    map.insert("rawOutputChosen".into(), json!(node.raw_output_chosen));
+    map.insert(OUTPUT_MODE_CHOSEN.into(), json!(node.output_mode_chosen));
     map.insert("processor".into(), json!(node.processor.key()));
     map.insert("parameters".into(), Value::Object(values));
     map.insert("model".into(), json!(model));
@@ -511,12 +517,12 @@ fn node(
     depth: usize,
     count: &mut usize,
 ) -> Result<Node, ProjectError> {
-    let previous = version == PREVIOUS;
-    let fields: Vec<&str> = NODE_FIELDS
-        .into_iter()
-        .filter(|f| !previous || *f != "rawOutputChosen")
-        .collect();
-    let map = object(value, &fields)?;
+    let chosen = match version {
+        5 => None,
+        6 => Some(RAW_OUTPUT_CHOSEN),
+        _ => Some(OUTPUT_MODE_CHOSEN),
+    };
+    let map = object(value, &fields(&NODE_FIELDS, chosen))?;
     let id = identity(text(map, "id")?)?;
     let kind = match text(map, "kind")? {
         "block" => NodeKind::Block,
@@ -532,24 +538,35 @@ fn node(
         children: nodes(&map["children"], folder, version, depth + 1, count)?,
         ..Node::block("")
     };
-    read_block(map, &mut node, folder, !previous)?;
+    read_block(map, &mut node, folder, chosen)?;
     Ok(node)
 }
 
-/// Reads into `node` the fields [`written_block`] writes, `rawOutputChosen` only if `raw_output`:
-/// the processor first, since the settings a node holds follow it.
+/// `current`, the fields this version writes, as an earlier one had them: `chosen` stands for
+/// whether the user chose the output mode, `None` when it was not written.
+pub(crate) fn fields<'a>(current: &[&'a str], chosen: Option<&'a str>) -> Vec<&'a str> {
+    let others = current.iter().copied().filter(|f| *f != OUTPUT_MODE_CHOSEN);
+    others.chain(chosen).collect()
+}
+
+/// Reads into `node` the fields [`written_block`] writes, whether the output mode was chosen under
+/// the key `chosen`, not chosen without one: the processor first, since the settings a node holds
+/// follow it.
 pub(crate) fn read_block(
     map: &Map<String, Value>,
     node: &mut Node,
     folder: &Path,
-    raw_output: bool,
+    chosen: Option<&str>,
 ) -> Result<(), ProjectError> {
     let key = text(map, "processor")?;
     node.processor =
         Processor::from_key(key).ok_or_else(|| damaged(format!("unknown processor {key:?}")))?;
     node.model = optional(&map["model"], |v| model(v, folder))?;
     node.impulse_response = optional(&map["impulseResponse"], |v| impulse_response(v, folder))?;
-    node.raw_output_chosen = raw_output && boolean(map, "rawOutputChosen")?;
+    node.output_mode_chosen = match chosen {
+        Some(key) => boolean(map, key)?,
+        None => false,
+    };
     node.parameters = Parameters::default();
     let values = map["parameters"]
         .as_object()
@@ -682,7 +699,7 @@ fn normalized(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use crate::chain::{NodeId, NodeKind};
-    use crate::parameters;
+    use crate::session::{ParameterAddress, Session};
     use std::path::PathBuf;
 
     const PROJECT: &[u8] = include_bytes!("../tests/fixtures/project.json");
@@ -785,17 +802,55 @@ mod tests {
     }
 
     #[test]
-    fn a_project_of_the_previous_version_opens_without_a_raw_output_chosen() {
+    fn a_project_of_version_6_keeps_a_raw_chosen_by_hand_and_takes_no_other_mode_as_chosen() {
+        let older = |chosen: &str| {
+            let text = std::str::from_utf8(PROJECT)
+                .unwrap()
+                .replacen("\"version\": 7", "\"version\": 6", 1)
+                .replace("outputModeChosen", "rawOutputChosen")
+                .replacen(
+                    "\"rawOutputChosen\": false",
+                    &format!("\"rawOutputChosen\": {chosen}"),
+                    1,
+                );
+            parse(text.as_bytes(), &folder()).expect("the project opens")
+        };
+        // The block's mode in the file is Normalized: nothing says who chose it.
+        let project = older("false");
+        let amp = &project.chain.roots()[0];
+        assert_eq!(
+            setting(amp, parameters::OUTPUT_MODE),
+            parameters::NORMALIZED
+        );
+        assert!(!amp.output_mode_chosen);
+        let chosen = older("true");
+        assert!(chosen.chain.roots()[0].output_mode_chosen);
+        // Saved again, in this version.
+        let written = to_json(&chosen, &folder());
+        let document: Value = serde_json::from_slice(&written).unwrap();
+        assert_eq!(document["version"], 7);
+        assert_eq!(document["board"]["roots"][0]["outputModeChosen"], true);
+        assert_eq!(parse(&written, &folder()).unwrap(), chosen);
+        // Neither version takes the other's key.
+        let mixed = edited("\"version\": 7", "\"version\": 6");
+        assert!(matches!(
+            parse(&mixed, &folder()),
+            Err(ProjectError::Damaged(_))
+        ));
+    }
+
+    #[test]
+    fn a_project_of_version_5_opens_without_an_output_mode_chosen() {
         let text = std::str::from_utf8(PROJECT)
             .unwrap()
-            .replacen("\"version\": 6", "\"version\": 5", 1)
-            .replace("\"rawOutputChosen\": false,", "");
+            .replacen("\"version\": 7", "\"version\": 5", 1)
+            .replace("\"outputModeChosen\": false,", "");
         let project = parse(text.as_bytes(), &folder()).expect("the project opens");
-        assert!(!project.chain.roots()[0].raw_output_chosen);
+        assert!(!project.chain.roots()[0].output_mode_chosen);
         let reread = parse(&to_json(&project, &folder()), &folder()).unwrap();
         assert_eq!(reread, project);
         // A missing field is still refused in the current version.
-        let missing = edited("\"rawOutputChosen\": false,", "");
+        let missing = edited("\"outputModeChosen\": false,", "");
         assert!(matches!(
             parse(&missing, &folder()),
             Err(ProjectError::Damaged(_))
@@ -803,10 +858,10 @@ mod tests {
     }
 
     #[test]
-    fn a_band_and_a_raw_output_chosen_by_hand_are_written_and_read_back() {
+    fn a_band_and_an_output_mode_chosen_by_hand_are_written_and_read_back() {
         let mut amp = Node::block("amp");
         let off = Node {
-            raw_output_chosen: true,
+            output_mode_chosen: true,
             ..Node::block("clean")
         };
         let bass = parameters::find(&amp, parameters::TONE_BASS).unwrap();
@@ -820,9 +875,41 @@ mod tests {
         let roots = reread.chain.roots();
         assert_eq!(setting(&roots[0], parameters::TONE_BASS), 7.5);
         assert_eq!(setting(&roots[2], parameters::TONE_BASS), 5.0);
-        assert!(roots[1].raw_output_chosen);
+        assert!(roots[1].output_mode_chosen);
         let document: Value = serde_json::from_slice(&written).unwrap();
-        assert_eq!(document["board"]["roots"][1]["rawOutputChosen"], true);
+        assert_eq!(document["board"]["roots"][1]["outputModeChosen"], true);
+    }
+
+    #[test]
+    fn normalized_chosen_by_hand_for_a_pedal_survives_saving_then_a_change_of_model() {
+        let mut session = Session::new(Chain::empty());
+        let pedal = session.add("ts9").unwrap();
+        let asset = |file: &str| ModelAsset {
+            path: folder().join(file).display().to_string(),
+            sha256: "0".repeat(64),
+            assumed_sample_rate: None,
+            submodel: None,
+        };
+        assert!(session.set_model(pedal, asset("ts9.nam"), Some("pedal")));
+        let mode = ParameterAddress {
+            node: pedal,
+            id: parameters::OUTPUT_MODE,
+        };
+        assert_eq!(
+            session.set_parameter(mode, parameters::NORMALIZED),
+            Ok(true)
+        );
+        let project = Project {
+            chain: session.chain().clone(),
+        };
+        let reread = parse(&to_json(&project, &folder()), &folder()).unwrap();
+        let mut reopened = Session::new(reread.chain);
+        assert!(reopened.set_model(pedal, asset("muff.nam"), Some("pedal")));
+        let block = reopened.chain().node(pedal).unwrap();
+        assert_eq!(
+            setting(block, parameters::OUTPUT_MODE),
+            parameters::NORMALIZED
+        );
     }
 
     /// The project with `from` replaced by `to`, once.
@@ -834,8 +921,8 @@ mod tests {
 
     #[test]
     fn a_version_no_published_build_wrote_is_refused() {
-        for version in [0, 1, 4, 7] {
-            let file = edited("\"version\": 6", &format!("\"version\": {version}"));
+        for version in [0, 1, 4, 8] {
+            let file = edited("\"version\": 7", &format!("\"version\": {version}"));
             assert_eq!(parse(&file, &folder()), Err(ProjectError::UnknownVersion));
         }
     }
@@ -848,7 +935,7 @@ mod tests {
             ("not JSON", b"Mon projet".to_vec()),
             (
                 "an unknown section",
-                edited("\"version\": 6,", "\"version\": 6, \"sound\": {},"),
+                edited("\"version\": 7,", "\"version\": 7, \"sound\": {},"),
             ),
             (
                 "unknown property",
@@ -916,19 +1003,19 @@ mod tests {
             ("nam.gate.enabled", "0"),
             ("nam.gate.threshold.db", "-60"),
         ] {
-            for version in [5, 6] {
+            for version in [5, 6, 7] {
                 let text = std::str::from_utf8(PROJECT)
                     .unwrap()
-                    .replacen("\"version\": 6", &format!("\"version\": {version}"), 1)
+                    .replacen("\"version\": 7", &format!("\"version\": {version}"), 1)
                     .replacen(
                         "\"gain.db\": -6.5",
                         &format!("\"gain.db\": -6.5, \"{key}\": {value}"),
                         1,
                     );
-                let text = if version == 5 {
-                    text.replace("\"rawOutputChosen\": false,", "")
-                } else {
-                    text
+                let text = match version {
+                    5 => text.replace("\"outputModeChosen\": false,", ""),
+                    6 => text.replace("outputModeChosen", "rawOutputChosen"),
+                    _ => text,
                 };
                 assert!(
                     matches!(
@@ -1373,7 +1460,7 @@ mod tests {
     fn the_written_document_has_the_shape_namplivi_reads() {
         let project = parse(PROJECT, &folder()).unwrap();
         let written: Value = serde_json::from_slice(&to_json(&project, &folder())).unwrap();
-        assert_eq!(written["version"], 6);
+        assert_eq!(written["version"], 7);
         let mut sections: Vec<&str> = written
             .as_object()
             .unwrap()

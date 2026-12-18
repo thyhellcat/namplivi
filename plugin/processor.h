@@ -83,7 +83,8 @@ public:
     juce::AudioProcessorValueTreeState parameters;
 
 private:
-    bool restore(const void* data,size_t size,std::string& failure);
+    // The same, the package's models with the `measurements` the application sent beside it.
+    bool restore(const void* data,size_t size,const nlohmann::json& measurements,std::string& failure);
     bool publish(const nlohmann::json& plan,InputMode mode,std::string& failure);
     uint32_t chainChannels(InputMode mode) const;
     void requireEngine() const;
@@ -108,6 +109,12 @@ private:
     bool prepared=false;
     juce::MemoryBlock package;
     nlohmann::json plan;
+    // The measurements of the last package's models, by fingerprint and size, those the application
+    // sent and those the engine made: given to the engine with each plan, so that no model is
+    // measured twice, and no part of the package the host keeps.
+    nlohmann::json measured=nlohmann::json::array();
+    // The blocks of the plan last taken that Normalized cannot correct, for the application to say.
+    nlohmann::json uncorrected=nlohmann::json::array();
     InputMode planMode=InputMode::Average;
     bool hasPlan=false;
     juce::File cache;

@@ -1823,45 +1823,15 @@ pub fn compact_help(descriptor: &Descriptor, platform: Platform) -> String {
     )
 }
 
-/// Whether a NAM block may play normalized: the engine moves the model's reference loudness to
-/// -18 dB, by a correction it accepts within ±60 dB.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Normalization {
-    Available { correction: f64 },
-    NoModel,
-    LoudnessUnknown,
-    OutOfRange,
-}
-
-/// `model`: none for a block without a model, else the loudness its file declares, if any.
-pub fn normalization(model: Option<Option<f64>>) -> Normalization {
-    match model {
-        None => Normalization::NoModel,
-        Some(None) => Normalization::LoudnessUnknown,
-        Some(Some(loudness)) => {
-            let correction = -18.0 - loudness;
-            if (-60.0..=60.0).contains(&correction) {
-                Normalization::Available { correction }
-            } else {
-                Normalization::OutOfRange
-            }
-        }
-    }
-}
-
-impl Normalization {
-    /// Why Normalized is refused, or nothing when it is available.
-    pub fn refusal_text(self) -> Option<String> {
-        let reason = match self {
-            Normalization::Available { .. } => return None,
-            Normalization::NoModel => t("No NAM model is set on this block."),
-            Normalization::LoudnessUnknown => t("The model does not give its reference loudness."),
-            Normalization::OutOfRange => {
-                t("The normalization correction falls outside −60 to +60 dB.")
-            }
-        };
-        Some(fill(&t("Normalized is unavailable: {0}"), &[&reason]))
-    }
+/// Why a NAM block may not play normalized, or nothing when it may: only a model is needed, since
+/// the engine measures the loudness of every model itself.
+pub fn normalized_refusal(has_model: bool) -> Option<String> {
+    (!has_model).then(|| {
+        fill(
+            &t("Normalized is unavailable: {0}"),
+            &[&t("No NAM model is set on this block.")],
+        )
+    })
 }
 
 #[cfg(test)]
@@ -2983,14 +2953,14 @@ mod tests {
     }
 
     #[test]
-    fn normalization_needs_a_model_its_loudness_and_a_correction_within_60_db() {
-        assert_eq!(normalization(None), Normalization::NoModel);
-        assert_eq!(normalization(Some(None)), Normalization::LoudnessUnknown);
-        assert_eq!(
-            normalization(Some(Some(-20.0))),
-            Normalization::Available { correction: 2.0 }
-        );
-        assert_eq!(normalization(Some(Some(50.0))), Normalization::OutOfRange);
+    fn normalized_needs_only_a_model_even_one_that_declares_no_loudness() {
+        with_locale("en", || {
+            assert_eq!(
+                normalized_refusal(false).as_deref(),
+                Some("Normalized is unavailable: No NAM model is set on this block.")
+            );
+            assert_eq!(normalized_refusal(true), None);
+        });
     }
 
     #[test]

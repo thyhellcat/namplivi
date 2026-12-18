@@ -14,10 +14,10 @@ use crate::text::{fill, t};
 /// What the browser tries on the block.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Trial {
-    /// A model to hear, and the loudness its file declares.
+    /// A model to hear, and the gear type its file declares.
     Model {
         asset: ModelAsset,
-        loudness: Option<f64>,
+        gear_type: Option<String>,
     },
     /// An impulse response to hear: a NAM block's, or the file a convolution block plays.
     Response { asset: ImpulseResponseAsset },
@@ -76,7 +76,7 @@ pub fn model_trial(info: &Result<ModelInfo, String>) -> Trial {
             assumed_sample_rate: assumed,
             submodel: info.submodel,
         },
-        loudness: info.loudness_db,
+        gear_type: info.gear_type.clone(),
     }
 }
 
@@ -296,8 +296,8 @@ impl Preview {
                     return Chain::new(heard).expect("blocks alone are a valid chain");
                 }
             }
-            Trial::Model { asset, loudness } => {
-                give_model(block, asset.clone(), *loudness);
+            Trial::Model { asset, gear_type } => {
+                give_model(block, asset.clone(), gear_type.as_deref());
                 if self.alone {
                     let block = block.clone();
                     return Chain::new(vec![block]).expect("a block alone is a valid chain");
@@ -363,9 +363,48 @@ mod tests {
     /// The chain the project would have once `model` is chosen for `block`, by the command that
     /// sets it.
     fn chosen(project: &Chain, block: crate::chain::NodeId, model: ModelAsset) -> Chain {
+        chosen_as(project, block, model, None)
+    }
+
+    /// `project` once its `block` is given `model`, of the gear type `gear`.
+    fn chosen_as(
+        project: &Chain,
+        block: crate::chain::NodeId,
+        model: ModelAsset,
+        gear: Option<&str>,
+    ) -> Chain {
         let mut session = Session::new(project.clone());
-        assert!(session.set_model(block, model, Some(-18.0)));
+        assert!(session.set_model(block, model, gear));
         session.chain().clone()
+    }
+
+    #[test]
+    fn a_pedal_is_previewed_raw_as_choosing_it_would_play_it() {
+        let amp = Node::block("amp");
+        let project = Chain::new(vec![amp.clone()]).unwrap();
+        let mut session = Session::new(project.clone());
+        for gear in [Some("pedal"), Some("amp"), None] {
+            session.set_preview(Some(Preview::new(
+                amp.id,
+                false,
+                Trial::Model {
+                    asset: asset("new.nam"),
+                    gear_type: gear.map(str::to_string),
+                },
+            )));
+            let chosen = chosen_as(&project, amp.id, asset("new.nam"), gear);
+            assert_eq!(*session.heard(), chosen, "{gear:?}");
+            let heard = session.heard().node(amp.id).unwrap().clone();
+            let mode = heard
+                .parameters
+                .value(parameters::find(&heard, parameters::OUTPUT_MODE).unwrap());
+            let expected = if gear == Some("pedal") {
+                parameters::RAW
+            } else {
+                parameters::NORMALIZED
+            };
+            assert_eq!(mode, expected, "{gear:?}");
+        }
     }
 
     #[test]
@@ -381,7 +420,7 @@ mod tests {
             false,
             Trial::Model {
                 asset: asset("new.nam"),
-                loudness: Some(-18.0),
+                gear_type: None,
             },
         )));
         assert_eq!(*session.heard(), chosen(&project, amp.id, asset("new.nam")));
@@ -409,7 +448,7 @@ mod tests {
                 alone,
                 Trial::Model {
                     asset: asset("tape.nam"),
-                    loudness: Some(-18.0),
+                    gear_type: None,
                 },
             )));
             let heard = session.heard().node(echo.id).unwrap().clone();
@@ -459,7 +498,7 @@ mod tests {
             true,
             Trial::Model {
                 asset: asset("new.nam"),
-                loudness: Some(-18.0),
+                gear_type: None,
             },
         )));
         let mut alone = chosen(&project, amp.id, asset("new.nam"))
@@ -537,7 +576,7 @@ mod tests {
             path: "amp.nam".into(),
             sha256: "3".repeat(64),
             sample_rate: rate,
-            loudness_db: Some(-20.0),
+            gear_type: Some("pedal".into()),
             ..ModelInfo::default()
         }
     }
@@ -554,7 +593,7 @@ mod tests {
                     assumed_sample_rate: None,
                     submodel: None,
                 },
-                loudness: Some(-20.0),
+                gear_type: Some("pedal".into()),
             }
         );
         assert_eq!(declared.note(), None, "nothing to add to the details");
@@ -617,7 +656,7 @@ mod tests {
         let mut session = Session::new(project.clone());
         let trial = |file: &str| Trial::Model {
             asset: asset(file),
-            loudness: Some(-18.0),
+            gear_type: None,
         };
 
         for file in ["a.nam", "b.nam", "c.nam"] {
@@ -629,7 +668,7 @@ mod tests {
 
         // Choosing the model heard, by the command, is one step; undo gives the old one back.
         session.set_preview(Some(Preview::new(amp.id, false, trial("c.nam"))));
-        assert!(session.set_model(amp.id, asset("c.nam"), Some(-18.0)));
+        assert!(session.set_model(amp.id, asset("c.nam"), None));
         session.set_preview(None);
         assert_eq!(*session.heard(), *session.chain());
         assert!(session.undo());
@@ -672,7 +711,7 @@ mod tests {
         let mut session = Session::new(project);
         let trial = Trial::Model {
             asset: asset("new.nam"),
-            loudness: None,
+            gear_type: None,
         };
         session.set_preview(Some(Preview::new(amp.id, false, trial)));
         let refused = session
@@ -798,7 +837,7 @@ mod tests {
         let mut session = Session::new(project.clone());
         let trial = Trial::Model {
             asset: asset("new.nam"),
-            loudness: Some(-18.0),
+            gear_type: None,
         };
 
         for alone in [false, true] {
@@ -811,7 +850,7 @@ mod tests {
             assert_eq!(*session.chain(), project, "alone: {alone}");
         }
 
-        assert!(session.set_model(amp.id, asset("new.nam"), Some(-18.0)));
+        assert!(session.set_model(amp.id, asset("new.nam"), None));
         session.set_preview(None);
         let chosen = session.chain().node(amp.id).unwrap();
         assert_eq!(chosen.model, Some(asset("new.nam")));
@@ -979,7 +1018,7 @@ mod tests {
         with_locale("fr", || {
             let played = Trial::Model {
                 asset: asset("crunch.nam"),
-                loudness: None,
+                gear_type: None,
             };
             assert_eq!(
                 journal_text("crunch.nam", &played),

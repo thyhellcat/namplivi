@@ -1,0 +1,11 @@
+Trained amplifier models, unchanged, on which the engine's tests check that Normalized brings
+models of different gain to about the same level. Each is under the MIT licence of the repository
+it is published in, whose text, with its copyright notice, is beside it.
+
+riffsmith-clean.nam: the model RiffSmith Clean, by Matt Hartman, from
+https://github.com/hartmamt/riffsmith (LICENSE-riffsmith.txt).
+riffsmith-distorted.nam: the model RiffSmith Distorted, by Matt Hartman, from
+https://github.com/hartmamt/riffsmith (LICENSE-riffsmith.txt).
+jcm800-clean.nam: "Marshall JCM800 Clean/Marshall JCM800 Clean G2 - Marshall 1960AV SM57.nam", by
+Muhammed Yeter, from
+https://github.com/muhammed-yeter/nam-profiles-colab (LICENSE-nam-profiles-colab.txt).

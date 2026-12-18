@@ -1,5 +1,16 @@
 #include "nam_output.h"
 namespace namoutputtest {
+// The reference recording's own loudness, ungated K-weighted over its 16 s, computed apart from the
+// engine with the coefficients BS.1770-4 tabulates for 48 kHz.
+constexpr double ReferenceLoudness=-36.46136881213364;
+// What Normalized corrects a model that only multiplies by `gain`.
+double correction(double gain) {return -18-(ReferenceLoudness+20*std::log10(gain));}
+double linear(double decibels) {return std::pow(10.0,decibels/20);}
+bool corrects(const Json& node,double gain) {
+    const auto& n=node["normalization"];
+    return n["availability"]==0 && std::abs(n["correctionDb"].get<double>()-correction(gain))<1e-4
+        && std::abs(n["loudnessDb"].get<double>()+18+correction(gain))<1e-4;
+}
 Json info(uint64_t h) {
     uint32_t needed=0;check(namplivi_nam_output_info(h,nullptr,0,&needed)==NAMPLIVI_BUFFER && needed<=65536,"NAM output size query bounded");
     std::vector<char> bytes(needed);ok(namplivi_nam_output_info(h,bytes.data(),needed,&needed));
@@ -33,11 +44,12 @@ void stage() {
     }
     rejects([]{namplivi::NamOutputStage bad({0,128,1},1);});rejects([]{namplivi::NamOutputStage bad({48000,128,1},0);});
     namplivi::NodeParameters values{};values[namplivi::OutputMode]=1;values[namplivi::OutputGainDb]=-2;
-    const auto known=namplivi::normalizationInfo(namplivi::ModelLevels{-30,{}, {}});
-    namplivi::prepareOutputParameters(values,known,true);check(std::abs(values[namplivi::OutputCoefficient]-std::sqrt(10.0))<1e-12,"manual plus -18-L is one coefficient");
-    rejects([&]{namplivi::prepareOutputParameters(values,{},true);});
-    values[namplivi::OutputMode]=0;namplivi::prepareOutputParameters(values,{},true);
-    check(std::abs(values[namplivi::OutputCoefficient]-std::pow(10.0,-.1))<1e-12,"Raw always recoverable with manual gain");
+    const auto known=namplivi::normalizationInfo(namplivi::ModelLevels{{-30,{}},{},{}});
+    namplivi::prepareOutputParameters(values,known);check(std::abs(values[namplivi::OutputCoefficient]-std::sqrt(10.0))<1e-12,"manual plus -18-L is one coefficient");
+    for(double mode:{1.0,0.0}) {
+        values[namplivi::OutputMode]=mode;namplivi::prepareOutputParameters(values,{});
+        check(std::abs(values[namplivi::OutputCoefficient]-std::pow(10.0,-.1))<1e-12,"without a correction either mode plays Raw, with manual gain");
+    }
 }
 void native(const Json& base) {
     std::cout<<"TEST NAM output prepared metadata, formula, publication refusal and absence of reload\n";
@@ -46,11 +58,10 @@ void native(const Json& base) {
     check(bool(file),"NAM output fixture manifest missing");const auto manifest=Json::parse(file);
     Handle e;ok(namplivi_offline(e.h,48000,128));
     auto snapshot=info(e.h);check(snapshot["nodes"].empty() && snapshot["structureRevision"]==0,"no published model remains unprepared");
-    auto plan=Json::array({node(asset(manifest,"minus30"))});load(e.h,plan,1);ok(namplivi_mute(e.h,0));
+    auto plan=Json::array({node(asset(manifest,"half"))});load(e.h,plan,1);ok(namplivi_mute(e.h,0));
     near(render(e.h,std::vector<float>(2048,.02f)).back(),.01f,"Raw default keeps old output");
     snapshot=info(e.h);auto current=snapshot["nodes"][0];
-    check(current["modelSha256"]==manifest["minus30"]["sha256"] && current["normalization"]["loudnessDb"]==-30
-        && current["normalization"]["correctionDb"]==12 && current["normalization"]["availability"]==0,"metadata from hashed musical instance");
+    check(current["modelSha256"]==manifest["half"]["sha256"] && corrects(current,.5),"the hashed musical instance is measured, whatever loudness it declares");
     std::cout<<"PREPARED "<<current.dump()<<"\n";
     check(current["inputLevelDbu"]==static_cast<double>(12.3f) && current["outputLevelDbu"]==-2.5 && current["targetGainDb"]==0,"declared calibration metadata reflects upstream float storage and is informational");
     uint32_t needed=0;check(namplivi_nam_output_info(e.h,nullptr,0,&needed)==NAMPLIVI_BUFFER,"snapshot size query");
@@ -61,8 +72,8 @@ void native(const Json& base) {
     auto update=Json::array({Json{{"id","one"},{"parameters",{{"nam.output.mode",1},{"nam.output.gain.db",-2}}}}});
     ok(parameters(e.h,update,1));snapshot=info(e.h);
     check(snapshot["publishedSequence"]==before.publishedSequence+1 && snapshot["appliedSequence"]==before.appliedSequence
-        && snapshot["nodes"][0]["targetGainDb"]==10,"published target distinct from applied sequence and ramp");
-    near(render(e.h,std::vector<float>(2048,.02f)).back(),.01f*std::sqrt(10.f),"normalized -18-L plus manual output gain");
+        && std::abs(snapshot["nodes"][0]["targetGainDb"].get<double>()-(correction(.5)-2))<1e-4,"published target distinct from applied sequence and ramp");
+    near(render(e.h,std::vector<float>(2048,.02f)).back(),static_cast<float>(.01*linear(correction(.5)-2)),"normalized -18-L plus manual output gain");
     for(const auto& invalid:std::vector<Json>{{{"nam.output.mode",.5}},{{"nam.output.mode",2}},{{"nam.output.gain.db",40.1}},
         {{"nam.output.gain.db",-40.1}},{{"nam.output.correction.db",12}},{{"nam.output.coefficient",2}}}) {
         const auto held=info(e.h);update[0]["parameters"]=invalid;
@@ -71,25 +82,42 @@ void native(const Json& base) {
     }
     for(int i=0;i<10;++i) {
         update[0]["parameters"]={{"nam.output.mode",i%2},{"nam.output.gain.db",0}};ok(parameters(e.h,update,1));
-        near(render(e.h,std::vector<float>(1024,.02f)).back(),.01f*(i%2 ? std::pow(10.f,.6f) : 1.f),"mode changes use existing prepared stage");
+        near(render(e.h,std::vector<float>(1024,.02f)).back(),static_cast<float>(.01*(i%2 ? linear(correction(.5)) : 1)),"mode changes use existing prepared stage");
     }
     const auto after=parameterPoll(e.h);check(after.modelLoads==before.modelLoads && after.planBuilds==before.planBuilds,"ordinary output edits reload neither model nor plan");
     uint64_t revision=1;
-    for(const auto& [name,correction]:std::vector<std::pair<const char*,double>>{{"minus18",0},{"minus6",-12},{"upper",60},{"lower",-60}}) {
-        auto block=node(asset(manifest,name));block["parameters"]={{"nam.output.mode",1},{"nam.output.gain.db",correction>=0 ? 40 : -40}};
+    const auto normalized=[&](const char* name,double manual) {
+        auto block=node(asset(manifest,name));block["parameters"]={{"nam.output.mode",1},{"nam.output.gain.db",manual}};
         load(e.h,Json::array({block}),++revision);ok(namplivi_mute(e.h,0));
-        const auto gain=std::pow(10.0,(correction+(correction>=0 ? 40 : -40))/20);
-        const auto value=render(e.h,std::vector<float>(2048,1e-8f)).back();
-        check(std::abs(value-5e-9*gain)<=std::max(1e-20,std::abs(5e-9*gain)*1e-6),"normalization and manual gain bounds numerically applied");
-    }
-    for(const char* name:{"null","absent","metadata-null","too-high","too-low"}) {
-        auto block=node(asset(manifest,name));load(e.h,Json::array({block}),++revision);ok(namplivi_mute(e.h,0));
-        auto held=info(e.h);auto levels=held["nodes"][0]["normalization"];
-        check(levels["correctionDb"].is_null() && (levels["availability"]==2 || levels["availability"]==3),"unknown and out of range correction stay unavailable");
-        update[0]["parameters"]={{"nam.output.mode",1}};check(parameters(e.h,update,revision)==NAMPLIVI_ERROR,"active normalization without valid loudness refused");
-        check(info(e.h)==held,"unavailable normalization keeps last publication");
-        update[0]["parameters"]={{"nam.output.mode",0},{"nam.output.gain.db",-6.020599913279624}};ok(parameters(e.h,update,revision));
-        near(render(e.h,std::vector<float>(1024,.2f)).back(),.05f,"Raw manual gain works with missing or rejected correction");
+        // Whatever its gain, a model that only multiplies comes out at the reference's correction.
+        const double expected=1e-8*linear(correction(1)+manual),value=render(e.h,std::vector<float>(2048,1e-8f)).back();
+        check(std::abs(value-expected)<=expected*1e-6,"normalization and manual gain bounds numerically applied");
+    };
+    normalized("double",0);check(corrects(info(e.h)["nodes"][0],2) && info(e.h)["nodes"][0]["normalization"]["reason"].is_null(),"the same declaration, another gain, another correction");
+    normalized("upper",40);normalized("lower",-40);
+    for(const char* name:{"null","absent","metadata-null"})normalized(name,0);
+    for(const auto& [name,reason]:std::vector<std::pair<const char*,const char*>>{
+        {"silent","Normalization unavailable: the model is silent on the reference recording."},
+        {"too-quiet","Normalization correction out of range (-60 to +60 dB)."},
+        {"too-loud","Normalization correction out of range (-60 to +60 dB)."}}) {
+        auto block=node(asset(manifest,name));block["parameters"]={{"nam.output.mode",1},{"nam.output.gain.db",-6.020599913279624}};
+        load(e.h,Json::array({block}),++revision);ok(namplivi_mute(e.h,0));
+        const double gain=Json::parse(std::ifstream(fromUtf8(block["model"]["path"].get<std::string>())))["weights"][0];
+        const auto playsRaw=[&] {
+            const double expected=1e-4*gain*.5,value=render(e.h,std::vector<float>(1024,1e-4f)).back();
+            check(std::abs(value-expected)<=expected*1e-6,"the block plays Raw, its manual gain kept");
+        };
+        playsRaw();
+        const bool silent=std::string(name)=="silent";
+        auto block0=info(e.h)["nodes"][0];auto levels=block0["normalization"];
+        check(levels["correctionDb"].is_null() && levels["loudnessDb"].is_null()==silent && levels["availability"]==(silent ? 2 : 3)
+            && levels["reason"]==reason,"the plan is accepted and says why its block is not normalized");
+        check(block0["requestedMode"]==1 && block0["targetGainDb"]==-6.020599913279624,"the mode asked for is kept, the gain applied is Raw's");
+        for(int mode:{0,1}) {
+            update[0]["parameters"]={{"nam.output.mode",mode},{"nam.output.gain.db",-6.020599913279624}};
+            ok(parameters(e.h,update,revision));playsRaw();
+            check(info(e.h)["nodes"][0]["normalization"]==levels,"an edit asking for either mode is accepted and says the same");
+        }
     }
     for(const char* name:{"bad-string","bad-bool","bad-metadata","bad-input","bad-output"}) {
         const auto held=info(e.h);ok(namplivi_cancel(e.h,++revision));
@@ -99,28 +127,28 @@ void native(const Json& base) {
     auto bypass=node(Json());bypass["bypassed"]=true;bypass["parameters"]={{"nam.output.mode",1}};
     load(e.h,Json::array({bypass}),++revision);current=info(e.h)["nodes"][0];
     check(!current["active"].get<bool>() && current["modelSha256"].is_null() && current["normalization"]["availability"]==1
-        && current["targetGainDb"].is_null(),"bypassed missing model retains requested mode without claiming normalization");
+        && current["targetGainDb"]==0 && current["normalization"]["reason"].is_null(),"bypassed missing model retains requested mode without claiming normalization");
     update[0]["parameters"]={{"nam.output.mode",0}};ok(parameters(e.h,update,revision));
     check(info(e.h)["nodes"][0]["requestedMode"]==0,"Raw recovery when no model prepared");
     auto bias=node(asset(base,"bias"));bias["parameters"]={{"gain.db",-6.020599913279624},{"nam.output.gain.db",-6.020599913279624}};
     load(e.h,Json::array({bias}),++revision);ok(namplivi_mute(e.h,0));
     near(render(e.h,std::vector<float>(2048,.2f)).back(),.075f,"output gain follows biased NAM and is distinct from input gain");
     // Exercise output placement on a stereo parallel route, using distinct NAMs.
-    auto left=node(asset(manifest,"minus30"),"left");left["parameters"]={{"nam.output.mode",1},{"nam.output.gain.db",-12}};
-    auto right=node(asset(manifest,"minus6"),"right");right["parameters"]={{"nam.output.mode",1},{"nam.output.gain.db",6}};
+    auto left=node(asset(manifest,"half"),"left");left["parameters"]={{"nam.output.mode",1},{"nam.output.gain.db",-12}};
+    auto right=node(asset(manifest,"double"),"right");right["parameters"]={{"nam.output.mode",1},{"nam.output.gain.db",6}};
     auto lane=[](const char* id,double pan,const Json& block) {return Json{{"id",id},{"kind",2},{"bypassed",false},
         {"parameters",{{"lane.pan",pan}}},{"children",Json::array({block})}};};
     auto split=Json{{"id","parallel"},{"kind",1},{"bypassed",false},{"children",Json::array({lane("A",-1,left),lane("B",1,right)})}};
     load(e.h,Json::array({split}),++revision);ok(namplivi_mute(e.h,0));
     std::vector<float> in(2048,.02f),outLeft(2048),outRight(2048);
     ok(namplivi_process_stereo(e.h,in.data(),outLeft.data(),outRight.data(),2048));
-    near(outLeft.back(),.01f,"parallel left normalization and manual gain");near(outRight.back(),.01f*std::pow(10.f,-.3f),"parallel right distinct normalization");
+    near(outLeft.back(),static_cast<float>(.01*linear(correction(.5)-12)),"parallel left normalization and manual gain");near(outRight.back(),static_cast<float>(.04*linear(correction(2)+6)),"parallel right distinct normalization");
     check(info(e.h)["nodes"].size()==2,"output metadata excludes lane and split containers");
     ok(namplivi_offline_schedule(e.h,1));
-    load(e.h,Json::array({node(asset(manifest,"minus18"))}),++revision);
+    load(e.h,Json::array({node(asset(manifest,"double"))}),++revision);
     snapshot=info(e.h);
     check(snapshot["structureRevision"]==revision && snapshot["appliedSequence"]==0 && poll(e.h).appliedRevision!=revision
-        && snapshot["nodes"][0]["normalization"]["loudnessDb"]==-18,"pending plan metadata does not claim old audio is already replaced");
+        && corrects(snapshot["nodes"][0],2),"pending plan metadata does not claim old audio is already replaced");
     render(e.h,std::vector<float>(2048,.02f));ok(namplivi_collect(e.h));snapshot=info(e.h);
     check(poll(e.h).appliedRevision==revision && snapshot["publishedSequence"]==snapshot["appliedSequence"],"pending output metadata revision is eventually consumed");
     check(poll(e.h).rtAllocations==0 && poll(e.h).faults==0,"NAM output rendering without observed allocation or fault");

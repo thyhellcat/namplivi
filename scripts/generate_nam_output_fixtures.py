@@ -12,17 +12,31 @@ root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).reso
 folder = root / "fixtures/levels/nam-output"
 folder.mkdir(parents=True, exist_ok=True)
 manifest = {}
-levels = {"minus30": {"loudness": -30, "input_level_dbu": 12.3, "output_level_dbu": -2.5},
-          "minus18": {"loudness": -18}, "minus6": {"loudness": -6},
-          "upper": {"loudness": -78}, "lower": {"loudness": 42},
-          "too-high": {"loudness": -78.01}, "too-low": {"loudness": 42.01},
-          "null": {"loudness": None}, "absent": {}, "metadata-null": None,
-          "bad-string": {"loudness": "unknown"}, "bad-bool": {"loudness": True},
-          "bad-metadata": [], "bad-input": {"loudness": -30, "input_level_dbu": "12"},
-          "bad-output": {"loudness": -30, "output_level_dbu": []}}
-for name, metadata in levels.items():
+# The loudness of the engine's reference recording: a model that only multiplies by `gain` measures
+# it plus the gain in decibels, and Normalized corrects it by -18 minus that.
+REFERENCE = -36.46136881213364
+
+
+def corrected_by(decibels):
+    """The gain of a model Normalized corrects by `decibels`, to nine digits: the last ones of a
+    power differ between systems, and the fixtures' bytes must not."""
+    return float(f"{10 ** ((-18 - decibels - REFERENCE) / 20):.9g}")
+
+
+# Each model multiplies by a gain. "double" declares the loudness of "half", of another gain, and
+# "absent", "null" and "metadata-null" declare none: Normalized goes by what the model does.
+calibrated = {"loudness": -30, "input_level_dbu": 12.3, "output_level_dbu": -2.5}
+models = {"half": (calibrated, 0.5), "double": (calibrated, 2.0),
+          "upper": ({}, corrected_by(59.99)), "lower": ({}, corrected_by(-59.99)),
+          "too-quiet": ({}, corrected_by(60.01)), "too-loud": ({}, corrected_by(-60.01)),
+          "silent": ({"loudness": -18}, 0.0),
+          "null": ({"loudness": None}, 0.5), "absent": ({}, 0.5), "metadata-null": (None, 0.5),
+          "bad-string": ({"loudness": "unknown"}, 0.5), "bad-bool": ({"loudness": True}, 0.5),
+          "bad-metadata": ([], 0.5), "bad-input": ({"loudness": -30, "input_level_dbu": "12"}, 0.5),
+          "bad-output": ({"loudness": -30, "output_level_dbu": []}, 0.5)}
+for name, (metadata, gain) in models.items():
     model = {"architecture": "Linear", "config": {"bias": False, "in_channels": 1, "out_channels": 1, "receptive_field": 1},
-             "metadata": metadata, "sample_rate": 48000, "version": "0.5.4", "weights": [0.5]}
+             "metadata": metadata, "sample_rate": 48000, "version": "0.5.4", "weights": [gain]}
     payload = (json.dumps(model, sort_keys=True, separators=(",", ":")) + "\n").encode()
     path = folder / (name + ".nam")
     path.write_bytes(payload)

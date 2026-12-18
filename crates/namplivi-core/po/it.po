@@ -34,6 +34,12 @@ msgstr "Integrati in Namplivi, nel suo motore e nel suo plugin, con le loro lice
 msgid "About Namplivi"
 msgstr "Informazioni su Namplivi"
 
+msgid "Checked."
+msgstr "Spuntato."
+
+msgid "Unchecked."
+msgstr "Non spuntato."
+
 msgid "ASIO dri&ver"
 msgstr "Dri&ver ASIO"
 
@@ -710,8 +716,8 @@ msgstr "Frequenza di campionamento dell’host: {0} Hz. Frequenza di campionamen
 msgid "Delay announced to the host: {0} samples, {1} ms."
 msgstr "Ritardo annunciato all’host: {0} campioni, {1} ms."
 
-msgid "File: {0}\nName: {1}\nAuthor: {2}\nArchitecture: {3}\nFormat version: {4}\nSize: {5}\nExpected sample rate: {6}\nDeclared loudness: {7}\nDeclared input level: {8}\nDeclared output level: {9}\nSHA-256 fingerprint: {10}"
-msgstr "File: {0}\nNome: {1}\nAutore: {2}\nArchitettura: {3}\nVersione del formato: {4}\nDimensione: {5}\nFrequenza di campionamento prevista: {6}\nLoudness dichiarata: {7}\nLivello di ingresso dichiarato: {8}\nLivello di uscita dichiarato: {9}\nImpronta SHA-256: {10}"
+msgid "File: {0}\nName: {1}\nAuthor: {2}\nGear type: {3}\nArchitecture: {4}\nFormat version: {5}\nSize: {6}\nExpected sample rate: {7}\nDeclared loudness: {8}\nDeclared input level: {9}\nDeclared output level: {10}\nSHA-256 fingerprint: {11}"
+msgstr "File: {0}\nNome: {1}\nAutore: {2}\nTipo di attrezzatura: {3}\nArchitettura: {4}\nVersione del formato: {5}\nDimensione: {6}\nFrequenza di campionamento prevista: {7}\nLoudness dichiarata: {8}\nLivello di ingresso dichiarato: {9}\nLivello di uscita dichiarato: {10}\nImpronta SHA-256: {11}"
 
 msgid "Size {0} of {1} — the largest, {2} weights"
 msgstr "Dimensione {0} di {1} — la più grande, {2} pesi"
@@ -721,6 +727,31 @@ msgstr "Dimensione {0} di {1} — ridotta, {2} pesi"
 
 msgid "Single size"
 msgstr "Dimensione unica"
+
+msgid "Amp"
+msgstr "Amplificatore"
+
+#. TRANSLATORS: A compressor's types: Pedal has a pedal's few settings (sustain,
+#. attack, mix, level); Studio those of a studio compressor (threshold, ratio, times).
+#. TRANSLATORS: A category of gear on TONE3000: an effect pedal.
+msgid "Pedal"
+msgstr "Pedale"
+
+msgid "Pedal and amp"
+msgstr "Pedale e amplificatore"
+
+#. TRANSLATORS: A category of gear on TONE3000: an amplifier captured with its cabinet.
+msgid "Amp and cabinet"
+msgstr "Amplificatore e cassa"
+
+msgid "Amp, pedal and cabinet"
+msgstr "Amplificatore, pedale e cassa"
+
+msgid "Preamp"
+msgstr "Preamplificatore"
+
+msgid "Studio"
+msgstr "Studio"
 
 #. TRANSLATORS: A whole number's thousands: {0} is what comes before, {1} the next three
 #. digits. Write the thousands separator of the language.
@@ -1371,15 +1402,6 @@ msgstr "Piastra"
 msgid "Spring"
 msgstr "Molla"
 
-#. TRANSLATORS: A compressor's types: Pedal has a pedal's few settings (sustain,
-#. attack, mix, level); Studio those of a studio compressor (threshold, ratio, times).
-#. TRANSLATORS: A category of gear on TONE3000: an effect pedal.
-msgid "Pedal"
-msgstr "Pedale"
-
-msgid "Studio"
-msgstr "Studio"
-
 msgid "Light"
 msgstr "Leggero"
 
@@ -1503,17 +1525,11 @@ msgstr "{0}. Freccia su e Freccia giù ne scorrono i valori; Home e Fine vanno a
 msgid "Left and Right: the other settings. Escape goes back to the block."
 msgstr "Freccia sinistra e Freccia destra: le altre impostazioni. Esc torna al blocco."
 
-msgid "No NAM model is set on this block."
-msgstr "Nessun modello NAM è impostato su questo blocco."
-
-msgid "The model does not give its reference loudness."
-msgstr "Il modello non indica la sua loudness di riferimento."
-
-msgid "The normalization correction falls outside −60 to +60 dB."
-msgstr "La correzione di normalizzazione è fuori dall’intervallo da −60 a +60 dB."
-
 msgid "Normalized is unavailable: {0}"
 msgstr "Normalizzato non disponibile: {0}"
+
+msgid "No NAM model is set on this block."
+msgstr "Nessun modello NAM è impostato su questo blocco."
 
 msgid "The preset could not be read: {0}"
 msgstr "Impossibile leggere il preset: {0}"
@@ -1562,6 +1578,10 @@ msgstr "Questo preset è per un blocco del tipo {0}: la catena è invariata."
 
 msgid "The preset's impulse response is missing or has changed: a convolution block cannot play without one, and none was added."
 msgstr "La risposta all’impulso del preset manca o è cambiata: un blocco di convoluzione non può suonare senza, e non ne è stato aggiunto nessuno."
+
+#. TRANSLATORS: A type of tone to list: every type.
+msgid "All"
+msgstr "Tutto"
 
 msgid "Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement."
 msgstr "Riprodotto senza frequenza di campionamento dichiarata, a {0} Hz. Caricandolo verrà chiesto il suo consenso."
@@ -2280,10 +2300,6 @@ msgstr "Modelli NAM"
 msgid "Impulse responses"
 msgstr "Risposte all’impulso"
 
-#. TRANSLATORS: A type of tone to list: every type.
-msgid "All"
-msgstr "Tutto"
-
 msgid "A2"
 msgstr "A2"
 
@@ -2307,10 +2323,6 @@ msgstr "Più recenti"
 
 msgid "Most downloaded"
 msgstr "Più scaricati"
-
-#. TRANSLATORS: A category of gear on TONE3000: an amplifier captured with its cabinet.
-msgid "Amp and cabinet"
-msgstr "Amplificatore e cassa"
 
 #. TRANSLATORS: A category of gear on TONE3000: an amplifier captured without a cabinet.
 msgid "Amp head"
@@ -3244,12 +3256,6 @@ msgstr "&Testo delle informazioni"
 msgid "Command help"
 msgstr "Guida del comando"
 
-msgid "Checked."
-msgstr "Spuntato."
-
-msgid "Unchecked."
-msgstr "Non spuntato."
-
 msgid "no reader available"
 msgstr "nessun lettore disponibile"
 
@@ -3529,6 +3535,30 @@ msgstr "La variante del modello NAM non esiste."
 msgid "Nested NAM container: not supported."
 msgstr "Contenitore NAM annidato: non supportato."
 
+msgid "NAM model not found: {0}"
+msgstr "Modello NAM non trovato: {0}"
+
+msgid "NAM file empty or too large."
+msgstr "File NAM vuoto o troppo grande."
+
+msgid "Incomplete NAM read."
+msgstr "Lettura NAM incompleta."
+
+msgid "The NAM file has changed. Select it again and check its sample rate again."
+msgstr "Il file NAM è cambiato. Selezionalo di nuovo e ricontrolla la sua frequenza di campionamento."
+
+msgid "NAM nested too deeply."
+msgstr "NAM annidato troppo in profondità."
+
+msgid "This Slimmable model uses a shared exchange in process; its live path is not validated."
+msgstr "Questo modello Slimmable usa uno scambio condiviso in process; la sua elaborazione dal vivo non è convalidata."
+
+msgid "Invalid NAM level metadata."
+msgstr "Metadati di livello NAM non validi."
+
+msgid "Only mono NAM models are supported."
+msgstr "Sono supportati solo i modelli NAM mono."
+
 msgid "The audio plan accepts at most 32 nodes, containers included."
 msgstr "Il piano audio accetta al massimo 32 nodi, contenitori compresi."
 
@@ -3553,32 +3583,8 @@ msgstr "Un blocco di convoluzione non ha un’IR."
 msgid "A block contains no children."
 msgstr "Un blocco non contiene figli."
 
-msgid "NAM model not found: {0}"
-msgstr "Modello NAM non trovato: {0}"
-
-msgid "NAM file empty or too large."
-msgstr "File NAM vuoto o troppo grande."
-
 msgid "The chain's NAM files exceed the loading budget."
 msgstr "I file NAM della catena superano il budget di caricamento."
-
-msgid "Incomplete NAM read."
-msgstr "Lettura NAM incompleta."
-
-msgid "The NAM file has changed. Select it again and check its sample rate again."
-msgstr "Il file NAM è cambiato. Selezionalo di nuovo e ricontrolla la sua frequenza di campionamento."
-
-msgid "NAM nested too deeply."
-msgstr "NAM annidato troppo in profondità."
-
-msgid "This Slimmable model uses a shared exchange in process; its live path is not validated."
-msgstr "Questo modello Slimmable usa uno scambio condiviso in process; la sua elaborazione dal vivo non è convalidata."
-
-msgid "Invalid NAM level metadata."
-msgstr "Metadati di livello NAM non validi."
-
-msgid "Only mono NAM models are supported."
-msgstr "Sono supportati solo i modelli NAM mono."
 
 msgid "Unknown NAM sample rate: explicit consent required for this rate and this file."
 msgstr "Frequenza di campionamento NAM sconosciuta: serve un consenso esplicito per questa frequenza e questo file."
@@ -3790,6 +3796,9 @@ msgstr "Misurazione sostituita."
 msgid "Measurement too large."
 msgstr "Misurazione troppo grande."
 
+msgid "Incompatible model loudness size."
+msgstr "Dimensione della misura di loudness del modello incompatibile."
+
 msgid "Parameters busy."
 msgstr "Parametri occupati."
 
@@ -3928,14 +3937,14 @@ msgstr "Architettura NAM senza convalida strutturale disponibile: {0}"
 msgid "Number of NAM weights incompatible with its configuration."
 msgstr "Numero di pesi NAM incompatibile con la sua configurazione."
 
-msgid "NAM loudness not finite."
-msgstr "Loudness NAM non finita."
-
 msgid "Normalization correction out of range (-60 to +60 dB)."
 msgstr "Correzione di normalizzazione fuori intervallo (da -60 a +60 dB)."
 
-msgid "Normalization unavailable: the prepared model gives no known loudness."
-msgstr "Normalizzazione non disponibile: il modello preparato non fornisce una loudness nota."
+msgid "Normalization unavailable: the model is silent on the reference recording."
+msgstr "Normalizzazione non disponibile: il modello resta muto sulla registrazione di riferimento."
+
+msgid "Normalization unavailable: the model's output on the reference recording is not finite."
+msgstr "Normalizzazione non disponibile: l'uscita del modello sulla registrazione di riferimento non è finita."
 
 msgid "Total NAM output gain out of range."
 msgstr "Guadagno totale di uscita NAM fuori intervallo."

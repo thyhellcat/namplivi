@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::chain::{Chain, Node, NodeKind, Processor};
+use crate::loudness::{Known, Measurement};
 use crate::parameters;
 
 /// The engine's processor codes, as `engine/api.h` numbers them; containers are `Nam`.
@@ -27,14 +28,20 @@ enum EngineProcessor {
 /// active NAM block without a model. The effects need none; a convolution block always has its
 /// impulse response.
 pub fn plan_json(chain: &Chain) -> String {
-    plan(chain, true)
+    plan(chain, true, &|_| None)
+}
+
+/// The same plan, each NAM block's model with what `measured` knows of its loudness: the engine
+/// measures only the models it is given none for.
+pub fn measured_plan_json(chain: &Chain, measured: &Known) -> String {
+    plan(chain, true, measured)
 }
 
 /// What the engine must load again when it changes: the plan without the parameter values,
 /// which the engine's parameter update sends in place, except a delay's mode and a modulation's
 /// type, which can change the number of channels they render. Names do not count either.
 pub fn structure_json(chain: &Chain) -> String {
-    plan(chain, false)
+    plan(chain, false, &|_| None)
 }
 
 /// What the engine plays of a chain, to tell after an edit whether it must load the chain
@@ -88,8 +95,31 @@ fn structural_parameters(node: &Node) -> Value {
     json!({})
 }
 
-fn plan(chain: &Chain, with_parameters: bool) -> String {
-    fn plan_node(node: &Node, with_parameters: bool) -> Value {
+/// A measurement as the engine's plan holds it.
+fn measurement_json(measurement: &Measurement) -> Value {
+    let (failure, loudness) = measurement.outcome.codes();
+    json!({ "reference": measurement.reference, "failure": failure, "loudnessDb": loudness })
+}
+
+/// What `measured` knows of the loudness of the models of `chain`, apart from its plan: a list, each
+/// measurement as the plan holds it with the fingerprint and the size it belongs to.
+pub fn measurements_json(chain: &Chain, measured: &Known) -> Value {
+    chain
+        .nodes()
+        .into_iter()
+        .filter(|node| node.processor == Processor::Nam)
+        .filter_map(|node| {
+            let model = node.model.as_ref()?;
+            let mut entry = measurement_json(&measured(model)?);
+            entry["sha256"] = json!(model.sha256);
+            entry["submodel"] = json!(model.submodel);
+            Some(entry)
+        })
+        .collect()
+}
+
+fn plan(chain: &Chain, with_parameters: bool, measured: &Known) -> String {
+    fn plan_node(node: &Node, with_parameters: bool, measured: &Known) -> Value {
         let kind = match node.kind {
             NodeKind::Block => 0,
             NodeKind::Section => 1,
@@ -102,6 +132,11 @@ fn plan(chain: &Chain, with_parameters: bool) -> String {
             }
             if let Some(size) = model.submodel {
                 asset["submodel"] = json!(size);
+            }
+            if node.processor == Processor::Nam
+                && let Some(measurement) = measured(model)
+            {
+                asset["measured"] = measurement_json(&measurement);
             }
             asset
         });
@@ -141,7 +176,7 @@ fn plan(chain: &Chain, with_parameters: bool) -> String {
             "children": node
                 .children
                 .iter()
-                .map(|child| plan_node(child, with_parameters))
+                .map(|child| plan_node(child, with_parameters, measured))
                 .collect::<Vec<_>>(),
         })
     }
@@ -149,7 +184,7 @@ fn plan(chain: &Chain, with_parameters: bool) -> String {
         chain
             .roots()
             .iter()
-            .map(|root| plan_node(root, with_parameters))
+            .map(|root| plan_node(root, with_parameters, measured))
             .collect(),
     )
     .to_string()

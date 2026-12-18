@@ -586,6 +586,15 @@ impl Summary {
     }
 }
 
+/// What a download under way says of its files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step<'a> {
+    /// A file starts: its number, from 1, and how many there are.
+    Started(usize, usize),
+    /// A file is complete, under its final name at this path.
+    Finished(&'a Path),
+}
+
 /// How much of a file is read at once; a cancel is seen between two reads.
 const CHUNK: usize = 64 * 1024;
 
@@ -626,7 +635,7 @@ impl Service {
     }
 
     /// Downloads `models` of `tone` into its folder under `root`, one file after another.
-    /// `progress` hears the number of each file as it starts, from 1, and how many there are.
+    /// `progress` hears each file as it starts, and once it is complete.
     /// `cancel` stops it: the file under way is deleted, those finished stay and are recorded.
     /// A file takes its final name only once complete; one already there is replaced.
     pub fn download(
@@ -636,7 +645,7 @@ impl Service {
         tone: &Tone,
         models: &[Model],
         cancel: &AtomicBool,
-        mut progress: impl FnMut(usize, usize),
+        mut progress: impl FnMut(Step),
     ) -> Result<Summary, Error> {
         let mut folder = ToneFolder::open(root, tone).map_err(|e| Error::Folder(e.to_string()))?;
         let mut summary = Summary {
@@ -652,7 +661,7 @@ impl Service {
                 summary.cancelled = true;
                 break;
             }
-            progress(i + 1, models.len());
+            progress(Step::Started(i + 1, models.len()));
             let file = folder.file_for(model);
             let part = folder.path.join(format!("{file}{PART}"));
             let result = self
@@ -663,7 +672,10 @@ impl Service {
                         .map_err(|e| Error::Folder(e.to_string()))
                 });
             match result {
-                Ok(()) => summary.done += 1,
+                Ok(()) => {
+                    summary.done += 1;
+                    progress(Step::Finished(&folder.path.join(&file)));
+                }
                 Err(error) => {
                     let _ = std::fs::remove_file(&part);
                     match error {

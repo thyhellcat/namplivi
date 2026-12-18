@@ -43,6 +43,8 @@ pub struct ModelSize {
     pub loudness_db: Option<f64>,
     pub input_level_dbu: Option<f64>,
     pub output_level_dbu: Option<f64>,
+    /// The kind of gear captured, as the file writes it, even outside NAM's own list.
+    pub gear_type: Option<String>,
 }
 
 /// What a `.nam` file says about itself. What it does not say is `None`, shown as unknown, never
@@ -59,10 +61,23 @@ pub struct ModelInfo {
     pub loudness_db: Option<f64>,
     pub input_level_dbu: Option<f64>,
     pub output_level_dbu: Option<f64>,
+    /// The kind of gear captured, as the file writes it, even outside NAM's own list.
+    pub gear_type: Option<String>,
     /// Every size a container offers; empty for an ordinary model.
     pub sizes: Vec<ModelSize>,
     /// The size of a container these facts are those of; `None` for an ordinary model.
     pub submodel: Option<u8>,
+}
+
+/// The output mode a model starts in when the user has not chosen one: Raw for a pedal, whose
+/// level the amplifier after it expects as it is; Normalized for every other gear type, one outside
+/// NAM's list, or none.
+pub fn starting_output_mode(gear_type: Option<&str>) -> f64 {
+    if gear_type == Some("pedal") {
+        crate::parameters::RAW
+    } else {
+        crate::parameters::NORMALIZED
+    }
 }
 
 /// Whether a model may play in the chain.
@@ -182,12 +197,13 @@ impl ModelInfo {
         let size = self.size_label();
         fill(
             &t(
-                "File: {0}\nName: {1}\nAuthor: {2}\nArchitecture: {3}\nFormat version: {4}\nSize: {5}\nExpected sample rate: {6}\nDeclared loudness: {7}\nDeclared input level: {8}\nDeclared output level: {9}\nSHA-256 fingerprint: {10}",
+                "File: {0}\nName: {1}\nAuthor: {2}\nGear type: {3}\nArchitecture: {4}\nFormat version: {5}\nSize: {6}\nExpected sample rate: {7}\nDeclared loudness: {8}\nDeclared input level: {9}\nDeclared output level: {10}\nSHA-256 fingerprint: {11}",
             ),
             &[
                 &self.path,
                 &text(&self.name),
                 &text(&self.author),
+                &self.gear_type.as_deref().map_or_else(unknown, gear_label),
                 &text(&self.architecture),
                 &text(&self.format_version),
                 &size,
@@ -221,6 +237,7 @@ impl ModelInfo {
             loudness_db: size.loudness_db,
             input_level_dbu: size.input_level_dbu,
             output_level_dbu: size.output_level_dbu,
+            gear_type: size.gear_type.clone(),
             sizes: self.sizes.clone(),
             submodel: Some(u8::try_from(index).ok()?),
         })
@@ -247,6 +264,21 @@ impl ModelInfo {
             }
             None => t("Single size"),
         }
+    }
+}
+
+/// The name of a gear type in the interface's language when it is one of NAM's own; any other
+/// value as the file writes it.
+fn gear_label(gear_type: &str) -> String {
+    match gear_type {
+        "amp" => t("Amp"),
+        "pedal" => t("Pedal"),
+        "pedal_amp" => t("Pedal and amp"),
+        "amp_cab" => t("Amp and cabinet"),
+        "amp_pedal_cab" => t("Amp, pedal and cabinet"),
+        "preamp" => t("Preamp"),
+        "studio" => t("Studio"),
+        other => other.to_string(),
     }
 }
 
@@ -617,6 +649,55 @@ mod tests {
             assert!(details.contains("Auteur : Inconnu\n"), "{details}");
             assert!(details.contains("-18,5 dB"), "{details}");
             assert!(details.contains("48000 Hz"), "{details}");
+        });
+    }
+
+    #[test]
+    fn the_details_name_the_gear_type_translated_raw_when_unofficial_unknown_when_absent() {
+        let gear = |gear: Option<&str>| {
+            ModelInfo {
+                gear_type: gear.map(str::to_string),
+                ..info(None)
+            }
+            .details()
+        };
+        with_locale("en", || {
+            for (value, shown) in [
+                (Some("amp"), "Amp"),
+                (Some("pedal"), "Pedal"),
+                (Some("pedal_amp"), "Pedal and amp"),
+                (Some("amp_cab"), "Amp and cabinet"),
+                (Some("amp_pedal_cab"), "Amp, pedal and cabinet"),
+                (Some("preamp"), "Preamp"),
+                (Some("studio"), "Studio"),
+                (Some("full-rig"), "full-rig"),
+                (None, "Unknown"),
+            ] {
+                let details = gear(value);
+                assert!(
+                    details.contains(&format!("\nAuthor: Unknown\nGear type: {shown}\n")),
+                    "{details}"
+                );
+            }
+        });
+        with_locale("fr", || {
+            for (value, shown) in [
+                (Some("amp"), "Ampli"),
+                (Some("pedal"), "Pédale"),
+                (Some("pedal_amp"), "Pédale et ampli"),
+                (Some("amp_cab"), "Ampli et baffle"),
+                (Some("amp_pedal_cab"), "Ampli, pédale et baffle"),
+                (Some("preamp"), "Préampli"),
+                (Some("studio"), "Studio"),
+                (Some("full-rig"), "full-rig"),
+                (None, "Inconnu"),
+            ] {
+                let details = gear(value);
+                assert!(
+                    details.contains(&format!("Type de matériel : {shown}\n")),
+                    "{details}"
+                );
+            }
         });
     }
 

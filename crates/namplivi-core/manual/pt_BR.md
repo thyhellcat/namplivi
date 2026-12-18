@@ -127,11 +127,11 @@ Um modelo que não declara sua taxa de amostragem pede sua concordância antes d
 
 O ajuste “Modo de saída do NAM” de um bloco NAM tem dois valores. Bruto toca o modelo no nível em que foi gravado. Normalizado leva seu volume percebido a um nível comum, para comparar os modelos.
 
-Quando você carrega um modelo, o bloco passa para Normalizado se o modelo permitir, a menos que você tenha escolhido Bruto manualmente nesse bloco. Normalizado fica indisponível quando o bloco não tem modelo, quando o modelo não declara seu volume percebido, ou quando a correção passaria de 60 dB.
+Quando você carrega um modelo, o bloco começa em Bruto se o arquivo do modelo diz que é um pedal, e em Normalizado nos outros casos. Depois que você escolhe Bruto ou Normalizado manualmente nesse bloco, ele mantém esse modo com qualquer modelo que você carregar em seguida. Normalizado funciona até com um modelo que não declara seu volume percebido: o Namplivi o mede tocando uma gravação de guitarra através do modelo. Fica indisponível quando o bloco não tem modelo, quando a medição falha, ou quando a correção passaria de 60 dB.
 
 ### Um pedal antes do amplificador
 
-Se você colocar um modelo de pedal antes de um modelo de amplificador, passe o bloco do pedal para Bruto. Em Normalizado, seu nível de saída muda, e o amplificador deixa de ser atacado como pelo pedal real.
+Um modelo de pedal começa sozinho em Bruto: em Normalizado, seu nível de saída mudaria, e o amplificador que vem depois deixaria de ser atacado como pelo pedal real. Nem todo arquivo diz que equipamento ele captura: se um pedal começar em Normalizado, passe o bloco dele para Bruto. Os detalhes do navegador de modelos informam o tipo de equipamento.
 
 ## As respostas ao impulso
 

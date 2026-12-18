@@ -43,7 +43,8 @@ Where each text comes from:
   toolchain's Rust version;
 - the C++ components: the files `NOT_CRATES` names under `third_party/`, the first comment of a
   source file that carries its notice, or a file kept in `scripts/licences/`: the GNU GPL 3.0 the
-  ASIO SDK is taken under, and the MIT text JSON for Modern C++ declares in its header by SPDX lines
+  ASIO SDK is taken under, the Neural Amp Modeler plugin's licence, which covers the guitar
+  recording built into the engine, and the MIT text JSON for Modern C++ declares in its header by SPDX lines
   only, with the copyright of those lines. JUCE is taken under the GNU AGPL 3.0, the text of
   `LICENSE`.
 
@@ -368,8 +369,13 @@ NOT_CRATES = {
         "native": True,
     },
     "Neural Amp Modeler plugin": {
-        "sources": [("repo-header", "engine/effects/tone_stack.cpp")],
-        "notes": ["The engine's tone stack is ported from the plugin's."],
+        "sources": [
+            ("repo-header", "engine/effects/tone_stack.cpp"), ("kept", "neural-amp-modeler-plugin/LICENSE"),
+        ],
+        "notes": [
+            "The engine's tone stack is ported from the plugin's. The guitar recording the engine "
+            "measures each model's loudness on is the plugin's REAPER/Guitar DI.wav, unchanged.",
+        ],
         "native": True,
     },
     "TONE3000 plugin": {

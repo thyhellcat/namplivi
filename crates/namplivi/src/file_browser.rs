@@ -22,6 +22,7 @@ use namplivi_core::commands::CommandId;
 use namplivi_core::dialog_keys::DialogKey;
 use namplivi_core::folders::Kind as FolderKind;
 use namplivi_core::impulse::invalid_text;
+use namplivi_core::loudness::to_measure;
 use namplivi_core::model::{CatalogEntry, Facts, count_text, response_count_text, search};
 use namplivi_core::preview::{Choices, Trial, model_trial, response_trial};
 use namplivi_core::text::{command_label, plain};
@@ -29,6 +30,7 @@ use namplivi_core::text::{fill, t};
 use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
 
+use crate::engine::Loudness;
 use crate::ir_file;
 use crate::nam_file::{self, Scan};
 use crate::window::{answer_audio_chord, chord_of};
@@ -384,6 +386,8 @@ struct Controls {
     load: Button,
     kind: &'static Description,
     previewer: Rc<dyn Previewer>,
+    /// Measures the models listed.
+    loudness: Loudness,
     /// Why "Listen alone" is greyed, when it is: the details of a file say it first, checked or
     /// not, since a greyed box is skipped by Tab.
     alone_hindrance: Option<String>,
@@ -523,7 +527,7 @@ impl Controls {
             cancelled.store(true, Ordering::Relaxed);
         }
         let folder = self.folder.get_value();
-        let (extension, read) = (self.kind.extension, self.kind.read);
+        let (kind, loudness) = (self.kind, self.loudness.clone());
         if let Ok(absolute) = std::path::absolute(&folder)
             && absolute.is_dir()
         {
@@ -533,12 +537,7 @@ impl Controls {
         let (sender, receiver) = mpsc::channel();
         let flag = cancelled.clone();
         std::thread::spawn(move || {
-            let _ = sender.send(nam_file::scan_files(
-                Path::new(&folder),
-                extension,
-                read,
-                &flag,
-            ));
+            let _ = sender.send(read_folder(kind, Path::new(&folder), &loudness, &flag));
         });
         state.catalog.clear();
         state.reading = Some((cancelled, receiver));
@@ -574,6 +573,25 @@ impl Controls {
     }
 }
 
+/// Reads the files of `kind` in `folder` and its subfolders; the models found are then measured in
+/// the background by `loudness`. `None` once `cancelled` is set.
+pub(crate) fn read_folder(
+    kind: &Description,
+    folder: &Path,
+    loudness: &Loudness,
+    cancelled: &AtomicBool,
+) -> ScanResult {
+    let scan = nam_file::scan_files(folder, kind.extension, kind.read, cancelled)?;
+    if let Ok(scan) = &scan {
+        let found = scan
+            .entries
+            .iter()
+            .filter_map(|e| e.info.as_ref().ok()?.model());
+        loudness.measure(&found.flat_map(to_measure).collect::<Vec<_>>());
+    }
+    Some(scan)
+}
+
 /// How `file` is listed in `scan`, when the scan found it. Windows paths ignore case.
 fn listed_as(scan: &Scan, file: &Path) -> Option<String> {
     let file = std::path::absolute(file)
@@ -603,6 +621,7 @@ pub fn show(
     block_file: Option<&Path>,
     choices: Choices,
     previewer: Rc<dyn Previewer>,
+    loudness: Loudness,
 ) -> Chosen {
     let kind = kind.description();
     let dialog = Dialog::builder(parent, &(kind.title)())
@@ -713,6 +732,7 @@ pub fn show(
         load,
         kind,
         previewer,
+        loudness,
         alone_hindrance,
     });
     let state = Rc::new(RefCell::new(State {

@@ -23,9 +23,10 @@ use crate::text::{fill, system_words, t};
 
 /// The extension of a preset file.
 pub const EXTENSION: &str = "namplivi-preset";
-/// The format this application writes, and the only one it reads: no published version wrote
-/// another.
-pub const VERSION: i64 = 1;
+/// The format this application writes. It reads the one before too, whose
+/// [`project::RAW_OUTPUT_CHOSEN`] said whether the user chose Raw.
+pub const VERSION: i64 = 2;
+const PREVIOUS: i64 = 1;
 /// A larger file is refused before it is parsed: a preset holds one block.
 pub const MAX_BYTES: usize = 1024 * 1024;
 /// Characters a file name cannot hold on one system or the other.
@@ -36,7 +37,7 @@ const FORBIDDEN: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 pub struct Preset {
     pub processor: Processor,
     pub parameters: Parameters,
-    pub raw_output_chosen: bool,
+    pub output_mode_chosen: bool,
     pub model: Option<ModelAsset>,
     pub impulse_response: Option<ImpulseResponseAsset>,
 }
@@ -47,7 +48,7 @@ impl Preset {
         (node.kind == NodeKind::Block).then(|| Preset {
             processor: node.processor,
             parameters: node.parameters.clone(),
-            raw_output_chosen: node.raw_output_chosen,
+            output_mode_chosen: node.output_mode_chosen,
             model: node.model.clone(),
             impulse_response: node.impulse_response.clone(),
         })
@@ -57,7 +58,7 @@ impl Preset {
     fn block(&self, name: &str) -> Node {
         Node {
             parameters: self.parameters.clone(),
-            raw_output_chosen: self.raw_output_chosen,
+            output_mode_chosen: self.output_mode_chosen,
             model: self.model.clone(),
             impulse_response: self.impulse_response.clone(),
             ..Node::block_of(self.processor, name)
@@ -70,7 +71,7 @@ pub enum PresetError {
     /// The file could not be read: the system's error in full, for the log.
     Read(String),
     TooLarge,
-    /// Any format but [`VERSION`].
+    /// Any format but [`VERSION`] and the one before.
     UnknownVersion,
     /// Not a preset, or a damaged one: what was wrong, for the log.
     Damaged(String),
@@ -129,14 +130,20 @@ pub fn parse(bytes: &[u8], folder: &Path) -> Result<Preset, PresetError> {
     }
     let root: Value =
         serde_json::from_slice(bytes).map_err(|e| PresetError::Damaged(e.to_string()))?;
-    let mut fields = vec!["version"];
-    fields.extend(project::BLOCK_FIELDS);
+    let map = root
+        .as_object()
+        .filter(|map| map.contains_key("version"))
+        .ok_or_else(|| PresetError::Damaged("no version".into()))?;
+    let chosen = match project::integer(map, "version")? {
+        PREVIOUS => project::RAW_OUTPUT_CHOSEN,
+        VERSION => project::OUTPUT_MODE_CHOSEN,
+        _ => return Err(PresetError::UnknownVersion),
+    };
+    let mut fields = project::fields(&project::BLOCK_FIELDS, Some(chosen));
+    fields.push("version");
     let map = project::object(&root, &fields)?;
-    if project::integer(map, "version")? != VERSION {
-        return Err(PresetError::UnknownVersion);
-    }
     let mut block = Node::block("preset");
-    project::read_block(map, &mut block, folder, true)?;
+    project::read_block(map, &mut block, folder, Some(chosen))?;
     // The chain's own rules: a model only where a block takes one, a convolution with its file.
     let chain = Chain::new(vec![block]).map_err(|e| PresetError::Damaged(format!("{e:?}")))?;
     Ok(Preset::of(&chain.roots()[0]).expect("a block"))

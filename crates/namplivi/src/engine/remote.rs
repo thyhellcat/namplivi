@@ -19,7 +19,9 @@ use std::time::Duration;
 use namplivi_core::chain::Chain;
 use namplivi_core::channel::{self, Admission, Discovery, Hello, Message, kind};
 use namplivi_core::features::Features;
+use namplivi_core::loudness::{Uncorrected, played_models};
 use namplivi_core::meter::{InstanceNames, Snapshot};
+use namplivi_core::plan::measurements_json;
 use namplivi_core::project::Project;
 use namplivi_core::state_package::{self, InputMode};
 use namplivi_core::tabs::InstanceId;
@@ -27,7 +29,9 @@ use namplivi_core::tuner::{Reading, TunerSettings};
 use serde_json::{Value, json};
 
 use super::contract::Contract;
-use super::{Failure, ParameterTelemetry, RateInfo, Telemetry, parameters_json, parse_meter};
+use super::{
+    Failure, Loudness, ParameterTelemetry, RateInfo, Telemetry, parameters_json, parse_meter,
+};
 
 /// How long a publication may take in the plugin: its engine loads every model of the chain.
 const PUBLISH_LIMIT: Duration = Duration::from_secs(120);
@@ -77,6 +81,11 @@ pub struct Remote {
     /// The files of the instance's package, by fingerprint: a chain made on another machine
     /// names paths this one may lack.
     files: Mutex<HashMap<String, Vec<u8>>>,
+    /// Where the models' measurements are, which the instance's engine is given; `None`: it
+    /// measures them itself.
+    loudness: Option<Loudness>,
+    /// The blocks Normalized cannot correct, as the instance said them last.
+    uncorrected: Mutex<Vec<Uncorrected>>,
     open: AtomicBool,
 }
 
@@ -89,6 +98,7 @@ impl Remote {
         name: &str,
         input_mode: InputMode,
         files: Vec<(String, Vec<u8>)>,
+        loudness: Option<Loudness>,
         events: Sender<RemoteEvent>,
     ) -> std::io::Result<Arc<Remote>> {
         stream.set_read_timeout(None)?;
@@ -133,6 +143,8 @@ impl Remote {
             name: Mutex::new(name.to_string()),
             input_mode: Mutex::new(input_mode),
             files: Mutex::new(files.into_iter().collect()),
+            loudness,
+            uncorrected: Mutex::new(hello.uncorrected.clone()),
             open: AtomicBool::new(true),
         });
         let reading = remote.clone();
@@ -343,8 +355,17 @@ impl Contract for Remote {
     /// its audio thread, which takes it behind the engine's fade, the sound never cut.
     fn publish(&self, chain: &Chain) -> Result<(), Failure> {
         let package = self.package(chain)?;
-        self.ask(json!({ "type": kind::PUBLISH }), package, PUBLISH_LIMIT)
-            .map(drop)
+        let mut request = json!({ "type": kind::PUBLISH });
+        if let Some(loudness) = &self.loudness {
+            request["measured"] = measurements_json(chain, &|model| loudness.known(model));
+        }
+        let reply = self.ask(request, package, PUBLISH_LIMIT)?;
+        *lock(&self.uncorrected) = Uncorrected::listed(reply.get("uncorrected"));
+        Ok(())
+    }
+
+    fn uncorrected(&self) -> Vec<Uncorrected> {
+        lock(&self.uncorrected).clone()
     }
 
     /// Sends the values, and the package that holds them for the host's session.
@@ -357,7 +378,12 @@ impl Contract for Remote {
             package,
             REQUEST_LIMIT,
         ) {
-            Ok(reply) => Ok(reply.get("applied").and_then(Value::as_bool) == Some(true)),
+            Ok(reply) => {
+                if let Some(nodes) = reply.get("uncorrected") {
+                    *lock(&self.uncorrected) = Uncorrected::listed(Some(nodes));
+                }
+                Ok(reply.get("applied").and_then(Value::as_bool) == Some(true))
+            }
             Err(Failure::Cancelled) => Ok(false),
             Err(Failure::Error(error)) => Err(error),
         }
@@ -694,6 +720,8 @@ pub struct RemoteWorker {
     latest: Arc<Mutex<Option<Job>>>,
     wake: Sender<()>,
     errors: Receiver<String>,
+    /// The instance linked or took a chain since [`RemoteWorker::take_published`] was last asked.
+    published: Arc<AtomicBool>,
 }
 
 #[derive(Debug)]
@@ -709,6 +737,8 @@ impl RemoteWorker {
         let (report, errors) = mpsc::channel();
         let jobs = latest.clone();
         let working = remote.clone();
+        let published = Arc::new(AtomicBool::new(true));
+        let taken = published.clone();
         let _ = std::thread::Builder::new()
             .name("remote worker".into())
             .spawn(move || {
@@ -716,14 +746,34 @@ impl RemoteWorker {
                     let Some(job) = lock(&jobs).take() else {
                         continue;
                     };
-                    let result = match job {
-                        Job::Publish(chain) => working.publish(&chain),
+                    let chain = match job {
+                        Job::Publish(chain) => Some(chain),
                         Job::Parameters(chain) => match working.update_parameters(&chain) {
-                            Ok(true) => Ok(()),
+                            Ok(true) => None,
                             // No plan takes them: the whole chain goes.
-                            Ok(false) => working.publish(&chain),
-                            Err(error) => Err(Failure::Error(error)),
+                            Ok(false) => Some(chain),
+                            Err(error) => {
+                                if report.send(error).is_err() {
+                                    break;
+                                }
+                                None
+                            }
                         },
+                    };
+                    let result = match chain {
+                        Some(chain) if !measured(&working, &chain, &jobs) => {
+                            // The instance never got this chain: values meant for it go with the
+                            // whole of theirs.
+                            let mut latest = lock(&jobs);
+                            *latest = latest.take().map(|newer| match newer {
+                                Job::Publish(chain) | Job::Parameters(chain) => Job::Publish(chain),
+                            });
+                            Ok(())
+                        }
+                        Some(chain) => working
+                            .publish(&chain)
+                            .inspect(|()| taken.store(true, Ordering::Release)),
+                        None => Ok(()),
                     };
                     if let Err(Failure::Error(error)) = result
                         && report.send(error).is_err()
@@ -740,7 +790,13 @@ impl RemoteWorker {
             latest,
             wake,
             errors,
+            published,
         }
+    }
+
+    /// Whether the instance linked, with the chain it has, or took one, since this was last asked.
+    pub fn take_published(&self) -> bool {
+        self.published.swap(false, Ordering::AcqRel)
     }
 
     pub fn remote(&self) -> &Arc<Remote> {
@@ -770,6 +826,18 @@ impl RemoteWorker {
     }
 }
 
+/// Waits until the models `chain` plays are measured, the instance playing on meanwhile. `false`
+/// when a newer job takes over.
+fn measured(remote: &Remote, chain: &Chain, jobs: &Mutex<Option<Job>>) -> bool {
+    let Some(loudness) = &remote.loudness else {
+        return true;
+    };
+    let newer = || lock(jobs).is_some();
+    // Given up without a newer job, the application closes or the instance is gone: the chain goes
+    // as it is, and an instance still there measures it.
+    loudness.wait(&played_models(chain), || newer() || !remote.is_open()) || !newer()
+}
+
 impl Drop for RemoteWorker {
     fn drop(&mut self) {
         self.remote.close();
@@ -783,10 +851,13 @@ mod tests {
     use std::sync::atomic::AtomicU32;
     use std::time::Instant;
 
+    use namplivi_core::chain::{Node, Processor};
+    use namplivi_core::loudness::{FILE_NAME, Measurements, ModelKey};
     use namplivi_core::meter::SourceKind;
+    use namplivi_core::parameters;
     use namplivi_core::text::with_locale;
 
-    use super::super::contract_suite::{Bench, contract_suite};
+    use super::super::contract_suite::{Bench, block, contract_suite, fixture, rms, sine};
     use super::*;
 
     /// `plugin_tests --host`: the plugin's processor, driven by this process through its
@@ -901,6 +972,11 @@ mod tests {
 
     /// A bench whose instance linked while the emergency mute held, or not.
     fn remote_bench_muted(muted: bool) -> Option<RemoteBench> {
+        remote_bench_with(muted, None)
+    }
+
+    /// The same, its models measured by `loudness` when there is one.
+    fn remote_bench_with(muted: bool, loudness: Option<Loudness>) -> Option<RemoteBench> {
         let folder = std::env::temp_dir().join(format!(
             "namplivi-remote-{}-{}",
             std::process::id(),
@@ -927,6 +1003,7 @@ mod tests {
             "essai",
             InputMode::Average,
             Vec::new(),
+            loudness,
             events,
         )
         .unwrap();
@@ -1018,7 +1095,6 @@ mod tests {
     /// falls to zero at once.
     #[test]
     fn a_linked_instance_follows_the_emergency_mute_from_its_link_on() {
-        use super::super::contract_suite::{rms, sine};
         let Some(bench) = remote_bench_muted(true) else {
             return;
         };
@@ -1046,6 +1122,165 @@ mod tests {
         wait_muted(&bench, true);
         let cut = bench.render(&input);
         assert!(cut.iter().all(|&s| s == 0.0), "cut again: silent");
+    }
+
+    /// A data folder whose measurements are `lines`.
+    fn loudness(name: &str, lines: &str) -> Option<Loudness> {
+        let engine = crate::engine_dll::engine_or_skip()?;
+        let folder = std::env::temp_dir().join(format!(
+            "namplivi-remote-loudness-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(FILE_NAME);
+        std::fs::write(&path, format!("namplivi-loudness 1\n{lines}")).unwrap();
+        let (known, unread) = Measurements::open(Some(path));
+        assert_eq!(unread, None);
+        Some(Loudness::new(Ok(engine), known))
+    }
+
+    fn normalized(mut amp: Node) -> Node {
+        let mode = parameters::find(&amp, parameters::OUTPUT_MODE).unwrap();
+        amp.parameters.set(mode, parameters::NORMALIZED);
+        amp
+    }
+
+    fn a1() -> Node {
+        block(
+            &fixture("fir.nam").with_file_name("../amps/jcm800-clean.nam"),
+            None,
+        )
+    }
+
+    /// The instance corrects by the loudness the application stored, which no measurement gives
+    /// here, and says why it cannot correct a model; its package holds nothing of either.
+    #[test]
+    fn an_instance_corrects_by_the_stored_loudness_and_gives_the_reason_when_it_cannot() {
+        with_locale("fr", || {
+            let amp = normalized(block(&fixture("fir.nam"), None));
+            let model = amp.model.clone().unwrap();
+            let id = amp.id.to_string();
+            let Some(fresh) = loudness("reference", "") else {
+                return;
+            };
+            assert!(fresh.wait(&[&model], || false));
+            let reference = fresh.known(&model).unwrap().reference;
+            let chain = Chain::new(vec![amp]).unwrap();
+            let input = sine(8192);
+            let play = |outcome: &str| {
+                let stored = loudness(
+                    "stored",
+                    &format!("{} - {reference} {outcome}\n", model.sha256),
+                )?;
+                let bench = remote_bench_with(false, Some(stored))?;
+                let remote = &bench.remote;
+                remote.publish(&chain).unwrap();
+                bench.render(&input);
+                let level = rms(&bench.render(&input)[4096..]);
+                let package = remote.package(&chain).unwrap();
+                let plan = state_package::read(&package).unwrap().plan.to_string();
+                assert!(!plan.contains("measured"), "{plan}");
+                Some((level, remote.uncorrected()))
+            };
+            let Some((at_target, none)) = play("-18") else {
+                return;
+            };
+            assert!(none.is_empty(), "{none:?}");
+            let (raised, _) = play("-24").unwrap();
+            let six = 10f64.powf(6.0 / 20.0);
+            let ratio = raised / at_target;
+            assert!((ratio - six).abs() < 0.01 * six, "6 dB more: {ratio}");
+            let (raw, found) = play("silent").unwrap();
+            assert!((raw / at_target - 1.0).abs() < 1e-4, "plays Raw");
+            let [uncorrected] = &found[..] else {
+                panic!("{found:?}")
+            };
+            assert_eq!(uncorrected.node, id);
+            assert_eq!(uncorrected.model, ModelKey::of(&model));
+            assert_eq!(
+                uncorrected.reason,
+                native_silent(),
+                "in the instance's language"
+            );
+        });
+    }
+
+    fn native_silent() -> String {
+        namplivi_core::text::native(
+            "Normalization unavailable: the model is silent on the reference recording.",
+            &[],
+        )
+    }
+
+    #[test]
+    fn an_instance_plays_a_chain_only_once_its_model_is_measured_and_goes_on_until_then() {
+        let Some(loudness) = loudness("waits", "") else {
+            return;
+        };
+        let Some(bench) = remote_bench_with(false, Some(loudness.clone())) else {
+            return;
+        };
+        let worker = RemoteWorker::start(bench.remote.clone());
+        assert!(worker.take_published(), "linked");
+        worker.publish(Chain::empty());
+        wait("the first chain", || worker.take_published().then_some(()));
+        let input = sine(1024);
+        bench.render(&input);
+        let before = rms(&bench.render(&input));
+        let amp = a1();
+        let model = amp.model.clone().unwrap();
+        worker.publish(Chain::new(vec![amp]).unwrap());
+        let mut heard = 0;
+        loop {
+            let output = bench.render(&input);
+            // Looked at after the render: what was rendered is from before the measurement.
+            if loudness.known(&model).is_some() {
+                break;
+            }
+            assert!(!worker.take_published(), "published without a measurement");
+            assert!((rms(&output) - before).abs() < 0.01 * before);
+            heard += 1;
+        }
+        assert!(heard > 0, "the chain before was heard meanwhile");
+        wait("the chain measured", || {
+            worker.take_published().then_some(())
+        });
+        assert_eq!(worker.try_error(), None);
+    }
+
+    /// Values that arrive while a chain waits for its measurement are not sent to the chain
+    /// before it, which does not have their blocks.
+    #[test]
+    fn values_changed_while_an_instances_chain_waits_go_with_that_chain() {
+        let Some(loudness) = loudness("values", "") else {
+            return;
+        };
+        let Some(bench) = remote_bench_with(false, Some(loudness.clone())) else {
+            return;
+        };
+        let worker = RemoteWorker::start(bench.remote.clone());
+        assert!(worker.take_published(), "linked");
+        worker.publish(Chain::empty());
+        wait("the first chain", || worker.take_published().then_some(()));
+        let (amp, mut gain) = (a1(), Node::block_of(Processor::Gain, "gain"));
+        let model = amp.model.clone().unwrap();
+        worker.publish(Chain::new(vec![amp.clone(), gain.clone()]).unwrap());
+        wait("the chain taken by the worker", || {
+            lock(&worker.latest).is_none().then_some(())
+        });
+        let descriptor = parameters::find(&gain, parameters::GAIN).unwrap();
+        gain.parameters.set(descriptor, -60.0);
+        worker.update_parameters(Chain::new(vec![amp, gain]).unwrap());
+        assert_eq!(loudness.known(&model), None, "changed during the wait");
+        wait("the chain with its values", || {
+            worker.take_published().then_some(())
+        });
+        let input = sine(8192);
+        bench.render(&input);
+        let level = rms(&bench.render(&input)[4096..]);
+        assert!(level < 0.01, "the gain block's -60 dB: {level}");
+        assert_eq!(worker.try_error(), None);
     }
 
     mod remote_contract {

@@ -49,6 +49,8 @@ pub struct DataFiles {
     pub previous_log: PathBuf,
     /// The user's agreements to try a model of unknown rate (`model::Consents`).
     pub consents: PathBuf,
+    /// The loudness of each model, measured once (`loudness::Measurements`).
+    pub loudness: PathBuf,
     /// The unsaved changes kept as Namplivi left for an installation (`updates::rescue`).
     pub rescue: PathBuf,
 }
@@ -60,6 +62,7 @@ impl DataFiles {
             log: folder.join("namplivi.log"),
             previous_log: folder.join("namplivi.previous.log"),
             consents: folder.join(crate::model::CONSENTS_FILE_NAME),
+            loudness: folder.join(crate::loudness::FILE_NAME),
             rescue: folder.join(crate::updates::rescue::FILE_NAME),
         }
     }
@@ -240,6 +243,7 @@ mod tests {
         assert_eq!(files.log, expected.join("namplivi.log"));
         assert_eq!(files.previous_log, expected.join("namplivi.previous.log"));
         assert_eq!(files.consents, expected.join("consents.txt"));
+        assert_eq!(files.loudness, expected.join("loudness.txt"));
         assert_eq!(files.rescue, expected.join("rescue.json"));
 
         let run = Path::new("D:/runs/run-1");

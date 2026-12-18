@@ -225,13 +225,16 @@ Filename: "{app}\namplivi.exe"; Description: "{cm:LaunchProgram,Namplivi}"; Flag
 [UninstallDelete]
 ; What Namplivi and its plugin write again by themselves, in the data folder of the account that
 ; uninstalls: the diagnostic logs, the installation log, the channel's discovery file, the plugin's
-; cache. The settings and the agreed sample rates go only when the user answers yes to the question
-; of [Code]; otherwise they stay, and the folder with them. Documents\Namplivi is never touched.
+; cache, the measured loudness of each model. The settings and the agreed sample rates go only when
+; the user answers yes to the question of [Code]; otherwise they stay, and the folder with them.
+; Documents\Namplivi is never touched.
 Type: files; Name: "{localappdata}\Namplivi\namplivi.log"
 Type: files; Name: "{localappdata}\Namplivi\namplivi.previous.log"
 Type: files; Name: "{localappdata}\Namplivi\setup.log"
 Type: files; Name: "{localappdata}\Namplivi\channel.json"
 Type: files; Name: "{localappdata}\Namplivi\channel.tmp"
+Type: files; Name: "{localappdata}\Namplivi\loudness.txt"
+Type: files; Name: "{localappdata}\Namplivi\loudness.txt.new"
 Type: filesandordirs; Name: "{localappdata}\Namplivi\Plugin cache"
 Type: dirifempty; Name: "{localappdata}\Namplivi"
 

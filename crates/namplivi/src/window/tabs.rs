@@ -178,6 +178,16 @@ impl MainWindow {
                 RemoteEvent::Closed(instance) => self.instance_gone(&instance),
             }
         }
+        // Asked of the tab in front alone: another's refusals are said once it is.
+        let published = self.current_instance().is_some_and(|instance| {
+            let remotes = self.remotes.borrow();
+            remotes
+                .get(&instance)
+                .is_some_and(RemoteWorker::take_published)
+        });
+        if published {
+            self.say_uncorrected();
+        }
         let errors: Vec<(InstanceId, String)> = self
             .remotes
             .borrow()
@@ -267,6 +277,7 @@ impl MainWindow {
             package_name,
             opening.input_mode,
             opening.files,
+            Some(self.loudness.clone()),
             self.remote_sender.clone(),
         ) {
             Ok(remote) => remote,

@@ -23,6 +23,7 @@ pub mod language;
 pub mod launch;
 pub mod lexicon;
 pub mod log;
+pub mod loudness;
 pub mod manual;
 pub mod meter;
 pub mod model;

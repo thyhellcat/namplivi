@@ -43,6 +43,7 @@ use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
 
 use crate::app_log;
+use crate::engine::Loudness;
 use crate::platform;
 use crate::window::answer_emergency_mute;
 use check_list::CheckList;
@@ -282,6 +283,8 @@ pub struct Start {
     /// Where tones are downloaded: tones of models into the models folder, tones of impulse
     /// responses into the impulse responses folder.
     pub folders: UserFolders,
+    /// What measures each model downloaded.
+    pub loudness: Loudness,
     /// What keeps a session the service refreshed, from any thread, even once the dialog is
     /// closed.
     pub keeper: Keeper,
@@ -698,6 +701,7 @@ pub fn show(parent: &dyn WxWidget, start: Start, on: impl Fn(&Outcome) + 'static
         on.clone(),
         &start.base,
         start.folders.clone(),
+        start.loudness.clone(),
     );
     let search = start.search.clone();
     let (list_sender, list_receiver): (Sender<Loaded>, Receiver<Loaded>) = channel();

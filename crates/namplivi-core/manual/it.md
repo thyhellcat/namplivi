@@ -127,11 +127,11 @@ Un modello che non dichiara la sua frequenza chiede il tuo consenso prima di ess
 
 L'impostazione «Modalità di uscita NAM» di un blocco NAM ha due valori. Grezzo riproduce il modello al livello a cui è stato registrato. Normalizzato porta il suo volume percepito a un livello comune, per confrontare i modelli.
 
-Quando carichi un modello, il blocco passa a Normalizzato se il modello lo consente, salvo se hai scelto Grezzo a mano su quel blocco. Normalizzato non è disponibile quando il blocco non ha un modello, quando il modello non dichiara il suo volume percepito, o quando la correzione supererebbe 60 dB.
+Quando carichi un modello, il blocco parte in Grezzo se il file del modello dice che è un pedale, in Normalizzato negli altri casi. Una volta scelto Grezzo o Normalizzato a mano su quel blocco, il blocco mantiene quella modalità con qualsiasi modello carichi dopo. Normalizzato funziona anche con un modello che non dichiara il suo volume percepito: Namplivi lo misura riproducendo una registrazione di chitarra attraverso il modello. Non è disponibile quando il blocco non ha un modello, quando la misura non riesce, o quando la correzione supererebbe 60 dB.
 
 ### Un pedale prima dell'amplificatore
 
-Se metti un modello di pedale prima di un modello di amplificatore, passa il blocco del pedale a Grezzo. In Normalizzato, il suo livello di uscita cambia, e l'amplificatore non viene più pilotato come dal pedale vero.
+Un modello di pedale parte da solo in Grezzo: in Normalizzato, il suo livello di uscita cambierebbe, e l'amplificatore che lo segue non verrebbe più pilotato come dal pedale vero. Non tutti i file dicono quale attrezzatura catturano: se un pedale parte in Normalizzato, passa il suo blocco a Grezzo. I dettagli del browser dei modelli indicano il tipo di attrezzatura.
 
 ## Le risposte all'impulso
 

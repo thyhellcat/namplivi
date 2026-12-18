@@ -21,6 +21,7 @@ _smoke/
 # Recordings
 *.wav
 !/fixtures/**/*.wav
+!/engine/reference/*.wav
 
 # Windows / editors
 Thumbs.db

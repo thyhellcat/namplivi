@@ -5,7 +5,8 @@
 //! (u64), then the body as one zlib stream. The body is the length of the manifest (u32), the
 //! manifest (JSON), then the content of every file the manifest lists, in its order. The manifest
 //! holds the instance's identifier, the project's name, the input mode, the project document, the
-//! plan, and the files by fingerprint and size. Each model and impulse response is stored once,
+//! plan, and the files by fingerprint and size. The project document has its own version, which the
+//! plugin does not read: an earlier one is migrated as a project file's is. Each model and impulse response is stored once,
 //! however many blocks use it. The plan names its files by fingerprint only: its paths are empty,
 //! and the plugin points them at its own copies.
 //!
@@ -518,6 +519,39 @@ mod tests {
         let mut encoder = ZlibEncoder::new(out, Compression::default());
         encoder.write_all(&changed).unwrap();
         encoder.finish().unwrap()
+    }
+
+    /// A host's session saved by an earlier build holds a project document of that build's version.
+    #[test]
+    fn a_package_holding_an_earlier_project_document_opens_migrated() {
+        let mut block = Node::block("amp");
+        block.output_mode_chosen = true;
+        let project = project(vec![block, Node::block("second")]);
+        let package = package(&project);
+        let older = with_manifest(&package, |manifest| {
+            let document = &mut manifest["project"];
+            assert_eq!(document["version"], project::VERSION);
+            document["version"] = json!(6);
+            for node in document["board"]["roots"].as_array_mut().unwrap() {
+                let node = node.as_object_mut().unwrap();
+                let chosen = node.remove("outputModeChosen").unwrap();
+                node.insert("rawOutputChosen".into(), chosen);
+            }
+        });
+        let hello = crate::channel::Hello {
+            protocol: crate::channel::PROTOCOL,
+            token: String::new(),
+            instance: InstanceId("e5a1".into()),
+            track: None,
+            host: None,
+            features: 0,
+            tuner: false,
+            uncorrected: Vec::new(),
+        };
+        for package in [&package, &older] {
+            let opening = crate::channel::opening(&hello, package, String::new()).unwrap();
+            assert_eq!(opening.project, project);
+        }
     }
 
     #[test]

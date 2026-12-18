@@ -14,6 +14,7 @@
 #include "effects/compressor.h"
 #include "effects/pedal_compressor.h"
 #include "ir_stage.h"
+#include "loudness.h"
 #include "nam_output.h"
 #include "parameter_state.h"
 #include "model_validation.h"
@@ -955,6 +956,53 @@ Json selectSubmodel(Json document,const Json& asset) {
     }
     return child;
 }
+// The NAM file of a plan's asset: read, checked against its hash, its size chosen, its contents
+// validated.
+struct ModelFile {Json json;std::string hash;uint64_t bytes=0;};
+// `admit` is given the file's size before the file is read.
+template<class Admit> ModelFile readModel(const Json& asset,Admit admit) {
+    const auto pathText=asset.at("path").get<std::string>();
+    const auto path=std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(pathText.data()),pathText.size()));
+    std::ifstream file(path,std::ios::binary|std::ios::ate);
+    require(bool(file),npl::tr("NAM model not found: {0}"),{pathText});
+    const auto size=file.tellg(); require(size>0 && size<=128*1024*1024,npl::tr("NAM file empty or too large."));
+    admit(static_cast<uint64_t>(size));
+    std::string bytes(static_cast<size_t>(size),'\0');file.seekg(0);file.read(bytes.data(),size);
+    require(bool(file),npl::tr("Incomplete NAM read."));
+    ModelFile model;model.bytes=static_cast<uint64_t>(size);
+    model.hash=juce::SHA256(bytes.data(),bytes.size()).toHexString().toStdString();
+    require(juce::String(model.hash).equalsIgnoreCase(juce::String(asset.at("sha256").get<std::string>())),npl::tr("The NAM file has changed. Select it again and check its sample rate again."));
+    auto& json=model.json;
+    json=Json::parse(bytes,[](int depth,Json::parse_event_t,Json&) { if(depth>64) throw Failure(npl::tr("NAM nested too deeply."));return true; });
+    json=selectSubmodel(std::move(json),asset);
+    require(!containsSlimmable(json),npl::tr("This Slimmable model uses a shared exchange in process; its live path is not validated."));
+    namplivi::validateModel(json);
+    // Validate metadata before get_dsp (including null versus malformed values).
+    // The published calibration is read from the actual musical instance.
+    if(json.contains("metadata") && !json["metadata"].is_null()) {
+        const auto& metadata=json["metadata"];require(metadata.is_object(),npl::tr("Invalid NAM metadata."));
+        for(const auto* key:{"loudness","input_level_dbu","output_level_dbu"})if(metadata.contains(key) && !metadata[key].is_null())
+            require(metadata[key].is_number() && std::isfinite(metadata[key].get<double>()),npl::tr("Invalid NAM level metadata."));
+    }
+    return model;
+}
+std::unique_ptr<nam::DSP> buildModel(const Json& json) {
+    auto dsp=nam::get_dsp(json,nam::DspLoadOptions{false});
+    require(dsp && dsp->NumInputChannels()==1 && dsp->NumOutputChannels()==1,npl::tr("Only mono NAM models are supported."));
+    return dsp;
+}
+// The loudness a plan's asset carries, measured earlier; none when the engine has to measure: no
+// value, one of another reference, or one that is not a measurement.
+std::optional<namplivi::LoudnessMeasurement> carriedLoudness(const Json& asset) {
+    const auto found=asset.find("measured");
+    if(found==asset.end() || !found->is_object())return {};
+    const auto reference=found->value("reference",Json()),failure=found->value("failure",Json()),loudness=found->value("loudnessDb",Json());
+    if(!reference.is_number_unsigned() || reference!=namplivi::ReferenceVersion || !failure.is_number_unsigned())return {};
+    if(failure==static_cast<uint32_t>(namplivi::MeasurementFailure::Silent))return namplivi::LoudnessMeasurement{{},namplivi::MeasurementFailure::Silent};
+    if(failure==static_cast<uint32_t>(namplivi::MeasurementFailure::NotFinite))return namplivi::LoudnessMeasurement{{},namplivi::MeasurementFailure::NotFinite};
+    if(failure!=0 || !loudness.is_number() || !std::isfinite(loudness.get<double>()))return {};
+    return namplivi::LoudnessMeasurement{loudness.get<double>(),namplivi::MeasurementFailure::None};
+}
 std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision) {
     require(board.is_array() && board.size()<=32,npl::tr("The audio plan accepts at most 32 nodes, containers included."));
     auto plan=std::make_unique<Plan>();plan->revision=revision;
@@ -992,7 +1040,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
     };
     // A block's NAM models, one per channel, read, checked against their hash and proven
     // allocation-free at the chain's block before they may play.
-    struct LoadedModels {std::array<std::unique_ptr<nam::DSP>,2> models;std::string hash;uint64_t bytes=0;double match=1;};
+    struct LoadedModels {std::array<std::unique_ptr<nam::DSP>,2> models;std::string hash;uint64_t bytes=0;double match=1;namplivi::LoudnessMeasurement measured;bool stored=false;};
     // The coefficient that plays a model at the level of what enters it, the loop's gain until it
     // follows the echoes themselves: a guitar-like noise at a played level goes through, and its
     // gain is undone.
@@ -1022,31 +1070,13 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         return std::clamp(1/loudest,0.001,15.85);
     };
     auto loadModels=[&](const Json& asset,uint32_t channels,bool matchLevel=false)->LoadedModels {
-        const auto pathText=asset.at("path").get<std::string>();
-        const auto path=std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(pathText.data()),pathText.size()));
-        std::ifstream file(path,std::ios::binary|std::ios::ate);
-        require(bool(file),npl::tr("NAM model not found: {0}"),{asset.at("path").get<std::string>()});
-        const auto size=file.tellg(); require(size>0 && size<=128*1024*1024,npl::tr("NAM file empty or too large."));
-        totalFileBytes+=static_cast<uint64_t>(size)*channels;require(totalFileBytes<=256ULL*1024*1024,npl::tr("The chain's NAM files exceed the loading budget."));
-        std::string bytes(static_cast<size_t>(size),'\0');file.seekg(0);file.read(bytes.data(),size);
-        require(bool(file),npl::tr("Incomplete NAM read."));
-        const auto hash=juce::SHA256(bytes.data(),bytes.size()).toHexString().toStdString();
-        require(juce::String(hash).equalsIgnoreCase(juce::String(asset.at("sha256").get<std::string>())),npl::tr("The NAM file has changed. Select it again and check its sample rate again."));
-        auto json=Json::parse(bytes,[](int depth,Json::parse_event_t,Json&) { if(depth>64) throw Failure(npl::tr("NAM nested too deeply."));return true; });
-        json=selectSubmodel(std::move(json),asset);
-        require(!containsSlimmable(json),npl::tr("This Slimmable model uses a shared exchange in process; its live path is not validated."));
-        namplivi::validateModel(json);
-        // Validate metadata before get_dsp (including null versus malformed values).
-        // The published values below are read from the actual musical instance.
-        if(json.contains("metadata") && !json["metadata"].is_null()) {
-            const auto& metadata=json["metadata"];require(metadata.is_object(),npl::tr("Invalid NAM metadata."));
-            for(const auto* key:{"loudness","input_level_dbu","output_level_dbu"})if(metadata.contains(key) && !metadata[key].is_null())
-                require(metadata[key].is_number() && std::isfinite(metadata[key].get<double>()),npl::tr("Invalid NAM level metadata."));
-        }
-        std::array<std::unique_ptr<nam::DSP>,2> models;double match=1;
+        const auto file=readModel(asset,[&](uint64_t size) {
+            totalFileBytes+=size*channels;require(totalFileBytes<=256ULL*1024*1024,npl::tr("The chain's NAM files exceed the loading budget."));
+        });
+        const auto& json=file.json;
+        std::array<std::unique_ptr<nam::DSP>,2> models;double match=1;namplivi::LoudnessMeasurement measured;bool stored=false;
         for(uint32_t channel=0;channel<channels;++channel) {
-            auto dsp=nam::get_dsp(json,nam::DspLoadOptions{false});
-            require(dsp && dsp->NumInputChannels()==1 && dsp->NumOutputChannels()==1,npl::tr("Only mono NAM models are supported."));
+            auto dsp=buildModel(json);
             const double expected=dsp->GetExpectedSampleRate();
             if(expected==-1) {
                 require(asset.contains("assumedSampleRate") && asset["assumedSampleRate"].is_number()
@@ -1067,6 +1097,10 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
             }
             require(observed==0,npl::tr("Allocations or releases observed in process: model refused for live use."));
             if(matchLevel && channel==0)match=levelMatch(*dsp);
+            if(!matchLevel && channel==0) {
+                const auto carried=carriedLoudness(asset);stored=carried.has_value();
+                measured=carried ? *carried : namplivi::measureLoudness(*dsp,namplivi::referenceRecording(),[&] {checkRevision(engine,revision);});
+            }
             // The stimulus probe is disposable: its generated tone is not musical input.
             // Prepare a fresh identical instance on silence, then observe that exact
             // instance after all Reset/warmup allocations before publishing it.
@@ -1084,7 +1118,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
             require(observed==0,npl::tr("Allocations or releases after silent preparation: model refused for live use."));
             models[channel]=std::move(dsp);
         }
-        LoadedModels loaded;loaded.models=std::move(models);loaded.hash=hash;loaded.bytes=static_cast<uint64_t>(size);loaded.match=match;
+        LoadedModels loaded;loaded.models=std::move(models);loaded.hash=file.hash;loaded.bytes=file.bytes;loaded.match=match;loaded.measured=measured;loaded.stored=stored;
         return loaded;
     };
     auto prepareBlock=[&](const Json& entry,size_t index,bool inheritedBypass) {
@@ -1096,7 +1130,9 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         if(processor==2 || processor==8)plan->parameters->delayChannels[index]={node.channels,node.outputChannels};
         // A delay or a modulation is prepared with the channels it renders: two when it widens.
         const auto channels=processor==2 || processor==8 ? node.outputChannels : node.channels;const bool bypassed=node.bypassed || inheritedBypass;
-        const Json assetKey=entry.value("model",Json());
+        // The stored loudness is no part of what the block plays: one that arrives reloads nothing.
+        Json assetKey=entry.value("model",Json());
+        if(assetKey.is_object())assetKey.erase("measured");
         require(processor==0 || processor==2 || assetKey.is_null(),npl::tr("Only a NAM block or a delay carries a NAM model."));
         if(processor==2)namplivi::admitDelayPlanMemory(totalDelayMemoryBytes);
         if(processor==3)namplivi::admitReverbPlanMemory(totalReverbMemoryBytes);
@@ -1171,10 +1207,11 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         ++engine.modelLoads;
         auto& musical=*models[0];
         namplivi::ModelLevels levels;
-        if(musical.HasLoudness())levels.loudness=musical.GetLoudness();
+        levels.measured=loaded.measured;levels.stored=loaded.stored;
+        if(const auto size=entry.at("model").value("submodel",Json());size.is_number_integer())levels.submodel=size.get<int64_t>();
         if(musical.HasInputLevel())levels.inputLevel=musical.GetInputLevel();
         if(musical.HasOutputLevel())levels.outputLevel=musical.GetOutputLevel();
-        for(const auto& value:{levels.loudness,levels.inputLevel,levels.outputLevel})
+        for(const auto& value:{levels.inputLevel,levels.outputLevel})
             require(!value || std::isfinite(*value),npl::tr("Level metadata of the prepared model not finite."));
         auto processorNode=std::make_unique<NamNode>(namplivi::PrepareSpec{engine.rate,static_cast<uint32_t>(engine.block),channels},std::move(models),values);
         auto prepared=std::make_shared<NodeRuntime>(signature,std::move(processorNode));
@@ -1236,10 +1273,10 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         if(plan->parameters->processors[index]!=0)return;
         auto& node=plan->nodes[index];auto& mailbox=*plan->parameters;
         mailbox.namChannels[index]={node.channels,node.outputChannels};
-        const bool active=!node.bypassed && !inheritedBypass;mailbox.namActive[index]=active;
+        mailbox.namActive[index]=!node.bypassed && !inheritedBypass;
         if(node.node) {mailbox.modelLevels[index]=node.node->modelLevels;mailbox.modelHashes[index]=node.node->modelHash;}
         auto& values=plan->values.nodes[index];
-        namplivi::prepareOutputParameters(values,namplivi::normalizationInfo(mailbox.modelLevels[index]),active);
+        namplivi::prepareOutputParameters(values,namplivi::normalizationInfo(mailbox.modelLevels[index]));
         if(!node.node)return;
         const std::string signature="output:"+std::to_string(engine.rate)+":"+std::to_string(engine.block)+":"
             +std::to_string(node.outputChannels)+":"+node.node->signature;
@@ -1602,7 +1639,7 @@ NAMPLIVI_API int32_t namplivi_parameters(uint64_t h,const char* data,uint32_t le
         }
         if(mailbox->kinds[index]==0 && mailbox->processors[index]==0) {
             require(frame.nodes[index][namplivi::IrEnabled]==0 || mailbox->irReady[index],npl::tr("No IR prepared for this block."));
-            namplivi::prepareOutputParameters(frame.nodes[index],namplivi::normalizationInfo(mailbox->modelLevels[index]),mailbox->namActive[index]);
+            namplivi::prepareOutputParameters(frame.nodes[index],namplivi::normalizationInfo(mailbox->modelLevels[index]));
         }
     }
     checkRevision(*e,revision);e->meter.cancelCurrent(namplivi::MeterReason::ParametersChanged);mailbox->latest.store(frame);mailbox->published=frame.sequence;
@@ -1673,6 +1710,17 @@ NAMPLIVI_API int32_t namplivi_nam_meter_poll(uint64_t h,char* out,uint32_t capac
         const auto text=snapshot.dump();require(text.size()<16384,npl::tr("Measurement too large."));result=textResult(text,out,capacity,needed);
     });return status==NAMPLIVI_OK ? result : status;
 }
+NAMPLIVI_API int32_t namplivi_measure_model(const char* json,uint32_t length,NampliviModelLoudness* out,uint32_t size) { return guard([&] {
+    require(out && size==sizeof(NampliviModelLoudness),npl::tr("Incompatible model loudness size."));
+    const auto asset=parse(json,length);
+    const auto file=readModel(asset,[](uint64_t) {});
+    const auto dsp=buildModel(file.json);
+    const double expected=dsp->GetExpectedSampleRate();
+    require(expected==-1 || expected==namplivi::ReferenceRate,npl::tr("Incompatible NAM sample rate: the chain runs at 48 kHz."));
+    const auto measured=namplivi::measureLoudness(*dsp,namplivi::referenceRecording(),[] {});
+    *out={sizeof(NampliviModelLoudness),namplivi::ReferenceVersion,static_cast<uint32_t>(measured.failure),0,measured.loudness.value_or(0)};
+}); }
+NAMPLIVI_API uint32_t namplivi_loudness_reference() {return namplivi::ReferenceVersion;}
 NAMPLIVI_API int32_t namplivi_nam_output_info(uint64_t h,char* out,uint32_t capacity,uint32_t* needed) {
     int result=NAMPLIVI_ERROR;const int status=guard([&] {
         auto e=get(h);std::lock_guard lock(e->control);
@@ -1686,11 +1734,15 @@ NAMPLIVI_API int32_t namplivi_nam_output_info(uint64_t h,char* out,uint32_t capa
             for(size_t i=0;i<mailbox->ids.size();++i)if(mailbox->kinds[i]==0 && mailbox->processors[i]==0) {
                 const auto& levels=mailbox->modelLevels[i];const auto info=namplivi::normalizationInfo(levels);
                 const auto& values=frame.nodes[i];
-                Json target;
-                if(values[namplivi::OutputMode]==0 || info.correction)target=values[namplivi::OutputGainDb]+(values[namplivi::OutputMode]==1 ? *info.correction : 0);
+                const double target=values[namplivi::OutputGainDb]+(values[namplivi::OutputMode]==1 ? info.correction.value_or(0) : 0);
+                const auto reason=namplivi::normalizationReason(info);
+                const Json measured=levels ? Json{{"reference",namplivi::ReferenceVersion},{"failure",static_cast<uint32_t>(levels->measured.failure)},
+                    {"loudnessDb",levels->measured.loudness.value_or(0)}} : Json();
                 snapshot["nodes"].push_back({{"nodeId",mailbox->ids[i]},{"modelSha256",levels ? Json(mailbox->modelHashes[i]) : Json()},
+                    {"modelSubmodel",levels && levels->submodel ? Json(*levels->submodel) : Json()},
                     {"active",mailbox->namActive[i]},
-                    {"normalization",{{"availability",static_cast<uint32_t>(info.availability)},{"loudnessDb",number(info.loudness)},{"correctionDb",number(info.correction)}}},
+                    {"normalization",{{"availability",static_cast<uint32_t>(info.availability)},{"loudnessDb",number(info.loudness)},{"correctionDb",number(info.correction)},
+                        {"reason",reason.empty() ? Json() : Json(reason)},{"measured",measured},{"stored",levels && levels->stored}}},
                     {"inputLevelDbu",levels ? number(levels->inputLevel) : Json()}, {"outputLevelDbu",levels ? number(levels->outputLevel) : Json()},
                     {"requestedMode",static_cast<uint32_t>(values[namplivi::OutputMode])},{"outputGainDb",values[namplivi::OutputGainDb]},{"targetGainDb",target}});
             }

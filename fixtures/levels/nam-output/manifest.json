@@ -1,31 +1,31 @@
 {
-  "minus30": {
-    "path": "fixtures/levels/nam-output/minus30.nam",
+  "half": {
+    "path": "fixtures/levels/nam-output/half.nam",
     "sha256": "62956a6d3c94329527490f93c16f9af4168a393217b90b84b4965066cfc84468"
   },
-  "minus18": {
-    "path": "fixtures/levels/nam-output/minus18.nam",
-    "sha256": "f2cd95ec1af008d33cf1ebf404ef21028cfd715aa04e7cb4c0f7f5838cb45039"
-  },
-  "minus6": {
-    "path": "fixtures/levels/nam-output/minus6.nam",
-    "sha256": "74d9707f3ebcb4ca9202b01d25f25090d84a9613fe799bf3839c6bc7869fe85d"
+  "double": {
+    "path": "fixtures/levels/nam-output/double.nam",
+    "sha256": "2fe124e18a91cef9123e557e794fcec9c79bee104933630150c3ce6e50c8e93d"
   },
   "upper": {
     "path": "fixtures/levels/nam-output/upper.nam",
-    "sha256": "88626845ce7e65873452f752bb8c97a35bf24d32ff69263788dfca9468aa7487"
+    "sha256": "cc0471d657b6d66bb46f046478b86148de14174520f5f965860e8a0aedfb004a"
   },
   "lower": {
     "path": "fixtures/levels/nam-output/lower.nam",
-    "sha256": "722b3124d9b749e81566c2743ec2c0d3f9dbac061d6e0eaa16e4b1c697390f4c"
+    "sha256": "72c0a340f1095613e0c8963dfc3a9f769155fdeb22be593d588fe67a128238f1"
   },
-  "too-high": {
-    "path": "fixtures/levels/nam-output/too-high.nam",
-    "sha256": "9e3da8b9b1a6fa6ed95f6150cf2e28654782b60ac712d488a1ad2dfb0ae306ba"
+  "too-quiet": {
+    "path": "fixtures/levels/nam-output/too-quiet.nam",
+    "sha256": "cdb15ff2205d5f967f0db2852a29bef23d9748be73948c3db5afcfcfb3f8b258"
   },
-  "too-low": {
-    "path": "fixtures/levels/nam-output/too-low.nam",
-    "sha256": "23fc7725f3d2dd5795916d01bcbbd5007f3fab6dacbd23f086343e79edd5d025"
+  "too-loud": {
+    "path": "fixtures/levels/nam-output/too-loud.nam",
+    "sha256": "2826eda8af89c8c785740f0bfc65dfa2088ba624785a81d698531fe076f07dfc"
+  },
+  "silent": {
+    "path": "fixtures/levels/nam-output/silent.nam",
+    "sha256": "2cf296596dcb1175accd7af79d43a901f13d3dee66a74daeb3e98317809708bb"
   },
   "null": {
     "path": "fixtures/levels/nam-output/null.nam",

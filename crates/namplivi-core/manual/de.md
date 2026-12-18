@@ -127,11 +127,11 @@ Ein Modell, das seine Abtastrate nicht angibt, fragt nach Ihrer Zustimmung, bevo
 
 Die Einstellung „NAM-Ausgangsmodus“ eines NAM-Blocks hat zwei Werte. Roh spielt das Modell mit dem Pegel, mit dem es aufgenommen wurde. Normalisiert bringt seine wahrgenommene Lautheit auf einen gemeinsamen Pegel, um Modelle zu vergleichen.
 
-Wenn Sie ein Modell laden, wechselt der Block zu Normalisiert, wenn das Modell es erlaubt, außer Sie haben auf diesem Block von Hand Roh gewählt. Normalisiert ist nicht verfügbar, wenn der Block kein Modell hat, wenn das Modell seine wahrgenommene Lautheit nicht angibt oder wenn die Korrektur 60 dB überschreiten würde.
+Wenn Sie ein Modell laden, startet der Block in Roh, wenn die Datei des Modells angibt, dass es ein Pedal ist, sonst in Normalisiert. Haben Sie auf diesem Block von Hand Roh oder Normalisiert gewählt, behält er diesen Modus bei jedem weiteren Modell. Normalisiert funktioniert auch bei einem Modell, das seine wahrgenommene Lautheit nicht angibt: Namplivi misst sie, indem es eine Gitarrenaufnahme durch das Modell spielt. Es ist nicht verfügbar, wenn der Block kein Modell hat, wenn die Messung fehlschlägt oder wenn die Korrektur 60 dB überschreiten würde.
 
 ### Ein Pedal vor dem Verstärker
 
-Wenn Sie ein Pedalmodell vor ein Verstärkermodell setzen, stellen Sie den Block des Pedals auf Roh. In Normalisiert ändert sich sein Ausgangspegel, und der Verstärker wird nicht mehr so angesteuert wie vom echten Pedal.
+Ein Pedalmodell startet von selbst in Roh: In Normalisiert würde sich sein Ausgangspegel ändern, und der Verstärker dahinter würde nicht mehr so angesteuert wie vom echten Pedal. Nicht jede Datei sagt, welches Gerät sie erfasst: Startet ein Pedal in Normalisiert, stellen Sie seinen Block auf Roh. Die Details des Modellbrowsers nennen den Gerätetyp.
 
 ## Die Impulsantworten
 

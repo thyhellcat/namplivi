@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use crate::loudness::Uncorrected;
 use crate::project::{self, Project};
 use crate::state_package::{self, InputMode, MAX_BODY_BYTES};
 use crate::tabs::InstanceId;
@@ -58,7 +59,10 @@ pub mod kind {
     pub const EDIT: &str = "edit";
     pub const REPLY: &str = "reply";
     pub const TELEMETRY: &str = "telemetry";
-    /// A new state package to play, in the attachment.
+    /// A new state package to play, in the attachment. `measured` may list what the application
+    /// measured of its models (`plan::measurements_json`), and the reply's `uncorrected` the blocks
+    /// Normalized cannot correct (`loudness::Uncorrected::listed`), which the first message and the
+    /// reply to new values give too: each side does without the other's when it is missing.
     pub const PUBLISH: &str = "publish";
     /// New parameter values for the plan that plays, and the state package that holds them.
     pub const PARAMETERS: &str = "parameters";
@@ -159,9 +163,12 @@ pub struct Hello {
     /// The instance answers the tuner's requests. Its engine's tuner feature alone does not say
     /// so: the engine has it in plugins whose link has no such request.
     pub tuner: bool,
+    /// The blocks of the instance's chain that Normalized cannot correct.
+    pub uncorrected: Vec<Uncorrected>,
 }
 
 impl Hello {
+    /// The message, without `uncorrected`, which only a plugin's engine writes.
     pub fn to_json(&self) -> Value {
         json!({
             "type": kind::HELLO,
@@ -191,6 +198,7 @@ impl Hello {
             host: named("host"),
             features: number("features").unwrap_or(0),
             tuner: body.get("tuner").and_then(Value::as_bool).unwrap_or(false),
+            uncorrected: Uncorrected::listed(body.get("uncorrected")),
         })
     }
 }
@@ -411,6 +419,7 @@ mod tests {
             host: host.map(str::to_string),
             features: 0,
             tuner: false,
+            uncorrected: Vec::new(),
         }
     }
 

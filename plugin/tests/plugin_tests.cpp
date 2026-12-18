@@ -801,6 +801,9 @@ void everyChangeReceivedIsSignalledToTheHost() {
     auto damaged=fixturePackage();damaged[damaged.size()/2]^=0x10;
     check(!ask({{"type","publish"}},damaged).value("ok",true),"a damaged package is refused");
     check(host.sessionChanges==2,"a refused package changes nothing in the session");
+    // An application of another build may send anything here: the engine measures instead.
+    for(const nlohmann::json& measured:{nlohmann::json("loud"),nlohmann::json{1,nullptr,nlohmann::json::object()},nlohmann::json{{{"sha256",3},{"submodel","x"}}}})
+        check(ask({{"type","publish"},{"measured",measured}},fixturePackage()).value("ok",false),"a publication with measurements it cannot read is taken");
     std::cout<<"SESSION CHANGES "<<host.sessionChanges<<"\n";
     plugin.processor.removeListener(&host);
 }
@@ -874,6 +877,52 @@ void linkAndPublish(Plugin& plugin,FakeApplication& application,const std::strin
         if(reply.body.value("type",std::string())=="reply" && reply.body.value("id",0)==1)break;
     }
     check(reply.body.value("ok",false),"the publication is taken");
+}
+
+Json modelsOf(Plugin& plugin) {
+    const auto handle=plugin.processor.engineHandle();
+    uint32_t needed=0;check(namplivi_nam_output_info(handle,nullptr,0,&needed)==NAMPLIVI_BUFFER,"models' size");
+    std::string text(needed,' ');check(namplivi_nam_output_info(handle,text.data(),needed,&needed)==NAMPLIVI_OK,"models");
+    text.resize(needed-1);return Json::parse(text).at("nodes");
+}
+
+void aModelMeasuredBeforePreparationIsNotMeasuredAgain() {
+    std::cout<<"TEST a chain the host restores before preparing the plugin has its models measured once\n";
+    Plugin plugin(scratch("measured-once"));
+    check(plugin.restore(pastedPackage()),"restored before the preparation");
+    for(double rate:{48000.0,44100.0}) {
+        plugin.prepare(rate);
+        const auto models=modelsOf(plugin);
+        check(models.size()==1 && models[0]["normalization"]["loudnessDb"].is_number(),"the model is loaded and has its loudness");
+        check(models[0]["normalization"]["stored"]==true,"the preparation measures nothing");
+    }
+}
+
+void aChainTheHostRestoredSaysWhatCannotBeNormalizedAsItLinks() {
+    std::cout<<"TEST the first message and the reply to new values name the block whose model cannot be normalized\n";
+    const auto silent=readFile(fixturesDir()/"levels"/"nam-output"/"silent.nam");
+    const auto plan=Json::array({namBlock("muet",silent)});
+    const auto package=makePackage(plan,{silent});
+    Plugin plugin(scratch("uncorrected"));plugin.prepare(48000);check(plugin.restore(package),"restored");
+    FakeApplication application(scratch("uncorrected-channel"));
+    plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
+    plugin.processor.editRequested();
+    application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
+    auto names=[&](const Json& said) {
+        check(said.is_array() && said.size()==1,"one block");
+        check(said[0]["nodeId"]=="muet" && said[0]["modelSha256"]==sha256(silent) && said[0]["modelSubmodel"].is_null(),"the block, its model and its size");
+        check(said[0]["normalization"]["reason"].is_string(),"the reason");
+    };
+    names(application.hello.body["uncorrected"]);
+    Json values=Json::array();parameterValues(plan,values);
+    npl::writeFrame(*application.connection,{{{"type","parameters"},{"id",1},{"parameters",values}},package});
+    npl::Message reply;
+    for(int i=0;i<100;++i) {
+        check(npl::readFrame(*application.connection,reply,10000),"the plugin answers");
+        if(reply.body.value("type",std::string())=="reply")break;
+    }
+    check(reply.body.value("applied",false),"the values are applied");
+    names(reply.body["uncorrected"]);
 }
 
 void theChainKeepsPlayingWhenTheApplicationLetsGo() {
@@ -1447,6 +1496,8 @@ int main(int argc,char** argv) {
         run("telemetry",dualMonoDoublesTheLoad);
         run("closed",theChainKeepsPlayingWhenTheApplicationLetsGo);
         run("closed",aLinkAgainSendsTheChainLastReceived);
+        run("loudness",aModelMeasuredBeforePreparationIsNotMeasuredAgain);
+        run("loudness",aChainTheHostRestoredSaysWhatCannotBeNormalizedAsItLinks);
         run("meter",aMeasurementNamesThePluginsHostAsItsSource);
         run("tempo",aSyncedDelayFollowsTheHostsTempo);
         run("tuner",theInstancesTunerHearsItsTrackAndPlaysItsToneThere);

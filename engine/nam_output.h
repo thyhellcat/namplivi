@@ -2,36 +2,52 @@
 #include "processing_node.h"
 #include "text.h"
 #include "gain.h"
+#include "loudness.h"
 #include "nam_meter.h"
 #include <optional>
 #include <stdexcept>
 
 namespace namplivi {
-enum class NormalizationAvailability : uint32_t { Available=0,ModelNotPrepared=1,LoudnessUnknown=2,CorrectionOutOfRange=3 };
+enum class NormalizationAvailability : uint32_t { Available=0,ModelNotPrepared=1,MeasurementFailed=2,CorrectionOutOfRange=3 };
+// What the engine knows of a prepared model's levels: its loudness on the reference recording, or
+// why it could not be measured; its calibration, as its file declares it.
 struct ModelLevels {
-    std::optional<double> loudness,inputLevel,outputLevel;
+    LoudnessMeasurement measured;
+    std::optional<double> inputLevel,outputLevel;
+    // The size of a container, as the plan names it; none for an ordinary model or the default size.
+    std::optional<int64_t> submodel;
+    // The plan carried the measurement: the engine made none.
+    bool stored=false;
 };
 struct NormalizationInfo {
     NormalizationAvailability availability=NormalizationAvailability::ModelNotPrepared;
     std::optional<double> loudness,correction;
+    MeasurementFailure failure=MeasurementFailure::None;
 };
 inline NormalizationInfo normalizationInfo(const std::optional<ModelLevels>& model) {
     if(!model)return {};
-    if(!model->loudness)return {NormalizationAvailability::LoudnessUnknown,{},{}};
-    const double value=*model->loudness;
-    if(!std::isfinite(value))throw std::invalid_argument(npl::tr("NAM loudness not finite."));
-    const double correction=-18-value;
+    const auto& measured=model->measured;
+    if(!measured.loudness)return {NormalizationAvailability::MeasurementFailed,{},{},measured.failure};
+    const double value=*measured.loudness,correction=NormalizedTarget-value;
     if(correction< -60 || correction>60 || !std::isfinite(correction))
         return {NormalizationAvailability::CorrectionOutOfRange,value,{}};
     return {NormalizationAvailability::Available,value,correction};
 }
-// Control-only derivation. The public JSON schema never accepts OutputCoefficient.
-inline void prepareOutputParameters(NodeParameters& values,const NormalizationInfo& info,bool active) {
+// Why Normalized cannot correct a prepared model; empty when it can.
+inline std::string normalizationReason(const NormalizationInfo& info) {
+    if(info.availability==NormalizationAvailability::CorrectionOutOfRange)
+        return npl::tr("Normalization correction out of range (-60 to +60 dB).");
+    if(info.failure==MeasurementFailure::Silent)
+        return npl::tr("Normalization unavailable: the model is silent on the reference recording.");
+    if(info.failure==MeasurementFailure::NotFinite)
+        return npl::tr("Normalization unavailable: the model's output on the reference recording is not finite.");
+    return {};
+}
+// Control-only derivation. The public JSON schema never accepts OutputCoefficient. A block that
+// asks for Normalized without an available correction plays Raw: one unusual model never takes the
+// whole chain down, and namplivi_nam_output_info gives the reason.
+inline void prepareOutputParameters(NodeParameters& values,const NormalizationInfo& info) {
     const bool normalized=values[OutputMode]==1;
-    if(normalized && active && info.availability!=NormalizationAvailability::Available)
-        throw std::invalid_argument(info.availability==NormalizationAvailability::CorrectionOutOfRange
-            ? npl::tr("Normalization correction out of range (-60 to +60 dB).")
-            : npl::tr("Normalization unavailable: the prepared model gives no known loudness."));
     const double correction=normalized && info.correction ? *info.correction : 0;
     const double total=values[OutputGainDb]+correction;
     if(!std::isfinite(total) || total< -100 || total>100)throw std::invalid_argument(npl::tr("Total NAM output gain out of range."));

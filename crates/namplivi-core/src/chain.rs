@@ -162,9 +162,9 @@ pub struct Node {
     /// The values given to the node's settings (`parameters::for_node`); the others are at
     /// their default.
     pub parameters: Parameters,
-    /// A NAM block whose Raw output mode the user chose: a model that gives its loudness then
-    /// leaves it raw instead of normalizing it.
-    pub raw_output_chosen: bool,
+    /// A NAM block whose output mode the user chose, Raw or Normalized: a model given to it then
+    /// keeps that mode instead of taking the one its gear type starts in.
+    pub output_mode_chosen: bool,
     pub children: Vec<Node>,
 }
 
@@ -221,7 +221,7 @@ impl Node {
             model: None,
             impulse_response: None,
             parameters: Parameters::default(),
-            raw_output_chosen: false,
+            output_mode_chosen: false,
             children,
         }
     }

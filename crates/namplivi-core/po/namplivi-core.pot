@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: namplivi-core 0.1.0\n"
+"Project-Id-Version: namplivi-core 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 14:01+0100\n"
+"POT-Creation-Date: 2026-12-18 20:01+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -739,14 +739,15 @@ msgid ""
 "File: {0}\n"
 "Name: {1}\n"
 "Author: {2}\n"
-"Architecture: {3}\n"
-"Format version: {4}\n"
-"Size: {5}\n"
-"Expected sample rate: {6}\n"
-"Declared loudness: {7}\n"
-"Declared input level: {8}\n"
-"Declared output level: {9}\n"
-"SHA-256 fingerprint: {10}"
+"Gear type: {3}\n"
+"Architecture: {4}\n"
+"Format version: {5}\n"
+"Size: {6}\n"
+"Expected sample rate: {7}\n"
+"Declared loudness: {8}\n"
+"Declared input level: {9}\n"
+"Declared output level: {10}\n"
+"SHA-256 fingerprint: {11}"
 msgstr ""
 
 msgid "Size {0} of {1} — the largest, {2} weights"
@@ -756,6 +757,31 @@ msgid "Size {0} of {1} — reduced, {2} weights"
 msgstr ""
 
 msgid "Single size"
+msgstr ""
+
+msgid "Amp"
+msgstr ""
+
+#. TRANSLATORS: A compressor's types: Pedal has a pedal's few settings (sustain,
+#. attack, mix, level); Studio those of a studio compressor (threshold, ratio, times).
+#. TRANSLATORS: A category of gear on TONE3000: an effect pedal.
+msgid "Pedal"
+msgstr ""
+
+msgid "Pedal and amp"
+msgstr ""
+
+#. TRANSLATORS: A category of gear on TONE3000: an amplifier captured with its cabinet.
+msgid "Amp and cabinet"
+msgstr ""
+
+msgid "Amp, pedal and cabinet"
+msgstr ""
+
+msgid "Preamp"
+msgstr ""
+
+msgid "Studio"
 msgstr ""
 
 #. TRANSLATORS: A whole number's thousands: {0} is what comes before, {1} the next three
@@ -1410,15 +1436,6 @@ msgstr ""
 msgid "Spring"
 msgstr ""
 
-#. TRANSLATORS: A compressor's types: Pedal has a pedal's few settings (sustain,
-#. attack, mix, level); Studio those of a studio compressor (threshold, ratio, times).
-#. TRANSLATORS: A category of gear on TONE3000: an effect pedal.
-msgid "Pedal"
-msgstr ""
-
-msgid "Studio"
-msgstr ""
-
 msgid "Light"
 msgstr ""
 
@@ -1542,16 +1559,10 @@ msgstr ""
 msgid "Left and Right: the other settings. Escape goes back to the block."
 msgstr ""
 
-msgid "No NAM model is set on this block."
-msgstr ""
-
-msgid "The model does not give its reference loudness."
-msgstr ""
-
-msgid "The normalization correction falls outside −60 to +60 dB."
-msgstr ""
-
 msgid "Normalized is unavailable: {0}"
+msgstr ""
+
+msgid "No NAM model is set on this block."
 msgstr ""
 
 msgid "The preset could not be read: {0}"
@@ -2345,10 +2356,6 @@ msgid "Newest"
 msgstr ""
 
 msgid "Most downloaded"
-msgstr ""
-
-#. TRANSLATORS: A category of gear on TONE3000: an amplifier captured with its cabinet.
-msgid "Amp and cabinet"
 msgstr ""
 
 #. TRANSLATORS: A category of gear on TONE3000: an amplifier captured without a cabinet.
@@ -3562,6 +3569,30 @@ msgstr ""
 msgid "Nested NAM container: not supported."
 msgstr ""
 
+msgid "NAM model not found: {0}"
+msgstr ""
+
+msgid "NAM file empty or too large."
+msgstr ""
+
+msgid "Incomplete NAM read."
+msgstr ""
+
+msgid "The NAM file has changed. Select it again and check its sample rate again."
+msgstr ""
+
+msgid "NAM nested too deeply."
+msgstr ""
+
+msgid "This Slimmable model uses a shared exchange in process; its live path is not validated."
+msgstr ""
+
+msgid "Invalid NAM level metadata."
+msgstr ""
+
+msgid "Only mono NAM models are supported."
+msgstr ""
+
 msgid "The audio plan accepts at most 32 nodes, containers included."
 msgstr ""
 
@@ -3586,31 +3617,7 @@ msgstr ""
 msgid "A block contains no children."
 msgstr ""
 
-msgid "NAM model not found: {0}"
-msgstr ""
-
-msgid "NAM file empty or too large."
-msgstr ""
-
 msgid "The chain's NAM files exceed the loading budget."
-msgstr ""
-
-msgid "Incomplete NAM read."
-msgstr ""
-
-msgid "The NAM file has changed. Select it again and check its sample rate again."
-msgstr ""
-
-msgid "NAM nested too deeply."
-msgstr ""
-
-msgid "This Slimmable model uses a shared exchange in process; its live path is not validated."
-msgstr ""
-
-msgid "Invalid NAM level metadata."
-msgstr ""
-
-msgid "Only mono NAM models are supported."
 msgstr ""
 
 msgid "Unknown NAM sample rate: explicit consent required for this rate and this file."
@@ -3823,6 +3830,9 @@ msgstr ""
 msgid "Measurement too large."
 msgstr ""
 
+msgid "Incompatible model loudness size."
+msgstr ""
+
 msgid "Parameters busy."
 msgstr ""
 
@@ -3961,13 +3971,13 @@ msgstr ""
 msgid "Number of NAM weights incompatible with its configuration."
 msgstr ""
 
-msgid "NAM loudness not finite."
-msgstr ""
-
 msgid "Normalization correction out of range (-60 to +60 dB)."
 msgstr ""
 
-msgid "Normalization unavailable: the prepared model gives no known loudness."
+msgid "Normalization unavailable: the model is silent on the reference recording."
+msgstr ""
+
+msgid "Normalization unavailable: the model's output on the reference recording is not finite."
 msgstr ""
 
 msgid "Total NAM output gain out of range."

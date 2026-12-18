@@ -34,6 +34,12 @@ msgstr "Namplivi、そのエンジンとプラグインに組み込まれてい�
 msgid "About Namplivi"
 msgstr "Namplivi について"
 
+msgid "Checked."
+msgstr "チェックされています。"
+
+msgid "Unchecked."
+msgstr "チェックされていません。"
+
 msgid "ASIO dri&ver"
 msgstr "ASIO ドライバー(&V)"
 
@@ -710,8 +716,8 @@ msgstr "ホストのサンプルレート：{0} Hz。チェーンのサンプル
 msgid "Delay announced to the host: {0} samples, {1} ms."
 msgstr "ホストに通知した遅延：{0} サンプル、{1} ms。"
 
-msgid "File: {0}\nName: {1}\nAuthor: {2}\nArchitecture: {3}\nFormat version: {4}\nSize: {5}\nExpected sample rate: {6}\nDeclared loudness: {7}\nDeclared input level: {8}\nDeclared output level: {9}\nSHA-256 fingerprint: {10}"
-msgstr "ファイル：{0}\n名前：{1}\n作成者：{2}\nアーキテクチャ：{3}\n形式のバージョン：{4}\nサイズ：{5}\n想定されるサンプルレート：{6}\n宣言されたラウドネス：{7}\n宣言された入力レベル：{8}\n宣言された出力レベル：{9}\nSHA-256 フィンガープリント：{10}"
+msgid "File: {0}\nName: {1}\nAuthor: {2}\nGear type: {3}\nArchitecture: {4}\nFormat version: {5}\nSize: {6}\nExpected sample rate: {7}\nDeclared loudness: {8}\nDeclared input level: {9}\nDeclared output level: {10}\nSHA-256 fingerprint: {11}"
+msgstr "ファイル：{0}\n名前：{1}\n作成者：{2}\n機材の種類：{3}\nアーキテクチャ：{4}\n形式のバージョン：{5}\nサイズ：{6}\n想定されるサンプルレート：{7}\n宣言されたラウドネス：{8}\n宣言された入力レベル：{9}\n宣言された出力レベル：{10}\nSHA-256 フィンガープリント：{11}"
 
 msgid "Size {0} of {1} — the largest, {2} weights"
 msgstr "サイズ {0}/{1} — 最大、{2} 個の重み"
@@ -721,6 +727,31 @@ msgstr "サイズ {0}/{1} — 縮小、{2} 個の重み"
 
 msgid "Single size"
 msgstr "単一サイズ"
+
+msgid "Amp"
+msgstr "アンプ"
+
+#. TRANSLATORS: A compressor's types: Pedal has a pedal's few settings (sustain,
+#. attack, mix, level); Studio those of a studio compressor (threshold, ratio, times).
+#. TRANSLATORS: A category of gear on TONE3000: an effect pedal.
+msgid "Pedal"
+msgstr "ペダル"
+
+msgid "Pedal and amp"
+msgstr "ペダルとアンプ"
+
+#. TRANSLATORS: A category of gear on TONE3000: an amplifier captured with its cabinet.
+msgid "Amp and cabinet"
+msgstr "アンプとキャビネット"
+
+msgid "Amp, pedal and cabinet"
+msgstr "アンプ、ペダル、キャビネット"
+
+msgid "Preamp"
+msgstr "プリアンプ"
+
+msgid "Studio"
+msgstr "スタジオ"
 
 #. TRANSLATORS: A whole number's thousands: {0} is what comes before, {1} the next three
 #. digits. Write the thousands separator of the language.
@@ -1371,15 +1402,6 @@ msgstr "プレート"
 msgid "Spring"
 msgstr "スプリング"
 
-#. TRANSLATORS: A compressor's types: Pedal has a pedal's few settings (sustain,
-#. attack, mix, level); Studio those of a studio compressor (threshold, ratio, times).
-#. TRANSLATORS: A category of gear on TONE3000: an effect pedal.
-msgid "Pedal"
-msgstr "ペダル"
-
-msgid "Studio"
-msgstr "スタジオ"
-
 msgid "Light"
 msgstr "ライト"
 
@@ -1503,17 +1525,11 @@ msgstr "{0}。上方向キーと下方向キーで値を順に選び、Home キ�
 msgid "Left and Right: the other settings. Escape goes back to the block."
 msgstr "左方向キーと右方向キー：ほかの設定。Esc キーでブロックに戻ります。"
 
-msgid "No NAM model is set on this block."
-msgstr "このブロックには NAM モデルが設定されていません。"
-
-msgid "The model does not give its reference loudness."
-msgstr "このモデルは基準ラウドネスを示していません。"
-
-msgid "The normalization correction falls outside −60 to +60 dB."
-msgstr "正規化の補正値が −60～+60 dB の範囲外です。"
-
 msgid "Normalized is unavailable: {0}"
 msgstr "「正規化」は使用できません：{0}"
+
+msgid "No NAM model is set on this block."
+msgstr "このブロックには NAM モデルが設定されていません。"
 
 msgid "The preset could not be read: {0}"
 msgstr "プリセットを読み込めませんでした：{0}"
@@ -1562,6 +1578,10 @@ msgstr "このプリセットは種類 {0} のブロック用です。チェー�
 
 msgid "The preset's impulse response is missing or has changed: a convolution block cannot play without one, and none was added."
 msgstr "プリセットのインパルスレスポンスが見つからないか変更されています。コンボリューションブロックはそれなしでは鳴らせないため、追加しませんでした。"
+
+#. TRANSLATORS: A type of tone to list: every type.
+msgid "All"
+msgstr "すべて"
 
 msgid "Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement."
 msgstr "サンプルレートの宣言がないため {0} Hz で再生しています。読み込むときに同意を求めます。"
@@ -2280,10 +2300,6 @@ msgstr "NAM モデル"
 msgid "Impulse responses"
 msgstr "インパルスレスポンス"
 
-#. TRANSLATORS: A type of tone to list: every type.
-msgid "All"
-msgstr "すべて"
-
 msgid "A2"
 msgstr "A2"
 
@@ -2307,10 +2323,6 @@ msgstr "新しい順"
 
 msgid "Most downloaded"
 msgstr "ダウンロード数順"
-
-#. TRANSLATORS: A category of gear on TONE3000: an amplifier captured with its cabinet.
-msgid "Amp and cabinet"
-msgstr "アンプとキャビネット"
 
 #. TRANSLATORS: A category of gear on TONE3000: an amplifier captured without a cabinet.
 msgid "Amp head"
@@ -3244,12 +3256,6 @@ msgstr "情報のテキスト(&A)"
 msgid "Command help"
 msgstr "コマンドのヘルプ"
 
-msgid "Checked."
-msgstr "チェックされています。"
-
-msgid "Unchecked."
-msgstr "チェックされていません。"
-
 msgid "no reader available"
 msgstr "使用できるスクリーンリーダーがありません"
 
@@ -3529,6 +3535,30 @@ msgstr "NAMモデルのバリエーションが存在しません。"
 msgid "Nested NAM container: not supported."
 msgstr "入れ子のNAMコンテナー：サポートされていません。"
 
+msgid "NAM model not found: {0}"
+msgstr "NAMモデルが見つかりません：{0}"
+
+msgid "NAM file empty or too large."
+msgstr "NAMファイルが空か大きすぎます。"
+
+msgid "Incomplete NAM read."
+msgstr "NAMの読み取りが不完全です。"
+
+msgid "The NAM file has changed. Select it again and check its sample rate again."
+msgstr "NAMファイルが変更されました。もう一度選択し、サンプルレートを確認し直してください。"
+
+msgid "NAM nested too deeply."
+msgstr "NAMの入れ子が深すぎます。"
+
+msgid "This Slimmable model uses a shared exchange in process; its live path is not validated."
+msgstr "このSlimmableモデルはprocess内で共有の受け渡しを使います。ライブでの処理経路は検証されていません。"
+
+msgid "Invalid NAM level metadata."
+msgstr "NAMのレベルのメタデータが無効です。"
+
+msgid "Only mono NAM models are supported."
+msgstr "モノラルのNAMモデルのみ対応しています。"
+
 msgid "The audio plan accepts at most 32 nodes, containers included."
 msgstr "オーディオプランのノードはコンテナーを含めて最大32個です。"
 
@@ -3553,32 +3583,8 @@ msgstr "畳み込みブロックにIRがありません。"
 msgid "A block contains no children."
 msgstr "ブロックは子を持ちません。"
 
-msgid "NAM model not found: {0}"
-msgstr "NAMモデルが見つかりません：{0}"
-
-msgid "NAM file empty or too large."
-msgstr "NAMファイルが空か大きすぎます。"
-
 msgid "The chain's NAM files exceed the loading budget."
 msgstr "チェーンのNAMファイルが読み込みの上限を超えています。"
-
-msgid "Incomplete NAM read."
-msgstr "NAMの読み取りが不完全です。"
-
-msgid "The NAM file has changed. Select it again and check its sample rate again."
-msgstr "NAMファイルが変更されました。もう一度選択し、サンプルレートを確認し直してください。"
-
-msgid "NAM nested too deeply."
-msgstr "NAMの入れ子が深すぎます。"
-
-msgid "This Slimmable model uses a shared exchange in process; its live path is not validated."
-msgstr "このSlimmableモデルはprocess内で共有の受け渡しを使います。ライブでの処理経路は検証されていません。"
-
-msgid "Invalid NAM level metadata."
-msgstr "NAMのレベルのメタデータが無効です。"
-
-msgid "Only mono NAM models are supported."
-msgstr "モノラルのNAMモデルのみ対応しています。"
 
 msgid "Unknown NAM sample rate: explicit consent required for this rate and this file."
 msgstr "NAMのサンプルレートが不明です。このレートとこのファイルには明示的な同意が必要です。"
@@ -3790,6 +3796,9 @@ msgstr "測定が置き換えられました。"
 msgid "Measurement too large."
 msgstr "測定が大きすぎます。"
 
+msgid "Incompatible model loudness size."
+msgstr "モデルのラウドネス測定のサイズに互換性がありません。"
+
 msgid "Parameters busy."
 msgstr "パラメーターが使用中です。"
 
@@ -3928,14 +3937,14 @@ msgstr "構造の検証が使用できないNAMアーキテクチャーです：
 msgid "Number of NAM weights incompatible with its configuration."
 msgstr "NAMの重みの数が構成と合いません。"
 
-msgid "NAM loudness not finite."
-msgstr "NAMのラウドネスが有限ではありません。"
-
 msgid "Normalization correction out of range (-60 to +60 dB)."
 msgstr "正規化の補正が範囲外です（-60～+60 dB）。"
 
-msgid "Normalization unavailable: the prepared model gives no known loudness."
-msgstr "正規化は使用できません。準備したモデルのラウドネスが不明です。"
+msgid "Normalization unavailable: the model is silent on the reference recording."
+msgstr "正規化は使用できません。基準録音に対してモデルが無音です。"
+
+msgid "Normalization unavailable: the model's output on the reference recording is not finite."
+msgstr "正規化は使用できません。基準録音に対するモデルの出力が有限値ではありません。"
 
 msgid "Total NAM output gain out of range."
 msgstr "NAM出力の合計ゲインが範囲外です。"

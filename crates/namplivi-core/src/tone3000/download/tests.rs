@@ -398,7 +398,7 @@ fn two_tones_of_one_name_and_two_models_of_one_name_get_numbers() {
             &first,
             &same,
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
     assert_eq!(summary.done, 3, "{summary:?}");
@@ -421,7 +421,7 @@ fn the_record_of_a_tone_folder_is_written_and_read_back() {
             &jcm800(),
             &all[..2],
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
     with_locale("en", || {
@@ -497,7 +497,7 @@ fn what_is_downloaded_is_recognized_even_when_the_tone_was_renamed() {
             &jcm800(),
             &all[..2],
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
 
@@ -528,7 +528,7 @@ fn what_is_downloaded_is_recognized_even_when_the_tone_was_renamed() {
             &renamed,
             &all[1..],
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
     let dir = root.join("Amp Lab - JCM800 Crunch");
@@ -559,7 +559,7 @@ fn a_cancel_leaves_no_partial_file_and_keeps_the_files_finished() {
         }
     });
     let tokens = Session::new(session());
-    let mut started = Vec::new();
+    let (mut started, mut finished) = (Vec::new(), Vec::new());
     let summary = Service::new(&server.base)
         .download(
             &tokens,
@@ -567,7 +567,10 @@ fn a_cancel_leaves_no_partial_file_and_keeps_the_files_finished() {
             &jcm800(),
             &models(&server),
             &cancel,
-            |n, total| started.push((n, total)),
+            |step| match step {
+                Step::Started(n, total) => started.push((n, total)),
+                Step::Finished(path) => finished.push((started.len(), path.to_path_buf())),
+            },
         )
         .unwrap();
     assert_eq!(started, [(1, 3), (2, 3)]);
@@ -575,6 +578,8 @@ fn a_cancel_leaves_no_partial_file_and_keeps_the_files_finished() {
     assert_eq!(summary.done, 1);
     let dir = root.join("Amp Lab - JCM800 Crunch");
     assert_eq!(files(&dir), ["Gain 3.nam", RECORD]);
+    // Told as soon as it is complete, before the next one starts.
+    assert_eq!(finished, [(1, dir.join("Gain 3.nam"))]);
     assert_eq!(
         ToneFolder::find(&root, 97208).unwrap().present(),
         HashSet::from([300001])
@@ -604,7 +609,7 @@ fn a_file_longer_to_come_than_a_request_may_take_is_downloaded_while_it_keeps_co
             &jcm800(),
             &models(&server)[..1],
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
     assert_eq!((summary.done, summary.failed.len()), (1, 0), "{summary:?}");
@@ -626,7 +631,7 @@ fn a_file_that_stops_coming_fails_once_it_has_waited_the_idle_limit() {
             &jcm800(),
             &models(&server)[..1],
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
     assert_eq!(summary.done, 0);
@@ -655,7 +660,7 @@ fn a_file_failing_in_the_middle_is_counted_and_the_others_are_downloaded() {
             &jcm800(),
             &models(&server),
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
     assert_eq!(summary.done, 2);
@@ -706,7 +711,7 @@ fn the_real_service_downloads_a_model() {
             &tone,
             &listed[..1],
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
     assert_eq!((summary.done, summary.failed.len()), (1, 0), "{summary:?}");
@@ -751,7 +756,7 @@ fn an_impulse_response_is_listed_and_downloaded_as_a_model() {
             &ir,
             &listed,
             &AtomicBool::new(false),
-            |_, _| {},
+            |_| {},
         )
         .unwrap();
     assert_eq!(summary.done, 1);

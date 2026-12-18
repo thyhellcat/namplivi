@@ -23,9 +23,11 @@ use std::time::Duration;
 
 use namplivi_core::audio::{AudioConfiguration, stop_ramp};
 use namplivi_core::chain::Chain;
+use namplivi_core::loudness::{Uncorrected, played_models};
 use namplivi_core::meter::{
     Availability, Channel, MeterReason, MeterState, Snapshot, SourceKind, Tap, TapResult,
 };
+use namplivi_core::plan::measured_plan_json;
 pub use namplivi_core::plan::{PlanSnapshot, parameters_json, plan_json, snapshot};
 use namplivi_core::tuner::Reading;
 use serde_json::Value;
@@ -36,9 +38,11 @@ use crate::platform::{self, Library};
 pub mod contract;
 #[cfg(test)]
 pub mod contract_suite;
+pub mod loudness;
 pub mod remote;
 
 pub use contract::Contract;
+pub use loudness::Loudness;
 
 /// The ABI of `api.h` this binding speaks.
 pub const ABI: u32 = 1;
@@ -328,6 +332,9 @@ api! {
     collect = "namplivi_collect": unsafe extern "C" fn(u64) -> i32,
     cancel = "namplivi_cancel": unsafe extern "C" fn(u64, u64) -> i32,
     plan = "namplivi_plan": unsafe extern "C" fn(u64, *const u8, u32, u64) -> i32,
+    measure_model = "namplivi_measure_model": unsafe extern "C" fn(*const u8, u32, *mut loudness::ModelLoudness, u32) -> i32,
+    loudness_reference = "namplivi_loudness_reference": unsafe extern "C" fn() -> u32,
+    nam_output_info = "namplivi_nam_output_info": unsafe extern "C" fn(u64, *mut u8, u32, *mut u32) -> i32,
     parameters = "namplivi_parameters": unsafe extern "C" fn(u64, *const u8, u32, u64) -> i32,
     mute = "namplivi_mute": unsafe extern "C" fn(u64, u32) -> i32,
     tuner = "namplivi_tuner": unsafe extern "C" fn(u64, *const TunerSettings, u32) -> i32,
@@ -346,6 +353,20 @@ api! {
 }
 
 impl Api {
+    /// Loads the DLL if its ABI is `expected`.
+    fn load_speaking(path: &Path, expected: u32) -> Result<Api, String> {
+        let api = Api::load(path)?;
+        // SAFETY: no argument.
+        let abi = unsafe { (api.abi_version)() };
+        if abi != expected {
+            return Err(format!(
+                "{}: ABI {abi}, expected {expected}",
+                path.display()
+            ));
+        }
+        Ok(api)
+    }
+
     /// The calling thread's last error, in the language of the interface.
     fn last_error(&self) -> String {
         let reason = read_text(|out, capacity, needed| {
@@ -409,6 +430,12 @@ pub fn dll_path() -> Result<PathBuf, String> {
 
 pub struct Engine {
     api: Api,
+    /// Where a chain's models are measured before it is published; `None`: the engine measures
+    /// each as it loads it.
+    loudness: Option<Loudness>,
+    /// The blocks Normalized cannot correct in the plan last published. Read once it is published:
+    /// the engine's own answer takes its control lock, which a publication holds while models load.
+    uncorrected: Mutex<Vec<Uncorrected>>,
     handle: u64,
     revision: AtomicU64,
     /// The revision of the plan last published in full: parameter values go to that plan, and
@@ -427,26 +454,30 @@ pub struct Engine {
 impl Engine {
     /// Loads the DLL and creates a handle. JUCE starts its message thread on the calling thread,
     /// which must pump messages: the UI thread.
+    #[cfg(test)]
     pub fn load(path: &Path) -> Result<Arc<Engine>, String> {
-        Engine::load_speaking(path, ABI)
+        Engine::load_speaking(path, ABI, None)
+    }
+
+    /// The same, its chains published once `loudness` has measured their models.
+    pub fn load_measuring(path: &Path, loudness: Loudness) -> Result<Arc<Engine>, String> {
+        Engine::load_speaking(path, ABI, Some(loudness))
     }
 
     /// Loads the DLL if its ABI is `expected`.
-    fn load_speaking(path: &Path, expected: u32) -> Result<Arc<Engine>, String> {
-        let api = Api::load(path)?;
-        // SAFETY: no argument.
-        let abi = unsafe { (api.abi_version)() };
-        if abi != expected {
-            return Err(format!(
-                "{}: ABI {abi}, expected {expected}",
-                path.display()
-            ));
-        }
+    fn load_speaking(
+        path: &Path,
+        expected: u32,
+        loudness: Option<Loudness>,
+    ) -> Result<Arc<Engine>, String> {
+        let api = Api::load_speaking(path, expected)?;
         let mut handle = 0;
         // SAFETY: `handle` is written on success.
         api.check(unsafe { (api.create)(&mut handle) })?;
         Ok(Arc::new(Engine {
             api,
+            loudness,
+            uncorrected: Mutex::new(Vec::new()),
             handle,
             revision: AtomicU64::new(0),
             published: AtomicU64::new(0),
@@ -563,6 +594,26 @@ impl Engine {
         revision
     }
 
+    fn read_uncorrected(&self) {
+        let found = read_text(|out, capacity, needed| {
+            // SAFETY: `out` holds `capacity` bytes, or is null with a capacity of 0.
+            unsafe { (self.api.nam_output_info)(self.handle, out, capacity, needed) }
+        })
+        .map_err(|_| self.api.last_error())
+        .and_then(|text| serde_json::from_str::<Value>(&text).map_err(|e| e.to_string()))
+        .map(|info| Uncorrected::listed(info.get("nodes")));
+        *self
+            .uncorrected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = found.unwrap_or_else(|error| {
+            crate::app_log::write(
+                namplivi_core::log::LogKind::Error,
+                &format!("NAM output: {error}"),
+            );
+            Vec::new()
+        });
+    }
+
     /// Lets the sound in, by the engine's 5 ms ramp.
     pub fn let_in(&self) -> Result<(), String> {
         // SAFETY: plain values.
@@ -652,12 +703,21 @@ impl Engine {
 /// The local branch of the contract.
 impl Contract for Engine {
     /// Publishes `chain`, loading its models, and waits until the audio callback applies it,
-    /// behind the engine's fade. The output is left suspended: [`Engine::let_in`] brings the
-    /// sound in.
+    /// behind the engine's fade. What plays goes on playing while the models not yet measured
+    /// are. The output is left suspended: [`Engine::let_in`] brings the sound in.
     fn publish(&self, chain: &Chain) -> Result<(), Failure> {
         let revision = self.cancel();
+        let plan = match &self.loudness {
+            Some(loudness) => {
+                let stale = || self.revision.load(Ordering::Acquire) != revision;
+                if !loudness.wait(&played_models(chain), stale) {
+                    return Err(Failure::Cancelled);
+                }
+                measured_plan_json(chain, &|model| loudness.known(model))
+            }
+            None => plan_json(chain),
+        };
         self.fade_out()?;
-        let plan = plan_json(chain);
         // SAFETY: a buffer of that length.
         let status =
             unsafe { (self.api.plan)(self.handle, plan.as_ptr(), plan.len() as u32, revision) };
@@ -702,7 +762,15 @@ impl Contract for Engine {
         }
         self.api.check(status)?;
         self.published.store(revision, Ordering::Release);
+        self.read_uncorrected();
         Ok(())
+    }
+
+    fn uncorrected(&self) -> Vec<Uncorrected> {
+        self.uncorrected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Sends the parameter values of `chain` to the plan that plays, without loading or
@@ -1188,9 +1256,9 @@ impl Worker {
     /// Loads the engine at `path` on the worker's own thread, which becomes JUCE's message
     /// thread: a driver's reset and a device's notifications run there, on the thread that
     /// opened the driver, between jobs, and never on the UI thread, where the emergency mute
-    /// runs.
-    pub fn load(path: PathBuf) -> Result<Worker, String> {
-        Worker::spawn(move || Engine::load(&path))
+    /// runs. Its chains wait for `loudness` to measure their models.
+    pub fn load(path: PathBuf, loudness: Loudness) -> Result<Worker, String> {
+        Worker::spawn(move || Engine::load_measuring(&path, loudness))
     }
 
     fn spawn(
@@ -1609,7 +1677,7 @@ mod tests {
 
         fn link_speaking(&self, version: u32) -> Result<(), String> {
             let path = crate::engine_dll::built_engine_dll()?;
-            Engine::load_speaking(&path, version).map(drop)
+            Engine::load_speaking(&path, version, None).map(drop)
         }
     }
 

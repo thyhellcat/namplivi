@@ -620,12 +620,12 @@ impl Session {
         true
     }
 
-    /// Gives the block `id` the model `asset`, whose file declares the reference loudness
-    /// `loudness`: one undo step, the selection kept. A gain block becomes a NAM block. The block
-    /// plays normalized when the model allows it and the user has not chosen Raw, raw otherwise.
+    /// Gives the block `id` the model `asset`, whose file declares the gear type `gear_type`: one
+    /// undo step, the selection kept. A gain block becomes a NAM block. The block keeps the output
+    /// mode the user chose, else takes the one the gear type starts in.
     /// A delay keeps its kind and plays the model in its loop. `false` for an unknown node, a
     /// section or a lane, a reverb or a compressor, or the model it already has.
-    pub fn set_model(&mut self, id: NodeId, asset: ModelAsset, loudness: Option<f64>) -> bool {
+    pub fn set_model(&mut self, id: NodeId, asset: ModelAsset, gear_type: Option<&str>) -> bool {
         match self.chain.node(id) {
             Some(node)
                 if node.kind == NodeKind::Block
@@ -635,7 +635,7 @@ impl Session {
         }
         let mut next = self.chain.clone();
         let block = next.node_mut(id).expect("the block exists");
-        give_model(block, asset, loudness);
+        give_model(block, asset, gear_type);
         self.commit(next, self.selection);
         true
     }
@@ -732,7 +732,7 @@ impl Session {
         target.parameters.set(descriptor, value);
         parameters::follow(target, address.id, value);
         if address.id == parameters::OUTPUT_MODE {
-            target.raw_output_chosen = value == parameters::RAW;
+            target.output_mode_chosen = true;
         }
         if self.gesture.is_some() {
             next.validate().expect("a parameter keeps the chain valid");
@@ -961,11 +961,11 @@ pub(crate) fn unique_name(desired: &str, siblings: &[Node]) -> String {
         .expect("a free suffix exists")
 }
 
-/// `block` given the model `asset`, whose file declares `loudness`, as choosing it does: a gain
-/// block becomes a NAM block, its input gain kept, and the output normalized when the model allows
-/// it and the user has not chosen Raw. A delay stays a delay, its settings kept: the model plays in
+/// `block` given the model `asset`, whose file declares `gear_type`, as choosing it does: a gain
+/// block becomes a NAM block, its input gain kept, and its output mode the one the user chose, else
+/// the one the gear type starts in. A delay stays a delay, its settings kept: the model plays in
 /// its loop.
-pub(crate) fn give_model(block: &mut Node, asset: ModelAsset, loudness: Option<f64>) {
+pub(crate) fn give_model(block: &mut Node, asset: ModelAsset, gear_type: Option<&str>) {
     if block.processor == Processor::Delay {
         block.model = Some(asset);
         return;
@@ -981,17 +981,12 @@ pub(crate) fn give_model(block: &mut Node, asset: ModelAsset, loudness: Option<f
     // The gain is read again under the NAM block's own default, which a boost's is not.
     let descriptor = parameters::find(block, parameters::GAIN).expect("a NAM block");
     block.parameters.set(descriptor, gain);
-    let normalizable = matches!(
-        parameters::normalization(Some(loudness)),
-        parameters::Normalization::Available { .. }
-    );
-    let mode = if normalizable && !block.raw_output_chosen {
-        parameters::NORMALIZED
-    } else {
-        parameters::RAW
-    };
-    let descriptor = parameters::find(block, parameters::OUTPUT_MODE).expect("a NAM block");
-    block.parameters.set(descriptor, mode);
+    if !block.output_mode_chosen {
+        let descriptor = parameters::find(block, parameters::OUTPUT_MODE).expect("a NAM block");
+        block
+            .parameters
+            .set(descriptor, crate::model::starting_output_mode(gear_type));
+    }
 }
 
 #[cfg(test)]
@@ -1083,41 +1078,61 @@ mod tests {
     }
 
     #[test]
-    fn a_model_that_gives_its_loudness_plays_normalized_unless_raw_was_chosen_by_hand() {
+    fn a_pedal_starts_raw_and_every_other_gear_type_normalized() {
         let mut session = Session::new(Chain::empty());
         let amp = session.add("amp").unwrap();
-        // A model without a declared loudness plays raw.
-        assert!(session.set_model(amp, asset("unknown.nam"), None));
+        assert!(session.set_model(amp, asset("ts9.nam"), Some("pedal")));
         assert_eq!(output_mode(&session, amp), parameters::RAW);
-        // One that declares it plays normalized, in the same undo step as the model.
-        assert!(session.set_model(amp, asset("plexi.nam"), Some(-20.0)));
-        assert_eq!(output_mode(&session, amp), parameters::NORMALIZED);
+        // A model that says nothing of its gear, or a kind outside NAM's list, is normalized.
+        for (file, gear) in [
+            ("plexi.nam", Some("amp")),
+            ("unknown.nam", None),
+            ("rig.nam", Some("full-rig")),
+            ("pedal-amp.nam", Some("pedal_amp")),
+        ] {
+            assert!(session.set_model(amp, asset(file), gear));
+            assert_eq!(output_mode(&session, amp), parameters::NORMALIZED, "{file}");
+        }
+        // The mode changes in the same undo step as the model.
+        assert!(session.set_model(amp, asset("ts9.nam"), Some("pedal")));
+        assert_eq!(output_mode(&session, amp), parameters::RAW);
         assert!(session.undo());
-        assert_eq!(output_mode(&session, amp), parameters::RAW);
+        assert_eq!(output_mode(&session, amp), parameters::NORMALIZED);
         assert!(session.redo());
-        // A loudness the engine cannot correct leaves it raw.
-        assert!(session.set_model(amp, asset("loud.nam"), Some(50.0)));
         assert_eq!(output_mode(&session, amp), parameters::RAW);
-        // Raw chosen by hand stays raw through every model after it, even a model that has
-        // no loudness in between.
-        assert!(session.set_model(amp, asset("plexi.nam"), Some(-20.0)));
+    }
+
+    #[test]
+    fn a_mode_chosen_by_hand_stays_through_every_model_after_it() {
+        let mut session = Session::new(Chain::empty());
+        let amp = session.add("amp").unwrap();
         let mode = ParameterAddress {
             node: amp,
             id: parameters::OUTPUT_MODE,
         };
+        assert!(session.set_model(amp, asset("plexi.nam"), Some("amp")));
         assert_eq!(session.set_parameter(mode, parameters::RAW), Ok(true));
         assert!(session.set_model(amp, asset("unknown.nam"), None));
-        assert!(session.set_model(amp, asset("jcm.nam"), Some(-15.0)));
+        assert!(session.set_model(amp, asset("jcm.nam"), Some("amp_cab")));
         assert_eq!(output_mode(&session, amp), parameters::RAW);
-        // Normalized chosen by hand again lets the next model normalize.
+        // Normalized chosen by hand stays too, even for a pedal.
+        let pedal = session.add("pedal").unwrap();
+        let pedal_mode = ParameterAddress {
+            node: pedal,
+            id: parameters::OUTPUT_MODE,
+        };
+        assert!(session.set_model(pedal, asset("ts9.nam"), Some("pedal")));
         assert_eq!(
-            session.set_parameter(mode, parameters::NORMALIZED),
+            session.set_parameter(pedal_mode, parameters::NORMALIZED),
             Ok(true)
         );
-        assert!(session.set_model(amp, asset("unknown.nam"), None));
-        assert_eq!(output_mode(&session, amp), parameters::RAW);
-        assert!(session.set_model(amp, asset("plexi.nam"), Some(-20.0)));
-        assert_eq!(output_mode(&session, amp), parameters::NORMALIZED);
+        assert!(session.set_model(pedal, asset("muff.nam"), Some("pedal")));
+        assert_eq!(output_mode(&session, pedal), parameters::NORMALIZED);
+        // The block given back by undo is the one before the hand's choice: it follows the model.
+        assert!(session.undo());
+        assert!(session.undo());
+        assert!(session.set_model(pedal, asset("muff.nam"), Some("pedal")));
+        assert_eq!(output_mode(&session, pedal), parameters::RAW);
     }
 
     #[test]

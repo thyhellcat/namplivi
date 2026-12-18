@@ -4,10 +4,12 @@
 //! devices, opening, letting the sound in, cutting, stopping) is not part of the contract: only the
 //! local engine has a driver of its own to hold.
 //!
-//! Every call may block, except [`Contract::features`], [`Contract::poll`] and [`Contract::rate`];
+//! Every call may block, except [`Contract::features`], [`Contract::poll`], [`Contract::rate`] and
+//! [`Contract::uncorrected`];
 //! a branch says which of its calls the UI thread may make.
 
 use namplivi_core::chain::Chain;
+use namplivi_core::loudness::Uncorrected;
 use namplivi_core::meter::Snapshot;
 use namplivi_core::tuner::{Reading, TunerSettings};
 
@@ -21,6 +23,9 @@ pub trait Contract: Send + Sync {
     /// load is [`Failure::Error`], in the engine's words; [`Failure::Cancelled`] when a newer
     /// request made it stale.
     fn publish(&self, chain: &Chain) -> Result<(), Failure>;
+
+    /// The blocks whose model Normalized cannot correct, in the plan last published. Never blocks.
+    fn uncorrected(&self) -> Vec<Uncorrected>;
 
     /// Sends the parameter values of `chain` to the plan that plays, without loading or
     /// rebuilding anything. `Ok(false)` when there is no such plan, or a newer one is being

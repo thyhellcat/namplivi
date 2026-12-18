@@ -144,13 +144,13 @@ fn a_preset_holds_its_format_its_type_its_settings_and_its_files_with_their_fing
         [
             "impulseResponse",
             "model",
+            "outputModeChosen",
             "parameters",
             "processor",
-            "rawOutputChosen",
             "version"
         ]
     );
-    assert_eq!(document["version"], 1);
+    assert_eq!(document["version"], 2);
     assert_eq!(document["processor"], "delay");
     assert_eq!(document["parameters"][parameters::DELAY_TIME], 2000);
     assert_eq!(document["model"]["path"], "../../Models/Tape.nam");
@@ -194,7 +194,7 @@ fn a_preset_with_a_blocks_identity_an_unknown_field_or_a_later_format_is_refused
             "{edited}"
         );
     }
-    let later = text.replacen("\"version\": 1", "\"version\": 2", 1);
+    let later = text.replacen("\"version\": 2", "\"version\": 3", 1);
     assert_eq!(
         parse(later.as_bytes(), &folder),
         Err(PresetError::UnknownVersion)
@@ -205,6 +205,28 @@ fn a_preset_with_a_blocks_identity_an_unknown_field_or_a_later_format_is_refused
         parse(convolution.as_bytes(), &folder),
         Err(PresetError::Damaged(_))
     ));
+}
+
+#[test]
+fn a_preset_of_the_first_format_keeps_a_raw_chosen_by_hand_and_takes_no_other_mode_as_chosen() {
+    let folder = scratch("first-format");
+    let older = |chosen: bool, mode: u8| {
+        let text = format!(
+            r#"{{"version": 1, "processor": "nam", "parameters": {{"nam.output.mode": {mode}}},
+                "model": null, "impulseResponse": null, "rawOutputChosen": {chosen}}}"#
+        );
+        parse(text.as_bytes(), &folder).unwrap()
+    };
+    assert!(older(true, 0).output_mode_chosen);
+    for mode in [0, 1] {
+        assert!(!older(false, mode).output_mode_chosen);
+    }
+    // Saved again, in this format.
+    let chosen = older(true, 0);
+    let written = to_json(&chosen, &folder);
+    let document: Value = serde_json::from_slice(&written).unwrap();
+    assert_eq!(document["outputModeChosen"], true);
+    assert_eq!(parse(&written, &folder).unwrap(), chosen);
 }
 
 #[test]

@@ -127,11 +127,11 @@ A model that does not declare its sample rate asks for your consent before it is
 
 The “NAM output mode” setting of a NAM block has two values. Raw plays the model at the level it was recorded at. Normalized brings its perceived loudness to a common level, to compare models.
 
-When you load a model, the block switches to Normalized if the model allows it, unless you chose Raw by hand on this block. Normalized is unavailable when the block has no model, when the model does not declare its perceived loudness, or when the correction would exceed 60 dB.
+When you load a model, the block starts in Raw if the model's file says it is a pedal, and in Normalized otherwise. Once you choose Raw or Normalized by hand on this block, it keeps that mode whatever model you load next. Normalized works even for a model that does not declare its perceived loudness: Namplivi measures it by playing a guitar recording through the model. It is unavailable when the block has no model, when the measurement fails, or when the correction would exceed 60 dB.
 
 ### A pedal before the amp
 
-If you place a pedal model before an amp model, switch the pedal's block to Raw. In Normalized, its output level changes, and the amp is no longer driven as it would be by the real pedal.
+A pedal model starts in Raw by itself: in Normalized, its output level would change, and the amp after it would no longer be driven as it would be by the real pedal. Not every file says what gear it captures: if a pedal starts in Normalized, switch its block to Raw. The details of the model browser give the gear type.
 
 ## Impulse responses
 

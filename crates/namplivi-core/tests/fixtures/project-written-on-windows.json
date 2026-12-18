@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "board": {
     "roots": [
       {
@@ -7,7 +7,7 @@
         "kind": "block",
         "name": "clean",
         "bypassed": false,
-        "rawOutputChosen": false,
+        "outputModeChosen": false,
         "children": [],
         "processor": "nam",
         "parameters": {},
@@ -24,7 +24,7 @@
         "kind": "block",
         "name": "lead",
         "bypassed": false,
-        "rawOutputChosen": false,
+        "outputModeChosen": false,
         "children": [],
         "processor": "nam",
         "parameters": {},
@@ -41,7 +41,7 @@
         "kind": "block",
         "name": "crunch",
         "bypassed": false,
-        "rawOutputChosen": false,
+        "outputModeChosen": false,
         "children": [],
         "processor": "nam",
         "parameters": {},
@@ -58,7 +58,7 @@
         "kind": "block",
         "name": "other drive",
         "bypassed": false,
-        "rawOutputChosen": false,
+        "outputModeChosen": false,
         "children": [],
         "processor": "nam",
         "parameters": {},

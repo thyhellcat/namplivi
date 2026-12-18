@@ -50,6 +50,25 @@ struct NampliviTunerReading {
     uint64_t locks;
     double cents, frequency;
 };
+// Additive ABI-1 extension: a NAM model's loudness on the engine's reference recording, by which
+// the output mode Normalized corrects it, to -18. reference is the version of the recording and of
+// the measurement: a loudness stored with another version is to be measured again. failure: 0,
+// measured; 1, the model is silent on the recording; 2, its output on it is not finite. loudnessDb
+// is 0 on a failure.
+struct NampliviModelLoudness {
+    uint32_t size, reference, failure, reserved;
+    double loudnessDb;
+};
+// Measures the model of a plan's asset, {"path","sha256","submodel"}, on any thread, with no handle
+// and no lock: several threads may measure at once. A model whose file gives no sample rate is
+// measured at 48 kHz, the chain's rate, without consent, since nothing plays. Refused: a file a plan
+// would refuse, a model whose known rate is not 48 kHz.
+// A plan's asset may carry what this call gave, as "measured": {"reference","failure","loudnessDb"}:
+// the block is then not measured again as it loads. A value of another reference, or malformed, is
+// left aside and the model measured.
+NAMPLIVI_API int32_t namplivi_measure_model(const char* json, uint32_t length, NampliviModelLoudness* out, uint32_t size);
+// The version of the reference recording and of the measurement this engine makes.
+NAMPLIVI_API uint32_t namplivi_loudness_reference();
 NAMPLIVI_API int32_t namplivi_rate_info(uint64_t handle, NampliviRateInfo* out, uint32_t size);
 NAMPLIVI_API uint32_t namplivi_abi_version();
 NAMPLIVI_API uint32_t namplivi_features();
@@ -98,6 +117,11 @@ NAMPLIVI_API int32_t namplivi_parameter_poll(uint64_t handle, NampliviParameterT
 // Additive ABI-1, feature NAM_OUTPUT. Control-only JSON snapshot, <=65536 bytes
 // including NUL. Prepared model metadata, availability and requested target;
 // appliedSequence acknowledges snapshot consumption, not completion of smoothing.
+// A block that asks for Normalized on a model whose correction is not available is accepted and
+// plays Raw: its normalization.reason then says why, in English as namplivi_error_reason's text;
+// null when the correction is available or no model is prepared. normalization.measured is the
+// model's measurement as a plan's asset carries it, normalization.stored whether the plan brought it.
+// modelSubmodel is the size the plan named.
 NAMPLIVI_API int32_t namplivi_nam_output_info(uint64_t handle, char* out, uint32_t capacity, uint32_t* needed);
 // Descriptive meter: one request, exact 2-second processed window. No device opening.
 NAMPLIVI_API int32_t namplivi_nam_meter_start(uint64_t handle, const char* nodeId, uint32_t nodeIdLength,

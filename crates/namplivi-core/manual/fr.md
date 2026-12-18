@@ -127,11 +127,11 @@ Un modèle qui ne déclare pas sa fréquence demande votre accord avant d'être 
 
 Le réglage « Mode de sortie NAM » d'un bloc NAM a deux valeurs. Brut joue le modèle au niveau où il a été enregistré. Normalisé ramène son volume perçu à un niveau commun, pour comparer les modèles.
 
-Quand vous chargez un modèle, le bloc passe en Normalisé si le modèle le permet, sauf si vous avez choisi Brut à la main sur ce bloc. Normalisé est indisponible quand le bloc n'a pas de modèle, quand le modèle ne déclare pas son volume perçu, ou quand la correction dépasserait 60 dB.
+Quand vous chargez un modèle, le bloc part en Brut si le fichier du modèle dit que c'est une pédale, et en Normalisé sinon. Une fois que vous avez choisi Brut ou Normalisé à la main sur ce bloc, il garde ce mode quel que soit le modèle chargé ensuite. Normalisé marche même pour un modèle qui ne déclare pas son volume perçu : Namplivi le mesure en jouant un enregistrement de guitare à travers le modèle. Il est indisponible quand le bloc n'a pas de modèle, quand la mesure échoue, ou quand la correction dépasserait 60 dB.
 
 ### Une pédale avant l'ampli
 
-Si vous placez un modèle de pédale avant un modèle d'ampli, passez le bloc de la pédale en Brut. En Normalisé, son niveau de sortie change, et l'ampli n'est plus attaqué comme par la vraie pédale.
+Un modèle de pédale part de lui-même en Brut : en Normalisé, son niveau de sortie changerait, et l'ampli qui suit ne serait plus attaqué comme par la vraie pédale. Tous les fichiers ne disent pas quel matériel ils capturent : si une pédale part en Normalisé, passez son bloc en Brut. Les détails du navigateur de modèles donnent le type de matériel.
 
 ## Les réponses impulsionnelles
 
