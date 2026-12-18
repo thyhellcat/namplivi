@@ -44,3 +44,8 @@ namplivi-core = { path = "../namplivi-core", features = ["wx", "locale-guard", "
 [build-dependencies]
 # The Windows manifest wxWidgets 3.3 needs to start without a warning dialog.
 embed-manifest = "=1.5.1"
+
+[features]
+# Tests only: the tests that drive the real window on a hidden desktop. Without it, `cargo test`
+# leaves them out.
+window-tests = []
