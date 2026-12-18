@@ -1,5 +1,7 @@
-# Builds and tests every commit of main and every pull request: the engine and the plugin with
-# their C++ tests, then the application and its core with the Rust tests of the whole workspace.
+# Builds and tests every pull request, and on main each push that changes Cargo.toml, where the
+# version number lives: the engine and the plugin with their C++ tests, then the application and its
+# core with the Rust tests of the whole workspace. A tag is put only on a commit whose newest run
+# succeeded, so a commit of main the push filter skips is tested by a run started by hand.
 #
 # A pull request may come from anyone: the workflow reads the repository and nothing else. It holds
 # no secret, its token can only read, and it runs on `pull_request`, which gives a fork's code no
@@ -12,11 +14,14 @@ on:
   push:
     branches:
       - main
+    paths:
+      - Cargo.toml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new commit on a pull request makes its earlier run useless; on main, every commit is tested.
+# A new commit on a pull request makes its earlier run useless; on main, every run goes to its end.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -82,18 +87,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # The release workflow restores wxWidgets' release build from main's cache: a tag's run reads
-      # only the caches of main and of its own tag. Main keeps that cache alive, and makes it when it
-      # is missing with the release products' own build; a pull request's run never writes main's.
+      # only the caches of main and of its own tag. Main's run, which precedes every tag, makes it
+      # when it is missing with the release products' own build; a pull request's run never writes
+      # main's.
       - name: Restore the wxWidgets release build
         id: wx-release
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.wx.outputs.release_folder }}
           key: ${{ steps.wx.outputs.release_key }}
 
       - name: Build the release products, for the wxWidgets release build
-        if: github.event_name == 'push' && steps.wx-release.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.wx-release.outputs.cache-hit != 'true'
         shell: cmd
         run: scripts\build_release.cmd
 
