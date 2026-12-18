@@ -39,8 +39,8 @@ Where each text comes from:
 - Rust's standard library: the copyright file of the installed toolchain, its part on the library's
   own files and the notices of the crates built into the library for the system's target. A crate
   built into it that the file leaves out (on the Mac, those of its backtraces) takes the files kept
-  in `scripts/licences/<name>-<version>/`, at the version of the library's own `Cargo.lock`, which
-  the toolchain's `rust-src` component carries;
+  in `scripts/licences/<name>-<version>/`, at the version `LIBRARY_VERSIONS` gives for the
+  toolchain's Rust version;
 - the C++ components: the files `NOT_CRATES` names under `third_party/`, the first comment of a
   source file that carries its notice, or a file kept in `scripts/licences/`: the GNU GPL 3.0 the
   ASIO SDK is taken under, and the MIT text JSON for Modern C++ declares in its header by SPDX lines
@@ -387,6 +387,12 @@ LIBRARY_NOT_LINKED = {
     "rustc_std_workspace_alloc", "rustc_std_workspace_core", "rustc_std_workspace_std", "sysroot",
     "test",
 }
+# By Rust version, the crates built into Rust's library that its copyright page leaves out (on the
+# Mac, those of its backtraces), at the versions of the library's own `Cargo.lock`. A Rust version
+# missing here is refused: its `Cargo.lock`, in the toolchain's `rust-src` component, gives them.
+LIBRARY_VERSIONS = {
+    "1.100.1": {"addr2line": "0.27.1", "adler2": "2.0.1", "miniz_oxide": "0.9.1", "object": "0.39.1"},
+}
 
 HEAD_REST = """
 Namplivi itself is under the GNU Affero General Public License, version 3 or
@@ -683,11 +689,6 @@ def library_crate(title, crate):
     return said, files
 
 
-def library_versions(lock):
-    """The version of each crate of Rust's library, from the library's own `Cargo.lock`."""
-    return dict(re.findall(r'(?m)^name = "([^"]+)"\nversion = "([^"]+)"$', lock))
-
-
 def library_notices(page, rlibs, versions=None):
     """Of Rust's copyright page for the library: its part on the library's own files, then, for
     each crate built into the library for the target, under every version the page gives of it,
@@ -717,7 +718,7 @@ def library_notices(page, rlibs, versions=None):
                     f"Rust's library holds the crate {rlib}, and its copyright page has no notice for "
                     "it: say in scripts/licences.py whether it is the library's own or not linked, or "
                     "keep its licence files in scripts/licences/<name>-<version>/, at the version "
-                    "the library's Cargo.lock names (`rustup component add rust-src` installs it)"
+                    "LIBRARY_VERSIONS gives for this Rust version"
                 )
             title = f"{rlib}-{version}"
             notices.append((f"Rust's library, {title}",
@@ -970,13 +971,7 @@ def rust_library(target):
     }
     with open(page, encoding="utf-8") as f:
         page = f.read()
-    # The versions of the library's crates, which the rust-src component carries.
-    lock = os.path.join(sysroot, "lib", "rustlib", "src", "rust", "library", "Cargo.lock")
-    versions = {}
-    if os.path.isfile(lock):
-        with open(lock, encoding="utf-8") as f:
-            versions = library_versions(f.read())
-    notices, files = library_notices(page, rlibs, versions)
+    notices, files = library_notices(page, rlibs, LIBRARY_VERSIONS.get(version, {}))
     relatives = [f"licenses/{name}.txt" for name in library_licences(page)]
     files += files_under(documents, relatives, "Rust standard library")
     return [f"Version {version}."], files, notices

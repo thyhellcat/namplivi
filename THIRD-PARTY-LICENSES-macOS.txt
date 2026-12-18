@@ -695,7 +695,7 @@ Copyright (c) 2013-14 Mikko Mononen memon@inside.org
 --- Covers: NVGT, LICENSES/nvgt/LICENSE.md ---
 Copyright (c) 2022-2025 Sam Tupy
 
---- Covers: Rust standard library, miniz_oxide-0.8.9, LICENSE-ZLIB.md ---
+--- Covers: Rust standard library, miniz_oxide-0.9.1, LICENSE-ZLIB.md ---
 Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2020 Frommi
@@ -1050,10 +1050,10 @@ No copyright notice in this file.
 --- Covers: Rust standard library, libc-0.2.184, LICENSE-APACHE ---
 No copyright notice in this file.
 
---- Covers: Rust standard library, libc-0.2.185, LICENSE-APACHE ---
+--- Covers: Rust standard library, libc-0.2.189, LICENSE-APACHE ---
 No copyright notice in this file.
 
---- Covers: Rust standard library, miniz_oxide-0.8.9, LICENSE-APACHE.md ---
+--- Covers: Rust standard library, miniz_oxide-0.9.1, LICENSE-APACHE.md ---
 No copyright notice in this file.
 
 --- Covers: AccessKit, LICENSE-APACHE ---
@@ -1126,7 +1126,7 @@ Copyright (c) 2012 - present, Victor Zverovich and {fmt} contributors
 --- Covers: prismer, LICENSE ---
 Copyright (c) 2026 Quin Gillespie
 
---- Covers: Rust standard library, addr2line-0.25.1, LICENSE-MIT ---
+--- Covers: Rust standard library, addr2line-0.27.1, LICENSE-MIT ---
 Copyright (c) 2016-2018 The gimli Developers
 
 --- Covers: Rust standard library, adler2-2.0.1, LICENSE-MIT ---
@@ -1135,7 +1135,7 @@ No copyright notice in this file.
 --- Covers: Rust standard library, cfg-if-1.0.4, LICENSE-MIT ---
 Copyright (c) 2014 Alex Crichton
 
---- Covers: Rust standard library, gimli-0.32.3, LICENSE-MIT ---
+--- Covers: Rust standard library, gimli-0.34.0, LICENSE-MIT ---
 Copyright (c) 2015 The Rust Project Developers
 
 --- Covers: Rust standard library, hashbrown-0.12.3, LICENSE-MIT ---
@@ -1153,28 +1153,28 @@ Copyright (c) 2016 Amanieu d'Antras
 --- Covers: Rust standard library, libc-0.2.184, LICENSE-MIT ---
 Copyright (c) The Rust Project Developers
 
---- Covers: Rust standard library, libc-0.2.185, LICENSE-MIT ---
+--- Covers: Rust standard library, libc-0.2.189, LICENSE-MIT ---
 Copyright (c) The Rust Project Developers
 
 --- Covers: Rust standard library, memchr-2.8.0, LICENSE-MIT ---
 Copyright (c) 2015 Andrew Gallant
 
---- Covers: Rust standard library, miniz_oxide-0.8.9, LICENSE ---
+--- Covers: Rust standard library, miniz_oxide-0.9.1, LICENSE ---
 Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2017 Frommi
 Copyright (c) 2017-2024 oyvindln
 
---- Covers: Rust standard library, miniz_oxide-0.8.9, LICENSE-MIT.md ---
+--- Covers: Rust standard library, miniz_oxide-0.9.1, LICENSE-MIT.md ---
 Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2017 Frommi
 Copyright (c) 2017-2024 oyvindln
 
---- Covers: Rust standard library, object-0.37.3, LICENSE-MIT ---
+--- Covers: Rust standard library, object-0.39.1, LICENSE-MIT ---
 Copyright (c) 2015 The Gimli Developers
 
---- Covers: Rust standard library, rustc-demangle-0.1.27, LICENSE-MIT ---
+--- Covers: Rust standard library, rustc-demangle-0.1.28, LICENSE-MIT ---
 Copyright (c) 2014 Alex Crichton
 
 --- Covers: Rust standard library, licenses/MIT.txt ---
@@ -1791,7 +1791,7 @@ Covers:
 --- Covers: simdutf, LICENSES/simdutf/apache-2.0.txt ---
 No copyright notice in this file.
 
---- Covers: Rust standard library, addr2line-0.25.1, LICENSE-APACHE ---
+--- Covers: Rust standard library, addr2line-0.27.1, LICENSE-APACHE ---
 No copyright notice in this file.
 
 --- Covers: Rust standard library, adler2-2.0.1, LICENSE-APACHE ---
@@ -1800,7 +1800,7 @@ No copyright notice in this file.
 --- Covers: Rust standard library, cfg-if-1.0.4, LICENSE-APACHE ---
 No copyright notice in this file.
 
---- Covers: Rust standard library, gimli-0.32.3, LICENSE-APACHE ---
+--- Covers: Rust standard library, gimli-0.34.0, LICENSE-APACHE ---
 No copyright notice in this file.
 
 --- Covers: Rust standard library, hashbrown-0.12.3, LICENSE-APACHE ---
@@ -1815,10 +1815,10 @@ No copyright notice in this file.
 --- Covers: Rust standard library, hashbrown-0.17.1, LICENSE-APACHE ---
 No copyright notice in this file.
 
---- Covers: Rust standard library, object-0.37.3, LICENSE-APACHE ---
+--- Covers: Rust standard library, object-0.39.1, LICENSE-APACHE ---
 No copyright notice in this file.
 
---- Covers: Rust standard library, rustc-demangle-0.1.27, LICENSE-APACHE ---
+--- Covers: Rust standard library, rustc-demangle-0.1.28, LICENSE-APACHE ---
 No copyright notice in this file.
 
 --- Covers: Rust standard library, licenses/Apache-2.0.txt ---
@@ -2295,7 +2295,30 @@ Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
 Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
 
 
-=== Text 16: UNICODE LICENSE V3 ===
+=== Text 16: LLVM Exceptions to the Apache 2.0 License ===
+---- LLVM Exceptions to the Apache 2.0 License ----
+
+   As an exception, if, as a result of your compiling your source code, portions
+   of this Software are embedded into an Object form of such source code, you
+   may redistribute such embedded portions in such Object form without complying
+   with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
+
+   In addition, if you combine or link compiled forms of this Software with
+   software that is licensed under the GPLv2 ("Combined Software") and if a
+   court of competent jurisdiction determines that the patent provision (Section
+   3), the indemnity provision (Section 9) or other Section of the License
+   conflicts with the conditions of the GPLv2, you may retroactively and
+   prospectively choose to deem waived or otherwise exclude such Section(s) of
+   the License, but only in their entirety and only with respect to the Combined
+   Software.
+
+Covers:
+
+--- Covers: Rust standard library, licenses/LLVM-exception.txt ---
+No copyright notice in this file.
+
+
+=== Text 17: UNICODE LICENSE V3 ===
 UNICODE LICENSE V3
 
 COPYRIGHT AND PERMISSION NOTICE
@@ -2340,7 +2363,7 @@ Covers:
 Copyright © 1991-2024 Unicode, Inc.
 
 
-=== Text 17: Redistribution and use in source and binary forms, with or... ===
+=== Text 18: Redistribution and use in source and binary forms, with or... ===
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are
@@ -2374,7 +2397,7 @@ Covers:
 Copyright 2015 The Chromium Authors. All rights reserved.
 
 
-=== Text 18: License ===
+=== Text 19: License ===
 # License
 
 The licensing of these crates is a bit complicated:
@@ -2415,7 +2438,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 19: This project is dual-licensed under the Unlicense and MIT... ===
+=== Text 20: This project is dual-licensed under the Unlicense and MIT... ===
 This project is dual-licensed under the Unlicense and MIT licenses.
 
 You may use this code under the terms of either license.
@@ -2426,7 +2449,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 20: MIT OR Apache-2.0 ===
+=== Text 21: MIT OR Apache-2.0 ===
 MIT OR Apache-2.0
 
 Covers:
@@ -2435,7 +2458,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 21: Apache License ===
+=== Text 22: Apache License ===
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -2444,19 +2467,7 @@ No copyright notice in this file.
 
 --- LLVM Exceptions to the Apache 2.0 License ----
 
-As an exception, if, as a result of your compiling your source code, portions
-of this Software are embedded into an Object form of such source code, you
-may redistribute such embedded portions in such Object form without complying
-with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
-
-In addition, if you combine or link compiled forms of this Software with
-software that is licensed under the GPLv2 ("Combined Software") and if a
-court of competent jurisdiction determines that the patent provision (Section
-3), the indemnity provision (Section 9) or other Section of the License
-conflicts with the conditions of the GPLv2, you may retroactively and
-prospectively choose to deem waived or otherwise exclude such Section(s) of
-the License, but only in their entirety and only with respect to the Combined
-Software.
+[Here stands the text 16, LLVM Exceptions to the Apache 2.0 License, given in full above.]
 
 Covers:
 
@@ -2464,7 +2475,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 22: Permission is hereby granted, free of charge, to any ===
+=== Text 23: Permission is hereby granted, free of charge, to any ===
 [Here stands the text 6, Permission is hereby granted, free of charge, to any, given in full above.]
 
 --
@@ -2484,7 +2495,7 @@ Copyright (c) 2006-2009 Graydon Hoare
 Copyright (c) 2009-2013 Mozilla Foundation
 
 
-=== Text 23: Permission to use, copy, modify, and/or distribute this... ===
+=== Text 24: Permission to use, copy, modify, and/or distribute this... ===
 Permission to use, copy, modify, and/or distribute this software for
 any purpose with or without fee is hereby granted, provided that the
 above copyright notice and this permission notice appear in all copies.
@@ -2498,7 +2509,7 @@ ISC License (ISC)
 Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>
 
 
-=== Text 24: Permission to use, copy, modify, and/or distribute this... ===
+=== Text 25: Permission to use, copy, modify, and/or distribute this... ===
 //
 // Permission to use, copy, modify, and/or distribute this software for any
 // purpose with or without fee is hereby granted, provided that the above
@@ -2518,11 +2529,11 @@ Covers:
 Copyright 2015-2016 Brian Smith.
 
 
-=== Text 25: Except as otherwise noted, this project is licensed under... ===
+=== Text 26: Except as otherwise noted, this project is licensed under... ===
 Except as otherwise noted, this project is licensed under the following
 (ISC-style) terms:
 
-[Here stands the text 24, Permission to use, copy, modify, and/or distribute this..., given in full above.]
+[Here stands the text 25, Permission to use, copy, modify, and/or distribute this..., given in full above.]
 
 The files under third-party/chromium are licensed as described in
 third-party/chromium/LICENSE.
@@ -2533,7 +2544,7 @@ Covers:
 Copyright 2015 Brian Smith.
 
 
-=== Text 26: Community Data License Agreement - Permissive - Version 2.0 ===
+=== Text 27: Community Data License Agreement - Permissive - Version 2.0 ===
 # Community Data License Agreement - Permissive - Version 2.0
 
 This is the Community Data License Agreement - Permissive, Version
@@ -2602,7 +2613,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 27: SPDX-License-Identifier: ISC AND (Apache-2.0 OR ISC) ===
+=== Text 28: SPDX-License-Identifier: ISC AND (Apache-2.0 OR ISC) ===
 SPDX-License-Identifier: ISC AND (Apache-2.0 OR ISC)
 
 Apache 2.0 license
@@ -2621,7 +2632,7 @@ ISC license
 
 Copyright Amazon.com, Inc. or its affiliates.
 
-[Here stands the text 23, Permission to use, copy, modify, and/or distribute this..., given in full above.]
+[Here stands the text 24, Permission to use, copy, modify, and/or distribute this..., given in full above.]
 
 Covers:
 
@@ -2629,7 +2640,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 28: AWS Libcrypto (AWS-LC) ===
+=== Text 29: AWS Libcrypto (AWS-LC) ===
 AWS Libcrypto (AWS-LC)
 
 AWS-LC is a fork of BoringSSL, which is itself a fork of OpenSSL.
@@ -2810,7 +2821,7 @@ http://www.apache.org/licenses/
 ISC License
 -----------
 
-[Here stands the text 23, Permission to use, copy, modify, and/or distribute this..., given in full above.]
+[Here stands the text 24, Permission to use, copy, modify, and/or distribute this..., given in full above.]
 
 MIT License
 -----------
@@ -2843,7 +2854,7 @@ Copyright 2008 Google Inc.
 Copyright (c) The Go Authors. All rights reserved.
 
 
-=== Text 29: GNU AFFERO GENERAL PUBLIC LICENSE ===
+=== Text 30: GNU AFFERO GENERAL PUBLIC LICENSE ===
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
 
@@ -3511,7 +3522,7 @@ Covers:
 Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
 
 
-=== Text 30: PreSonus Plug-In Extensions ===
+=== Text 31: PreSonus Plug-In Extensions ===
 PreSonus Plug-In Extensions
 Written and placed in the PUBLIC DOMAIN by PreSonus Software Ltd.
 
@@ -3530,7 +3541,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 31: HarfBuzz is licensed under the so-called "Old MIT" license.... ===
+=== Text 32: HarfBuzz is licensed under the so-called "Old MIT" license.... ===
 HarfBuzz is licensed under the so-called "Old MIT" license.  Details follow.
 For parts of HarfBuzz that are licensed under different licenses see individual
 files names COPYING in subdirectories where applicable.
@@ -3577,7 +3588,7 @@ Copyright © 2018,2019,2020  Adobe, Inc
 Copyright © 2013-2015  Alexei Podtelezhnikov
 
 
-=== Text 32: The Independent JPEG Group's JPEG software ===
+=== Text 33: The Independent JPEG Group's JPEG software ===
 The Independent JPEG Group's JPEG software
 ==========================================
 
@@ -3950,7 +3961,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 33: Redistribution and use in source and binary forms, with or... ===
+=== Text 34: Redistribution and use in source and binary forms, with or... ===
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
 met:
@@ -3975,7 +3986,7 @@ Covers:
 Copyright (c) 2010, Google Inc. All rights reserved.
 
 
-=== Text 34: libFLAC - Free Lossless Audio Codec library ===
+=== Text 35: libFLAC - Free Lossless Audio Codec library ===
 libFLAC - Free Lossless Audio Codec library
 
 Redistribution and use in source and binary forms, with or without
@@ -4025,7 +4036,7 @@ Copyright (c) 1994-2013 Xiph.Org Foundation and contributors
 Copyright (c) 2017 Jean-Marc Valin
 
 
-=== Text 35: Jean-Marc Valin, Timothy B. Terriberry, ===
+=== Text 36: Jean-Marc Valin, Timothy B. Terriberry, ===
                     Jean-Marc Valin, Timothy B. Terriberry,
                     CSIRO, Gregory Maxwell, Mark Borgerding,
                     Erik de Castro Lopo, Mozilla, Amazon
@@ -4037,7 +4048,7 @@ are met:
 - Redistributions of source code must retain the above copyright
 notice, this list of conditions and the following disclaimer.
 
-[Here, word for word, the paragraph of the text 34 that begins "- Redistributions in binary form must...".]
+[Here, word for word, the paragraph of the text 35 that begins "- Redistributions in binary form must...".]
 
 - Neither the name of Internet Society, IETF or IETF Trust, nor the
 names of specific contributors, may be used to endorse or promote
@@ -4074,7 +4085,7 @@ Covers:
 Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
 
 
-=== Text 36: Redistribution and use in source and binary forms, with or... ===
+=== Text 37: Redistribution and use in source and binary forms, with or... ===
 /*
 
  Redistribution and use in source and binary forms, with or without modification,
@@ -4107,7 +4118,7 @@ Covers:
 Copyright (c) 2011, Intel Corporation. All rights reserved.
 
 
-=== Text 37: Minpack Copyright Notice (1999) University of Chicago.  All... ===
+=== Text 38: Minpack Copyright Notice (1999) University of Chicago.  All... ===
 Minpack Copyright Notice (1999) University of Chicago.  All rights reserved
 
 Redistribution and use in source and binary forms, with or
@@ -4163,7 +4174,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 38: File: ResamplingContainer.h ===
+=== Text 39: File: ResamplingContainer.h ===
 File: ResamplingContainer.h
 Created Date: Saturday December 16th 2023
 
@@ -4197,11 +4208,11 @@ Author: Steven Atkinson (steven@atkinson.mn)
 Copyright (C) the iPlug 2 Developers. Portions copyright other contributors, see each source file for more information.
 
 
-=== Text 39: File: LanczosResampler.h ===
+=== Text 40: File: LanczosResampler.h ===
 File: LanczosResampler.h
 Created Date: Saturday December 16th 2023
 
-[Here, word for word, the paragraph of the text 38 that begins "This file originally came from the...".]
+[Here, word for word, the paragraph of the text 39 that begins "This file originally came from the...".]
 
 iPlug 2 C++ Plug-in Framework.
 
@@ -4213,7 +4224,7 @@ LICENSE:
 
 iPlug 2 includes the following 3rd party libraries (see each license info):
 
-[Here, word for word, the paragraph of the text 38 that begins "Cockos WDL https://www.cockos.com/wdl NanoVG https://github.com/memononen/nanovg NanoSVG...".]
+[Here, word for word, the paragraph of the text 39 that begins "Cockos WDL https://www.cockos.com/wdl NanoVG https://github.com/memononen/nanovg NanoSVG...".]
 
  This code is derived from
  https://github.com/surge-synthesizer/sst-basic-blocks/blob/main/include/sst/basic-blocks/dsp/LanczosResampler.h
@@ -4265,7 +4276,7 @@ Author: Steven Atkinson (steven@atkinson.mn)
 Copyright (C) the iPlug 2 Developers. Portions copyright other contributors, see each source file for more information.
 
 
-=== Text 40: Targeted port: NAM plugin v0.7.15 ToneStack.cpp and... ===
+=== Text 41: Targeted port: NAM plugin v0.7.15 ToneStack.cpp and... ===
 Targeted port: NAM plugin v0.7.15 ToneStack.cpp and AudioDSPTools
 0827c6c2fc0deced568536142ea86f189e0b98a1 RecursiveLinearFilter.cpp.
 Direct Form I, fixed histories; normalized coefficients and bypass mix
@@ -4281,7 +4292,7 @@ Covers:
 Copyright (c) 2022, 2023 Steven Atkinson
 
 
-=== Text 41: Port of the TONE3000 plugin's NoiseGate... ===
+=== Text 42: Port of the TONE3000 plugin's NoiseGate... ===
 Port of the TONE3000 plugin's NoiseGate (plugin/include/NoiseGate.h): the same detector, state
 machine, expander curve and gain smoothing, in double precision, as a ProcessingNode.
 
@@ -4407,8 +4418,8 @@ Licence texts: 6
 
 === Component: Rust standard library ===
 Licence: MIT / Apache 2.0
-Version 1.98.1.
-Licence texts: 3, 5, 6, 8, 11, 13, 15, 16
+Version 1.100.1.
+Licence texts: 3, 5, 6, 8, 11, 13, 15, 16, 17
 
 --- Notice: COPYRIGHT-library.html, the library's own files ---
 Copyright notices for The Rust Standard Library
@@ -4435,6 +4446,10 @@ Exceptions:
 File/Directory: mod.rs
 License: Apache-2.0 OR MIT
 Copyright: The Rust Project Developers (see https://thanks.rust-lang.org)
+File/Directory:
+License: Apache-2.0 WITH LLVM-exception AND (Apache-2.0 OR MIT)
+Copyright: 2003-2019 University of Illinois at Urbana-Champaign
+Copyright: The Rust Project Developers (see https://thanks.rust-lang.org)
 File/Directory: library/backtrace
 License: Apache-2.0 OR MIT
 Copyright: 2014 Alex Crichton
@@ -4448,8 +4463,8 @@ License: BSD-2-Clause AND (Apache-2.0 OR MIT)
 Copyright: 2016 The Fuchsia Authors
 Copyright: The Rust Project Developers (see https://thanks.rust-lang.org)
 
---- Notice: Rust's library, addr2line-0.25.1 ---
-Built into Rust's library, which its copyright page does not say; the licence files of addr2line-0.25.1.
+--- Notice: Rust's library, addr2line-0.27.1 ---
+Built into Rust's library, which its copyright page does not say; the licence files of addr2line-0.27.1.
 
 --- Notice: Rust's library, adler2-2.0.1 ---
 Built into Rust's library, which its copyright page does not say; the licence files of adler2-2.0.1.
@@ -4460,9 +4475,9 @@ URL: https://crates.io/crates/cfg-if/1.0.4
 Authors: Alex Crichton <alex@alexcrichton.com>
 License: MIT OR Apache-2.0
 
---- Notice: COPYRIGHT-library.html, gimli-0.32.3 ---
-gimli-0.32.3
-URL: https://crates.io/crates/gimli/0.32.3
+--- Notice: COPYRIGHT-library.html, gimli-0.34.0 ---
+gimli-0.34.0
+URL: https://crates.io/crates/gimli/0.34.0
 Authors:
 License: MIT OR Apache-2.0
 
@@ -4496,10 +4511,10 @@ URL: https://crates.io/crates/libc/0.2.184
 Authors: The Rust Project Developers
 License: MIT OR Apache-2.0
 
---- Notice: COPYRIGHT-library.html, libc-0.2.185 ---
-libc-0.2.185
-URL: https://crates.io/crates/libc/0.2.185
-Authors: The Rust Project Developers
+--- Notice: COPYRIGHT-library.html, libc-0.2.189 ---
+libc-0.2.189
+URL: https://crates.io/crates/libc/0.2.189
+Authors:
 License: MIT OR Apache-2.0
 
 --- Notice: COPYRIGHT-library.html, memchr-2.8.0 ---
@@ -4508,15 +4523,15 @@ URL: https://crates.io/crates/memchr/2.8.0
 Authors: Andrew Gallant <jamslam@gmail.com>, bluss
 License: Unlicense OR MIT
 
---- Notice: Rust's library, miniz_oxide-0.8.9 ---
-Built into Rust's library, which its copyright page does not say; the licence files of miniz_oxide-0.8.9.
+--- Notice: Rust's library, miniz_oxide-0.9.1 ---
+Built into Rust's library, which its copyright page does not say; the licence files of miniz_oxide-0.9.1.
 
---- Notice: Rust's library, object-0.37.3 ---
-Built into Rust's library, which its copyright page does not say; the licence files of object-0.37.3.
+--- Notice: Rust's library, object-0.39.1 ---
+Built into Rust's library, which its copyright page does not say; the licence files of object-0.39.1.
 
---- Notice: COPYRIGHT-library.html, rustc-demangle-0.1.27 ---
-rustc-demangle-0.1.27
-URL: https://crates.io/crates/rustc-demangle/0.1.27
+--- Notice: COPYRIGHT-library.html, rustc-demangle-0.1.28 ---
+rustc-demangle-0.1.28
+URL: https://crates.io/crates/rustc-demangle/0.1.28
 Authors: Alex Crichton <alex@alexcrichton.com>
 License: MIT/Apache-2.0
 
@@ -4527,7 +4542,7 @@ Crate: accesskit 0.25.2
 Crate: accesskit_consumer 0.39.3
 Crate: accesskit_macos 0.27.3
 Source: https://github.com/AccessKit/accesskit
-Licence texts: 5, 6, 17
+Licence texts: 5, 6, 18
 
 --- Notice: AUTHORS ---
 # This is the list of AccessKit authors for copyright purposes.
@@ -4570,7 +4585,7 @@ Crate: objc2-encode 4.1.0
 Crate: objc2-foundation 0.2.2
 Crate: objc2-app-kit 0.2.2
 Source: https://github.com/madsmtm/objc2
-Licence texts: 6, 18
+Licence texts: 6, 19
 
 
 === Component: core-foundation ===
@@ -4704,7 +4719,7 @@ Licence texts: 5, 6
 Licence: Unlicense / MIT
 Crate: memchr 2.8.3
 Source: https://github.com/BurntSushi/memchr
-Licence texts: 6, 13, 19
+Licence texts: 6, 13, 20
 
 
 === Component: zmij ===
@@ -4753,7 +4768,7 @@ Licence texts: 6, 8
 Licence: MIT / Apache 2.0
 Crate: typenum 1.20.1
 Source: https://github.com/paholg/typenum
-Licence texts: 6, 8, 20
+Licence texts: 6, 8, 21
 
 
 === Component: const-oid ===
@@ -4901,7 +4916,7 @@ Licence texts: 6, 8
 Licence: Apache 2.0 WITH LLVM-exception / Apache 2.0 / MIT
 Crate: rustix 1.1.6
 Source: https://github.com/bytecodealliance/rustix
-Licence texts: 6, 8, 21
+Licence texts: 6, 8, 22
 
 --- Notice: COPYRIGHT ---
 Short version for non-lawyers:
@@ -4981,7 +4996,7 @@ Licence texts: 7
 Licence: MIT
 Crate: minisign-verify 0.3.0
 Source: https://github.com/jedisct1/rust-minisign-verify
-Licence texts: 22
+Licence texts: 23
 
 
 === Component: pulldown-cmark ===
@@ -5009,42 +5024,42 @@ Licence texts: 5, 6
 Licence: Apache 2.0 / ISC / MIT
 Crate: rustls 0.23.48
 Source: https://github.com/rustls/rustls
-Licence texts: 6, 8, 23
+Licence texts: 6, 8, 24
 
 
 === Component: rustls-webpki ===
 Licence: ISC
 Crate: rustls-webpki 0.103.17
 Source: https://github.com/rustls/webpki
-Licence texts: 25
+Licence texts: 26
 
 
 === Component: webpki-roots ===
 Licence: CDLA Permissive 2.0
 Crate: webpki-roots 1.0.12
 Source: https://github.com/rustls/webpki-roots
-Licence texts: 26
+Licence texts: 27
 
 
 === Component: aws-lc-rs ===
 Licence: ISC and (Apache 2.0 / ISC)
 Crate: aws-lc-rs 1.19.0
 Source: https://github.com/aws/aws-lc-rs
-Licence texts: 27
+Licence texts: 28
 
 
 === Component: aws-lc-sys ===
 Licence: ISC and (Apache 2.0 / ISC) and Apache 2.0 and MIT and BSD 3-Clause and (Apache 2.0 / ISC / MIT) and (Apache 2.0 / ISC / MIT-0)
 Crate: aws-lc-sys 0.47.0
 Source: https://github.com/aws/aws-lc-rs
-Licence texts: 28
+Licence texts: 29
 
 
 === Component: untrusted ===
 Licence: ISC
 Crate: untrusted 0.9.0
 Source: https://github.com/briansmith/untrusted
-Licence texts: 24
+Licence texts: 25
 
 
 === Component: once_cell ===
@@ -5066,7 +5081,7 @@ Licence: GNU AGPL 3.0
 Version 9.0.7.
 JUCE is offered under the GNU AGPL 3.0 or a commercial licence: Namplivi takes it under the GNU AGPL 3.0. The engine's compressor and reverb are adapted from JUCE's.
 In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 29
+Licence texts: 30
 
 --- Notice: LICENSE.md ---
 # The JUCE Framework
@@ -5137,7 +5152,7 @@ Licence: Public domain
 Version NOASSERTION.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 30
+Licence texts: 31
 
 
 === Component: HarfBuzz ===
@@ -5145,7 +5160,7 @@ Licence: MIT Modern Variant
 Version 15.0.0.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 31
+Licence texts: 32
 
 
 === Component: SheenBidi ===
@@ -5177,7 +5192,7 @@ Licence: IJG License
 Version 10.0.
 Built into JUCE. Its licence is the legal part of its README.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 32
+Licence texts: 33
 
 
 === Component: libwebp ===
@@ -5185,7 +5200,7 @@ Licence: BSD 3-Clause
 Version 1.6.0.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 33
+Licence texts: 34
 
 --- Notice: PATENTS ---
 Additional IP Rights Grant (Patents)
@@ -5292,7 +5307,7 @@ Licence: BSD 3-Clause
 Version 1.5.0.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 34
+Licence texts: 35
 
 
 === Component: libogg ===
@@ -5300,7 +5315,7 @@ Licence: BSD 3-Clause
 Version 1.3.6.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 34
+Licence texts: 35
 
 
 === Component: libvorbis ===
@@ -5308,7 +5323,7 @@ Licence: BSD 3-Clause
 Version 1.3.7.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 34
+Licence texts: 35
 
 --- Notice: AUTHORS ---
 Monty <monty@xiph.org>
@@ -5321,7 +5336,7 @@ Licence: BSD 3-Clause
 Version 1.6.1.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 35
+Licence texts: 36
 
 --- Notice: LICENSE_PLEASE_READ.txt ---
 Contributions to the collaboration shall not be considered confidential.
@@ -5353,7 +5368,7 @@ Licence: BSD 3-Clause
 Version 0.12-59-g6dfd29e.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 34
+Licence texts: 35
 
 
 === Component: libopusenc ===
@@ -5361,7 +5376,7 @@ Licence: BSD 3-Clause
 Version 0.3.
 Built into JUCE.
 In the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 34
+Licence texts: 35
 
 
 === Component: NAM Core ===
@@ -5383,7 +5398,7 @@ Licence texts: 6
 Licence: Mozilla Public License 2.0
 Version 5.0.1.
 In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 7, 8, 36, 37
+Licence texts: 7, 8, 37, 38
 
 --- Notice: COPYING.README ---
 Eigen is primarily MPL2 licensed. See COPYING.MPL2 and these links:
@@ -5399,18 +5414,18 @@ Licence: MIT / zlib License
 Version commit 95cd88d5fbb31e5470298659b10e6948c46ff001.
 Its resampling container, with the code of iPlug 2 and of Cockos WDL it carries under their zlib-style licence, and its Lanczos resampler, which its author allows under MIT terms. The engine's tone stack also ports its recursive linear filter.
 In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 3, 6, 38, 39
+Licence texts: 3, 6, 39, 40
 
 
 === Component: Neural Amp Modeler plugin ===
 Licence: MIT
 The engine's tone stack is ported from the plugin's.
 In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 40
+Licence texts: 41
 
 
 === Component: TONE3000 plugin ===
 Licence: MIT
 The engine's noise gate is ported from the plugin's.
 In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 41
+Licence texts: 42

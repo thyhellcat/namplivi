@@ -166,11 +166,9 @@ jobs:
           echo "$(brew --prefix rustup)/bin" >> "$GITHUB_PATH"
           echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
 
-      # rust-src carries the Cargo.lock of Rust's library, whose versions the licence check reads.
       - name: M2. Install the Rust version the repository names
         run: |
           rustup toolchain install
-          rustup component add rust-src
           rustc --version
 
       - name: M3. Refuse a tag that is not the manifest's version
