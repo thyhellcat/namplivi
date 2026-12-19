@@ -19,14 +19,18 @@ uint32_t privateAggregate();
 uint32_t frames(uint32_t device);
 std::pair<uint32_t,uint32_t> frameRange(uint32_t device);
 bool setFrames(uint32_t device,uint32_t frames);
-// A private aggregate of `device` alone, seen by this process only, named `name`; 0 if refused.
+// A private aggregate of `device` alone, seen by this process only, named `name`, once Core Audio
+// lists it; 0 if refused or never listed.
 uint32_t createAggregate(uint32_t device,const std::string& name);
 bool destroyAggregate(uint32_t device);
 }
 
 // Each listing creates JUCE's device for every output and destroys it, which adds and removes a
 // private aggregate device: a device list change Core Audio tells every listener of. The main
-// thread runs its run loop as the application's does, and runs nothing of the engine's devices.
+// thread runs its run loop as the application's does, and runs nothing of the engine's devices: JUCE
+// runs its own there through its message manager only. The sources the run loop ran are no proof:
+// Core Foundation also answers there a preference changed by any program (measured: one source for
+// each such notification posted).
 void deviceListChangeTests() {
     std::cout<<"TEST device list changes while the engine's thread lists the devices\n";
     std::atomic<bool> done=false;std::atomic<int> listings=0;std::string failure;
@@ -45,7 +49,7 @@ void deviceListChangeTests() {
     std::cout<<"DEVICE LIST CHANGES listings="<<listings<<" sources run by the main thread="<<handled<<"\n";
     check(failure.empty(),failure.c_str());
     check(listings>0,"the engine lists the devices");
-    check(handled==0,"the main thread's run loop runs nothing of the engine's devices");
+    check(namplivi_test_message_manager()==0,"the engine makes no JUCE message manager: the main thread runs nothing of its devices");
 }
 
 // Another program, or Audio MIDI Setup, changes the rate of the device the engine plays through:

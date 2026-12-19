@@ -3,10 +3,14 @@
 namespace reverbcontracttest {
 template<class F> void rejects(F action,const char* message) {bool rejected=false;try{action();}catch(const std::exception&){rejected=true;}check(rejected,message);}
 struct WrongLatencyDouble final : namplivi::ProcessingNode {
+    namplivi::Memory memory() const noexcept override {return namplivi::Memory::None;}
+    namplivi::Tail tail(const namplivi::NodeParameters&,const namplivi::TailQuery&) const noexcept override{return {};}
     bool process(const namplivi::ProcessBlock&,const namplivi::NodeParameters&) noexcept override{return false;}
     uint32_t latencyFrames() const noexcept override{return 1;}
 };
 struct LifetimeTestDouble final : namplivi::ProcessingNode {
+    namplivi::Memory memory() const noexcept override {return namplivi::Memory::None;}
+    namplivi::Tail tail(const namplivi::NodeParameters&,const namplivi::TailQuery&) const noexcept override{return {};}
     const namplivi::ReverbMemoryBudget& budget;bool& destroyed;bool& reservedAtDestruction;
     LifetimeTestDouble(const namplivi::ReverbMemoryBudget& b,bool& d,bool& r):budget(b),destroyed(d),reservedAtDestruction(r) {}
     ~LifetimeTestDouble() override {destroyed=true;reservedAtDestruction=budget.used==namplivi::ReverbInstanceMemoryBytes;}
@@ -95,14 +99,14 @@ void absent(const Json& manifest) {
     std::cout<<"TEST absent reverb capability refuses active/bypassed blocks and retains actual Gain/NAM\n";
     Handle e;ok(namplivi_offline(e.h,48000,128));Json gain={{"id","gain"},{"kind",0},{"processor",1},{"bypassed",false},{"model",nullptr}};
     const auto nam=node(asset(manifest,"half-scale"));load(e.h,Json::array({gain,nam}),42);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"Gain and NAM witness before reverb refusal");const auto before=parameterPoll(e.h);
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"Gain and NAM witness before reverb refusal");const auto before=parameterPoll(e.h);
     Json reverb={{"id","echo"},{"kind",0},{"processor",3},{"bypassed",false},{"model",nullptr},
         {"parameters",{{"reverb.decay.percent",100},{"reverb.damping.percent",95},{"reverb.mix.percent",100}}}};
     for(bool bypass:{false,true}) {
         reverb["bypassed"]=bypass;check(submit(e.h,Json::array({gain,reverb,nam}),42)==NAMPLIVI_ERROR,"reverb plan refused regardless of bypass");
         check(parameterPoll(e.h).planBuilds==before.planBuilds && parameterPoll(e.h).modelLoads==before.modelLoads
             && parameterPoll(e.h).publishedSequence==before.publishedSequence,"refusal publishes no new plan or parameters");
-        ok(namplivi_mute(e.h,0));near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"refused reverb never substitutes a passthrough for existing chain");
+        ok(namplivi_mute(e.h,0));near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"refused reverb never substitutes a passthrough for existing chain");
     }
     Json lane={{"id","lane"},{"kind",2},{"bypassed",false},{"children",Json::array({reverb})}};
     Json split={{"id","split"},{"kind",1},{"bypassed",true},{"children",Json::array({lane})}};
@@ -120,7 +124,8 @@ void absent(const Json& manifest) {
         check(submit(e.h,Json::array({delay,reverb}),43)==NAMPLIVI_ERROR,"real delay plan survives unsupported reverb request");
         ok(namplivi_mute(e.h,0));render(e.h,std::vector<float>(1024,0));
         std::vector<float> impulse(512,0);impulse[0]=.25f;const auto response=render(e.h,impulse);
-        for(size_t i=0;i<response.size();++i)near(response[i],i==176?.25f:0,"prior actual delay exact 48-frame echo plus 128-frame adapter");
+        std::vector<float> wanted(512,0);wanted[176]=.25f;wanted=centred(wanted);
+        for(size_t i=0;i<response.size();++i)near(response[i],wanted[i],"prior actual delay exact 48-frame echo plus 128-frame adapter");
     }
     std::cout<<"PASS unavailable reverb: no production capability or DSP substituted; prior NAM/Gain retained\n";
 }

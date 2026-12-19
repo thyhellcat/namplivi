@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: namplivi-core 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 20:01+0100\n"
+"POT-Creation-Date: 2026-12-19 18:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -267,9 +267,6 @@ msgstr ""
 msgid "The audio engine cannot run the tuner."
 msgstr ""
 
-msgid "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
-msgstr ""
-
 msgid "There is no preset for this type of block."
 msgstr ""
 
@@ -300,7 +297,21 @@ msgstr ""
 msgid "Convolution"
 msgstr ""
 
-msgid "The Namplivi plugin (protocol {0}) cannot link to this application (protocol {1}): install the plugin and the application at the same version."
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW changed this instance's chain; its tab now shows the new one."
+msgstr ""
+
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW gave this instance a chain Namplivi cannot read; its tab still shows the previous one, and the next change in that tab will replace the DAW's chain."
+msgstr ""
+
+msgid "The DAW removed this block from the chain meanwhile: nothing was changed."
+msgstr ""
+
+msgid "This Namplivi application is older than the plugin. Update Namplivi."
+msgstr ""
+
+msgid "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."
 msgstr ""
 
 msgid "The instance keeps its previous chain."
@@ -411,6 +422,18 @@ msgid "Caps Lock"
 msgstr ""
 
 msgid "numeric keypad"
+msgstr ""
+
+msgid "Clipping at the input, tab {0}"
+msgstr ""
+
+msgid "Clipping at the output, tab {0}"
+msgstr ""
+
+msgid "Clipping announcements on."
+msgstr ""
+
+msgid "Clipping announcements off."
 msgstr ""
 
 msgid "Settings…"
@@ -625,6 +648,9 @@ msgid "Ready to request a measurement from the already open engine. Choose Measu
 msgstr ""
 
 msgid "Engine stopped. Start audio with its usual commands before requesting a measurement. This window does not start it."
+msgstr ""
+
+msgid "The DAW is not playing this instance. Start playback in the DAW, then choose Measure two seconds."
 msgstr ""
 
 msgid "A load is in progress. Wait for it to finish, then choose Measure two seconds."
@@ -1899,6 +1925,9 @@ msgstr ""
 msgid "&Detailed journal"
 msgstr ""
 
+msgid "Announce cli&pping"
+msgstr ""
+
 msgid "Open the &log folder"
 msgstr ""
 
@@ -2143,6 +2172,9 @@ msgid "Search for a command, a block, a setting of the selected block or a help.
 msgstr ""
 
 msgid "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were."
+msgstr ""
+
+msgid "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Off, the journal still keeps it."
 msgstr ""
 
 msgid "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors."
@@ -3569,10 +3601,10 @@ msgstr ""
 msgid "Nested NAM container: not supported."
 msgstr ""
 
-msgid "NAM model not found: {0}"
+msgid "NAM file empty or too large."
 msgstr ""
 
-msgid "NAM file empty or too large."
+msgid "NAM model not found: {0}"
 msgstr ""
 
 msgid "Incomplete NAM read."
@@ -4061,7 +4093,13 @@ msgstr ""
 msgid "Project: {0}."
 msgstr ""
 
-msgid "The Namplivi application (protocol {0}) cannot link to this plugin (protocol {1}): install the plugin and the application at the same version."
+msgid "this is not a Namplivi state"
+msgstr ""
+
+msgid "content truncated or altered"
+msgstr ""
+
+msgid "manifest unreadable"
 msgstr ""
 
 msgid "Application linked."
@@ -4091,25 +4129,16 @@ msgstr ""
 msgid "Damaged state package: {0}."
 msgstr ""
 
-msgid "this is not a Namplivi state"
-msgstr ""
-
 msgid "Namplivi state in format {0}: this plugin reads format {1}."
 msgstr ""
 
 msgid "announced size out of bounds"
 msgstr ""
 
-msgid "content truncated or altered"
-msgstr ""
-
 msgid "manifest missing"
 msgstr ""
 
 msgid "manifest size"
-msgstr ""
-
-msgid "manifest unreadable"
 msgstr ""
 
 msgid "manifest without {0}"
@@ -4146,10 +4175,4 @@ msgid "file of the plan without a fingerprint"
 msgstr ""
 
 msgid "a file of the plan is missing"
-msgstr ""
-
-msgid "Cache folder inaccessible: {0}"
-msgstr ""
-
-msgid "Cannot write to the cache: {0}"
 msgstr ""

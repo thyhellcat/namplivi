@@ -4,7 +4,7 @@
 // TCP connection on the loopback address to the port the application wrote in the discovery file,
 // launching the application first when none answers. One thread of the link does everything: it
 // connects, reads the application's requests and has the instance answer them, and sends the
-// instance's telemetry.
+// instance's telemetry and the chains its host gives it.
 #include <juce_core/juce_core.h>
 #include <json.hpp>
 #include <atomic>
@@ -18,7 +18,7 @@
 namespace npl {
 
 // The version of everything after the welcome; the application refuses any other.
-inline constexpr uint32_t Protocol=2;
+inline constexpr uint32_t Protocol=3;
 inline constexpr uint32_t FrameMagic=0x434C504Eu; // "NPLC", little-endian
 
 struct Message {
@@ -65,6 +65,9 @@ struct LinkInstance {
     // The answer to one request of the application, `type` "reply" and the request's `id`;
     // nothing for a message that is no request, which goes unanswered.
     virtual std::optional<nlohmann::json> answer(const Message& request)=0;
+    // The chain the host gave the instance since `hello` or the last call, a "state" message with its
+    // package as attachment, empty without a chain; nothing when the host changed nothing.
+    virtual std::optional<Message> hostState()=0;
     // The instance's counters and the host's current name for its track, a "telemetry" message.
     virtual nlohmann::json telemetry()=0;
     // The application's emergency mute, as its welcome or a "mute" message says it. Called on
@@ -93,8 +96,9 @@ public:
     // Tests only: the protocol version the plugin says it speaks, to be refused.
     void setProtocolForTests(uint32_t version) { protocol=version; }
 
-    // The texts the window shows.
-    static juce::String refusalText(uint32_t theirs,uint32_t ours=Protocol);
+    // What the window shows when the application of protocol `theirs` and this plugin cannot link:
+    // what to do, with no protocol number, in the two sentences the application says.
+    static juce::String refusalText(uint32_t theirs,uint32_t ours);
 
 private:
     enum class State { Unlinked, Connecting, Linked };

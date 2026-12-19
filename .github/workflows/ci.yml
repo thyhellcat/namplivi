@@ -105,7 +105,7 @@ jobs:
 
   # The same pass on macOS: the engine, the plugin (VST3 and Audio Unit) and the application, with
   # Apple's clang and Core Audio. No ASIO driver and no audio device here: the tests that need one
-  # say SKIP. The plugin is also checked by Apple's own auval.
+  # say SKIP. The plugin is also checked by Tracktion's pluginval and by Apple's own auval.
   test-macos:
     runs-on: macos-15
     steps:
@@ -131,27 +131,20 @@ jobs:
       - name: Build the engine and the plugin
         run: bash scripts/build_engine.sh
 
+      # Without pluginval, plugin_tests would skip its test and pass.
+      - name: Install pluginval
+        run: |
+          pluginval=$(bash scripts/fetch_pluginval.sh "$RUNNER_TEMP/pluginval")
+          echo "PLUGINVAL=$pluginval" >> "$GITHUB_ENV"
+
       - name: Run the engine's and the plugin's tests
         run: |
           ctest --test-dir build/cmake/Release --output-on-failure
           build/cmake/Release/plugin_tests
 
-      # The Audio Unit is an app extension, which macOS finds only in an application: one that
-      # carries it and nothing else is enough for auval.
+      # The runner is thrown away after the job, with what this registers.
       - name: Validate the Audio Unit
-        run: |
-          app="$RUNNER_TEMP/Namplivi.app"
-          mkdir -p "$app/Contents/MacOS"
-          printf '#!/bin/sh\n' > "$app/Contents/MacOS/namplivi"
-          chmod +x "$app/Contents/MacOS/namplivi"
-          plutil -create xml1 "$app/Contents/Info.plist"
-          plutil -insert CFBundleIdentifier -string com.namplivi.app "$app/Contents/Info.plist"
-          plutil -insert CFBundleExecutable -string namplivi "$app/Contents/Info.plist"
-          plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
-          NAMPLIVI_VST3_DIR="$RUNNER_TEMP/VST3" bash scripts/install_plugin_dev.sh "$app"
-          auval -v aufx Nplv Nmlv
-          # Out of process, as a sandboxed host loads it: in the extension's own sandbox.
-          auval -oop -v aufx Nplv Nmlv
+        run: bash scripts/validate_audio_unit.sh "$RUNNER_TEMP/audio-unit"
 
       - name: Build Prism
         run: bash scripts/build_prism.sh

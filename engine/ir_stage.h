@@ -27,6 +27,11 @@ public:
         :spec(checked(prepared)),convolution(std::move(processor)),wetGain(enabled ? 1.0 : 0.0,spec.sampleRate) {
         if(!convolution || convolution->latencyFrames()!=0)throw std::invalid_argument(npl::tr("Invalid IR preparation or latency."));
     }
+    // The response is levelled to the sound it comes after: it adds no gain of its own.
+    Memory memory() const noexcept override {return Memory::Delays;}
+    Tail tail(const NodeParameters& values,const TailQuery& query) const noexcept override {
+        return values[IrEnabled]==0 ? Tail{} : convolution->tail(values,query);
+    }
     bool process(const ProcessBlock& block,const NodeParameters& values) noexcept override {
         if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames || !block.input || !block.output
             || (values[IrEnabled]!=0 && values[IrEnabled]!=1))return false;
@@ -68,6 +73,13 @@ public:
          level(gain(initial[ConvolutionLevelDb]),prepared.sampleRate),mix(initial[ConvolutionMixPercent]/100,prepared.sampleRate) {
         if(!convolution || convolution->latencyFrames()!=0 || spec.channels<1 || spec.channels>2 || spec.maxBlockFrames>MaxBlockFrames)
             throw std::invalid_argument(npl::tr("Invalid IR preparation or latency."));
+    }
+    // The response plays whole, whatever its level; at no mix, nothing of it is heard.
+    // A room's or a reverb's response.
+    Memory memory() const noexcept override {return Memory::Rings;}
+    Tail tail(const NodeParameters& values,const TailQuery& query) const noexcept override {
+        const double share=values[ConvolutionMixPercent]/100;
+        return {share==0 ? 0 : convolution->tail(values,query).seconds,tailDecibels(balancedMix(1,gain(values[ConvolutionLevelDb]),share))};
     }
     bool process(const ProcessBlock& block,const NodeParameters& values) noexcept override {
         if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames || !block.input || !block.output

@@ -118,7 +118,7 @@ std::array<std::vector<float>,2> stereoThrough(const Json& block,const std::vect
 Json widened(int type,double width,double mix) {auto block=reverb(type,50,50,mix);block["parameters"]["reverb.width.percent"]=width;return block;}
 // The RMS of the digital type's tail on a mono impulse at its default settings and full mix: a mono
 // input feeds one network, at this level.
-constexpr double DigitalMonoTailRms=0.00078011667988028344;
+constexpr double DigitalMonoTailRms=0.0007799227139983902;
 void digitalMonoLevelUnchanged() {
     std::cout<<"TEST the digital tail on a mono input keeps its level\n";
     std::vector<float> impulse(static_cast<size_t>(2*Rate),0);impulse[0]=.25f;

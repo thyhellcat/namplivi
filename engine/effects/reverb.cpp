@@ -87,6 +87,10 @@ class Reverb final:public ProcessingNode {
     reverbtypes::Room room;
     reverbtypes::Plate plate;
     reverbtypes::Spring spring;
+    // The input's channels, one or two, may change from a block to the next: the second one's share
+    // ramps, from 0 for a single channel. Unknown before the first block.
+    Ramp second{0};
+    uint32_t heardChannels=0;
     // The type that plays, and the one it replaces while their outputs cross over rampFrames.
     uint32_t active,fading=ReverbTypeCount,fadeRemaining=0,sinceConfigure=0;
     std::array<std::array<double,MaxBlockFrames>,2> staged{};
@@ -102,6 +106,21 @@ class Reverb final:public ProcessingNode {
         if(type==ReverbRoom)room.clear();
         if(type==ReverbPlate)plate.clear();
         if(type==ReverbSpring)spring.clear();
+    }
+    static double combGain(double decayPercent) noexcept {return .7+.28*decayPercent/100;}
+    // The eight combs, whose sounds add up in power, then the diffusion cells: the longest comb dies
+    // away last, its low notes the slowest.
+    double digitalSeconds(double decayPercent,double fallDb) const noexcept {
+        const double g=combGain(decayPercent);
+        double longest=0,cells=0;
+        for(const auto& channel:lines) {
+            double sum=0;
+            for(size_t i=0;i<8;++i)longest=std::max(longest,double(channel[i].length));
+            // A cell of coefficient .5 holds a sound back three times its length at most.
+            for(size_t i=8;i<12;++i)sum+=3.*channel[i].length;
+            cells=std::max(cells,sum);
+        }
+        return (cells+longest)/spec.sampleRate+loopSeconds(g,longest/spec.sampleRate,fallDb+tailDecibels(ReverbWetGain*.015*std::sqrt(8.)));
     }
     // Freeverb's sample: three times its sum, per network.
     bool digital(double excitation,double g,double a,std::array<double,2>& wet) noexcept {
@@ -138,7 +157,7 @@ class Reverb final:public ProcessingNode {
 public:
     Reverb(const PrepareSpec& s,const NodeParameters& p,uint64_t bytes):spec(s),
         rampFrames(static_cast<uint32_t>(std::ceil(.01*s.sampleRate))),
-        gain(.7+.28*p[ReverbDecayPercent]/100),damping(.4*p[ReverbDampingPercent]/100),
+        gain(combGain(p[ReverbDecayPercent])),damping(.4*p[ReverbDampingPercent]/100),
         mix(p[ReverbMixPercent]/100),width(p[ReverbWidthPercent]/100),decayPercent(p[ReverbDecayPercent]),dampingPercent(p[ReverbDampingPercent]),
         storage(std::make_unique<double[]>(bytes/sizeof(double))),active(static_cast<uint32_t>(p[ReverbTypeIndex])) {
         const auto lengths=reverbLineLengths(s);
@@ -153,15 +172,31 @@ public:
         spring.attach(at,layout,s.sampleRate,2);
         for(uint32_t type=ReverbRoom;type<ReverbTypeCount;++type)configure(type,p[ReverbDecayPercent],p[ReverbDampingPercent]);
     }
+    Memory memory() const noexcept override {return Memory::Rings;}
+    Tail tail(const NodeParameters& p,const TailQuery& query) const noexcept override {
+        const double share=p[ReverbMixPercent]/100,wet=balancedMix(0,1,share),decay=p[ReverbDecayPercent],damp=p[ReverbDampingPercent];
+        Tail result{0,tailDecibels(balancedMix(1,1,share))};
+        if(wet==0)return result;
+        const double fall=query.fallDb+tailDecibels(wet);
+        const auto type=static_cast<uint32_t>(p[ReverbTypeIndex]);
+        if(type==ReverbDigital)result.seconds=digitalSeconds(decay,fall);
+        if(type==ReverbRoom)result.seconds=room.tailSeconds(decay,fall,spec.sampleRate);
+        if(type==ReverbPlate)result.seconds=plate.tailSeconds(decay,fall,spec.sampleRate);
+        if(type==ReverbSpring)result.seconds=spring.tailSeconds(decay,damp,fall,spec.sampleRate);
+        return result;
+    }
     bool process(const ProcessBlock& block,const NodeParameters& p) noexcept override {
-        if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames || !validReverbParameters(p))return false;
+        if(block.channels<1 || block.channels>spec.channels || block.frames>spec.maxBlockFrames || !validReverbParameters(p))return false;
         if(block.frames==0)return true; // Do not even adopt targets on an empty call.
         if(!block.input || !block.output || !block.output[0] || !block.output[1])return false;
-        for(uint32_t c=0;c<spec.channels;++c) {
+        for(uint32_t c=0;c<block.channels;++c) {
             if(!block.input[c])return false;
             for(uint32_t n=0;n<block.frames;++n)if(!std::isfinite(block.input[c][n]))return false;
         }
-        gain.retarget(.7+.28*p[ReverbDecayPercent]/100,rampFrames);
+        if(heardChannels==0)second=Ramp(block.channels-1);
+        heardChannels=block.channels;second.retarget(block.channels-1,rampFrames);
+        const double* const other=block.input[block.channels-1];
+        gain.retarget(combGain(p[ReverbDecayPercent]),rampFrames);
         damping.retarget(.4*p[ReverbDampingPercent]/100,rampFrames);
         mix.retarget(p[ReverbMixPercent]/100,rampFrames);
         width.retarget(p[ReverbWidthPercent]/100,rampFrames);
@@ -187,9 +222,9 @@ public:
                 // Both weighted products must round separately: a single FMA on the
                 // right would leave a residue for exactly opposite finite inputs.
                 const double left=.015*block.input[0][n];
-                const double right=spec.channels==2?.015*block.input[1][n]:0;
-                excitation=spec.channels==2?left+right:left;
-                mono=spec.channels==2?.5*block.input[0][n]+.5*block.input[1][n]:block.input[0][n];
+                const double share=second.advance(),right=.015*other[n]*share;
+                excitation=left+right;
+                mono=block.channels==2?.5*block.input[0][n]+.5*other[n]:block.input[0][n];
             }
             if(!std::isfinite(excitation) || !std::isfinite(mono))return false;
             std::array<double,2> wet{};
@@ -208,7 +243,7 @@ public:
             const double mid=std::cos(angle)*std::numbers::sqrt2/2*(wet[0]+wet[1]),side=std::sin(angle)*std::numbers::sqrt2/2*(wet[0]-wet[1]);
             wet={mid+side,mid-side};
             for(uint32_t c=0;c<2;++c) {
-                const double dry=block.input[spec.channels==2 ? c : 0][n];
+                const double dry=block.input[block.channels==2 ? c : 0][n];
                 const double output=balancedMix(dry,wet[c],m);
                 if(!std::isfinite(output))return false;
                 staged[c][n]=output;

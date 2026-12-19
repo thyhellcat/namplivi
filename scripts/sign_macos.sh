@@ -68,8 +68,7 @@ app="$work/Namplivi.app"
 # audio input, without which macOS gives the hardened application silence instead of the guitar.
 # The VST3 runs in a host's process, whose own entitlements apply: it gets none. The extension
 # runs in a sandbox of its own, which its entitlements open to the loopback address and to the
-# application's data folder, where the channel's discovery file, the settings and the plugin's
-# cache are.
+# application's data folder, where the channel's discovery file and the settings are.
 # Signed locally, hardened code refuses the libraries it loads: library validation loads only a
 # library of the same team, and an ad hoc signature has none. That signature alone switches the
 # validation off; a Developer ID signature keeps it.

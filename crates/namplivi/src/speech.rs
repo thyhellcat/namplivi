@@ -41,6 +41,19 @@ impl Voice {
         }
     }
 
+    /// Whether, from behind another application, it says a sentence after what the screen reader is
+    /// saying. VoiceOver does not, measured: it says nothing of an accessibility announcement, at any
+    /// priority, from an application that is not in front, and its `output` Apple event cuts what it
+    /// is saying.
+    pub fn waits_its_turn_in_background(&self) -> bool {
+        match self {
+            Voice::Prism(speech) => speech
+                .name()
+                .is_some_and(|name| !name.starts_with("VoiceOver")),
+            Voice::Fake => true,
+        }
+    }
+
     pub fn say(&mut self, text: &str, interrupt: bool) -> Result<(), String> {
         match self {
             Voice::Prism(speech) => speech.say(text, interrupt),

@@ -67,6 +67,8 @@ class NamOutputStage final : public ProcessingNode {
     SmoothedGain gain;
 public:
     NamOutputStage(PrepareSpec prepared,double coefficient):spec(checked(prepared)),gain(checkedCoefficient(coefficient),spec.sampleRate) {}
+    Memory memory() const noexcept override {return Memory::None;}
+    Tail tail(const NodeParameters& values,const TailQuery&) const noexcept override {return {0,tailDecibels(values[OutputCoefficient])};}
     bool process(const ProcessBlock& block,const NodeParameters& values) noexcept override {
         return processImpl<false>(block,values,nullptr);
     }

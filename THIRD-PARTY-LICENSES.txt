@@ -113,6 +113,7 @@ Opus: BSD 3-Clause
 opusfile: BSD 3-Clause
 libopusenc: BSD 3-Clause
 NAM Core: MIT
+NAM A2 Engine: MIT
 JSON for Modern C++: MIT
 Eigen: Mozilla Public License 2.0
 AudioDSPTools: MIT / zlib License
@@ -1116,6 +1117,9 @@ Copyright (c) 2020-2025 Samuel Ugochukwu <sammycageagle@gmail.com>
 
 --- Covers: NAM Core, LICENSE ---
 Copyright (c) 2023 Steven Atkinson
+
+--- Covers: NAM A2 Engine, LICENSE ---
+Copyright (c) 2026 TONE3000
 
 --- Covers: JSON for Modern C++, json-3.12.0/LICENSE.MIT ---
 Copyright (c) 2013-2025 Niels Lohmann
@@ -5759,8 +5763,16 @@ Licence texts: 36
 
 === Component: NAM Core ===
 Licence: MIT
-Version 0.6.1.
+Version 0.7.0-a17870c.
 NeuralAmpModelerCore, the library that runs the models.
+In the engine, NampliviEngine.dll, and in the plugin, Namplivi.vst3.
+Licence texts: 5
+
+
+=== Component: NAM A2 Engine ===
+Licence: MIT
+Version commit 69e58b70d9c1bbc76befe88be1ecf23bf3603db3.
+Runs the models of the A2 shape. Its `simd` engine and its adapter to NAM Core.
 In the engine, NampliviEngine.dll, and in the plugin, Namplivi.vst3.
 Licence texts: 5
 

@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use namplivi_core::audio::{AudioConfiguration, stop_ramp};
 use namplivi_core::chain::Chain;
+use namplivi_core::levels::{self, Levels};
 use namplivi_core::loudness::{Uncorrected, played_models};
 use namplivi_core::meter::{
     Availability, Channel, MeterReason, MeterState, Snapshot, SourceKind, Tap, TapResult,
@@ -80,7 +81,8 @@ pub struct Telemetry {
     pub adapter_latency: u32,
     pub running: u32,
     pub muted: u32,
-    pub reserved: u32,
+    /// 1 while the chain `applied_revision` replaced still plays in the engine's ramps.
+    pub leaving: u32,
 }
 
 impl Telemetry {
@@ -89,6 +91,42 @@ impl Telemetry {
     pub fn fault_count(&self) -> u64 {
         self.faults + self.rt_allocations
     }
+}
+
+/// `NampliviLevels`, field for field.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+struct NativeLevels {
+    size: u32,
+    abi: u32,
+    input_clipped: u64,
+    output_clipped: u64,
+    input_peak: f64,
+    output_peak: f64,
+    load_peak: f64,
+    busy_seconds: f64,
+    played_seconds: f64,
+}
+
+/// One reading of an engine, as the log's lines take it.
+pub fn reading(telemetry: &Telemetry, levels: Option<Levels>) -> levels::Reading {
+    levels::Reading {
+        callbacks: telemetry.callbacks,
+        overruns: telemetry.overloads,
+        sample_rate: telemetry.sample_rate,
+        frames: telemetry.effective_frames,
+        levels,
+    }
+}
+
+/// Who reads the peaks held since the last reading: each reader has its own and takes no other's.
+#[derive(Clone, Copy, Debug)]
+pub struct LevelReader(usize);
+
+impl LevelReader {
+    /// How many the engine holds peaks for.
+    pub const COUNT: usize = 4;
+    pub const LOG: LevelReader = LevelReader(0);
 }
 
 /// `NampliviTunerSettings`, field for field.
@@ -341,6 +379,7 @@ api! {
     tuner_poll = "namplivi_tuner_poll": unsafe extern "C" fn(u64, *mut TunerReading, u32) -> i32,
     suspend = "namplivi_suspend": unsafe extern "C" fn(u64, u32) -> i32,
     poll = "namplivi_poll": unsafe extern "C" fn(u64, *mut Telemetry, u32) -> i32,
+    levels = "namplivi_levels": unsafe extern "C" fn(u64, u32, *mut NativeLevels, u32) -> i32,
     rate_info = "namplivi_rate_info": unsafe extern "C" fn(u64, *mut RateInfo, u32) -> i32,
     parameter_poll = "namplivi_parameter_poll": unsafe extern "C" fn(u64, *mut ParameterTelemetry, u32) -> i32,
     meter_start = "namplivi_nam_meter_start": unsafe extern "C" fn(u64, *const u8, u32, u64, u64, *mut u64) -> i32,
@@ -585,6 +624,19 @@ impl Engine {
         self.api.check(unsafe { (self.api.collect)(self.handle) })
     }
 
+    /// Frees the chain that the one of `revision` replaced, once the engine's ramps no longer read
+    /// it: otherwise its models stay in memory until the next edit. A newer chain frees it itself.
+    fn free_the_replaced(&self, revision: u64) -> Result<(), String> {
+        for _ in 0..250 {
+            match self.poll() {
+                Some(telemetry) if telemetry.leaving == 0 => break,
+                _ if self.revision.load(Ordering::Acquire) != revision => break,
+                _ => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        self.collect()
+    }
+
     /// Makes any plan still being prepared stale; returns the new revision.
     fn cancel(&self) -> u64 {
         let revision = self.revision.fetch_add(1, Ordering::AcqRel) + 1;
@@ -702,9 +754,10 @@ impl Engine {
 
 /// The local branch of the contract.
 impl Contract for Engine {
-    /// Publishes `chain`, loading its models, and waits until the audio callback applies it,
-    /// behind the engine's fade. What plays goes on playing while the models not yet measured
-    /// are. The output is left suspended: [`Engine::let_in`] brings the sound in.
+    /// Publishes `chain`, loading its models, and waits until the audio callback applies it. What
+    /// plays goes on playing meanwhile, and the engine then goes from one chain to the other block
+    /// by block. An output that is cut stays cut: [`Engine::let_in`] brings the sound in. A chain
+    /// the engine refuses silences it.
     fn publish(&self, chain: &Chain) -> Result<(), Failure> {
         let revision = self.cancel();
         let plan = match &self.loudness {
@@ -717,7 +770,6 @@ impl Contract for Engine {
             }
             None => plan_json(chain),
         };
-        self.fade_out()?;
         // SAFETY: a buffer of that length.
         let status =
             unsafe { (self.api.plan)(self.handle, plan.as_ptr(), plan.len() as u32, revision) };
@@ -731,7 +783,6 @@ impl Contract for Engine {
             self.collect()?;
             if let Some(telemetry) = self.poll() {
                 if telemetry.applied_revision == revision {
-                    self.collect()?;
                     applied = true;
                     break;
                 }
@@ -763,6 +814,7 @@ impl Contract for Engine {
         self.api.check(status)?;
         self.published.store(revision, Ordering::Release);
         self.read_uncorrected();
+        self.free_the_replaced(revision)?;
         Ok(())
     }
 
@@ -810,6 +862,28 @@ impl Contract for Engine {
         let status =
             unsafe { (self.api.poll)(self.handle, &mut telemetry, size_of::<Telemetry>() as u32) };
         (status == NAMPLIVI_OK).then_some(telemetry)
+    }
+
+    fn levels(&self, reader: LevelReader) -> Option<Levels> {
+        let mut levels = NativeLevels::default();
+        // SAFETY: `levels` is the `NampliviLevels` layout, of the size passed.
+        let status = unsafe {
+            (self.api.levels)(
+                self.handle,
+                reader.0 as u32,
+                &mut levels,
+                size_of::<NativeLevels>() as u32,
+            )
+        };
+        (status == NAMPLIVI_OK).then_some(Levels {
+            input_clipped: levels.input_clipped,
+            output_clipped: levels.output_clipped,
+            input_peak: levels.input_peak,
+            output_peak: levels.output_peak,
+            load_peak: levels.load_peak,
+            busy_seconds: levels.busy_seconds,
+            played_seconds: levels.played_seconds,
+        })
     }
 
     /// The rates read when the device opened; `None` before a successful open.
@@ -1171,8 +1245,7 @@ pub enum Reply {
         generation: u64,
         driver: String,
     },
-    /// The work was stale and given up, the output left cut or faded, or untouched when nothing
-    /// was done yet.
+    /// The work was stale and given up, the output left as it was.
     Cancelled {
         generation: u64,
     },
@@ -1540,9 +1613,9 @@ fn run(engine: &Engine, wanted: &Mutex<u64>, job: Job) -> Reply {
 }
 
 /// Opens if asked, publishes `chain` and lets the sound in, unless the work went stale on the
-/// way: then the output stays cut or faded, or untouched when nothing was done yet, and the
-/// device as it is. The emergency mute keeps the output cut too, and the start is still
-/// reported: the transport knows it ends muted.
+/// way: then the output and the device stay as they are, what played still playing. The emergency
+/// mute keeps the output cut too, and the start is still reported: the transport knows it ends
+/// muted.
 fn start(
     engine: &Engine,
     wanted: &Mutex<u64>,
@@ -1559,6 +1632,9 @@ fn start(
     let result = open().map_err(Failure::from).and_then(|()| {
         if stale() {
             return Err(Failure::Cancelled);
+        }
+        if !let_in {
+            engine.fade_out()?;
         }
         engine.publish(chain)
     });
@@ -1581,6 +1657,7 @@ fn start(
             // A device lost while the chain was published is the loss: the stop below clears it
             // in the engine, and it would never be reported.
             let lost = engine.device_state().ok().filter(|state| state.lost);
+            let _ = fade_out_heard(engine);
             let _ = engine.cut();
             let _ = engine.stop();
             failure(generation, error, lost)
@@ -1624,6 +1701,7 @@ mod tests {
     use namplivi_core::audio::devices;
     use namplivi_core::chain::{Node, Processor};
     use namplivi_core::impulse::ImpulseResponseAsset;
+    use namplivi_core::levels::SoundLog;
     use namplivi_core::model::ModelAsset;
     use namplivi_core::parameters;
     use namplivi_core::plan::structure_json;
@@ -1677,7 +1755,11 @@ mod tests {
 
         fn link_speaking(&self, version: u32) -> Result<(), String> {
             let path = crate::engine_dll::built_engine_dll()?;
-            Engine::load_speaking(&path, version, None).map(drop)
+            let linked = Engine::load_speaking(&path, version, None).map(drop);
+            if let Err(refusal) = &linked {
+                assert!(refusal.contains(&version.to_string()), "{refusal}");
+            }
+            linked
         }
     }
 
@@ -2723,7 +2805,9 @@ mod tests {
         let plan: Value = serde_json::from_str(&plan_json(&largest)).unwrap();
         assert_eq!(plan[0]["model"]["submodel"], json!(1));
         let (quiet, loud) = (peak(&reduced), peak(&largest));
-        let input = sine(8192)[4096..].iter().fold(0f32, |m, s| m.max(s.abs()));
+        let input = centred(&sine(8192))[4096..]
+            .iter()
+            .fold(0f32, |m, s| m.max(s.abs()));
         assert!((quiet - 0.25 * input).abs() < 1e-4, "{quiet} for {input}");
         assert!((loud - 0.5 * input).abs() < 1e-4, "{loud} for {input}");
         assert_eq!(engine.poll().unwrap().fault_count(), 0);
@@ -2747,10 +2831,27 @@ mod tests {
     /// -6.0206 dB: half the amplitude, to the fourth decimal.
     const HALF_DB: f64 = -6.0206;
 
+    /// `signal`, started from silence, as the engine's output leaves it: without the offset that a
+    /// first-order high-pass at 5 Hz takes out, whatever the chain.
+    fn centred(signal: &[f32]) -> Vec<f32> {
+        let corner = (std::f64::consts::PI * 5.0 / RATE).tan();
+        let mut history = 0.0;
+        signal
+            .iter()
+            .map(|&s| {
+                let sample = f64::from(s);
+                let out = (sample - 2.0 * corner / (1.0 + corner) * history) / (1.0 + corner);
+                history = (1.0 - corner) / (1.0 + corner) * history + sample;
+                out as f32
+            })
+            .collect()
+    }
+
     /// Checks that `output` is `expected(input, i)` past the adapter latency and the ramp,
-    /// `i` already moved back by the adapter latency.
+    /// `i` already moved back by the adapter latency. `input` is the sine played, as the engine's
+    /// output leaves it.
     fn assert_renders(output: &[f32], expected: impl Fn(&[f32], usize) -> f32) {
-        let input = sine(output.len());
+        let input = centred(&sine(output.len()));
         assert!(output.iter().all(|s| s.is_finite()));
         for (i, sample) in output.iter().enumerate().skip(2048) {
             let want = expected(&input, i - BLOCK as usize);
@@ -2816,7 +2917,7 @@ mod tests {
         let engine = engine!();
         let chain = Chain::new(vec![Node::block("dummy")]).unwrap();
         let output = render(&engine, &chain).unwrap();
-        let input = sine(8192);
+        let input = centred(&sine(8192));
         let block = BLOCK as usize;
         let i = 6000;
         assert!((output[i] - input[i - block]).abs() < 1e-6);
@@ -2879,6 +2980,114 @@ mod tests {
     }
 
     #[test]
+    fn the_engine_holds_peaks_for_as_many_readers_as_the_application_names() {
+        let engine = engine!();
+        engine.offline(RATE, BLOCK).unwrap();
+        assert!(engine.levels(LevelReader(LevelReader::COUNT - 1)).is_some());
+        assert_eq!(engine.levels(LevelReader(LevelReader::COUNT)), None);
+    }
+
+    /// Buffers of one frame: the one that fills the engine's block computes the whole block in the
+    /// time of one frame, and overruns.
+    #[test]
+    fn overruns_and_clipping_provoked_in_the_engine_are_in_the_line_the_log_gets() {
+        let engine = engine!();
+        engine.offline(RATE, BLOCK).unwrap();
+        let blocks = (0..16)
+            .map(|number| {
+                let mut amp = block(&fixture("fir.nam"), None);
+                amp.name = format!("amp {number}");
+                amp
+            })
+            .collect();
+        engine.publish(&Chain::new(blocks).unwrap()).unwrap();
+        engine.let_in().unwrap();
+        let mut log = SoundLog::default();
+        let read = |now: u64, log: &mut SoundLog| {
+            let telemetry = engine.poll().unwrap();
+            log.read(now, reading(&telemetry, engine.levels(LevelReader::LOG)))
+        };
+        assert_eq!(read(0, &mut log), None);
+        for sample in sine(8192) {
+            engine.process(&[sample]).unwrap();
+        }
+        let line = read(10_000, &mut log).expect("a line once something overran");
+        let overruns = engine.poll().unwrap().overloads;
+        assert!(overruns > 0);
+        assert!(
+            line.contains(&format!("overruns {overruns} ({overruns});")),
+            "{line}"
+        );
+
+        let mut loud = Node::block_of(Processor::Gain, "gain");
+        let gain = parameters::find(&loud, parameters::GAIN).unwrap();
+        loud.parameters.set(gain, 24.0);
+        engine.publish(&Chain::new(vec![loud]).unwrap()).unwrap();
+        engine.let_in().unwrap();
+        engine.process(&sine(8192)).unwrap();
+        let line = read(20_000, &mut log).expect("a line once something clipped");
+        let clipped = engine.levels(LevelReader::LOG).unwrap().output_clipped;
+        assert!(clipped > 0);
+        assert!(
+            line.contains(&format!("input 0 (0), output {clipped} ({clipped});")),
+            "{line}"
+        );
+    }
+
+    /// What ends a publication: the chain replaced is freed then, not at the next edit. The bench is
+    /// not a device that runs, which a publication waits on: the plans are handed over as it does.
+    #[test]
+    fn the_chain_replaced_is_freed_once_the_ramps_no_longer_read_it() {
+        let engine = engine!();
+        engine.offline(RATE, BLOCK).unwrap();
+        // The plans taken by the audio side, as on a device.
+        type Schedule = unsafe extern "C" fn(u64, u32) -> i32;
+        let schedule = engine.api._library.symbol("namplivi_offline_schedule");
+        // SAFETY: the engine's export of that name has this C signature.
+        let schedule = unsafe { std::mem::transmute::<*const c_void, Schedule>(schedule.unwrap()) };
+        // SAFETY: plain values.
+        engine
+            .api
+            .check(unsafe { schedule(engine.handle, 1) })
+            .unwrap();
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            // Slower than a device: the ramps last longer than the time between two looks.
+            scope.spawn(|| {
+                while !done.load(Ordering::Acquire) {
+                    engine.process(&[0.1; 64]).unwrap();
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            });
+            let amp = Chain::new(vec![block(&fixture("fir.nam"), None)]).unwrap();
+            let mut leaving = Vec::new();
+            for chain in [Chain::empty(), amp] {
+                let (revision, plan) = (engine.cancel(), plan_json(&chain));
+                // SAFETY: a buffer of that length.
+                let status = unsafe {
+                    (engine.api.plan)(engine.handle, plan.as_ptr(), plan.len() as u32, revision)
+                };
+                engine.api.check(status).unwrap();
+                // The telemetry cannot be read while it is written.
+                let told = || {
+                    std::iter::repeat_with(|| engine.poll())
+                        .flatten()
+                        .next()
+                        .unwrap()
+                };
+                while told().applied_revision != revision {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                leaving.push(told().leaving);
+                engine.free_the_replaced(revision).unwrap();
+                leaving.push(told().leaving);
+            }
+            done.store(true, Ordering::Release);
+            assert_eq!(leaving, [0, 0, 1, 0]);
+        });
+    }
+
+    #[test]
     fn an_empty_chain_renders_its_input_after_the_adapter_latency() {
         let engine = engine!();
         engine.offline(RATE, BLOCK).unwrap();
@@ -2887,6 +3096,7 @@ mod tests {
         let input = sine(8192);
         let output = engine.process(&input).unwrap();
         assert!(output.iter().all(|s| s.is_finite()));
+        let input = centred(&input);
         let block = BLOCK as usize;
         assert!(output[..block].iter().all(|&s| s == 0.0), "nothing early");
         for i in block + RAMP..input.len() {
@@ -2911,18 +3121,33 @@ mod tests {
             .fold(0.0, f32::max)
     }
 
+    /// A level of 0.2 held for `frames`, as an alternation of sign at every sample: the engine's
+    /// output removes a constant one.
+    fn held_level(frames: usize) -> Vec<f32> {
+        (0..frames)
+            .map(|i| if i % 2 == 0 { 0.2 } else { -0.2 })
+            .collect()
+    }
+
+    /// The level a render of [`held_level`] has reached at its end.
+    fn level_reached(output: &[f32]) -> f32 {
+        let end = output.len();
+        (output[end - 1] - output[end - 2]).abs() / 2.0
+    }
+
     #[test]
     fn the_sound_comes_in_and_goes_out_by_a_short_ramp() {
         let engine = engine!();
         engine.offline(RATE, BLOCK).unwrap();
         engine.publish(&Chain::empty()).unwrap();
         // A steady 0.2 that would click at once without a ramp.
-        let level = vec![0.2f32; 4096];
+        let level = held_level(4096);
         engine.process(&level).unwrap();
         engine.let_in().unwrap();
         let coming_in = engine.process(&level).unwrap();
+        assert!((level_reached(&coming_in) - 0.2).abs() < 1e-6);
+        let coming_in: Vec<f32> = coming_in.iter().map(|s| s.abs()).collect();
         assert!(coming_in[0] < 0.01, "{}", coming_in[0]);
-        assert!((coming_in[4095] - 0.2).abs() < 1e-6);
         // 0.2 over 240 samples: under a thousandth per sample.
         assert!(
             largest_step(&coming_in) < 0.001,
@@ -2932,6 +3157,7 @@ mod tests {
 
         engine.fade_out().unwrap();
         let going_out = engine.process(&level).unwrap();
+        let going_out: Vec<f32> = going_out.iter().map(|s| s.abs()).collect();
         assert!(
             largest_step(&going_out) < 0.001,
             "{}",
@@ -2952,9 +3178,9 @@ mod tests {
         engine.offline(RATE, BLOCK).unwrap();
         engine.publish(&Chain::empty()).unwrap();
         assert!(engine.let_in_for(1).unwrap());
-        let level = vec![0.2f32; 4096];
+        let level = held_level(4096);
         let playing = engine.process(&level).unwrap();
-        assert!((playing[4095] - 0.2).abs() < 1e-6);
+        assert!((level_reached(&playing) - 0.2).abs() < 1e-6);
 
         engine.emergency_cut(1).unwrap();
         let block = BLOCK as usize;
@@ -2969,7 +3195,7 @@ mod tests {
         // An explicit resume comes with a newer generation.
         assert!(engine.let_in_for(2).unwrap());
         let resumed = engine.process(&level).unwrap();
-        assert!((resumed[4095] - 0.2).abs() < 1e-6);
+        assert!((level_reached(&resumed) - 0.2).abs() < 1e-6);
     }
 
     #[test]
@@ -3294,12 +3520,65 @@ mod tests {
     }
 
     #[test]
+    fn a_chain_that_replaces_one_that_plays_never_closes_the_output() {
+        let engine = engine!();
+        engine.offline(RATE, BLOCK).unwrap();
+        let level = held_level(4096);
+        let gain = Chain::new(vec![Node::block_of(Processor::Gain, "Gain")]).unwrap();
+        let audible = || engine.poll().unwrap().muted == 0;
+        engine.publish(&Chain::empty()).unwrap();
+        assert!(!audible(), "the first chain waits to be let in");
+        engine.let_in().unwrap();
+        engine.process(&level).unwrap();
+
+        // Published, and not let in again: the sound never stopped.
+        engine.publish(&gain).unwrap();
+        assert!(audible());
+        let on = engine.process(&level).unwrap();
+        assert!(level_reached(&on) > 0.1, "{}", level_reached(&on));
+
+        // Given up for a newer one, a chain leaves what plays alone.
+        let worker = Worker::start(engine.clone());
+        let (release, held) = mpsc::channel();
+        worker.submit(Job::Hold(held));
+        let resume = |generation, let_in| Job::Resume {
+            generation,
+            chain: gain.clone(),
+            let_in,
+        };
+        worker.submit(resume(1, true));
+        worker.submit(resume(2, true));
+        assert!(audible());
+        release.send(()).unwrap();
+        assert!(matches!(reply(&worker), Reply::Cancelled { .. }));
+        assert!(matches!(reply(&worker), Reply::Started { .. }));
+        assert!(audible());
+
+        // One loaded for an output that is to stay closed fades it.
+        worker.submit(resume(3, false));
+        assert!(matches!(reply(&worker), Reply::Started { .. }));
+        assert!(!audible());
+
+        // A chain the engine refuses closes it too.
+        engine.let_in().unwrap();
+        let mut absent = block(&fixture("fir.nam"), None);
+        absent.model.as_mut().unwrap().path = "absent.nam".into();
+        assert!(matches!(
+            engine.publish(&Chain::new(vec![absent]).unwrap()),
+            Err(Failure::Error(_))
+        ));
+        assert!(!audible());
+        drop(engine);
+        assert!(worker.shut_down(Duration::from_secs(5)));
+    }
+
+    #[test]
     fn a_reload_that_replaces_one_under_the_emergency_mute_keeps_the_output_cut() {
         let engine = engine!();
         engine.offline(RATE, BLOCK).unwrap();
         engine.publish(&Chain::empty()).unwrap();
         assert!(engine.let_in_for(1).unwrap());
-        let level = vec![0.2f32; 4096];
+        let level = held_level(4096);
         let worker = Worker::start(engine.clone());
         // A reload under generation 2 is in flight when the mute comes; a chain edit replaces it
         // with generation 3, which the mute's generation does not cover.
@@ -3337,7 +3616,7 @@ mod tests {
             Reply::Started { generation: 4, .. }
         ));
         let resumed = engine.process(&level).unwrap();
-        assert!((resumed[4095] - 0.2).abs() < 1e-6, "{}", resumed[4095]);
+        assert!((level_reached(&resumed) - 0.2).abs() < 1e-6);
         drop(engine);
         assert!(worker.shut_down(Duration::from_secs(5)));
     }

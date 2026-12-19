@@ -55,6 +55,13 @@ public:
         bandB0=alpha/a0;bandA1=-2*std::cos(w)/a0;bandA2=(1-alpha)/a0;
         for(auto& channel:channels)channel.weight[static_cast<size_t>(type)]=1;
     }
+    // Treble and Mid ring for the time of the band-pass, the slower of their two filters.
+    Memory memory() const noexcept override {return Memory::None;}
+    Tail tail(const NodeParameters& values,const TailQuery& query) const noexcept override {
+        const double gain=values[BoostGainDb];
+        if(values[BoostTypeIndex]==BoostClean)return {0,gain};
+        return {decaySeconds(slowestPole(bandA1,bandA2),1/spec.sampleRate,query.fallDb+gain),gain};
+    }
     bool process(const ProcessBlock& block,const NodeParameters& values) noexcept override {
         if(block.channels!=spec.channels || block.channels<1 || block.channels>2 || block.frames>spec.maxBlockFrames
            || !block.input || !block.output)return false;

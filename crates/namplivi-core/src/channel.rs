@@ -16,7 +16,13 @@
 //! starts cut, before any request.
 //!
 //! After the welcome, the application asks and the plugin answers: each request carries an `id`,
-//! which its `reply` repeats. The plugin also sends, unasked, its `telemetry`.
+//! which its `reply` repeats. The plugin also sends, unasked, its `telemetry`, and the chain its
+//! host gave it, an undo for example (`state`).
+//!
+//! Either side may change the chain at any time. The plugin counts the chains its host gives it from
+//! its first message on, 0 then; its `state` carries the count, and each edit of the application, a
+//! `publish` or `parameters`, the one it was made under (`hostStates`). An edit made under another
+//! count than the plugin's is cancelled: it would bring back the chain the host took away.
 //!
 //! A request a plugin does not know goes unanswered: the application sends the tuner's requests
 //! only to an instance whose first message says `tuner`.
@@ -34,7 +40,7 @@ use crate::text::{fill, t};
 use crate::tuner::{Reading, TunerSettings};
 
 /// The version of everything the channel carries after the welcome. Both sides refuse any other.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 /// "NPLC", read as a little-endian u32: the first bytes of every frame.
 pub const FRAME_MAGIC: u32 = u32::from_le_bytes(*b"NPLC");
 /// The largest payload: a state package and its message.
@@ -59,6 +65,9 @@ pub mod kind {
     pub const EDIT: &str = "edit";
     pub const REPLY: &str = "reply";
     pub const TELEMETRY: &str = "telemetry";
+    /// From the plugin: its host gave it another chain, whose package is the attachment, empty
+    /// without a chain ([`super::HostState`]).
+    pub const STATE: &str = "state";
     /// A new state package to play, in the attachment. `measured` may list what the application
     /// measured of its models (`plan::measurements_json`), and the reply's `uncorrected` the blocks
     /// Normalized cannot correct (`loudness::Uncorrected::listed`), which the first message and the
@@ -219,6 +228,85 @@ pub enum Admission {
     Intruder,
 }
 
+/// What an instance holds: the chain of its package, and the files the package brings, by
+/// fingerprint, for the chain's paths this machine lacks. Without a package, an empty chain.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HeldChain {
+    /// The name the package gives the chain, which the plugin's window shows.
+    pub name: String,
+    /// How the instance takes a stereo input.
+    pub input_mode: InputMode,
+    pub project: Project,
+    pub files: Vec<(String, Vec<u8>)>,
+}
+
+impl HeldChain {
+    /// Reads the whole of `package`, empty when the instance has no chain.
+    pub fn read(package: &[u8]) -> Result<HeldChain, OpeningError> {
+        if package.is_empty() {
+            return Ok(HeldChain::default());
+        }
+        let contents = state_package::read(package).map_err(|e| OpeningError(format!("{e:?}")))?;
+        let document = serde_json::to_vec(&contents.project).expect("a JSON value always writes");
+        let project = project::parse(&document, Path::new(""))
+            .map_err(|e| OpeningError(format!("project: {e:?}")))?;
+        Ok(HeldChain {
+            name: contents.name,
+            input_mode: contents.input_mode,
+            project,
+            files: contents.files,
+        })
+    }
+}
+
+/// Another chain the host gave a linked instance, as its message [`kind::STATE`] says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostState {
+    /// How many the host gave since the link, this one included.
+    pub count: u64,
+    /// The blocks of that chain Normalized cannot correct.
+    pub uncorrected: Vec<Uncorrected>,
+    pub chain: Result<HeldChain, OpeningError>,
+}
+
+impl HostState {
+    /// `None` for a message that does not say its count.
+    pub fn read(message: &Message) -> Option<HostState> {
+        Some(HostState {
+            count: message.body.get("hostStates").and_then(Value::as_u64)?,
+            uncorrected: Uncorrected::listed(message.body.get("uncorrected")),
+            chain: HeldChain::read(&message.attachment),
+        })
+    }
+}
+
+/// What the Journal says of a chain the host gave the instance of the tab named `tab`, which
+/// shows it.
+pub fn host_chain_text(tab: &str) -> String {
+    fill(
+        // TRANSLATORS: {0} is the name of the instance's tab.
+        &t("{0}: the DAW changed this instance's chain; its tab now shows the new one."),
+        &[tab],
+    )
+}
+
+/// What the application says, and the Journal keeps, when it cannot read that chain.
+pub fn host_chain_unreadable_text(tab: &str) -> String {
+    fill(
+        &t(
+            // TRANSLATORS: {0} is the name of the instance's tab.
+            "{0}: the DAW gave this instance a chain Namplivi cannot read; its tab still shows the previous one, and the next change in that tab will replace the DAW's chain.",
+        ),
+        &[tab],
+    )
+}
+
+/// What the application says when a dialog's choice was for a block that went meanwhile: nothing
+/// is changed.
+pub fn block_gone_text() -> String {
+    t("The DAW removed this block from the chain meanwhile: nothing was changed.")
+}
+
 /// Reads the first message of a connection, with `token` the one this application wrote. The
 /// token is checked before the version: only a caller that read the discovery file learns of it.
 pub fn admit(message: &Message, token: &str) -> Admission {
@@ -258,13 +346,21 @@ pub fn refused() -> Message {
     Message::new(json!({ "type": kind::REFUSED, "protocol": PROTOCOL }))
 }
 
-/// What the application says when it refuses a plugin of protocol `theirs`.
+/// What the application says when it refuses a plugin of protocol `theirs`: what to do, with no
+/// protocol number, which only the log gives. The plugin's window says the same two sentences.
 pub fn refusal_text(theirs: u32) -> String {
-    fill(
-        &t(
-            "The Namplivi plugin (protocol {0}) cannot link to this application (protocol {1}): install the plugin and the application at the same version.",
-        ),
-        &[&theirs.to_string(), &PROTOCOL.to_string()],
+    if theirs < PROTOCOL {
+        older_plugin_text()
+    } else {
+        t("This Namplivi application is older than the plugin. Update Namplivi.")
+    }
+}
+
+/// What to do about a plugin older than this application: music software left open during an
+/// update keeps the plugin it loaded.
+pub fn older_plugin_text() -> String {
+    t(
+        "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi.",
     )
 }
 
@@ -295,7 +391,7 @@ pub struct Opening {
     pub files: Vec<(String, Vec<u8>)>,
 }
 
-/// Why a remote tab does not open: for the log.
+/// Why an instance's chain cannot be read, and its tab not opened: for the log.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpeningError(pub String);
 
@@ -303,27 +399,14 @@ pub struct OpeningError(pub String);
 /// no state yet, named `name` (`Tabs::remote_tab_name`). The package is read in full before
 /// anything opens.
 pub fn opening(hello: &Hello, package: &[u8], name: String) -> Result<Opening, OpeningError> {
-    if package.is_empty() {
-        return Ok(Opening {
-            instance: hello.instance.clone(),
-            name,
-            package_name: String::new(),
-            input_mode: InputMode::default(),
-            project: Project::default(),
-            files: Vec::new(),
-        });
-    }
-    let contents = state_package::read(package).map_err(|e| OpeningError(format!("{e:?}")))?;
-    let document = serde_json::to_vec(&contents.project).expect("a JSON value always writes");
-    let project = project::parse(&document, Path::new(""))
-        .map_err(|e| OpeningError(format!("project: {e:?}")))?;
+    let held = HeldChain::read(package)?;
     Ok(Opening {
         instance: hello.instance.clone(),
         name,
-        package_name: contents.name,
-        input_mode: contents.input_mode,
-        project,
-        files: contents.files,
+        package_name: held.name,
+        input_mode: held.input_mode,
+        project: held.project,
+        files: held.files,
     })
 }
 
@@ -495,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plugin_of_another_protocol_version_is_refused_and_the_refusal_says_both_versions() {
+    fn a_plugin_of_another_protocol_version_is_refused() {
         let mut theirs = hello(None, None);
         theirs.protocol = PROTOCOL + 1;
         let received = through_the_channel(&Message::new(theirs.to_json()));
@@ -508,12 +591,43 @@ mod tests {
         let answer = through_the_channel(&refused());
         assert_eq!(answer.kind(), kind::REFUSED);
         assert_eq!(answer.body["protocol"], json!(PROTOCOL));
+    }
+
+    #[test]
+    fn the_refusal_of_each_side_says_what_to_do_in_every_language_without_a_number() {
         with_locale("en", || {
             assert_eq!(
-                refusal_text(3),
-                "The Namplivi plugin (protocol 3) cannot link to this application (protocol 2): install the plugin and the application at the same version."
+                refusal_text(PROTOCOL - 1),
+                "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."
+            );
+            assert_eq!(
+                refusal_text(PROTOCOL + 1),
+                "This Namplivi application is older than the plugin. Update Namplivi."
             );
         });
+        with_locale("fr", || {
+            assert_eq!(
+                refusal_text(PROTOCOL - 1),
+                "Votre logiciel de MAO utilise une ancienne version du plugin Namplivi. Fermez-le pour que le plugin soit mis à jour, puis rouvrez-le. Si ce message revient, gardez votre logiciel de MAO fermé et réinstallez Namplivi."
+            );
+            assert_eq!(
+                refusal_text(PROTOCOL + 1),
+                "Cette application Namplivi est plus ancienne que le plugin. Mettez Namplivi à jour."
+            );
+        });
+        let mut said = std::collections::HashSet::new();
+        for language in ["en", "fr", "de", "es", "it", "ja", "pt_BR"] {
+            with_locale(language, || {
+                for theirs in [PROTOCOL - 1, PROTOCOL + 1] {
+                    let text = refusal_text(theirs);
+                    assert!(
+                        !text.contains(|c: char| c.is_numeric()),
+                        "{language}: {text}"
+                    );
+                    assert!(said.insert(text.clone()), "{language}, not its own: {text}");
+                }
+            });
+        }
     }
 
     #[test]

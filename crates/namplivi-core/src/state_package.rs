@@ -1,5 +1,6 @@
-//! The state package of one plugin instance: what the host's session keeps of it, and what the
-//! plugin plays without the application.
+//! The state package of one plugin instance: the chain the host's session keeps of it, within the
+//! plugin's own envelope (`plugin/instance_state.h`), and what the plugin plays without the
+//! application.
 //!
 //! Layout, little-endian: the magic `NPLVSTAT`, the format number (u32), the length of the body
 //! (u64), then the body as one zlib stream. The body is the length of the manifest (u32), the
@@ -281,7 +282,8 @@ pub fn read(package: &[u8]) -> Result<Contents, PackageError> {
     })
 }
 
-fn assets(node: &Node) -> impl Iterator<Item = (&str, &str)> {
+/// The files a block plays, each by its path and its fingerprint.
+pub fn assets(node: &Node) -> impl Iterator<Item = (&str, &str)> {
     let model = node
         .model
         .as_ref()
@@ -552,6 +554,48 @@ mod tests {
             let opening = crate::channel::opening(&hello, package, String::new()).unwrap();
             assert_eq!(opening.project, project);
         }
+    }
+
+    /// The plugin gives a delay saved with the eight settings of 0.1.0 the others' defaults, from a
+    /// list of its own.
+    #[test]
+    fn the_plugin_completes_an_old_delay_with_the_defaults_of_this_core() {
+        let source =
+            std::fs::read_to_string(repository().join("plugin").join("state_package.cpp")).unwrap();
+        let list = source
+            .split_once("DelayDefaults[]{")
+            .and_then(|(_, rest)| rest.split_once("};"))
+            .expect("the plugin's list")
+            .0;
+        let plugins: BTreeMap<String, f64> = list
+            .split('{')
+            .skip(1)
+            .map(|entry| {
+                let (id, value) = entry.split_once(',').expect("a name and a value");
+                let value = value.split('}').next().unwrap().trim();
+                (id.trim().trim_matches('"').into(), value.parse().unwrap())
+            })
+            .collect();
+        let chain = Chain::new(vec![Node::block_of(Processor::Delay, "D")]).unwrap();
+        let plan: Value = serde_json::from_str(&plan_json(&chain)).unwrap();
+        let first = [
+            "delay.time.ms",
+            "delay.feedback.percent",
+            "delay.mix.percent",
+            "delay.mode",
+            "delay.width.percent",
+            "delay.right.first",
+            "delay.spread.ms",
+            "delay.right.ahead",
+        ];
+        let added: BTreeMap<String, f64> = plan[0]["parameters"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(id, _)| !first.contains(&id.as_str()))
+            .map(|(id, value)| (id.clone(), value.as_f64().unwrap()))
+            .collect();
+        assert_eq!(plugins, added);
     }
 
     #[test]

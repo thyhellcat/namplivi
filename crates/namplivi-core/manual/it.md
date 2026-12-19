@@ -61,7 +61,7 @@ Un primo carattere cambia ciò che cerca:
 
 ### Gli annunci e il Registro
 
-Al livello Minimo, quello iniziale, Namplivi annuncia gli errori, gli incidenti audio e il silenziamento di emergenza. Il livello Normale annuncia anche il modello o la risposta all'impulso scelti, l'apertura e il salvataggio di una catena, l'annullamento e il ripristino, l'avvio e l'arresto dell'audio. Il sottomenu Opzioni, Livello degli annunci sceglie il livello.
+Al livello Minimo, quello iniziale, Namplivi annuncia gli errori, gli incidenti audio e il silenziamento di emergenza. Il livello Normale annuncia anche il modello o la risposta all'impulso scelti, l'apertura e il salvataggio di una catena, l'annullamento e il ripristino, l'avvio e l'arresto dell'audio. Il sottomenu Opzioni, Livello degli annunci sceglie il livello. A entrambi i livelli, Namplivi dice quando l'ingresso o l'uscita della scheda locale o di un'istanza collegata satura, con il nome della scheda, al massimo una volta ogni cinque secondi. Opzioni, Annuncia le saturazioni fa tacere questo annuncio; il Registro lo conserva.
 
 Ctrl+J apre il Registro: l'elenco degli ultimi 500 eventi dall'avvio di Namplivi. Invio apre il testo di un evento. Esc riporta dove eri.
 
@@ -346,7 +346,7 @@ Nella scheda di una traccia, Ctrl+T apre lo stesso accordatore, che funziona nel
 
 Un'istanza che non è collegata a nessuna applicazione non ha silenziamento di emergenza: usa allora i comandi del tuo software musicale.
 
-L'applicazione e il plugin devono essere della stessa versione. Su Windows, il programma di installazione li installa insieme; su Mac, l'applicazione aggiorna i suoi plugin all'avvio.
+L'applicazione e il plugin devono essere della stessa versione. Su Windows, il programma di installazione li installa insieme e chiede di chiudere il tuo software musicale se usa il plugin; su Mac, l'applicazione aggiorna i suoi plugin all'avvio.
 
 ## Le impostazioni dell'applicazione
 
@@ -366,7 +366,7 @@ Namplivi conserva questa configurazione per i prossimi avvii. Se il driver scomp
 
 Ctrl+I apre la finestra «Stato dell'audio e del modello»: il driver, la frequenza e il periodo effettivi, la latenza totale, i livelli di picco, il carico, gli errori e il modello del blocco selezionato. Esc la chiude.
 
-Ctrl+L apre il Misuratore numerico NAM del blocco NAM selezionato. «Misura due secondi» misura i livelli all'ingresso di Namplivi, all'ingresso del modello e all'uscita del blocco. L'audio deve essere avviato.
+Ctrl+L apre il Misuratore numerico NAM del blocco NAM selezionato. «Misura due secondi» misura i livelli all'ingresso di Namplivi, all'ingresso del modello e all'uscita del blocco. Nella scheda locale, l'audio deve essere avviato; nella scheda di una traccia, il tuo software musicale deve essere in riproduzione.
 
 ### Lingua
 

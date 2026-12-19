@@ -4,16 +4,16 @@
 //! devices, opening, letting the sound in, cutting, stopping) is not part of the contract: only the
 //! local engine has a driver of its own to hold.
 //!
-//! Every call may block, except [`Contract::features`], [`Contract::poll`], [`Contract::rate`] and
-//! [`Contract::uncorrected`];
-//! a branch says which of its calls the UI thread may make.
+//! Every call may block, except [`Contract::features`], [`Contract::poll`], [`Contract::levels`],
+//! [`Contract::rate`] and [`Contract::uncorrected`]; a branch says which of its calls the UI thread may make.
 
 use namplivi_core::chain::Chain;
+use namplivi_core::levels::Levels;
 use namplivi_core::loudness::Uncorrected;
 use namplivi_core::meter::Snapshot;
 use namplivi_core::tuner::{Reading, TunerSettings};
 
-use super::{Failure, ParameterTelemetry, RateInfo, Telemetry};
+use super::{Failure, LevelReader, ParameterTelemetry, RateInfo, Telemetry};
 
 pub trait Contract: Send + Sync {
     /// The `NAMPLIVI_FEATURE_*` bits: what this engine can play.
@@ -34,6 +34,9 @@ pub trait Contract: Send + Sync {
 
     /// The engine's counters; `None` while they cannot be read.
     fn poll(&self) -> Option<Telemetry>;
+
+    /// What the sound did since `reader` last asked; `None` when the engine does not tell.
+    fn levels(&self, reader: LevelReader) -> Option<Levels>;
 
     /// The device's rate, the chain's and the resampling boundary between them, as they stand
     /// since the device opened; `None` before it opened.

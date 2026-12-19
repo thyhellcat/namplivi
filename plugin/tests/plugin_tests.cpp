@@ -3,6 +3,7 @@
 #include "processor.h"
 #include "editor.h"
 #include "text.h"
+#include "tail.h"
 #include "allocation.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_cryptography/juce_cryptography.h>
@@ -17,6 +18,8 @@
 #include <functional>
 #include <future>
 #include <iostream>
+#include <limits>
+#include <map>
 #include <regex>
 #include <thread>
 #include <vector>
@@ -105,8 +108,7 @@ std::vector<float> guitar(double rate,double seconds) {
 struct Plugin {
     npl::Processor processor;
     int maximum=0;
-    explicit Plugin(const juce::File& cache,juce::AudioChannelSet input=juce::AudioChannelSet::mono()) {
-        processor.setCacheFolder(cache);
+    explicit Plugin(juce::AudioChannelSet input=juce::AudioChannelSet::mono()) {
         juce::AudioProcessor::BusesLayout layout;layout.inputBuses.add(input);layout.outputBuses.add(juce::AudioChannelSet::stereo());
         check(processor.setBusesLayout(layout),"layout accepted");
     }
@@ -182,17 +184,31 @@ struct EngineDll {
 };
 EngineDll& engineDll() { static EngineDll dll;return dll; }
 
-// The fixture's plan, pointing at copies of its files, as the engine would be given it.
-Json fixturePlan(const juce::File& cache) {
+// The fixture's plan, pointing at copies of its files in `folder`, as the application gives the engine
+// its own.
+Json fixturePlan(const juce::File& folder) {
     const auto package=fixturePackage();
-    return npl::planInCache(npl::readState(package.data(),package.size()),cache);
+    const auto state=npl::readState(package.data(),package.size());
+    for(const auto& file:state.files)
+        check(folder.getChildFile(file.sha256).replaceWithData(file.bytes.data(),file.bytes.size()),"a file of the fixture written");
+    auto plan=state.plan;
+    const std::function<void(Json&)> point=[&](Json& nodes) {
+        for(auto& node:nodes) {
+            for(const char* key:{"model","impulseResponse"})
+                if(node.contains(key) && node[key].is_object())
+                    node[key]["path"]=folder.getChildFile(node[key]["sha256"].get<std::string>()).getFullPathName().toStdString();
+            if(node.contains("children"))point(node["children"]);
+        }
+    };
+    point(plan);
+    return plan;
 }
 
 void restoredPackagePlaysLikeTheEngine() {
     std::cout<<"TEST a package made by the core, restored in the plugin, renders bit for bit as the engine renders its plan\n";
     for(double rate:{48000.0,44100.0,96000.0}) {
         const auto input=guitar(rate,2);
-        Plugin plugin(scratch("bit-cache"));plugin.prepare(rate);
+        Plugin plugin;plugin.prepare(rate);
         const bool restored=plugin.restore(fixturePackage());
         check(restored,"fixture restored: "+plugin.processor.status().error.toStdString());
         const auto played=plugin.render(input,{512});
@@ -204,16 +220,243 @@ void restoredPackagePlaysLikeTheEngine() {
     }
 }
 
+// The state the plugin gives its host, and the chain's package within it.
+std::string savedState(Plugin& plugin) {
+    juce::MemoryBlock saved;plugin.processor.getStateInformation(saved);
+    return {static_cast<const char*>(saved.getData()),saved.getSize()};
+}
+std::string heldPackage(Plugin& plugin) {
+    const auto saved=savedState(plugin);
+    return std::string(npl::readInstanceState(saved.data(),saved.size()).package);
+}
+// The state an instance saves with these values.
+std::string instanceState(const std::string& package,float inputGainDb=0,float outputVolumeDb=0,const Json& measured=Json::array()) {
+    juce::MemoryBlock state;npl::writeInstanceState({inputGainDb,outputVolumeDb,measured,package},state);
+    return {static_cast<const char*>(state.getData()),state.getSize()};
+}
+void setGains(Plugin& plugin,float input,float output) {
+    for(const auto& [id,value]:{std::pair{npl::Processor::InputGainId,input},std::pair{npl::Processor::OutputVolumeId,output}}) {
+        auto* parameter=plugin.processor.parameters.getParameter(id);parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    }
+}
+// The two host parameters as the host shows them.
+using Gains=std::pair<std::string,std::string>;
+Gains gains(Plugin& plugin) {
+    auto text=[&](const char* id) {auto* parameter=plugin.processor.parameters.getParameter(id);return parameter->getText(parameter->getValue(),64).toStdString();};
+    return {text(npl::Processor::InputGainId),text(npl::Processor::OutputVolumeId)};
+}
+
 void savedStateRestoresTheSameSound() {
     std::cout<<"TEST the state saved by the host and restored in a new instance gives the same sound\n";
     const auto input=guitar(48000,1.5);
-    Plugin first(scratch("save-a"));first.prepare(48000);check(first.restore(fixturePackage()),"restored");
+    Plugin first;first.prepare(48000);check(first.restore(fixturePackage()),"restored");
     juce::MemoryBlock saved;first.processor.getStateInformation(saved);
-    check(saved.getSize()==fixturePackage().size() && std::memcmp(saved.getData(),fixturePackage().data(),saved.getSize())==0,"saved as received");
-    Plugin second(scratch("save-b"));
+    check(heldPackage(first)==fixturePackage(),"the chain saved as received");
+    Plugin second;
     second.processor.setStateInformation(saved.getData(),static_cast<int>(saved.getSize())); // before prepare, as hosts often do
     second.prepare(48000);
     check(same(first.render(input),second.render(input)),"same sound after the round trip");
+}
+
+void aDelayOf010PlaysAsItWasSaved() {
+    std::cout<<"TEST a state whose delay has only the 8 settings of 0.1.0 loads, plays them and goes back to the host\n";
+    auto delay=[](Json settings) {
+        return Json{{"id","echo"},{"kind",0},{"processor",2},{"bypassed",false},{"model",nullptr},
+            {"impulseResponse",nullptr},{"parameters",std::move(settings)},{"children",Json::array()}};
+    };
+    auto laned=[](const Json& block) {
+        auto node=[](const char* id,int kind,Json children) {
+            return Json{{"id",id},{"kind",kind},{"processor",0},{"bypassed",false},{"model",nullptr},
+                {"impulseResponse",nullptr},{"parameters",Json::object()},{"children",std::move(children)}};
+        };
+        return node("section",1,Json::array({node("a",2,Json::array({block})),node("b",2,Json::array())}));
+    };
+    const Json saved={{"delay.time.ms",250},{"delay.feedback.percent",60},{"delay.mix.percent",40},{"delay.mode",1},
+        {"delay.width.percent",70},{"delay.right.first",1},{"delay.spread.ms",35},{"delay.right.ahead",1}};
+    auto whole=saved;
+    whole.update(Json{{"delay.sync",0},{"delay.division",5},{"delay.tempo.bpm",120},{"delay.lowcut.hz",20},{"delay.highcut.hz",20000},
+        {"delay.low.hz",200},{"delay.low.db",0},{"delay.mid.hz",1000},{"delay.mid.db",0},{"delay.mid.q",.7},
+        {"delay.high.hz",4000},{"delay.high.db",0},{"delay.model.input.db",0},{"delay.model.output.db",0}});
+    const auto input=guitar(48000,1);
+    for(const bool inLane:{false,true}) {
+        const auto old=inLane ? laned(delay(saved)) : delay(saved),expected=inLane ? laned(delay(whole)) : delay(whole);
+        const auto package=makePackage(Json::array({old}),{});
+        const auto reference=engineDll().render(48000,Json::array({expected}),input,{512});
+        for(bool preparedFirst:{false,true}) {
+            Plugin plugin;
+            if(preparedFirst)plugin.prepare(48000);
+            check(plugin.restore(package),"restored: "+plugin.processor.status().error.toStdString());
+            if(!preparedFirst)plugin.prepare(48000);
+            check(plugin.processor.status().error.isEmpty(),"no error: "+plugin.processor.status().error.toStdString());
+            check(same(plugin.render(input,{512}),reference),"the sound of the eight settings, the others neutral");
+            check(heldPackage(plugin)==package,"the chain goes back to the host as it came");
+        }
+    }
+}
+
+void theHostParametersComeBackWithTheSession() {
+    std::cout<<"TEST the input gain and the output volume come back with the host's session, with a chain and without one\n";
+    const auto input=guitar(48000,1);
+    for(const bool chain:{true,false}) for(const bool preparedFirst:{true,false}) {
+        Plugin first;first.prepare(48000);
+        if(chain)check(first.restore(fixturePackage()),"restored");
+        setGains(first,-10,-20);
+        const auto saved=savedState(first);
+        Plugin second;
+        if(preparedFirst)second.prepare(48000);
+        check(second.restore(saved),"the state is taken");
+        if(!preparedFirst)second.prepare(48000);
+        check(gains(second)==Gains{"-10,0 dB","-20,0 dB"},"the values saved");
+        check(savedState(second)==saved,"saved again, the same state");
+        first.prepare(48000);second.prepare(48000); // Both from rest, no value left to reach.
+        const auto again=second.render(input);
+        check(same(first.render(input),again),"the same level");
+        check(chain==(rms(again.left,24000)>1e-5),"the chain sounds, its absence does not");
+    }
+}
+
+void aStateOfTheFormerFormatIsRead() {
+    std::cout<<"TEST a state saved before it held the two host parameters loads, both at 0 dB\n";
+    const auto input=guitar(48000,1);
+    const auto expected=engineDll().render(48000,fixturePlan(scratch("former-reference")),input,{512});
+    // What 0.1.0, 0.2.0 and the last build before the envelope made of the fixture's chain.
+    for(const char* name:{"state-0.1.0.npst","state-0.2.0.npst","state-package-alone.npst"}) {
+        const auto old=readFile(fixturesDir()/"plugin"/name);
+        Plugin plugin;plugin.prepare(48000);setGains(plugin,-10,-20);
+        check(plugin.restore(old),std::string(name)+" restored");
+        check(gains(plugin)==Gains{"0,0 dB","0,0 dB"},"both at 0 dB");
+        check(heldPackage(plugin)==old,"its chain saved as it came");
+        plugin.prepare(48000);
+        check(same(plugin.render(input),expected),std::string(name)+": its sound");
+    }
+}
+
+void aStateWithoutAChainEmptiesTheInstance() {
+    std::cout<<"TEST a state saved without a chain empties the instance, silent again as when it was inserted\n";
+    Plugin fresh;fresh.prepare(48000);setGains(fresh,3,0);
+    const auto empty=savedState(fresh);
+    check(heldPackage(fresh).empty(),"no chain in the state of a new instance");
+    const auto input=guitar(48000,1);
+    for(const bool prepared:{true,false}) {
+        Plugin plugin;
+        if(prepared)plugin.prepare(48000);
+        check(plugin.restore(fixturePackage()),"a chain");
+        if(prepared)check(rms(plugin.render(input).left,24000)>1e-3,"the chain sounds");
+        plugin.restore(empty);
+        check(plugin.processor.status().error.isEmpty(),"emptied: "+plugin.processor.status().error.toStdString());
+        if(!prepared)plugin.prepare(48000);
+        // The fade from the former chain, then what the filter of the output's offset still holds,
+        // which halves every 22 ms.
+        plugin.render(input);
+        const auto out=plugin.render(input);
+        auto silent=[](const std::vector<float>& side) {return std::all_of(side.begin(),side.end(),[](float v) {return std::abs(v)<1e-9f;});};
+        check(silent(out.left) && silent(out.right),"silent, below -180 dBFS");
+        check(plugin.processor.status().project.isEmpty(),"no project named");
+        check(savedState(plugin)==empty,"saved again, the same state");
+        check(plugin.restore(fixturePackage()) && rms(plugin.render(input).left,24000)>1e-3,"a chain again sounds");
+    }
+}
+
+void aRefusedStateGivesItsParametersOnlyToAnInstanceWithoutAChain() {
+    std::cout<<"TEST the state of a refused chain changes nothing of an instance that plays one, and gives its gains to one without\n";
+    const auto refused=instanceState(makePackage(Json::array({namBlock("a","x")}),{}),-10,-20);
+    Plugin playing;playing.prepare(48000);check(playing.restore(fixturePackage()),"restored");
+    setGains(playing,-3,-4);
+    check(!playing.restore(refused),"refused");
+    check(gains(playing)==Gains{"-3,0 dB","-4,0 dB"} && heldPackage(playing)==fixturePackage(),"the instance as it was");
+    Plugin fresh;fresh.prepare(48000);
+    check(!fresh.restore(refused),"refused");
+    check(gains(fresh)==Gains{"-10,0 dB","-20,0 dB"},"the session's gains kept for its next save");
+    // An envelope that cannot be read gives nothing.
+    const auto whole=instanceState(fixturePackage(),-10,-20);
+    auto later=whole;later[8]=2;
+    auto header=whole;header[24]='x';
+    for(const std::string& bad:{later,header,whole.substr(0,whole.size()-1),whole.substr(0,20),std::string("other data")}) {
+        Plugin plugin;plugin.prepare(48000);setGains(plugin,-3,-4);
+        check(!plugin.restore(bad),"refused");
+        std::cout<<"REFUSED "<<npl::Editor::errorText(plugin.processor.status())<<"\n";
+        check(gains(plugin)==Gains{"-3,0 dB","-4,0 dB"},"the gains stay");
+    }
+    Plugin padded;
+    check(padded.restore(whole+std::string(64,'x')) && heldPackage(padded)==fixturePackage(),"what a host adds after the state is left aside");
+}
+
+void aChainThatCannotBeLoadedGoesBackToTheHostAsItCame() {
+    std::cout<<"TEST an instance without a chain gives back to the host the one it could not load, byte for byte, until another replaces it\n";
+    const auto allocating=readFile(fixturesDir()/"models"/"allocating-convnet.nam");
+    const auto good=fixturePackage();
+    auto damaged=good;damaged[damaged.size()/2]^=0x10;
+    const auto laterChain=makePackage(Json::array(),{},2);
+    const auto unplayable=makePackage(Json::array({namBlock("a",allocating)}),{allocating});
+    const Json measured=Json::array({{{"sha256",sha256(allocating)},{"submodel",nullptr},{"reference",1},{"failure",0},{"loudnessDb",-20.5},{"later","kept"}}});
+    const auto empty=[&] {Plugin fresh;return savedState(fresh);}();
+    for(const bool prepared:{true,false}) for(const std::string& package:{laterChain,damaged,unplayable}) {
+        Plugin plugin;if(prepared)plugin.prepare(48000);
+        const auto state=instanceState(package,-10,-20,measured);
+        check(!plugin.restore(state),"refused");
+        const auto shown=npl::Editor::errorText(plugin.processor.status());
+        std::cout<<"REFUSED "<<shown<<"\n";
+        check(savedState(plugin)==state,"the state given back is the one received");
+        plugin.prepare(48000);
+        check(npl::Editor::errorText(plugin.processor.status())==shown,"tried again, the window still says why");
+        check(savedState(plugin)==state,"and the state is still the one received");
+        setGains(plugin,3,4);
+        check(savedState(plugin)==instanceState(package,3,4,measured),"the gains moved since, around the same chain");
+        // Alone, as 0.1.0 and 0.2.0 saved it.
+        check(!plugin.restore(package) && heldPackage(plugin)==package,"the last chain received is the one kept");
+        check(plugin.restore(instanceState(good,1,2)) && heldPackage(plugin)==good,"a chain that loads replaces it");
+        check(!plugin.restore(state) && heldPackage(plugin)==good,"an instance that has a chain keeps its own");
+    }
+    const auto whole=instanceState(good,-10,-20);
+    auto later=whole;later[8]=2;
+    auto header=whole;header[24]='x';
+    for(const std::string& state:{later,header,whole.substr(0,whole.size()-1)}) {
+        Plugin plugin;plugin.prepare(48000);
+        check(!plugin.restore(state) && savedState(plugin)==state,"a state that cannot be read goes back whole");
+        setGains(plugin,3,4);plugin.prepare(48000);
+        check(savedState(plugin)==state,"the gains moved since stay out of it");
+        check(plugin.restore(empty) && heldPackage(plugin).empty(),"a state without a chain replaces it");
+        Plugin playing;playing.prepare(48000);check(playing.restore(whole),"restored");
+        const auto before=savedState(playing);
+        check(!playing.restore(state) && savedState(playing)==before,"an instance that has a chain keeps its own state");
+    }
+}
+
+// The state of a chain refused on a stereo track, and taken on a mono one.
+std::string stateTooLargeInStereo() {
+    // Two channels through the chain load each file twice: these blocks pass the engine's budget
+    // for a chain's files with two channels, and stay under it with one.
+    auto file=readFile(fixturesDir()/"models"/"half-scale.nam");file+=std::string(9*1024*1024,' ');
+    Json plan=Json::array();
+    for(int i=0;i<16;++i) {plan.push_back(namBlock("b"+std::to_string(i),file));plan.back()["parameters"]={{"nam.output.gain.db",6}};}
+    return instanceState(makePackage(plan,{file},1,"dualMono"),-1,0,
+        Json::array({{{"sha256",sha256(file)},{"submodel",nullptr},{"reference",namplivi_loudness_reference()},{"failure",0},{"loudnessDb",-20.5}}}));
+}
+// The track of `plugin` made mono, and the plugin prepared again by its host.
+void makeMono(Plugin& plugin) {
+    plugin.processor.releaseResources();
+    juce::AudioProcessor::BusesLayout mono;mono.inputBuses.add(juce::AudioChannelSet::mono());mono.outputBuses.add(juce::AudioChannelSet::stereo());
+    check(plugin.processor.setBusesLayout(mono),"the track made mono");
+    plugin.prepare(48000);
+}
+
+void aKeptChainIsTriedAgainWhenTheHostPreparesThePlugin() {
+    std::cout<<"TEST a chain refused on a stereo track plays once the track is mono and the host prepares the plugin again\n";
+    const auto state=stateTooLargeInStereo();
+    Plugin plugin(juce::AudioChannelSet::stereo());plugin.prepare(48000);
+    check(!plugin.restore(state),"refused with two channels");
+    std::cout<<"REFUSED "<<npl::Editor::errorText(plugin.processor.status())<<"\n";
+    const auto kept=savedState(plugin);
+    check(kept==state && plugin.processor.getTailLengthSeconds()==0,"kept, and no tail told for it");
+    makeMono(plugin);
+    check(plugin.processor.status().error.isEmpty() && plugin.processor.status().project=="essai","loaded, the reason gone from the window");
+    const auto input=guitar(48000,1);
+    const auto played=plugin.render(input);
+    check(rms(played.left,24000)>1e-3,"the chain sounds");
+    check(savedState(plugin)==state,"and is saved as it came");
+    check(plugin.processor.getTailLengthSeconds()>0,"its tail told");
+    Plugin other;check(other.restore(kept),"restored");other.prepare(48000);
+    check(same(other.render(input),played),"the state given back plays in a plugin that can load it");
 }
 
 void damagedPackageIsRefusedAndTheSoundGoesOn() {
@@ -225,10 +468,10 @@ void damagedPackageIsRefusedAndTheSoundGoesOn() {
     auto missing=makePackage(Json::array({namBlock("a","x")}),{});
     const auto refused=readFile(fixturesDir()/"models"/"allocating-convnet.nam");
     const auto unplayable=makePackage(Json::array({namBlock("a",refused)}),{refused});
-    Plugin untouched(scratch("damaged-ref"));untouched.prepare(48000);untouched.restore(good);
+    Plugin untouched;untouched.prepare(48000);untouched.restore(good);
     untouched.render(head);const auto expected=untouched.render(tail);
     for(const std::string* bad:std::initializer_list<const std::string*>{&flipped,&missing,&unplayable}) {
-        Plugin plugin(scratch("damaged"));plugin.prepare(48000);plugin.restore(good);plugin.render(head);
+        Plugin plugin;plugin.prepare(48000);plugin.restore(good);plugin.render(head);
         check(!plugin.restore(*bad),"refused");
         const auto status=plugin.processor.status();
         check(status.project==juce::String::fromUTF8("chaîne d'essai"),"the loaded project stays named");
@@ -236,10 +479,24 @@ void damagedPackageIsRefusedAndTheSoundGoesOn() {
         std::cout<<"REFUSED "<<shown<<"\n";
         check(shown.isNotEmpty(),"the window says why");
         check(same(plugin.render(tail),expected),"the sound goes on, unchanged");
-        juce::MemoryBlock saved;plugin.processor.getStateInformation(saved);
-        check(saved.getSize()==good.size(),"the saved state is still the one playing");
+        check(heldPackage(plugin)==good,"the saved state is still the one playing");
     }
-    check(npl::Editor::errorText(Plugin(scratch("x")).processor.status()).isEmpty(),"no error at first");
+    check(npl::Editor::errorText(Plugin().processor.status()).isEmpty(),"no error at first");
+}
+
+void aRefusalWhileTheHostIsStoppedLeavesTheChainLastTaken() {
+    std::cout<<"TEST a chain taken while the host is stopped is the one heard, though another is refused before the host plays\n";
+    const auto input=guitar(48000,2);const auto good=fixturePackage();
+    Plugin plugin;plugin.prepare(48000);plugin.restore(makePackage(Json::array(),{}));plugin.render(input);
+    check(plugin.restore(good),"taken, no block rendered since");
+    // By the engine, which compiles the plan.
+    const auto unplayable=readFile(fixturesDir()/"models"/"allocating-convnet.nam");
+    check(!plugin.restore(makePackage(Json::array({namBlock("a",unplayable)}),{unplayable})),"refused");
+    Plugin expected;expected.prepare(48000);expected.restore(good);
+    const auto played=plugin.render(input),reference=expected.render(input);
+    double apart=0;for(size_t i=48000;i<input.size();++i)apart=std::max(apart,std::abs(double(played.left[i])-reference.left[i]));
+    std::cout<<"LAST TAKEN largest difference="<<apart<<" level="<<rms(reference.left,48000)<<"\n";
+    check(rms(reference.left,48000)>1e-3 && apart<1e-5,"the chain last taken sounds");
 }
 
 void aPackageRestoredBeforePreparationIsCheckedInFull() {
@@ -248,18 +505,17 @@ void aPackageRestoredBeforePreparationIsCheckedInFull() {
     const auto good=fixturePackage();
     const auto allocating=readFile(fixturesDir()/"models"/"allocating-convnet.nam");
     const auto otherRate=readFile(fixturesDir()/"models"/"44100.nam");
-    Plugin reference(scratch("unprepared-ref"));reference.prepare(48000);reference.restore(good);
+    Plugin reference;reference.prepare(48000);reference.restore(good);
     const auto expected=reference.render(input);
     for(const std::string* model:std::initializer_list<const std::string*>{&allocating,&otherRate}) {
         const auto bad=makePackage(Json::array({namBlock("a",*model)}),{*model});
-        Plugin plugin(scratch("unprepared"));
+        Plugin plugin;
         check(plugin.restore(good),"the good package restored before preparation");
         check(!plugin.restore(bad),"refused before preparation");
         std::cout<<"REFUSED before preparation: "<<npl::Editor::errorText(plugin.processor.status())<<"\n";
         if(model==&otherRate)check(plugin.processor.status().error==juce::String::fromUTF8("Fréquence NAM incompatible : la chaîne tourne à 48 kHz."),
             "the engine's reason in the plugin's language");
-        juce::MemoryBlock saved;plugin.processor.getStateInformation(saved);
-        check(saved.getSize()==good.size() && std::memcmp(saved.getData(),good.data(),good.size())==0,"the saved state is still the good one");
+        check(heldPackage(plugin)==good,"the saved state is still the good one");
         plugin.prepare(48000);
         check(same(plugin.render(input),expected),"once prepared, the good package plays");
     }
@@ -272,8 +528,8 @@ void variableBlocksGiveTheSameSound() {
     const std::vector<size_t> engine{1,7,97,8192,8192,13,441,8192,1,2048,64};
     for(double rate:{48000.0,96000.0,44100.0}) {
         const auto input=guitar(rate,2);
-        Plugin a(scratch("var-a"));a.prepare(rate);a.restore(fixturePackage());
-        Plugin b(scratch("var-b"));b.prepare(rate);b.restore(fixturePackage());
+        Plugin a;a.prepare(rate);a.restore(fixturePackage());
+        Plugin b;b.prepare(rate);b.restore(fixturePackage());
         const auto steady=a.render(input,{512}),varied=b.render(input,host);
         check(same(varied,engineDll().render(rate,fixturePlan(scratch("var-reference")),input,engine)),"the engine's sound for the same blocks");
         double worst=0;
@@ -287,9 +543,10 @@ void variableBlocksGiveTheSameSound() {
     }
 }
 
-// Processes `input` by blocks of 512 on another thread while this one holds the plugin's locks and
-// the engine's: a lock taken would hold the processing back past the ceiling. Whether it finished
-// in time, and the allocations it made.
+// Processes `input` by blocks of 512 on another thread, each with the calls JUCE's VST3 wrapper
+// makes on the audio thread, while this one holds the plugin's locks and the engine's: a lock
+// taken would hold the processing back past the ceiling. Whether it finished in time, and the
+// allocations it made.
 std::pair<bool,unsigned long long> processedHoldingLocks(Plugin& plugin,const std::vector<float>& input) {
     juce::AudioBuffer<float> buffer(2,512);juce::MidiBuffer midi;
     struct Held { std::function<void()> run; } held;
@@ -300,7 +557,9 @@ std::pair<bool,unsigned long long> processedHoldingLocks(Plugin& plugin,const st
             unsigned long long allocations=0;
             for(size_t offset=0;offset+512<=input.size();offset+=512) {
                 std::copy_n(input.data()+offset,512,buffer.getWritePointer(0));
-                namplivi::AllocationScope scope;plugin.processor.processBlock(buffer,midi);allocations+=namplivi::allocations+namplivi::deallocations;
+                namplivi::AllocationScope scope;
+                plugin.processor.setNonRealtime(false);plugin.processor.processBlock(buffer,midi);
+                allocations+=namplivi::allocations+namplivi::deallocations;
             }
             processed.set_value(allocations);
         });
@@ -316,11 +575,11 @@ std::pair<bool,unsigned long long> processedHoldingLocks(Plugin& plugin,const st
 
 void processingTakesNoLockAndAllocatesNothing() {
     std::cout<<"TEST processing takes no lock and allocates nothing, a new package arriving meanwhile\n";
-    Plugin plugin(scratch("rt"));plugin.prepare(48000,512);plugin.restore(fixturePackage());
+    Plugin plugin;plugin.prepare(48000,512);plugin.restore(fixturePackage());
     const auto input=guitar(48000,.5);
     const auto [finished,held]=processedHoldingLocks(plugin,input);
     check(finished,"processing went on while the plugin's and the engine's locks were held");
-    check(held==0,"no allocation in processBlock");
+    check(held==0,"no allocation in the wrapper's calls");
     juce::AudioBuffer<float> buffer(2,512);juce::MidiBuffer midi;
     // A new package published while the audio runs: the swap happens on the audio thread.
     std::atomic<bool> done{false};
@@ -340,7 +599,7 @@ void announcedLatencyIsTheMeasuredOne() {
     std::cout<<"TEST the latency announced to the host is the one measured, at 44.1, 48 and 96 kHz\n";
     const auto empty=makePackage(Json::array(),{});
     for(double rate:{44100.0,48000.0,96000.0}) {
-        Plugin plugin(scratch("latency"));plugin.prepare(rate);check(plugin.restore(empty),"empty chain");
+        Plugin plugin;plugin.prepare(rate);check(plugin.restore(empty),"empty chain");
         const long announced=plugin.processor.getLatencySamples();
         // Band-limited impulses at many phases: the boundary passes nothing above 24 kHz.
         constexpr size_t Phases=32,Spacing=4096;constexpr long Half=64;
@@ -374,7 +633,7 @@ void offlineRenderRightAfterRestoreDoesNotStartWithSilence() {
     const auto input=guitar(48000,.5);
     const auto reference=engineDll().render(48000,fixturePlan(scratch("offline-reference")),input);
     for(bool restoreFirst:{false,true}) {
-        Plugin plugin(scratch("offline"));plugin.processor.setNonRealtime(true);
+        Plugin plugin;plugin.processor.setNonRealtime(true);
         if(restoreFirst)plugin.restore(fixturePackage());
         plugin.prepare(48000);
         if(!restoreFirst)plugin.restore(fixturePackage());
@@ -388,7 +647,7 @@ void offlineRenderRightAfterRestoreDoesNotStartWithSilence() {
 
 void hostParametersActInDecibels() {
     std::cout<<"TEST the input gain and the output volume act, in dB, and read in dB\n";
-    Plugin plugin(scratch("params"));plugin.prepare(48000);plugin.restore(makePackage(Json::array(),{}));
+    Plugin plugin;plugin.prepare(48000);plugin.restore(makePackage(Json::array(),{}));
     check(plugin.processor.getParameters().size()==2,"two host parameters");
     auto* input=plugin.processor.parameters.getParameter(npl::Processor::InputGainId);
     auto* output=plugin.processor.parameters.getParameter(npl::Processor::OutputVolumeId);
@@ -397,8 +656,9 @@ void hostParametersActInDecibels() {
     check(plugin.processor.parameters.getRawParameterValue(npl::Processor::InputGainId)->load()==0.f,"the default is exactly 0 dB");
     check(input->getText(input->convertTo0to1(-60.f),64)=="-60,0 dB" && input->getText(input->convertTo0to1(24.f),64)=="24,0 dB","bounds");
     check(std::abs(input->convertFrom0to1(input->getValueForText("-6,5 dB"))+6.5f)<1e-4f,"typed value, either separator");
-    const std::vector<float> tone(48000,.25f);
-    auto ratio=[&] {const auto out=plugin.render(tone).left;return double(out.back())/.25;};
+    // The engine's output removes a constant level: the level is an alternation of sign at every sample.
+    std::vector<float> tone(48000);for(size_t i=0;i<tone.size();++i)tone[i]=i%2 ? -.25f : .25f;
+    auto ratio=[&] {const auto out=plugin.render(tone).left;return std::abs(double(out.back())-out[out.size()-2])/.5;};
     check(std::abs(ratio()-1)<1e-6,"unity at 0 dB");
     input->setValueNotifyingHost(input->convertTo0to1(-6.f));
     check(std::abs(20*std::log10(ratio())+6)<1e-3,"input gain -6 dB");
@@ -410,10 +670,10 @@ void stereoInputIsTakenAsItsMean() {
     std::cout<<"TEST a stereo input is taken as the mean of its two channels\n";
     const auto left=guitar(48000,1);std::vector<float> right(left.size()),mean(left.size());
     for(size_t i=0;i<left.size();++i) {right[i]=left[(i*7)%left.size()]*.5f;mean[i]=(left[i]+right[i])*.5f;}
-    Plugin stereo(scratch("stereo"),juce::AudioChannelSet::stereo());stereo.prepare(48000);stereo.restore(fixturePackage());
-    Plugin mono(scratch("mono"));mono.prepare(48000);mono.restore(fixturePackage());
+    Plugin stereo(juce::AudioChannelSet::stereo());stereo.prepare(48000);stereo.restore(fixturePackage());
+    Plugin mono;mono.prepare(48000);mono.restore(fixturePackage());
     check(same(stereo.render(left,{512},&right),mono.render(mean)),"stereo plays as its mean");
-    Plugin layouts(scratch("layouts"));
+    Plugin layouts;
     juce::AudioProcessor::BusesLayout bad;bad.inputBuses.add(juce::AudioChannelSet::mono());bad.outputBuses.add(juce::AudioChannelSet::mono());
     check(!layouts.processor.checkBusesLayoutSupported(bad),"the output is always stereo");
 }
@@ -423,7 +683,7 @@ void stereoInputIsTakenAsItsMean() {
 std::string fixtureWithInputMode(const std::string& mode) {
     const auto fixture=fixturePackage();
     const auto state=npl::readState(fixture.data(),fixture.size());
-    std::vector<std::string> files;for(const auto& file:state.files)files.push_back(file.bytes);
+    std::vector<std::string> files;for(const auto& file:state.files)files.emplace_back(file.bytes);
     return makePackage(state.plan,files,1,mode);
 }
 
@@ -432,11 +692,11 @@ void inputModesTakeTheStereoInputAsChosen() {
     const auto left=guitar(48000,1);std::vector<float> right(left.size()),mean(left.size());
     for(size_t i=0;i<left.size();++i) {right[i]=left[(i*7)%left.size()]*.5f;mean[i]=(left[i]+right[i])*.5f;}
     auto mono=[&](const std::vector<float>& input) {
-        Plugin plugin(scratch("modes-mono"));plugin.prepare(48000);check(plugin.restore(fixturePackage()),"mono reference");
+        Plugin plugin;plugin.prepare(48000);check(plugin.restore(fixturePackage()),"mono reference");
         return plugin.render(input);
     };
     auto stereo=[&](const std::string& mode,const std::vector<float>& l,const std::vector<float>& r) {
-        Plugin plugin(scratch("modes-stereo"),juce::AudioChannelSet::stereo());plugin.prepare(48000);
+        Plugin plugin(juce::AudioChannelSet::stereo());plugin.prepare(48000);
         check(plugin.restore(fixtureWithInputMode(mode)),mode+" restored: "+plugin.processor.status().error.toStdString());
         return plugin.render(l,{512},&r);
     };
@@ -450,21 +710,52 @@ void inputModesTakeTheStereoInputAsChosen() {
     check(same({dual.left,dual.left},{ofLeft.left,ofLeft.left}),"dual mono: the left output is the chain's left of the left channel");
     check(same({dual.right,dual.right},{ofRight.right,ofRight.right}),"dual mono: the right output is the chain's right of the right channel");
     for(const std::string mode:{"left","right","dualMono"}) {
-        Plugin plugin(scratch("modes-mono-bus"));plugin.prepare(48000);check(plugin.restore(fixtureWithInputMode(mode)),"mono bus restore");
+        Plugin plugin;plugin.prepare(48000);check(plugin.restore(fixtureWithInputMode(mode)),"mono bus restore");
         check(same(plugin.render(left),ofLeft),"a mono input ignores the mode "+mode);
     }
-    Plugin refused(scratch("modes-refused"));refused.prepare(48000);
+    Plugin refused;refused.prepare(48000);
     check(!refused.restore(fixtureWithInputMode("surround")),"an unknown mode is refused");
-    Plugin plugin(scratch("modes-params"),juce::AudioChannelSet::stereo());
+    Plugin plugin(juce::AudioChannelSet::stereo());
     plugin.restore(fixtureWithInputMode("dualMono"));
     check(plugin.processor.getParameters().size()==2,"the mode is no host parameter");
     for(auto* parameter:plugin.processor.getParameters())
         check(!parameter->getName(64).containsIgnoreCase("mode"),"no host parameter named after the mode");
 }
 
+void anInvalidInputValueNeverSilencesTheInstance() {
+    std::cout<<"TEST a NaN or an infinity in the input, on either channel, plays as a silent sample: nothing invalid comes out and the sound goes on\n";
+    constexpr float Infinite=std::numeric_limits<float>::infinity();
+    constexpr size_t At=24100; // Inside a block, the sound established.
+    for(double rate:{48000.0,44100.0})for(const std::string mode:{"average","dualMono"})for(int channel:{0,1}) {
+        const auto input=guitar(rate,1.5);
+        auto played=[&](const std::vector<float>& left,const std::vector<float>& right,uint64_t faults) {
+            Plugin plugin(juce::AudioChannelSet::stereo());plugin.prepare(rate);
+            check(plugin.restore(fixtureWithInputMode(mode)),"restored");
+            auto out=plugin.render(left,{512},&right);
+            NampliviTelemetry t{};check(namplivi_poll(plugin.processor.engineHandle(),&t,sizeof(t))==NAMPLIVI_OK,"poll");
+            check(t.faults==faults && !t.muted,"each invalid value counted, the engine not muted");
+            return out;
+        };
+        const std::vector<float> values{std::numeric_limits<float>::quiet_NaN(),Infinite,-Infinite};
+        std::vector<float> invalid[]{input,input},silenced[]{input,input};
+        for(size_t i=0;i<values.size();++i) {
+            const size_t at=At+i*1000;
+            invalid[channel][at]=values[i];silenced[channel][at]=0;
+            // The mean of the two channels is invalid as a whole.
+            if(mode=="average")silenced[1-channel][at]=0;
+        }
+        const auto out=played(invalid[0],invalid[1],values.size());
+        for(const auto* side:{&out.left,&out.right}) {
+            check(std::all_of(side->begin(),side->end(),[](float v) {return std::isfinite(v);}),"no invalid value comes out");
+            check(rms(*side,At+4000)>1e-4,"the sound goes on");
+        }
+        check(same(out,played(silenced[0],silenced[1],0)),"as if the invalid samples were silent");
+    }
+}
+
 void theWindowIsReadWithTheKeyboard() {
     std::cout<<"TEST the window's controls are named, reached with Tab, and say the state; the errors field exists only with an error\n";
-    Plugin plugin(scratch("window"));plugin.prepare(48000);
+    Plugin plugin;plugin.prepare(48000);
     std::unique_ptr<juce::AudioProcessorEditor> created(plugin.processor.createEditor());
     auto& editor=dynamic_cast<npl::Editor&>(*created);
     auto pump=[&] {plugin.processor.dispatchPendingMessages();};
@@ -506,7 +797,7 @@ void theWindowIsReadWithTheKeyboard() {
 
 void theFieldsGiveTheirTextAsAReadOnlyValue() {
     std::cout<<"TEST the State and Errors fields give the screen reader their name, and their text as a read-only value that follows it\n";
-    Plugin plugin(scratch("window-value"));plugin.prepare(48000);
+    Plugin plugin;plugin.prepare(48000);
     std::unique_ptr<juce::AudioProcessorEditor> created(plugin.processor.createEditor());
     auto& editor=dynamic_cast<npl::Editor&>(*created);
     // A component has an accessibility handler only in a window: a hidden one, never shown.
@@ -539,7 +830,7 @@ void theFieldsGiveTheirTextAsAReadOnlyValue() {
 
 void theWindowKeepsF6() {
     std::cout<<"TEST the window keeps F6 and Shift+F6, and leaves the host its other keys\n";
-    Plugin plugin(scratch("window-f6"));plugin.prepare(48000);
+    Plugin plugin;plugin.prepare(48000);
     std::unique_ptr<juce::AudioProcessorEditor> created(plugin.processor.createEditor());
     auto& editor=dynamic_cast<npl::Editor&>(*created);
     using juce::KeyPress;using juce::ModifierKeys;
@@ -581,7 +872,7 @@ template<class F> void waitWindow(Plugin& plugin,F&& done) {
 
 void theWindowSaysWhenTheApplicationIsLinked() {
     std::cout<<"TEST the window says when the application is linked, and the plugin says who it is\n";
-    Plugin plugin(scratch("linked"));plugin.prepare(48000);check(plugin.restore(fixturePackage()),"restored");
+    Plugin plugin;plugin.prepare(48000);check(plugin.restore(fixturePackage()),"restored");
     FakeApplication application(scratch("linked-channel"));
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
     plugin.processor.editRequested();
@@ -642,7 +933,7 @@ void theApplicationIsFoundByItsRecordedPathOtherwiseByItsIdentifier() {
 void aFoundApplicationBundleIsLaunchedAndLinked() {
     std::cout<<"TEST on the Mac the plugin launches the application bundle when none answers, and links to it\n";
     const auto folder=scratch("launch");
-    Plugin plugin(folder.getChildFile("cache"));plugin.prepare(48000);check(plugin.restore(fixturePackage()),"restored");
+    Plugin plugin;plugin.prepare(48000);check(plugin.restore(fixturePackage()),"restored");
     FakeApplication application(folder);
     // The discovery file appears only once the bundle has run.
     const auto written=folder.getChildFile("written.json");
@@ -658,7 +949,7 @@ void aFoundApplicationBundleIsLaunchedAndLinked() {
 void aGoneApplicationIsSaidNotFound() {
     std::cout<<"TEST on the Mac a recorded application that is gone is said not found\n";
     const auto folder=scratch("gone");
-    Plugin plugin(folder.getChildFile("cache"));plugin.prepare(48000);
+    Plugin plugin;plugin.prepare(48000);
     plugin.processor.setDiscoveryFile(folder.getChildFile("channel.json"));
     plugin.processor.setApplication(folder.getChildFile("Gone.app"));
     plugin.processor.editRequested();
@@ -674,8 +965,8 @@ juce::File accountHome() {
     return juce::File(juce::String::fromUTF8(entry->pw_dir));
 }
 
-void inTheAudioUnitsSandboxTheDataFolderAndTheCacheStayTheApplications() {
-    std::cout<<"TEST on the Mac, in the environment the Audio Unit's sandbox gives it, the plugin reads the application's data folder and keeps its cache there\n";
+void inTheAudioUnitsSandboxTheDataFolderStaysTheApplications() {
+    std::cout<<"TEST on the Mac, in the environment the Audio Unit's sandbox gives it, the plugin reads the application's data folder\n";
     // The App Sandbox points HOME and CFFIXED_USER_HOME, which NSHomeDirectory reads first, at the
     // extension's container. A child process of plugin_tests, started with both set to a folder
     // of the test, stands in for it: the sandbox's own refusals were measured on the Mac apart.
@@ -691,12 +982,11 @@ void inTheAudioUnitsSandboxTheDataFolderAndTheCacheStayTheApplications() {
     int status=0;
     check(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0,"the child ended well");
     juce::StringArray lines;lines.addLines(container.getChildFile("printed.txt").loadFileAsString());
-    check(lines.size()>=3,"the child printed its folders");
-    std::cout<<"CHILD home "<<lines[0]<<" | data "<<lines[1]<<" | cache "<<lines[2]<<"\n";
+    check(lines.size()>=2,"the child printed its folders");
+    std::cout<<"CHILD home "<<lines[0]<<" | data "<<lines[1]<<"\n";
     check(juce::File(lines[0])==container,"the stand-in moved the child's home to the container");
     const auto data=accountHome().getChildFile("Library/Application Support/Namplivi");
     check(juce::File(lines[1])==data,"the data folder is the account's, not the container's");
-    check(juce::File(lines[2])==data.getChildFile("Plugin cache"),"the cache is in the application's data folder");
 }
 
 void theAudioUnitFindsTheApplicationThatCarriesIt() {
@@ -714,7 +1004,7 @@ void theAudioUnitFindsTheApplicationThatCarriesIt() {
 
 void theTrackNameFollowsTheHost() {
     std::cout<<"TEST the track's name goes in the first message, and a new name in the telemetry that follows\n";
-    Plugin plugin(scratch("track"));plugin.prepare(48000);check(plugin.restore(fixturePackage()),"restored");
+    Plugin plugin;plugin.prepare(48000);check(plugin.restore(fixturePackage()),"restored");
     juce::AudioProcessor::TrackProperties properties;properties.name=juce::String("Rythmique");
     plugin.processor.updateTrackProperties(properties);
     FakeApplication application(scratch("track-channel"));
@@ -731,25 +1021,57 @@ void theTrackNameFollowsTheHost() {
     check(renamed,"the new name in the telemetry");
 }
 
+void aChainThatCannotBeLoadedGoesToTheApplication() {
+    std::cout<<"TEST an instance that could not load its chain sends it to the application, whose next chain replaces it\n";
+    const auto otherRate=readFile(fixturesDir()/"models"/"44100.nam");
+    const auto package=makePackage(Json::array({namBlock("a",otherRate)}),{otherRate});
+    auto unreadable=instanceState(package);unreadable[8]=2;
+    for(const auto& [state,sent]:{std::pair{instanceState(package,-10,-20),package},std::pair{unreadable,unreadable}}) {
+        Plugin plugin;plugin.prepare(48000);check(!plugin.restore(state),"refused");
+        FakeApplication application(scratch("kept-channel"));
+        plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
+        plugin.processor.editRequested();
+        application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
+        check(application.hello.attachment==sent,"the application receives what was kept");
+        int next=0;
+        auto publish=[&](const std::string& chain) {
+            npl::writeFrame(*application.connection,{{{"type","publish"},{"id",++next}},chain});
+            for(npl::Message reply;npl::readFrame(*application.connection,reply,10000);)
+                if(reply.body.value("type",std::string())=="reply")return reply.body.value("ok",false);
+            throw std::runtime_error("no reply");
+        };
+        check(!publish(package) && savedState(plugin)==state,"a chain of the application refused in its turn replaces nothing");
+        check(publish(fixturePackage()) && heldPackage(plugin)==fixturePackage(),"a chain that loads replaces it");
+        check(plugin.processor.status().error.isEmpty(),"the reason gone from the window");
+    }
+}
+
 void anApplicationOfAnotherProtocolIsRefusedAndTheSoundGoesOn() {
     std::cout<<"TEST an application of another protocol version is refused, the window says so, the sound goes on\n";
     const auto input=guitar(48000,2);
     const std::vector<float> head(input.begin(),input.begin()+48000),tail(input.begin()+48000,input.end());
-    Plugin untouched(scratch("refused-ref"));untouched.prepare(48000);untouched.restore(fixturePackage());
+    Plugin untouched;untouched.prepare(48000);untouched.restore(fixturePackage());
     untouched.render(head);const auto expected=untouched.render(tail);
-    Plugin plugin(scratch("refused"));plugin.prepare(48000);plugin.restore(fixturePackage());plugin.render(head);
+    Plugin plugin;plugin.prepare(48000);plugin.restore(fixturePackage());plugin.render(head);
     FakeApplication application(scratch("refused-channel"));
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
     plugin.processor.editRequested();
-    application.admit({{"type","refused"},{"protocol",npl::Protocol+1}});
+    application.admit({{"type","refused"},{"protocol",npl::Protocol-1}});
     waitWindow(plugin,[](const npl::Status& s) {return s.linkError.isNotEmpty();});
-    const auto status=plugin.processor.status();
+    auto status=plugin.processor.status();
     std::cout<<"REFUSED "<<npl::Editor::stateText(status)<<" | "<<npl::Editor::errorText(status)<<"\n";
     check(npl::Editor::errorText(status)==juce::String::fromUTF8(
-        "L’application Namplivi (protocole 3) ne peut pas se relier à ce plugin (protocole 2) : installez le plugin et l’application à la même version."),
-        "the refusal in plain words");
+        "Cette application Namplivi est plus ancienne que le plugin. Mettez Namplivi à jour."),
+        "an older application: what to do");
     check(npl::Editor::stateText(status)==juce::String::fromUTF8("Projet : chaîne d'essai."),"the state says nothing of the refused link");
     check(same(plugin.render(tail),expected),"the sound goes on, unchanged");
+    plugin.processor.editRequested();
+    application.admit({{"type","refused"},{"protocol",npl::Protocol+1}});
+    const auto older=juce::String::fromUTF8(
+        "Votre logiciel de MAO utilise une ancienne version du plugin Namplivi. Fermez-le pour que le plugin soit mis à jour, puis rouvrez-le. Si ce message revient, gardez votre logiciel de MAO fermé et réinstallez Namplivi.");
+    waitWindow(plugin,[&](const npl::Status& s) {return npl::Editor::errorText(s)==older;});
+    status=plugin.processor.status();
+    check(npl::Editor::errorText(status)==older,"an older plugin: what to do");
 }
 
 // What the plugin tells its host, as the VST3 wrapper hears it: a change of the state the host saves.
@@ -770,8 +1092,7 @@ void parameterValues(const Json& nodes,Json& into) {
 
 void everyChangeReceivedIsSignalledToTheHost() {
     std::cout<<"TEST every package the application sends is signalled to the host as a change of its session\n";
-    const auto cache=scratch("session");
-    Plugin plugin(cache);plugin.prepare(48000);
+    Plugin plugin;plugin.prepare(48000);
     HostListener host;plugin.processor.addListener(&host);
     check(plugin.restore(fixturePackage()),"restored");
     check(host.sessionChanges==0,"a state the host restores is no change of its session");
@@ -794,7 +1115,7 @@ void everyChangeReceivedIsSignalledToTheHost() {
     const auto published=ask({{"type","publish"}},fixturePackage());
     check(published.value("ok",false),"the publication is taken");
     check(host.sessionChanges==1,"a publication is a change of the session");
-    Json values=Json::array();parameterValues(fixturePlan(cache),values);
+    Json values=Json::array();parameterValues(fixturePlan(scratch("session")),values);
     const auto updated=ask({{"type","parameters"},{"parameters",values}},fixturePackage());
     check(updated.value("ok",false) && updated.value("applied",false),"the values are applied");
     check(host.sessionChanges==2,"new values are a change of the session");
@@ -810,7 +1131,7 @@ void everyChangeReceivedIsSignalledToTheHost() {
 
 void aMeasurementNamesThePluginsHostAsItsSource() {
     std::cout<<"TEST a measurement in the plugin names the plugin's host as its source\n";
-    Plugin plugin(scratch("meter-source"));plugin.prepare(48000,512);check(plugin.restore(fixturePackage()),"restored");
+    Plugin plugin;plugin.prepare(48000,512);check(plugin.restore(fixturePackage()),"restored");
     plugin.render(guitar(48000,.5));
     const auto handle=plugin.processor.engineHandle();
     NampliviParameterTelemetry parameters{};check(namplivi_parameter_poll(handle,&parameters,sizeof(parameters))==NAMPLIVI_OK,"parameters polled");
@@ -828,7 +1149,7 @@ void aMeasurementNamesThePluginsHostAsItsSource() {
 
 void theTelemetryFollowsTheHostRate() {
     std::cout<<"TEST the telemetry sent through the channel gives the host's rate, the boundary, the delay and the load, at 44.1 then 48 kHz\n";
-    Plugin plugin(scratch("telemetry"));plugin.prepare(44100);check(plugin.restore(fixturePackage()),"restored");
+    Plugin plugin;plugin.prepare(44100);check(plugin.restore(fixturePackage()),"restored");
     FakeApplication application(scratch("telemetry-channel"));
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
     plugin.processor.editRequested();
@@ -854,6 +1175,52 @@ void theTelemetryFollowsTheHostRate() {
         check(rate!=48000 || r["totalLatency"]==npl::Processor::ChainBlock,"at 48 kHz the chain block alone");
         check(t.is_object() && t["cpuLast"].is_number() && t["cpuMax"].is_number() && t["cpuMax"].get<double>()>0,"the load, measured");
     }
+}
+
+void theTelemetryHoldsThePeaksAndCountsTheClipping() {
+    std::cout<<"TEST the telemetry holds the peaks between two messages and counts the clipped frames, the input's before the instance's gain\n";
+    Plugin plugin;plugin.prepare(48000);check(plugin.restore(makePackage(Json::array(),{})),"restored");
+    // `frames` at `level`, the sign changing at each frame, 50 of them at `burst`: no constant part.
+    auto signal=[](size_t frames,float level,float burst) {
+        std::vector<float> out(frames);
+        for(size_t i=0;i<frames;++i)out[i]=(i%2 ? -1.f : 1.f)*(i>=1000 && i<1050 ? burst : level);
+        return out;
+    };
+    // Before the link: not the application's to tell. A whole number of the chain's blocks, so that
+    // none of it waits in the block adapter.
+    plugin.render(signal(40*npl::Processor::ChainBlock,1.f,1.f));
+    FakeApplication application(scratch("levels-channel"));
+    plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
+    plugin.processor.editRequested();
+    application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
+    // Messages are read until `seen` holds over the peaks gathered from them all.
+    double input=0,output=0;Json last;
+    auto until=[&](const char* what,auto seen) {
+        for(int i=0;i<40;++i) {
+            npl::Message message;check(npl::readFrame(*application.connection,message,10000),"a telemetry frame");
+            if(message.body.value("type",std::string())!="telemetry")continue;
+            last=message.body["levels"];check(last.is_object(),"the levels");
+            input=std::max(input,last["inputPeak"].get<double>());output=std::max(output,last["outputPeak"].get<double>());
+            if(seen())return;
+        }
+        throw std::runtime_error(what);
+    };
+    until("a first telemetry",[&]{return true;});
+    const auto inputs=last["inputClipped"].get<uint64_t>(),outputs=last["outputClipped"].get<uint64_t>();
+    check(input==0 && output==0,"the peaks before the link are not told");
+    // The instance's gain halves the host's signal: at its maximum, it is still clipped at the input.
+    auto* gain=plugin.processor.parameters.getParameter(npl::Processor::InputGainId);
+    gain->setValueNotifyingHost(gain->convertTo0to1(-6.f));
+    plugin.render(signal(9600,.1f,.1f));plugin.render(signal(9600,.1f,1.f));
+    until("the input's clipping told",[&]{return last["inputClipped"]==inputs+50 && input==1;});
+    check(last["outputClipped"]==outputs && output<.6,"under the ceiling at the output");
+    // Four times the signal: over the output's ceiling, and far from the input's maximum.
+    gain->setValueNotifyingHost(gain->convertTo0to1(12.f));
+    plugin.render(signal(9600,.1f,.1f));
+    plugin.render(signal(9600,.1f,.4f));
+    until("the output's clipping told",[&]{return last["outputClipped"]==outputs+50 && output>1.5;});
+    check(last["inputClipped"]==inputs+50,"nothing more at the input");
+    check(last["loadPeak"].is_number() && last["busySeconds"].get<double>()>0 && last["playedSeconds"].get<double>()>.5,"the load");
 }
 
 // A chain other than the fixture's, as the application publishes it after a paste: fir.nam alone.
@@ -888,7 +1255,7 @@ Json modelsOf(Plugin& plugin) {
 
 void aModelMeasuredBeforePreparationIsNotMeasuredAgain() {
     std::cout<<"TEST a chain the host restores before preparing the plugin has its models measured once\n";
-    Plugin plugin(scratch("measured-once"));
+    Plugin plugin;
     check(plugin.restore(pastedPackage()),"restored before the preparation");
     for(double rate:{48000.0,44100.0}) {
         plugin.prepare(rate);
@@ -898,12 +1265,71 @@ void aModelMeasuredBeforePreparationIsNotMeasuredAgain() {
     }
 }
 
+// Whether the engine measured none of the chain's models, each with its loudness.
+bool noneMeasured(Plugin& plugin) {
+    const auto models=modelsOf(plugin);
+    check(!models.empty(),"models loaded");
+    bool none=true;
+    for(const auto& model:models) {
+        check(model["normalization"]["loudnessDb"].is_number(),"the model has its loudness");
+        none&=model["normalization"]["stored"].get<bool>();
+    }
+    return none;
+}
+Json savedMeasurements(Plugin& plugin) {
+    const auto saved=savedState(plugin);return npl::readInstanceState(saved.data(),saved.size()).measured;
+}
+
+void aSessionReopenedMeasuresNoModelAgain() {
+    std::cout<<"TEST a saved state restored in a new instance measures no model; without measurements, or of another reference, once\n";
+    const auto input=guitar(48000,1);
+    for(const bool preparedFirst:{true,false}) {
+        Plugin first;first.prepare(48000);
+        check(first.restore(fixturePackage()) && !noneMeasured(first),"a state without measurements is measured");
+        first.prepare(48000);check(noneMeasured(first),"once");
+        const auto saved=savedState(first);
+        const auto measured=savedMeasurements(first);
+        check(measured.size()==2,"one measurement for each of the two models of the three amps");
+        auto reopened=[&](const std::string& state,bool measures) {
+            auto plugin=std::make_unique<Plugin>();
+            if(preparedFirst)plugin->prepare(48000);
+            check(plugin->restore(state),"restored");
+            if(preparedFirst)check(noneMeasured(*plugin)!=measures,measures ? "measured again" : "no model measured");
+            plugin->prepare(48000);
+            check(noneMeasured(*plugin),"nothing left to measure");
+            return plugin;
+        };
+        auto second=reopened(saved,false);
+        check(savedState(*second)==saved,"saved again, the same state");
+        check(same(first.render(input),second->render(input)),"the same sound");
+        // Another reference recording: measured again, in the place of the former, whose unknown field stays.
+        auto former=measured;
+        for(auto& entry:former) {entry["reference"]=9999;entry["loudnessDb"]=-1;entry["later"]="kept";}
+        auto third=reopened(instanceState(fixturePackage(),0,0,former),true);
+        auto expected=measured;for(auto& entry:expected)entry["later"]="kept";
+        check(savedMeasurements(*third)==expected,"each measured again, once, its unknown field kept");
+        // Entries that are no measurement.
+        auto strange=Json::array({1,nullptr,Json{{"sha256",3}}});
+        strange.push_back({{"sha256",measured[0]["sha256"]},{"submodel",nullptr},{"reference","x"}});
+        reopened(instanceState(fixturePackage(),0,0,strange),true);
+    }
+}
+
+void aHostsUndoMeasuresNoModelAgain() {
+    std::cout<<"TEST a host that goes back to a state without measurements has its models measured no second time\n";
+    Plugin plugin;plugin.prepare(48000);
+    check(plugin.restore(fixturePackage()) && !noneMeasured(plugin),"measured");
+    check(plugin.restore(pastedPackage()),"another chain");
+    check(savedMeasurements(plugin).size()==1,"the state holds the measurements of its own chain alone");
+    check(plugin.restore(fixturePackage()) && noneMeasured(plugin),"back, nothing measured");
+}
+
 void aChainTheHostRestoredSaysWhatCannotBeNormalizedAsItLinks() {
     std::cout<<"TEST the first message and the reply to new values name the block whose model cannot be normalized\n";
     const auto silent=readFile(fixturesDir()/"levels"/"nam-output"/"silent.nam");
     const auto plan=Json::array({namBlock("muet",silent)});
     const auto package=makePackage(plan,{silent});
-    Plugin plugin(scratch("uncorrected"));plugin.prepare(48000);check(plugin.restore(package),"restored");
+    Plugin plugin;plugin.prepare(48000);check(plugin.restore(package),"restored");
     FakeApplication application(scratch("uncorrected-channel"));
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
     plugin.processor.editRequested();
@@ -929,10 +1355,10 @@ void theChainKeepsPlayingWhenTheApplicationLetsGo() {
     std::cout<<"TEST the chain the application sent plays on, sample for sample, once the application closes its link\n";
     const auto input=guitar(48000,2);
     const std::vector<float> head(input.begin(),input.begin()+48000),tail(input.begin()+48000,input.end());
-    Plugin reference(scratch("let-go-ref"));reference.prepare(48000);check(reference.restore(pastedPackage()),"the pasted chain restored");
+    Plugin reference;reference.prepare(48000);check(reference.restore(pastedPackage()),"the pasted chain restored");
     reference.render(head);const auto expected=reference.render(tail);
     check(rms(expected.left)>1e-3,"the pasted chain sounds");
-    Plugin plugin(scratch("let-go"));
+    Plugin plugin;
     FakeApplication application(scratch("let-go-channel"));
     linkAndPublish(plugin,application,pastedPackage());
     plugin.render(head);
@@ -942,9 +1368,33 @@ void theChainKeepsPlayingWhenTheApplicationLetsGo() {
     check(same(plugin.render(tail),expected),"after the closing, the pasted chain's sound, unchanged");
 }
 
+void theApplicationNeverChangesTheHostParameters() {
+    std::cout<<"TEST a chain or values the application sends leave the input gain and the output volume; the host's undo brings them back\n";
+    Plugin plugin;
+    FakeApplication application(scratch("gains-linked-channel"));
+    linkAndPublish(plugin,application,pastedPackage());
+    setGains(plugin,-5,-6);
+    const auto fir=readFile(fixturesDir()/"models"/"fir.nam");
+    Json values=Json::array();parameterValues(Json::array({namBlock("pasted",fir)}),values);
+    int id=1;
+    for(const char* type:{"publish","parameters"}) {
+        npl::writeFrame(*application.connection,{{{"type",type},{"id",++id},{"parameters",values}},pastedPackage()});
+        npl::Message reply;
+        for(int i=0;i<100;++i) {
+            check(npl::readFrame(*application.connection,reply,10000),"the plugin answers");
+            if(reply.body.value("type",std::string())=="reply" && reply.body.value("id",0)==id)break;
+        }
+        check(reply.body.value("ok",false) && reply.body.value("applied",true),std::string(type)+" taken");
+        check(gains(plugin)==Gains{"-5,0 dB","-6,0 dB"},std::string(type)+" leaves the gains");
+    }
+    const auto edited=savedState(plugin);
+    check(plugin.restore(instanceState(fixturePackage(),-10,-20)) && gains(plugin)==Gains{"-10,0 dB","-20,0 dB"},"the host's undo: the gains of that moment");
+    check(plugin.restore(edited) && gains(plugin)==Gains{"-5,0 dB","-6,0 dB"},"its redo");
+}
+
 void aLinkAgainSendsTheChainLastReceived() {
     std::cout<<"TEST linking again after the application closed its link sends the package last received, the pasted chain\n";
-    Plugin plugin(scratch("again"));
+    Plugin plugin;
     FakeApplication application(scratch("again-channel"));
     linkAndPublish(plugin,application,pastedPackage());
     application.connection.reset();
@@ -955,23 +1405,148 @@ void aLinkAgainSendsTheChainLastReceived() {
     check(application.hello.attachment==pastedPackage(),"its package is the pasted chain's, not the one restored");
 }
 
-// The engine's load per block, its median over `seconds` of a stereo input through `package`,
-// rendered one chain block at a time as the telemetry measures each call.
-double medianLoad(const std::string& package,const char* name,double seconds) {
-    Plugin plugin(scratch(name),juce::AudioChannelSet::stereo());plugin.prepare(48000,npl::Processor::ChainBlock);
-    check(plugin.restore(package),std::string(name)+" restored");
-    const auto left=guitar(48000,seconds);std::vector<float> right(left.rbegin(),left.rend());
-    std::vector<double> loads;
-    juce::AudioBuffer<float> buffer(2,npl::Processor::ChainBlock);juce::MidiBuffer midi;
-    for(size_t offset=0;offset+npl::Processor::ChainBlock<=left.size();offset+=npl::Processor::ChainBlock) {
-        std::copy_n(left.data()+offset,npl::Processor::ChainBlock,buffer.getWritePointer(0));
-        std::copy_n(right.data()+offset,npl::Processor::ChainBlock,buffer.getWritePointer(1));
-        plugin.processor.processBlock(buffer,midi);
-        NampliviTelemetry telemetry{};check(namplivi_poll(plugin.processor.engineHandle(),&telemetry,sizeof(telemetry))==NAMPLIVI_OK,"poll");
-        loads.push_back(telemetry.cpuLast);
+// A linked instance as the application hears it: the answers to its requests, and the chains the
+// host gave the instance meanwhile.
+class Conversation {
+public:
+    npl::Message state; // The last "state" message.
+    Conversation(Plugin& plugin,FakeApplication& with) : application(with) {
+        plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
+        plugin.processor.editRequested();
+        application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
     }
-    std::nth_element(loads.begin(),loads.begin()+loads.size()/2,loads.end());
-    return loads[loads.size()/2];
+    Json ask(Json body,const std::string& attachment={}) {
+        body["id"]=++next;
+        npl::writeFrame(*application.connection,{body,attachment});
+        for(;;) {
+            const auto message=read();
+            if(message.body.value("type",std::string())=="reply" && message.body.value("id",0)==next)return message.body;
+        }
+    }
+    // Reads up to the next chain of the host.
+    void waitState() { for(const int before=states;states==before;)read(); }
+    // How many chains of the host were told. The link looks for one before each request: the
+    // second answer comes after whatever the host did before the call.
+    int statesTold() { ask({{"type","parameterPoll"}});ask({{"type","parameterPoll"}});return states; }
+private:
+    npl::Message read() {
+        npl::Message message;check(npl::readFrame(*application.connection,message,10000),"the plugin speaks");
+        if(message.body.value("type",std::string())=="state") {state=message;++states;}
+        return message;
+    }
+    FakeApplication& application;
+    int states=0,next=0;
+};
+
+void aChainTheHostGivesReachesTheApplicationWhoseOlderEditsAreCancelled() {
+    std::cout<<"TEST a chain the host gives a linked instance reaches the application, whose edits of the chain before are cancelled\n";
+    Plugin plugin;plugin.prepare(48000);
+    check(plugin.restore(pastedPackage()) && plugin.restore(fixturePackage()),"the host's chains before the link");
+    FakeApplication application(scratch("host-state"));
+    Conversation linked(plugin,application);
+    check(application.hello.attachment==fixturePackage() && linked.statesTold()==0,"the first message has them already");
+
+    const auto published=linked.ask({{"type","publish"},{"hostStates",0}},pastedPackage());
+    check(published.value("ok",false) && linked.statesTold()==0,"a chain of the application does not come back to it");
+
+    check(plugin.restore(instanceState(fixturePackage(),-3,0)),"undone in the host");
+    linked.waitState();
+    check(linked.state.body["hostStates"]==1 && linked.state.attachment==fixturePackage(),"the host's chain, counted");
+    check(linked.state.body["uncorrected"].is_array(),"with what cannot be normalized in it");
+
+    Json values=Json::array();parameterValues(fixturePlan(scratch("host-state-plan")),values);
+    const std::vector<Json> edits{Json{{"type","publish"},{"hostStates",0}},Json{{"type","parameters"},{"hostStates",0},{"parameters",values}}};
+    for(const auto& edit:edits) {
+        const auto late=linked.ask(edit,pastedPackage());
+        check(!late.value("ok",true) && late.value("cancelled",false),"an edit of the chain before is cancelled: "+late.dump());
+        check(heldPackage(plugin)==fixturePackage(),"and brings nothing of it back");
+    }
+    check(linked.ask({{"type","parameters"},{"hostStates",1},{"parameters",values}},fixturePackage()).value("applied",false),"new values on the host's chain");
+
+    check(plugin.restore(instanceState(fixturePackage(),-6,0)) && linked.statesTold()==1,"its gains alone undone, the chain is the same");
+    check(!plugin.restore(instanceState(makePackage(Json::array(),{},2))) && linked.statesTold()==1,"a refused state changes nothing");
+    check(linked.ask({{"type","publish"},{"hostStates",1}},pastedPackage()).value("ok",false),"nor the edits that follow");
+
+    check(plugin.restore(instanceState({})),"a state without a chain");
+    linked.waitState();
+    check(linked.state.body["hostStates"]==2 && linked.state.attachment.empty(),"an instance emptied by its host");
+
+    application.connection.reset();
+    waitWindow(plugin,[](const npl::Status& s) {return s.link.isEmpty();});
+    Conversation again(plugin,application);
+    check(again.ask({{"type","publish"},{"hostStates",0}},pastedPackage()).value("ok",false),"another link counts anew");
+}
+
+// The plugin refuses the application's last edit: the tab shows a chain the plugin does not have, until
+// the host gives a state or an edit is taken.
+void anUndoOfTheGainsReachesATabWhoseLastEditWasRefused() {
+    std::cout<<"TEST an undo of the gains alone gives the chain back to a tab whose last edit was refused, and only to it\n";
+    Plugin plugin;plugin.prepare(48000);check(plugin.restore(fixturePackage()),"restored");
+    FakeApplication application(scratch("host-refused"));
+    Conversation linked(plugin,application);
+    const auto unplayable=readFile(fixturesDir()/"models"/"allocating-convnet.nam");
+    const auto refused=makePackage(Json::array({namBlock("a",unplayable)}),{unplayable});
+    const auto values=Json::array({Json{{"id","unknown"},{"parameters",Json::object()}}});
+    uint64_t count=0;
+    // A chain the engine refuses, values it refuses, a package that cannot be read.
+    const std::vector<std::pair<Json,std::string>> edits{{{{"type","publish"}},refused},
+        {{{"type","parameters"},{"parameters",values}},pastedPackage()},{{{"type","parameters"},{"parameters",values}},"damaged"}};
+    for(auto [request,attachment]:edits) {
+        request["hostStates"]=count;
+        check(!linked.ask(request,attachment).value("ok",true),"refused");
+        check(heldPackage(plugin)==fixturePackage(),"the plugin keeps its chain");
+        check(plugin.restore(instanceState(fixturePackage(),-3,0)),"the gains undone in the host");
+        ++count;
+        check(linked.statesTold()==static_cast<int>(count) && linked.state.body["hostStates"]==count && linked.state.attachment==fixturePackage(),"the tab gets the chain");
+        check(plugin.restore(instanceState(fixturePackage(),-6,0)) && linked.statesTold()==static_cast<int>(count),"which it has from then on");
+    }
+    check(!linked.ask({{"type","publish"},{"hostStates",count}},refused).value("ok",true),"refused again");
+    check(linked.ask({{"type","publish"},{"hostStates",count}},fixturePackage()).value("ok",false),"then an edit taken");
+    check(plugin.restore(instanceState(fixturePackage(),-3,0)) && linked.statesTold()==static_cast<int>(count),"the tab has it: nothing to give");
+    check(!linked.ask({{"type","publish"},{"hostStates",count}},refused).value("ok",true),"refused once more");
+    application.connection.reset();
+    waitWindow(plugin,[](const npl::Status& s) {return s.link.isEmpty();});
+    Conversation again(plugin,application);
+    check(plugin.restore(instanceState(fixturePackage(),-6,0)) && again.statesTold()==0,"another link starts on the plugin's chain");
+}
+
+void aKeptChainThatLoadsReachesTheApplication() {
+    std::cout<<"TEST a chain kept aside under a linked instance reaches the application once it loads\n";
+    Plugin plugin(juce::AudioChannelSet::stereo());plugin.prepare(48000);
+    FakeApplication application(scratch("host-state-kept"));
+    Conversation linked(plugin,application);
+    check(!plugin.restore(stateTooLargeInStereo()) && linked.statesTold()==0,"refused: the application hears nothing");
+    makeMono(plugin);
+    linked.waitState();
+    check(linked.state.attachment==heldPackage(plugin) && !linked.state.attachment.empty(),"loaded: its chain");
+}
+
+// The engine's load per block for each of two packages, its median over `seconds` of a stereo input,
+// rendered one chain block at a time as the telemetry measures each call. The two take turns at each
+// block: the same block costs up to twice as much from one moment to the next, as the system moves
+// the thread between processors or shares one, and that has to weigh on both alike.
+std::array<double,2> medianLoads(const std::array<std::string,2>& packages,double seconds) {
+    std::array<std::unique_ptr<Plugin>,2> plugins;std::array<std::vector<double>,2> loads;
+    for(size_t i=0;i<2;++i) {
+        plugins[i]=std::make_unique<Plugin>(juce::AudioChannelSet::stereo());plugins[i]->prepare(48000,npl::Processor::ChainBlock);
+        check(plugins[i]->restore(packages[i]),"package "+std::to_string(i)+" restored");
+    }
+    const auto left=guitar(48000,seconds);std::vector<float> right(left.rbegin(),left.rend());
+    juce::AudioBuffer<float> buffer(2,npl::Processor::ChainBlock);juce::MidiBuffer midi;
+    for(size_t offset=0;offset+npl::Processor::ChainBlock<=left.size();offset+=npl::Processor::ChainBlock)
+        for(size_t i=0;i<2;++i) {
+            std::copy_n(left.data()+offset,npl::Processor::ChainBlock,buffer.getWritePointer(0));
+            std::copy_n(right.data()+offset,npl::Processor::ChainBlock,buffer.getWritePointer(1));
+            plugins[i]->processor.processBlock(buffer,midi);
+            NampliviTelemetry telemetry{};check(namplivi_poll(plugins[i]->processor.engineHandle(),&telemetry,sizeof(telemetry))==NAMPLIVI_OK,"poll");
+            loads[i].push_back(telemetry.cpuLast);
+        }
+    std::array<double,2> medians{};
+    for(size_t i=0;i<2;++i) {
+        const auto middle=loads[i].begin()+loads[i].size()/2;
+        std::nth_element(loads[i].begin(),middle,loads[i].end());medians[i]=*middle;
+    }
+    return medians;
 }
 
 void dualMonoDoublesTheLoad() {
@@ -982,8 +1557,7 @@ void dualMonoDoublesTheLoad() {
     const auto upstream=Json::parse(listed)["my_model"]["path"].get<std::string>();
     const auto model=readFile(repository()/std::filesystem::path(std::u8string(upstream.begin(),upstream.end())));
     auto block=namBlock("standard",model);block["model"]["assumedSampleRate"]=48000;
-    const auto average=medianLoad(makePackage(Json::array({block}),{model},1,"average"),"load-average",4);
-    const auto dual=medianLoad(makePackage(Json::array({block}),{model},1,"dualMono"),"load-dual",4);
+    const auto [average,dual]=medianLoads({makePackage(Json::array({block}),{model},1,"average"),makePackage(Json::array({block}),{model},1,"dualMono")},4);
     std::cout<<"LOAD average "<<average<<", dual mono "<<dual<<", ratio "<<dual/average<<"\n";
     // Measured 2.18 to 2.24 over five runs, and 1.97 to 2.04 with two real amp models: halfway to
     // the chain run once (1) and run three times (3).
@@ -1015,7 +1589,7 @@ struct Linked {
     FakeApplication application;
     int next=0;
     explicit Linked(const std::string& name)
-        : plugin(scratch(name.c_str())),application(scratch((name+"-channel").c_str())) {
+        : application(scratch((name+"-channel").c_str())) {
         plugin.prepare(48000);check(plugin.restore(quietPackage()),"the quiet chain restored");
         plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
         plugin.processor.editRequested();
@@ -1125,7 +1699,7 @@ void theTunerStaysOutOfTheHostsState() {
     check(linked.play(5,true).is_object(),"a note locked");
     juce::MemoryBlock during;linked.plugin.processor.getStateInformation(during);
     check(during==before,"the state the host saves is the same, tuner on");
-    Plugin reopened(scratch("tuner-state-reopened"));reopened.prepare(48000);
+    Plugin reopened;reopened.prepare(48000);
     reopened.processor.setStateInformation(during.getData(),static_cast<int>(during.getSize()));
     check(reopened.processor.status().error.isEmpty(),"the state restored");
     reopened.render(sharpA2(0,48000));
@@ -1139,19 +1713,22 @@ void theTunerAddsNoLockAndNoAllocationToTheRender() {
     check(linked.play(5,true).is_object(),"a note locked");
     const auto [finished,allocations]=processedHoldingLocks(linked.plugin,sharpA2(0,24000));
     check(finished,"processing went on while the plugin's and the engine's locks were held");
-    check(allocations==0,"no allocation in processBlock");
+    check(allocations==0,"no allocation in the wrapper's calls");
     check(linked.level().first>.05,"the tone played meanwhile");
 }
 
 // The plugin driven by another process through its standard input and output, as a host drives
 // it: the Rust tests play the engine contract's suite against it, through the channel. Commands,
 // one line each: "edit"; "render <frames>" then the frames as raw floats, answered by the left
-// channel; "protocol <n>", the version the plugin says it speaks from its next link on; "status", answered by the state line and the errors, one line each; "quit".
+// channel; "protocol <n>", the version the plugin says it speaks from its next link on; "status",
+// answered by the state line and the errors, one line each; "restore <bytes>" then the state as a
+// host gives it back, answered "ok" or "refused"; "save", answered by the state's size, then the
+// state; "quit".
 int hostForTests(const char* discovery) {
 #ifdef _WIN32
     _setmode(_fileno(stdin),_O_BINARY);_setmode(_fileno(stdout),_O_BINARY);
 #endif
-    Plugin plugin(scratch(("host-"+std::to_string(GetCurrentProcessId())).c_str()));
+    Plugin plugin;
     plugin.processor.setDiscoveryFile(juce::File(juce::String::fromUTF8(discovery)));
     plugin.processor.setApplication({});
     plugin.prepare(48000,npl::Processor::ChainBlock);
@@ -1168,6 +1745,14 @@ int hostForTests(const char* discovery) {
             const auto status=plugin.processor.status();
             const auto text=(npl::Editor::stateText(status)+"\n"+npl::Editor::errorText(status)+"\n").toStdString();
             std::fwrite(text.data(),1,text.size(),stdout);
+        } else if(command.rfind("restore ",0)==0) {
+            std::string state(static_cast<size_t>(std::stoul(command.substr(8))),' ');
+            if(std::fread(state.data(),1,state.size(),stdin)!=state.size())return 1;
+            std::fputs(plugin.restore(state) ? "ok\n" : "refused\n",stdout);
+        } else if(command=="save") {
+            const auto state=savedState(plugin);
+            std::fputs((std::to_string(state.size())+"\n").c_str(),stdout);
+            std::fwrite(state.data(),1,state.size(),stdout);
         } else if(command.rfind("render ",0)==0) {
             const auto frames=static_cast<size_t>(std::stoul(command.substr(7)));
             std::vector<float> input(frames);
@@ -1182,19 +1767,36 @@ int hostForTests(const char* discovery) {
     return 0;
 }
 
-void theCacheIsInTheApplicationsDataFolder() {
-    std::cout<<"TEST a new instance keeps its models in Plugin cache, in the application's data folder\n";
-    check(npl::Processor::defaultCacheFolder()==npl::dataFolder().getChildFile("Plugin cache"),
-        "the cache: "+npl::Processor::defaultCacheFolder().getFullPathName().toStdString());
-#ifdef _WIN32
-    wchar_t local[MAX_PATH]{};
-    check(GetEnvironmentVariableW(L"LOCALAPPDATA",local,MAX_PATH)>0,"Windows names the local application data");
-    check(npl::Processor::defaultCacheFolder()==juce::File(juce::String(local)).getChildFile("Namplivi").getChildFile("Plugin cache"),
-        "the cache is Namplivi\\Plugin cache in the local application data");
-#else
-    check(npl::Processor::defaultCacheFolder()==juce::File::getSpecialLocation(juce::File::userHomeDirectory)
-        .getChildFile("Library/Application Support/Namplivi/Plugin cache"),"the cache is in the user's Application Support");
-#endif
+// The files under the application's data folder, with their sizes and the moments they last changed.
+// Those of its first level are the application's own, which may be running, its log among them.
+std::map<std::string,std::pair<juce::int64,juce::int64>> dataFiles() {
+    std::map<std::string,std::pair<juce::int64,juce::int64>> found;
+    for(const auto& entry:juce::RangedDirectoryIterator(npl::dataFolder(),true)) {
+        const auto file=entry.getFile();
+        if(file.getParentDirectory()!=npl::dataFolder())
+            found[file.getFullPathName().toStdString()]={file.getSize(),file.getLastModificationTime().toMilliseconds()};
+    }
+    return found;
+}
+
+void aRestoredSessionWritesNothingInTheDataFolder() {
+    std::cout<<"TEST a session restored, prepared, then prepared again writes no file in the application's data folder\n";
+    // A model this machine has never held: a copy of it kept by an earlier run would hide a write.
+    auto model=Json::parse(readFile(fixturesDir()/"models"/"half-scale.nam"));
+    model["metadata"]["name"]=juce::Uuid().toString().toStdString();
+    const auto file=model.dump();
+    const auto package=makePackage(Json::array({namBlock("a",file)}),{file});
+    const auto before=dataFiles();
+    const auto input=guitar(48000,1);
+    for(const bool preparedFirst:{false,true}) {
+        Plugin plugin;
+        if(preparedFirst)plugin.prepare(48000);
+        check(plugin.restore(package),"restored: "+plugin.processor.status().error.toStdString());
+        plugin.prepare(48000);plugin.prepare(44100);plugin.prepare(48000);
+        check(plugin.processor.status().error.isEmpty() && rms(plugin.render(input).left,24000)>1e-3,"the chain sounds");
+    }
+    check(dataFiles()==before,"the data folder's files as they were");
+    check(npl::dataFolder().findChildFiles(juce::File::findFiles,true,juce::String(sha256(file))+"*").isEmpty(),"no copy of the model");
 }
 
 void theLanguageIsTheApplications() {
@@ -1249,7 +1851,7 @@ void theTextsFollowTheLanguage() {
     juce::MemoryBlock saved;
     for(const auto& expected:languages) {
         npl::Processor::setLanguageForTests(expected.language);
-        Plugin plugin(scratch(expected.language));
+        Plugin plugin;
         auto& processor=plugin.processor;
         auto* input=processor.parameters.getParameter(npl::Processor::InputGainId);
         auto* output=processor.parameters.getParameter(npl::Processor::OutputVolumeId);
@@ -1432,7 +2034,7 @@ void aSyncedDelayFollowsTheHostsTempo() {
         {"impulseResponse",nullptr},{"parameters",settings},{"children",Json::array()}}});
     // Where the echo of a click lands, the host giving `bpm` (0: none).
     auto echo=[&](double bpm) {
-        Plugin plugin(scratch("tempo"));plugin.prepare(48000,512);
+        Plugin plugin;plugin.prepare(48000,512);
         check(plugin.restore(makePackage(plan,{})),"delay restored: "+plugin.processor.status().error.toStdString());
         TempoHead head;head.bpm=bpm;plugin.processor.setPlayHead(&head);
         std::vector<float> input(48000,0);input[0]=.5f;
@@ -1448,6 +2050,74 @@ void aSyncedDelayFollowsTheHostsTempo() {
     check(host>own && host-own>=11990 && host-own<=12010,"the host's 60 BPM doubles the eighth: 12000 frames later");
 }
 
+void theHostIsToldTheChainsTail() {
+    std::cout<<"TEST the host is told how long the chain goes on sounding, before and after it prepares the plugin, whatever changes it\n";
+    auto chain=[](double feedback,double boostDb=0) {
+        const Json settings={{"delay.mode",0},{"delay.time.ms",400},{"delay.feedback.percent",feedback},{"delay.mix.percent",50},
+            {"delay.width.percent",100},{"delay.right.first",0},{"delay.spread.ms",20},{"delay.right.ahead",0},
+            {"delay.sync",0},{"delay.division",8},{"delay.tempo.bpm",120},{"delay.lowcut.hz",20},{"delay.highcut.hz",20000},
+            {"delay.low.hz",200},{"delay.low.db",0},{"delay.mid.hz",1000},{"delay.mid.db",boostDb},{"delay.mid.q",.7},
+            {"delay.high.hz",4000},{"delay.high.db",0},{"delay.model.input.db",0},{"delay.model.output.db",0}};
+        return Json::array({Json{{"id","echo"},{"kind",0},{"processor",2},{"bypassed",false},{"model",nullptr},
+            {"impulseResponse",nullptr},{"parameters",settings},{"children",Json::array()}}});
+    };
+    auto tail=[](const Plugin& plugin) {return plugin.processor.getTailLengthSeconds();};
+    const double silence=std::pow(10.0,namplivi::TailSilenceDb/20);
+    Plugin plugin;
+    check(tail(plugin)==0,"a new instance has none");
+    const auto empty=savedState(plugin);
+    check(plugin.restore(makePackage(chain(60),{})),"a chain restored before the preparation");
+    const double announced=tail(plugin);
+    for(const double rate:{48000.0,44100.0,96000.0}) {
+        plugin.prepare(rate);
+        check(tail(plugin)==announced,"the same once prepared, at any rate");
+        // Half a second at full scale, then silence past the end announced.
+        std::vector<float> input(static_cast<size_t>((.5+announced+2)*rate),0.f);
+        for(size_t i=0;i<static_cast<size_t>(.5*rate);++i)input[i]=static_cast<float>(std::sin(2*Pi*110*double(i)/rate));
+        const auto out=plugin.render(input);
+        size_t end=0;for(size_t i=0;i<out.left.size();++i)if(std::max(std::abs(out.left[i]),std::abs(out.right[i]))>silence)end=i+1;
+        const double heard=double(end)/rate-.5-plugin.processor.getLatencySamples()/rate;
+        std::cout<<"TAIL rate="<<rate<<" announced "<<announced<<" s, heard "<<heard<<" s\n";
+        check(heard<=announced && heard>announced/2,"the sound ends within the announced tail");
+    }
+    // The instance's own gains raise what is left of the sound: as the host plays, then in a session
+    // opened again, before the host prepares the plugin and after.
+    setGains(plugin,24,24);plugin.render(std::vector<float>(960));
+    const double raised=tail(plugin);check(raised>announced,"longer with the gains up");
+    for(const bool again:{false,true}) {
+        Plugin reopened;auto& played=again ? reopened : plugin;
+        if(again) {
+            check(reopened.restore(savedState(plugin)) && tail(reopened)==raised,"told before the preparation");
+            reopened.prepare(96000);check(tail(reopened)==raised,"and once prepared");
+        }
+        std::vector<float> input(static_cast<size_t>((.5+raised+2)*96000),0.f);
+        for(size_t i=0;i<48000;++i)input[i]=static_cast<float>(std::sin(2*Pi*110*double(i)/96000));
+        const auto out=played.render(input);
+        size_t end=0;for(size_t i=0;i<out.left.size();++i)if(std::max(std::abs(out.left[i]),std::abs(out.right[i]))>silence)end=i+1;
+        const double heard=double(end)/96000-.5-played.processor.getLatencySamples()/96000.;
+        std::cout<<"TAIL both gains at +24 dB: announced "<<raised<<" s, heard "<<heard<<" s\n";
+        check(heard<=raised && heard>announced,"the sound ends within that tail, and after the former one");
+    }
+    setGains(plugin,-30,-30);plugin.render(std::vector<float>(960));
+    check(tail(plugin)==announced,"gains that turn down shorten nothing: the host may turn them up as the sound dies away");
+    setGains(plugin,0,0);
+    plugin.processor.releaseResources();check(tail(plugin)==announced,"the same once released");
+    plugin.prepare(48000);
+    check(plugin.restore(makePackage(chain(90),{})),"longer echoes");
+    const double longer=tail(plugin);check(longer>announced*2,"a new chain's tail at once");
+    double held=0;
+    plugin.processor.holdingLocksForTests([&] {held=std::async(std::launch::async,[&] {return tail(plugin);}).get();});
+    check(held==longer,"read while the processor's locks are held");
+    check(!plugin.restore("not a state") && tail(plugin)==longer,"a refused state changes nothing");
+    check(plugin.restore(makePackage(chain(95,12),{})),"echoes that never die away");
+    check(std::isinf(tail(plugin)),"told as infinite");
+    plugin.restore(empty);check(tail(plugin)==0,"none once the instance is emptied");
+    check(plugin.restore(makePackage(chain(60),{})),"again a chain");plugin.processor.releaseResources();
+    plugin.restore(empty);check(tail(plugin)==0,"none once emptied without being prepared");
+    plugin.prepare(48000);check(tail(plugin)==0,"nor once prepared without a chain");
+    check(plugin.restore(makePackage(chain(60),{})) && tail(plugin)==announced,"a chain given then is told");
+}
+
 int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI juce;
     // The tests' texts are French, whatever language the machine's application speaks.
@@ -1457,10 +2127,10 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string(argv[1])=="--registered-application") {
         std::cout<<npl::registeredApplication().getFullPathName()<<"\n";return 0;
     }
-    // The home, the data folder and the cache this process finds, for the sandbox's stand-in.
+    // The home and the data folder this process finds, for the sandbox's stand-in.
     if(argc==3 && std::string(argv[1])=="--data-folder") {
         juce::StringArray lines{juce::File::getSpecialLocation(juce::File::userHomeDirectory).getFullPathName(),
-            npl::dataFolder().getFullPathName(),npl::Processor::defaultCacheFolder().getFullPathName()};
+            npl::dataFolder().getFullPathName()};
         return juce::File(juce::String::fromUTF8(argv[2])).replaceWithText(lines.joinIntoString("\n")) ? 0 : 1;
     }
     try {
@@ -1468,15 +2138,27 @@ int main(int argc,char** argv) {
         auto run=[&](const char* name,void(*test)()) {if(suite.empty() || suite==name)test();};
         run("bit",restoredPackagePlaysLikeTheEngine);
         run("state",savedStateRestoresTheSameSound);
+        run("state",aDelayOf010PlaysAsItWasSaved);
+        run("state",theHostParametersComeBackWithTheSession);
+        run("state",aStateOfTheFormerFormatIsRead);
+        run("state",aStateWithoutAChainEmptiesTheInstance);
+        run("state",aRefusedStateGivesItsParametersOnlyToAnInstanceWithoutAChain);
+        run("state",aRestoredSessionWritesNothingInTheDataFolder);
+        run("kept",aChainThatCannotBeLoadedGoesBackToTheHostAsItCame);
+        run("kept",aKeptChainIsTriedAgainWhenTheHostPreparesThePlugin);
+        run("kept",aChainThatCannotBeLoadedGoesToTheApplication);
         run("damaged",damagedPackageIsRefusedAndTheSoundGoesOn);
+        run("damaged",aRefusalWhileTheHostIsStoppedLeavesTheChainLastTaken);
         run("damaged",aPackageRestoredBeforePreparationIsCheckedInFull);
         run("blocks",variableBlocksGiveTheSameSound);
         run("realtime",processingTakesNoLockAndAllocatesNothing);
         run("latency",announcedLatencyIsTheMeasuredOne);
+        run("tail",theHostIsToldTheChainsTail);
         run("offline",offlineRenderRightAfterRestoreDoesNotStartWithSilence);
         run("parameters",hostParametersActInDecibels);
         run("stereo",stereoInputIsTakenAsItsMean);
         run("modes",inputModesTakeTheStereoInputAsChosen);
+        run("invalid",anInvalidInputValueNeverSilencesTheInstance);
         run("window",theWindowIsReadWithTheKeyboard);
         run("window",theWindowKeepsF6);
         run("window",theFieldsGiveTheirTextAsAReadOnlyValue);
@@ -1486,17 +2168,24 @@ int main(int argc,char** argv) {
         run("find",theApplicationIsFoundByItsRecordedPathOtherwiseByItsIdentifier);
         run("find",aFoundApplicationBundleIsLaunchedAndLinked);
         run("find",aGoneApplicationIsSaidNotFound);
-        run("cache",inTheAudioUnitsSandboxTheDataFolderAndTheCacheStayTheApplications);
+        run("find",inTheAudioUnitsSandboxTheDataFolderStaysTheApplications);
         run("find",theAudioUnitFindsTheApplicationThatCarriesIt);
         run("extension",theAudioUnitIsTheApplicationsExtension);
 #endif
         run("track",theTrackNameFollowsTheHost);
         run("session",everyChangeReceivedIsSignalledToTheHost);
         run("telemetry",theTelemetryFollowsTheHostRate);
+        run("levels",theTelemetryHoldsThePeaksAndCountsTheClipping);
         run("telemetry",dualMonoDoublesTheLoad);
         run("closed",theChainKeepsPlayingWhenTheApplicationLetsGo);
+        run("session",theApplicationNeverChangesTheHostParameters);
         run("closed",aLinkAgainSendsTheChainLastReceived);
+        run("host",aChainTheHostGivesReachesTheApplicationWhoseOlderEditsAreCancelled);
+        run("host",anUndoOfTheGainsReachesATabWhoseLastEditWasRefused);
+        run("host",aKeptChainThatLoadsReachesTheApplication);
         run("loudness",aModelMeasuredBeforePreparationIsNotMeasuredAgain);
+        run("loudness",aSessionReopenedMeasuresNoModelAgain);
+        run("loudness",aHostsUndoMeasuresNoModelAgain);
         run("loudness",aChainTheHostRestoredSaysWhatCannotBeNormalizedAsItLinks);
         run("meter",aMeasurementNamesThePluginsHostAsItsSource);
         run("tempo",aSyncedDelayFollowsTheHostsTempo);
@@ -1506,7 +2195,6 @@ int main(int argc,char** argv) {
         run("tuner",theEmergencyMuteCutsTheTone);
         run("tuner",theTunerStaysOutOfTheHostsState);
         run("tuner",theTunerAddsNoLockAndNoAllocationToTheRender);
-        run("cache",theCacheIsInTheApplicationsDataFolder);
         run("language",theLanguageIsTheApplications);
         run("language",theTextsFollowTheLanguage);
         run("version",thePluginsCarryTheApplicationsVersion);

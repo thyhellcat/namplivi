@@ -7,14 +7,15 @@
 use std::path::{Path, PathBuf};
 
 use namplivi_core::chain::{Chain, Node, Processor};
+use namplivi_core::levels::Levels;
 use namplivi_core::meter::{Availability, MeterState, SourceKind, Tap};
 use namplivi_core::model::ModelAsset;
 use namplivi_core::parameters;
 use namplivi_core::text::{native, with_locale};
 use namplivi_core::tuner::TunerSettings;
 
-use super::Failure;
 use super::contract::Contract;
+use super::{Failure, LevelReader};
 
 /// The rate every bench plays at.
 pub const RATE: f64 = 48_000.0;
@@ -59,6 +60,7 @@ macro_rules! contract_suite {
             a_loading_error_is_reported_in_the_engines_words,
             a_measurement_of_the_playing_block_reads_the_signal,
             a_measurement_of_a_stale_publication_is_refused_as_stale,
+            clipping_is_counted_and_its_peak_held_for_each_reader,
             another_version_is_refused_and_the_sound_goes_on,
             the_tuner_locks_the_note_played_and_plays_its_tone_over_the_chain,
         );
@@ -135,6 +137,39 @@ pub fn a_published_plan_plays_and_its_telemetry_is_read(bench: &dyn Bench) {
     assert_eq!(telemetry.sample_rate, RATE);
     assert_ne!(telemetry.rendered_blocks, 0);
     assert_eq!(telemetry.fault_count(), 0);
+}
+
+pub fn clipping_is_counted_and_its_peak_held_for_each_reader(bench: &dyn Bench) {
+    // A branch that plays elsewhere tells its levels a moment later.
+    let until = |reader: usize, what: &str, seen: &dyn Fn(&Levels) -> bool| {
+        let start = std::time::Instant::now();
+        let mut held = Levels::default();
+        loop {
+            if let Some(levels) = bench.contract().levels(LevelReader(reader)) {
+                held = held.then(&levels);
+                if seen(&held) {
+                    return held;
+                }
+            }
+            assert!(start.elapsed().as_secs() < 10, "{what}: {held:?}");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    render(bench, &Chain::empty()).unwrap();
+    let before = until(0, "the levels", &|l| l.input_peak > 0.19);
+    until(1, "the second reader's", &|l| l.input_peak > 0.19);
+    assert_eq!((before.input_clipped, before.output_clipped), (0, 0));
+    render(bench, &Chain::new(vec![gain(24.0)]).unwrap()).unwrap();
+    // 24 dB over the sine's 0.2.
+    let expected = 0.2 * 10f64.powf(24.0 / 20.0);
+    for reader in [0, 1] {
+        let loud = until(reader, "the output's clipping", &|l| {
+            l.output_clipped > 0 && l.output_peak > 0.95 * expected
+        });
+        assert!(loud.output_peak < 1.05 * expected, "{loud:?}");
+        assert!(loud.load_peak > 0.0 && loud.played_seconds > 0.0);
+        assert_eq!(loud.input_clipped, 0, "{loud:?}");
+    }
 }
 
 pub fn a_parameter_change_reaches_the_playing_plan_in_place(bench: &dyn Bench) {
@@ -266,8 +301,7 @@ pub fn a_measurement_of_a_stale_publication_is_refused_as_stale(bench: &dyn Benc
 pub fn another_version_is_refused_and_the_sound_goes_on(bench: &dyn Bench) {
     let before = render(bench, &Chain::new(vec![gain(-6.0)]).unwrap()).unwrap();
     let other = bench.version() + 1;
-    let refusal = bench.link_speaking(other).unwrap_err();
-    assert!(refusal.contains(&other.to_string()), "{refusal}");
+    assert!(bench.link_speaking(other).is_err());
     let after = bench.render(&sine(8192));
     let ratio = rms(&after[4096..]) / rms(&before[4096..]);
     assert!((ratio - 1.0).abs() < 0.01, "ratio {ratio}");

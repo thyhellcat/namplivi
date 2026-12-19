@@ -77,10 +77,10 @@ void attack() {
 void mixAndLevel() {
     std::cout<<"TEST the pedal's mix and level\n";
     const auto input=burst(0,.5);
-    const auto dry=through(pedal(10,0,0),input);
+    const auto dry=through(pedal(10,0,0),input),expected=centred(input);
     double difference=0;
     // The engine fades a new plan in over its first 5 ms.
-    for(size_t i=480;i<input.size();++i)difference=std::max(difference,double(std::abs(dry[i]-input[i])));
+    for(size_t i=480;i<input.size();++i)difference=std::max(difference,double(std::abs(dry[i]-expected[i])));
     std::cout<<"PEDAL mix 0: largest difference from the dry signal="<<difference<<"\n";
     check(difference<1e-6,"mix 0 is the dry signal");
     const double plain=peakDb(through(pedal(5),input),.3,.4),louder=peakDb(through(pedal(5,0,100,6),input),.3,.4);

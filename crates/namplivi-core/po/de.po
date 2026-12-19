@@ -256,9 +256,6 @@ msgstr "Diese Kopie von Namplivi sucht nicht nach Updates."
 msgid "The audio engine cannot run the tuner."
 msgstr "Die Audio-Engine kann das Stimmgerät nicht ausführen."
 
-msgid "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
-msgstr "Das Plugin dieses Tabs kann das Stimmgerät nicht ausführen: Installieren Sie Plugin und Anwendung in derselben Version."
-
 msgid "There is no preset for this type of block."
 msgstr "Für diesen Blocktyp gibt es keine Voreinstellung."
 
@@ -289,8 +286,22 @@ msgstr "Noise-Gate"
 msgid "Convolution"
 msgstr "Faltung"
 
-msgid "The Namplivi plugin (protocol {0}) cannot link to this application (protocol {1}): install the plugin and the application at the same version."
-msgstr "Das Namplivi-Plugin (Protokoll {0}) kann sich nicht mit dieser Anwendung (Protokoll {1}) verbinden: Installieren Sie Plugin und Anwendung in derselben Version."
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW changed this instance's chain; its tab now shows the new one."
+msgstr "{0}: Die DAW hat die Kette dieser Instanz geändert; ihr Tab zeigt jetzt die neue."
+
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW gave this instance a chain Namplivi cannot read; its tab still shows the previous one, and the next change in that tab will replace the DAW's chain."
+msgstr "{0}: Die DAW hat dieser Instanz eine Kette gegeben, die Namplivi nicht lesen kann; ihr Tab zeigt noch die vorherige, und die nächste Änderung in diesem Tab ersetzt die Kette der DAW."
+
+msgid "The DAW removed this block from the chain meanwhile: nothing was changed."
+msgstr "Die DAW hat diesen Block inzwischen aus der Kette entfernt: Nichts wurde geändert."
+
+msgid "This Namplivi application is older than the plugin. Update Namplivi."
+msgstr "Diese Namplivi-Anwendung ist älter als das Plugin. Aktualisieren Sie Namplivi."
+
+msgid "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."
+msgstr "Ihre Musiksoftware verwendet eine ältere Version des Namplivi-Plugins. Schließen Sie sie, damit das Plugin aktualisiert wird, und öffnen Sie sie dann wieder. Wenn diese Meldung erneut erscheint, lassen Sie Ihre Musiksoftware geschlossen und installieren Sie Namplivi neu."
 
 msgid "The instance keeps its previous chain."
 msgstr "Die Instanz behält ihre vorherige Kette."
@@ -401,6 +412,18 @@ msgstr "Feststelltaste"
 
 msgid "numeric keypad"
 msgstr "Ziffernblock"
+
+msgid "Clipping at the input, tab {0}"
+msgstr "Übersteuerung am Eingang, Tab {0}"
+
+msgid "Clipping at the output, tab {0}"
+msgstr "Übersteuerung am Ausgang, Tab {0}"
+
+msgid "Clipping announcements on."
+msgstr "Ansagen der Übersteuerungen eingeschaltet."
+
+msgid "Clipping announcements off."
+msgstr "Ansagen der Übersteuerungen ausgeschaltet."
 
 msgid "Settings…"
 msgstr "Einstellungen…"
@@ -610,6 +633,9 @@ msgstr "Bereit, eine Messung von der bereits geöffneten Engine anzufordern. Wä
 
 msgid "Engine stopped. Start audio with its usual commands before requesting a measurement. This window does not start it."
 msgstr "Engine beendet. Starten Sie Audio mit den üblichen Befehlen, bevor Sie eine Messung anfordern. Dieses Fenster startet es nicht."
+
+msgid "The DAW is not playing this instance. Start playback in the DAW, then choose Measure two seconds."
+msgstr "Die DAW spielt diese Instanz nicht ab. Starten Sie die Wiedergabe in der DAW und wählen Sie dann „Zwei Sekunden messen“."
 
 msgid "A load is in progress. Wait for it to finish, then choose Measure two seconds."
 msgstr "Ein Ladevorgang läuft. Warten Sie, bis er abgeschlossen ist, und wählen Sie dann „Zwei Sekunden messen“."
@@ -1865,6 +1891,9 @@ msgstr "&Protokoll"
 msgid "&Detailed journal"
 msgstr "&Detailliertes Protokoll"
 
+msgid "Announce cli&pping"
+msgstr "&Übersteuerungen ansagen"
+
 msgid "Open the &log folder"
 msgstr "Protokoll&ordner öffnen"
 
@@ -2110,6 +2139,9 @@ msgstr "Nach einem Befehl, einem Block, einer Einstellung des ausgewählten Bloc
 
 msgid "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were."
 msgstr "Das Protokoll dieser Sitzung in einem eigenen Fenster öffnen, auf seinem neuesten Ereignis. Eingabe öffnet ein Ereignis; Esc schließt das Fenster und kehrt dorthin zurück, wo Sie waren."
+
+msgid "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Off, the journal still keeps it."
+msgstr "Ansagen, wenn der Eingang oder der Ausgang des lokalen Tabs oder einer verbundenen Instanz übersteuert, mit dem Namen des Tabs, höchstens einmal alle fünf Sekunden. Ausgeschaltet behält das Protokoll es trotzdem."
 
 msgid "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors."
 msgstr "Auch die technischen Einträge in das Protokoll und in das Diagnoseprotokoll schreiben: Befehle, Ansagewarteschlange, verlorene Ansagen, Stimme und Austausch mit der Engine. Ausgeschaltet behalten beide nur, was Sie betrifft, und die Fehler."
@@ -4027,9 +4059,6 @@ msgstr "Kein Projekt geladen."
 msgid "Project: {0}."
 msgstr "Projekt: {0}."
 
-msgid "The Namplivi application (protocol {0}) cannot link to this plugin (protocol {1}): install the plugin and the application at the same version."
-msgstr "Die Namplivi-Anwendung (Protokoll {0}) kann sich nicht mit diesem Plugin (Protokoll {1}) verbinden: Installieren Sie Plugin und Anwendung in derselben Version."
-
 msgid "Application linked."
 msgstr "Anwendung verbunden."
 
@@ -4113,9 +4142,3 @@ msgstr "Datei des Plans ohne Fingerabdruck"
 
 msgid "a file of the plan is missing"
 msgstr "eine Datei des Plans fehlt"
-
-msgid "Cache folder inaccessible: {0}"
-msgstr "Cache-Ordner nicht zugänglich: {0}"
-
-msgid "Cannot write to the cache: {0}"
-msgstr "Schreiben in den Cache nicht möglich: {0}"

@@ -311,6 +311,12 @@ pub fn bring_to_front(handle: *mut c_void) {
     }
 }
 
+/// Whether another application is the active one.
+pub fn another_application_in_front() -> bool {
+    // SAFETY: AppKit's documented method on the application, on the UI thread.
+    unsafe { !send::<bool>(application(), c"isActive") }
+}
+
 /// Makes the window the key window of this application, as a click on it would: wxWidgets gives
 /// the focus back to the control it had.
 pub fn activate(handle: *mut c_void) {

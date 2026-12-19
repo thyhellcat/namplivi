@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NAM_CORE_VERSION = "0.6.1"
+NAM_CORE_VERSION = "0.7.0-a17870c"
 EXAMPLES = f"third_party/NeuralAmpModelerCore-{NAM_CORE_VERSION}/example_models"
 arguments = argparse.ArgumentParser()
 arguments.add_argument("root", nargs="?", type=Path, default=ROOT)

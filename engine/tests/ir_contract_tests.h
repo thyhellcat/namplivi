@@ -187,6 +187,8 @@ void stage() {
     // IR factory.
     class Scale final : public namplivi::ProcessingNode {
     public:
+        namplivi::Memory memory() const noexcept override {return namplivi::Memory::None;}
+        namplivi::Tail tail(const namplivi::NodeParameters&,const namplivi::TailQuery&) const noexcept override{return {};}
         uint64_t calls=0;
         bool process(const namplivi::ProcessBlock& b,const namplivi::NodeParameters&) noexcept override {
             ++calls;for(uint32_t c=0;c<b.channels;++c)for(uint32_t i=0;i<b.frames;++i)b.output[c][i]=b.input[c][i]*.5;return true;
@@ -217,9 +219,9 @@ void integration(const Json& manifest) {
     Handle e;ok(namplivi_offline(e.h,48000,128));auto nam=node(asset(manifest,"half-scale"));
     nam["impulseResponse"]={{"path","IR-absente.wav"},{"sha256",std::string(64,'a')},{"sampleRate",44100},{"channels",2},{"frames",88200},{"cabinet",false}};
     nam["parameters"]={{"nam.ir.enabled",0}};load(e.h,Json::array({nam}),1200);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"IR asset dormant without DSP is preserved without file I/O");
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"IR asset dormant without DSP is preserved without file I/O");
     nam["impulseResponse"]["sha256"]=std::string(64,'b');load(e.h,Json::array({nam}),1201);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"IR identity change without DSP keeps NAM audio");
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"IR identity change without DSP keeps NAM audio");
     check(parameterPoll(e.h).modelLoads==1,"IR asset change does not rebuild attached NAM");
     auto values=Json::array({Json{{"id","one"},{"parameters",{{"nam.ir.enabled",1}}}}});
     const auto sequence=parameterPoll(e.h).publishedSequence;
@@ -229,12 +231,12 @@ void integration(const Json& manifest) {
     check(namplivi_plan(e.h,text.data(),static_cast<uint32_t>(text.size()),1202)==NAMPLIVI_ERROR,"IR metadata rejected without DSP");
     bad=nam;bad["impulseResponse"]["frames"]=std::numeric_limits<uint64_t>::max();text=Json::array({bad}).dump();
     check(namplivi_plan(e.h,text.data(),static_cast<uint32_t>(text.size()),1202)==NAMPLIVI_ERROR,"IR frame metadata cannot wrap through unsigned conversion");
-    ok(namplivi_mute(e.h,0));near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"failed IR plan retains previous NAM plan");
+    ok(namplivi_mute(e.h,0));near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"failed IR plan retains previous NAM plan");
     check(parameterPoll(e.h).modelLoads==1 && poll(e.h).faults==0 && poll(e.h).rtAllocations==0,"IR contract retains NAM allocation guards");
     std::cout<<"PASS dormant IR identity, metadata and unavailable activation (factory absent)\n";
 }
 // A cabinet IR is played 18 dB below its file, whatever the file's rate: a unit impulse after the
-// half-scale model turns a steady 0.2 into 0.1 without the IR and 0.1*10^(-18/20) with it. Each file
+// half-scale model turns a 3 kHz sine of 0.2 into 0.1 without the IR and 0.1*10^(-18/20) with it. Each file
 // is cut right after its tap; at 44.1 kHz the conversion to 48 kHz keeps the tap's whole kernel.
 void cabinetLevel(const Json& manifest) {
     if(!(namplivi_features()&NAMPLIVI_FEATURE_NAM_IR))return;
@@ -243,14 +245,21 @@ void cabinetLevel(const Json& manifest) {
     std::ifstream source(root/"fixtures/levels/cabinet/manifest.json");check(bool(source),"cabinet level fixture manifest");
     const auto fixtures=Json::parse(source);
     const double attenuated=.1*0.12589254117941673; // 10^(-18/20)
+    std::vector<float> tone(48000);
+    for(size_t i=0;i<tone.size();++i)tone[i]=static_cast<float>(.2*std::sin(2*3.14159265358979323846*double(i%16)/16));
+    // The sine's amplitude over the last 100 ms, whole periods.
+    const auto amplitude=[](const std::vector<float>& heard) {
+        double energy=0;for(size_t i=heard.size()-4800;i<heard.size();++i)energy+=double(heard[i])*heard[i];
+        return std::sqrt(2*energy/4800);
+    };
     Handle e;ok(namplivi_offline(e.h,48000,128));uint64_t revision=1300;
     for(const char* name:{"delta-48000","delta-44100"}) {
         auto ir=fixtures.at(name);ir["path"]=utf8(root/fromUtf8(ir["path"].get<std::string>()));
         auto nam=node(asset(manifest,"half-scale"));nam["impulseResponse"]=ir;
         nam["parameters"]={{"nam.ir.enabled",0}};load(e.h,Json::array({nam}),++revision);ok(namplivi_mute(e.h,0));
-        const double dry=render(e.h,std::vector<float>(8192,.2f)).back();
+        const double dry=amplitude(render(e.h,tone));
         nam["parameters"]={{"nam.ir.enabled",1}};load(e.h,Json::array({nam}),++revision);ok(namplivi_mute(e.h,0));
-        const double wet=render(e.h,std::vector<float>(8192,.2f)).back();
+        const double wet=amplitude(render(e.h,tone));
         const double gapDb=20*std::log10(wet/dry);
         std::cout<<"CABINET "<<name<<" dry="<<dry<<" wet="<<wet<<" gap="<<gapDb<<" dB\n";
         check(std::abs(dry-.1)<1e-6,"the half-scale model without its IR");

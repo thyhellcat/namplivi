@@ -40,19 +40,19 @@
     "sha256": "7671132acde944c375eb665dd7680fe3c50899b6e351302c2bba3e2e0604005a"
   },
   "wavenet": {
-    "path": "third_party/NeuralAmpModelerCore-0.6.1/example_models/wavenet.nam",
+    "path": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/wavenet.nam",
     "sha256": "66bda2b379289eff079c0755588bc9a92760654d9cc9af1b97cf30d0e92b167d"
   },
   "my_model": {
-    "path": "third_party/NeuralAmpModelerCore-0.6.1/example_models/my_model.nam",
+    "path": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/my_model.nam",
     "sha256": "ceb53469a19ce278e2235da982ae676cb8d5451a8de22a7ecc7a2617d07224d1"
   },
   "slimmable_wavenet": {
-    "path": "third_party/NeuralAmpModelerCore-0.6.1/example_models/slimmable_wavenet.nam",
+    "path": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/slimmable_wavenet.nam",
     "sha256": "735c1a86e18140b7cfe90c08427ca6a85f62c32d34cc4048997933652aa774b4"
   },
   "A2": {
-    "path": "third_party/NeuralAmpModelerCore-0.6.1/example_models/A2.nam",
+    "path": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/A2.nam",
     "sha256": "2d2d744516dc0197737a2c5001010429692d4cb20d72b08264781de626fcf4ca"
   },
   "container": {
@@ -73,13 +73,13 @@
     "path": "fixtures/models/truncated-lstm.nam",
     "sha256": "22c90fa83a60c706648ccebaebc124d77c340e2ff94eeec3f9eac706d59b1fed",
     "rejection": "Number of NAM weights incompatible",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/lstm.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/lstm.nam"
   },
   "truncated-wavenet": {
     "path": "fixtures/models/truncated-wavenet.nam",
     "sha256": "61f8a24b5b721ebc6fbb48406ab139c2ac5d6035dbb34fd27d4f88d84765361b",
     "rejection": "Number of NAM weights incompatible",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/wavenet.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/wavenet.nam"
   },
   "invalid-linear-receptive_field-0": {
     "path": "fixtures/models/invalid-linear-receptive_field-0.nam",
@@ -105,25 +105,25 @@
     "path": "fixtures/models/invalid-lstm-hidden_size-0.nam",
     "sha256": "46b9357da5e9368215bdcc6c6d385a05a034b6b6840f679a7f191a91e86f8d61",
     "rejection": "NAM dimension out of range",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/lstm.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/lstm.nam"
   },
   "invalid-lstm-hidden_size--1": {
     "path": "fixtures/models/invalid-lstm-hidden_size--1.nam",
     "sha256": "10c22e5091ebcb4682d063c1e02ba27e3039c788977b6a2c2a6433a7fad0c22f",
     "rejection": "NAM dimension out of range",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/lstm.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/lstm.nam"
   },
   "invalid-lstm-num_layers-0": {
     "path": "fixtures/models/invalid-lstm-num_layers-0.nam",
     "sha256": "364630fc28164029652dc98bdc8cde52985ddc568549088b08fc1dfc3bb73aba",
     "rejection": "NAM dimension out of range",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/lstm.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/lstm.nam"
   },
   "invalid-lstm-num_layers--1": {
     "path": "fixtures/models/invalid-lstm-num_layers--1.nam",
     "sha256": "d6ac7e300a112dcc40e373491555f196a8fb299d0bfe9255a0c2f6d95cfb1175",
     "rejection": "NAM dimension out of range",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/lstm.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/lstm.nam"
   },
   "invalid-convnet-channels-0": {
     "path": "fixtures/models/invalid-convnet-channels-0.nam",
@@ -149,13 +149,13 @@
     "path": "fixtures/models/empty-dilations-wavenet.nam",
     "sha256": "626277d9cfc696485898681d9e489bd9d4f007cd4a982f6d86e5e4c8d4c8bfa2",
     "rejection": "NAM configuration array empty",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/wavenet.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/wavenet.nam"
   },
   "empty-prelu-wavenet": {
     "path": "fixtures/models/empty-prelu-wavenet.nam",
     "sha256": "472adc45fdd52a001015044259741bc68ca1fed3fd3175d9a01db382621bcf0d",
     "rejection": "NAM configuration array empty",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/wavenet.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/wavenet.nam"
   },
   "invalid-convnet-groups-zero": {
     "path": "fixtures/models/invalid-convnet-groups-zero.nam",
@@ -166,18 +166,18 @@
     "path": "fixtures/models/invalid-wavenet-groups-zero.nam",
     "sha256": "bceefe604be523f1334428ef6bbb5d45c88fa591312e81f0467576a1ee526c89",
     "rejection": "Invalid NAM dimensions or groups",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/wavenet.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/wavenet.nam"
   },
   "invalid-wavenet-channels-0": {
     "path": "fixtures/models/invalid-wavenet-channels-0.nam",
     "sha256": "cea665fca1aee9d7168406cb66885971d832a0a303005b1aa69ded3183e151a7",
     "rejection": "WaveNet channels out of range",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/wavenet.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/wavenet.nam"
   },
   "invalid-wavenet-channels--1": {
     "path": "fixtures/models/invalid-wavenet-channels--1.nam",
     "sha256": "9f0b75b831dd693ea12e344ec118c2e6afd74455213cc550cc7f15f243515d96",
     "rejection": "WaveNet channels out of range",
-    "origin": "third_party/NeuralAmpModelerCore-0.6.1/example_models/wavenet.nam"
+    "origin": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/wavenet.nam"
   }
 }

@@ -48,6 +48,12 @@ public:
         right=SmoothedGain(gain*coefficient(p,true),spec.sampleRate);
         delay=SmoothedGain(p[LaneDelayMs]*spec.sampleRate/1000+p[LaneCompensationFrames],spec.sampleRate);
     }
+    Memory memory() const noexcept override {return Memory::Delays;}
+    Tail tail(const NodeParameters& p,const TailQuery&) const noexcept override {
+        const double level=std::max(std::abs(coefficient(p,false)),std::abs(coefficient(p,true)));
+        if(level==0)return {0,TailMuted};
+        return {p[LaneDelayMs]/1000+p[LaneCompensationFrames]/spec.sampleRate,p[LaneGainDb]+tailDecibels(level)};
+    }
     bool process(const ProcessBlock& block,const NodeParameters& p) noexcept override {
         if(block.channels!=2 || block.frames>spec.maxBlockFrames || !block.input || !block.output
             || !block.input[0] || !block.input[1] || !block.output[0] || !block.output[1] || !valid(p,spec.sampleRate))return false;

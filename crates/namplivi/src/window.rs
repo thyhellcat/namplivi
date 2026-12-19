@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use namplivi_core::about;
 use namplivi_core::announcements::{
-    Announcement, AnnouncementPolicy, CheckToggle, Event, EventKey, Priority, QuietKey, SpeechGate,
-    Verbosity, check_state_said, due,
+    Announcement, AnnouncementPolicy, CheckToggle, Event, EventKey, Front, Priority, QuietKey,
+    SpeechGate, Verbosity, check_state_said, due,
 };
 use namplivi_core::audio::{
     AudioConfiguration, ChordEffect, Outcome, Registration, Request, Say, State, Transport, Work,
@@ -84,16 +84,18 @@ mod presets;
 mod preview;
 mod projects;
 mod remote_commands;
+mod sound;
 mod tabs;
 pub mod tone3000;
 mod tuner;
 mod updates;
 
 pub(crate) use help::TextHelp;
+use preview::BrowsedBlock;
 use tabs::TabbedSession;
 
 const PULSE_MS: i32 = 50;
-/// How often the engine's counters are read while the device is open.
+/// How often the counters of the engines that play are read, the local one's and the instances'.
 const TELEMETRY_MS: u64 = 250;
 /// How often the meter's report is read while a measurement collects.
 const METER_POLL_MS: u64 = 150;
@@ -168,6 +170,8 @@ pub struct MainWindow {
     /// The device list asked for by F4, until it arrives and the dialog opens.
     devices: RefCell<Option<Receiver<Result<Devices, String>>>>,
     last_telemetry: Cell<u64>,
+    /// What each tab's sound did, the local one `None`, while its engine is read.
+    sounds: RefCell<HashMap<Option<InstanceId>, sound::TabSound>>,
     /// Device arrivals Windows announced, as last counted.
     arrivals: Cell<u64>,
     /// Why the last try at opening the device lost failed.
@@ -206,6 +210,8 @@ pub struct MainWindow {
     remotes: RefCell<HashMap<InstanceId, RemoteWorker>>,
     /// What the linked instances send unasked, and the end their links send it through.
     remote_events: Receiver<RemoteEvent>,
+    /// Those that wait for the end of a dialog.
+    held_events: RefCell<std::collections::VecDeque<RemoteEvent>>,
     remote_sender: std::sync::mpsc::Sender<RemoteEvent>,
     /// The window itself, for the handlers of a page added later.
     me: RefCell<Weak<MainWindow>>,
@@ -237,6 +243,11 @@ trait SettingsView {
     fn focus_setting(&self, address: ParameterAddress);
     /// Gives the focus to the setting last used on the selection: `false` when it has none.
     fn focus_settings(&self) -> bool;
+    /// The window is no longer the active one.
+    fn window_left(&self);
+    /// The window is active again: whether the setting that had the focus as it was left can no
+    /// longer take it, an instance's chain having changed meanwhile.
+    fn left_setting_gone(&self) -> bool;
 }
 
 impl SettingsView for ParameterPane {
@@ -257,6 +268,14 @@ impl SettingsView for ParameterPane {
     fn focus_settings(&self) -> bool {
         self.focus_current()
     }
+
+    fn window_left(&self) {
+        ParameterPane::window_left(self);
+    }
+
+    fn left_setting_gone(&self) -> bool {
+        self.left_row_gone()
+    }
 }
 
 impl SettingsView for CompactRow {
@@ -274,6 +293,14 @@ impl SettingsView for CompactRow {
 
     fn focus_settings(&self) -> bool {
         self.focus_current()
+    }
+
+    fn window_left(&self) {
+        CompactRow::window_left(self);
+    }
+
+    fn left_setting_gone(&self) -> bool {
+        CompactRow::left_setting_gone(self)
     }
 }
 
@@ -400,6 +427,9 @@ impl crate::relabel::Relabel for Page {
 struct MeterView {
     window: Rc<MeterWindow>,
     meter: Meter,
+    /// The instance the request was made to, `None` for the local engine: its report and its
+    /// cancellation are that engine's, whichever tab is in front since.
+    instance: Option<InstanceId>,
     origin: Origin,
     last_poll: u64,
 }
@@ -465,6 +495,7 @@ impl MainWindow {
             verbosity,
             startup.detailed,
             compact,
+            namplivi_core::clipping::announced(&startup.settings),
         ));
 
         let panel = Panel::builder(&frame).build();
@@ -579,6 +610,7 @@ impl MainWindow {
             worker: RefCell::new(None),
             devices: RefCell::new(None),
             last_telemetry: Cell::new(0),
+            sounds: RefCell::new(HashMap::new()),
             arrivals: Cell::new(0),
             try_error: RefCell::new(String::new()),
             consents: RefCell::new(startup.consents),
@@ -596,6 +628,7 @@ impl MainWindow {
             listener: RefCell::new(listener),
             remotes: RefCell::new(HashMap::new()),
             remote_events,
+            held_events: RefCell::default(),
             remote_sender,
             me: RefCell::new(Weak::new()),
         });
@@ -664,11 +697,18 @@ impl MainWindow {
             w.refresh_menu();
         });
         let w = window.clone();
-        // Not consumed: wxWidgets puts the focus back on the control the user left.
+        // Not consumed: wxWidgets puts the focus back on the control the user left. Gone, it would
+        // give it to the window's first one.
         frame.on_activate(move |event| {
             if let WindowEventData::Activate(data) = &event {
                 w.active.set(data.is_active());
                 w.gate.borrow_mut().focus_changed(w.now());
+                if !data.is_active() {
+                    w.page().settings().window_left();
+                } else if w.page().settings().left_setting_gone() {
+                    w.page().chain.tree.set_focus();
+                    event.skip(false);
+                }
             }
         });
         let w = window.clone();
@@ -996,6 +1036,7 @@ impl MainWindow {
             CommandId::OpenPresetsFolder => self.open_presets_folder(),
             CommandId::OpenNamMeter => self.open_meter(),
             CommandId::CompactSettings => self.switch_compact_settings(),
+            CommandId::AnnounceClipping => self.switch_clipping_announcements(),
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => self.pan(id),
             CommandId::AudioStatus => self.show_audio_status(),
             CommandId::EmergencyMute => self.emergency_key(),
@@ -1250,11 +1291,16 @@ impl MainWindow {
     /// loaded engine, `None` before it is loaded. Everything but the local audio driver goes
     /// through it.
     fn connection(&self) -> Option<Arc<dyn Contract>> {
-        if let Some(instance) = self.current_instance() {
+        self.connection_of(self.current_instance().as_ref())
+    }
+
+    /// The engine contract of `instance`, or of the local tab for `None`.
+    fn connection_of(&self, instance: Option<&InstanceId>) -> Option<Arc<dyn Contract>> {
+        if let Some(instance) = instance {
             return self
                 .remotes
                 .borrow()
-                .get(&instance)
+                .get(instance)
                 .map(|worker| worker.remote().clone() as Arc<dyn Contract>);
         }
         self.engine
@@ -1419,19 +1465,9 @@ impl MainWindow {
             self.transport.borrow().state(),
             State::Running | State::Muted
         );
-        if open && now.saturating_sub(self.last_telemetry.get()) >= TELEMETRY_MS {
+        if now.saturating_sub(self.last_telemetry.get()) >= TELEMETRY_MS {
             self.last_telemetry.set(now);
-            let telemetry = self.connection().and_then(|c| c.poll());
-            if let Some(telemetry) = telemetry {
-                let outcome = self
-                    .transport
-                    .borrow_mut()
-                    .telemetry(telemetry.fault_count());
-                if outcome != Outcome::default() {
-                    app_log::write(LogKind::Event, &format!("audio {telemetry:?}"));
-                }
-                self.follow(outcome);
-            }
+            self.read_sounds(open, now);
         }
     }
 
@@ -1526,13 +1562,18 @@ impl MainWindow {
             CommandId::MoveLeft => self.session.borrow_mut().move_left(),
             CommandId::MoveRight => self.session.borrow_mut().move_right(),
             CommandId::Rename => {
-                // The dialog checks against the chain as it is when it opens.
-                let session = self.session.borrow().clone();
+                let selected = self.session.borrow().selection();
+                let opened = self.session.borrow().clone();
+                // Against the chain as it is then: an instance's host may change it meanwhile.
                 self.ask_name(&t("Rename block"), &before, move |name| {
-                    session.check_rename(name)
+                    crate::with_window(|w| w.session.borrow().check_rename(name))
+                        .unwrap_or_else(|| opened.check_rename(name))
+                })
+                .is_some_and(|name| {
+                    !selected.is_some_and(|id| self.block_gone(id))
+                        && self.session.borrow_mut().rename(&name) == Ok(true)
                 })
             }
-            .is_some_and(|name| self.session.borrow_mut().rename(&name) == Ok(true)),
             CommandId::Bypass => self.session.borrow_mut().toggle_bypass(),
             CommandId::MoveUp => self.session.borrow_mut().move_up(),
             CommandId::MoveDown => self.session.borrow_mut().move_down(),
@@ -1618,16 +1659,17 @@ impl MainWindow {
         if let Some(instance) = self.current_instance() {
             // A remote tab's instance hears every change at once: the host holds the sound.
             let chain = self.session.borrow().heard().into_owned();
+            let own = self.session.borrow().chain().clone();
             let mode = self.session.borrow().input_mode();
             if let Some(worker) = self.remotes.borrow().get(&instance) {
                 // Another input mode is another plan for the instance's engine.
                 if worker.remote().input_mode() != mode {
                     worker.remote().set_input_mode(mode);
-                    worker.publish(chain);
+                    worker.publish(chain, &own);
                 } else if now.structure != plan.structure {
-                    worker.publish(chain);
+                    worker.publish(chain, &own);
                 } else if now.parameters != plan.parameters {
-                    worker.update_parameters(chain);
+                    worker.update_parameters(chain, &own);
                 }
             }
             self.say_uncorrected();
@@ -1658,7 +1700,7 @@ impl MainWindow {
         let Some(id) = selected else {
             return;
         };
-        let (chosen, tab) = self.browse(FileKind::Model, id, None);
+        let (chosen, tab) = self.browse(FileKind::Model, BrowsedBlock::InChain(id));
         // Chosen while the trial still plays: the model heard is the one set, and the chain
         // loads again only where the project's differs from what was heard.
         if let Some(Facts::Model(info)) = chosen {
@@ -1668,37 +1710,29 @@ impl MainWindow {
         self.page().chain.tree.set_focus();
     }
 
-    /// The browser of `kind` for `block`, heard on the tab in front, the block in `placed` when
-    /// it is not yet in the project, its list on the block's own file when the folder read lists
-    /// it. Its folder read and its boxes are remembered. The file
+    /// The browser of `kind` for `target`, heard on the tab in front, its list on the block's own
+    /// file when the folder read lists it. Its folder read and its boxes are remembered. The file
     /// chosen, if any, and the tab whose preview the caller ends.
-    fn browse(
-        &self,
-        kind: FileKind,
-        block: namplivi_core::chain::NodeId,
-        placed: Option<Chain>,
-    ) -> (Option<Facts>, Option<InstanceId>) {
+    fn browse(&self, kind: FileKind, target: BrowsedBlock) -> (Option<Facts>, Option<InstanceId>) {
         let folder_kind = kind.description().folder_kind;
         // The browser reads a folder and its subfolders: starting in the folder of the block's
         // file would narrow the next read to that subfolder.
         let initial = self.start_folder(folder_kind, None);
-        let block_file = self
-            .session
-            .borrow()
-            .chain()
-            .node(block)
-            .and_then(|node| match kind {
-                FileKind::Model => node.model.as_ref().map(|m| PathBuf::from(&m.path)),
-                FileKind::ImpulseResponse => node
-                    .impulse_response
-                    .as_ref()
-                    .map(|r| PathBuf::from(&r.path)),
-            });
+        let block = match &target {
+            BrowsedBlock::InChain(id) => self.session.borrow().chain().node(*id).cloned(),
+            BrowsedBlock::BeingAdded(_) => None,
+        };
+        let block_file = block.and_then(|node| match kind {
+            FileKind::Model => node.model.as_ref().map(|m| PathBuf::from(&m.path)),
+            FileKind::ImpulseResponse => node
+                .impulse_response
+                .as_ref()
+                .map(|r| PathBuf::from(&r.path)),
+        });
         let tab = self.current_instance();
         let previewer = Rc::new(preview::WindowPreview {
             tab: tab.clone(),
-            block,
-            placed,
+            target,
             kind,
         });
         let choices = Choices::from_settings(&self.settings.borrow());
@@ -1725,6 +1759,20 @@ impl MainWindow {
         (chosen.file, tab)
     }
 
+    /// Whether the block `id` a dialog was opened for went from the chain meanwhile, which is said:
+    /// what the dialog chose is for no other. The host of an instance may do it, by an undo.
+    pub(super) fn block_gone(&self, id: namplivi_core::chain::NodeId) -> bool {
+        let gone = self.session.borrow().chain().node(id).is_none();
+        if gone {
+            self.announce(
+                Announcement::BlockGone,
+                &channel::block_gone_text(),
+                Priority::Ordinary,
+            );
+        }
+        gone
+    }
+
     fn admit_model(&self, id: namplivi_core::chain::NodeId, info: ModelInfo) {
         let mut admission = info.admit(&self.consents.borrow());
         if let Admission::NeedsConsent { chain_rate } = admission {
@@ -1735,6 +1783,9 @@ impl MainWindow {
         }
         match admission {
             Admission::Admitted(asset) => {
+                if self.block_gone(id) {
+                    return;
+                }
                 let plan = engine::snapshot(&self.session.borrow().heard());
                 let file = std::path::Path::new(&asset.path)
                     .file_name()
@@ -1824,7 +1875,7 @@ impl MainWindow {
         let Some(id) = self.session.borrow().selected().map(|n| n.id) else {
             return;
         };
-        let (chosen, tab) = self.browse(FileKind::ImpulseResponse, id, None);
+        let (chosen, tab) = self.browse(FileKind::ImpulseResponse, BrowsedBlock::InChain(id));
         // Chosen while the trial still plays: the response heard is the one set.
         if let Some(Facts::Response(asset)) = chosen {
             app_log::write(
@@ -1833,10 +1884,11 @@ impl MainWindow {
             );
             let plan = engine::snapshot(&self.session.borrow().heard());
             let text = impulse::chosen_text(&asset);
-            if self
-                .session
-                .borrow_mut()
-                .set_impulse_response(id, Some(asset))
+            if !self.block_gone(id)
+                && self
+                    .session
+                    .borrow_mut()
+                    .set_impulse_response(id, Some(asset))
             {
                 self.show_chain();
                 self.announce(
@@ -1883,24 +1935,20 @@ impl MainWindow {
             frames: 1,
             cabinet: true,
         };
-        let mut placed = self.session.borrow().clone();
         let proposed = proposed_name(Processor::Convolution);
-        if !add(
-            &mut placed,
-            Processor::Convolution,
-            &proposed,
-            Some(placeholder),
-        ) {
-            return false;
-        }
-        let Some(block) = placed.selection() else {
+        let placed = proposed.clone();
+        let added = preview::Added::new(&self.session.borrow(), move |session| {
+            add(
+                session,
+                Processor::Convolution,
+                &placed,
+                Some(placeholder.clone()),
+            )
+        });
+        let Some(added) = added else {
             return false;
         };
-        let (chosen, tab) = self.browse(
-            FileKind::ImpulseResponse,
-            block,
-            Some(placed.chain().clone()),
-        );
+        let (chosen, tab) = self.browse(FileKind::ImpulseResponse, BrowsedBlock::BeingAdded(added));
         let added = match chosen {
             Some(Facts::Response(asset)) => {
                 app_log::write(
@@ -2383,6 +2431,10 @@ impl MainWindow {
             menu_id(&self.registry, CommandId::CompactSettings),
             self.compact.get(),
         );
+        bar.check_item(
+            menu_id(&self.registry, CommandId::AnnounceClipping),
+            namplivi_core::clipping::announced(&self.settings.borrow()),
+        );
     }
 
     /// Ctrl+J: the Journal's window, on its newest event, the one most likely missed; the one
@@ -2657,7 +2709,7 @@ impl MainWindow {
                 back();
             }
             Target::Block(id) => {
-                if self.session.borrow_mut().select(Some(id)) {
+                if !self.block_gone(id) && self.session.borrow_mut().select(Some(id)) {
                     self.show_chain();
                     self.page().chain.tree.set_focus();
                 }
@@ -2717,13 +2769,15 @@ impl MainWindow {
     /// Something the application says: the result of a command, a failure, an audio event. The
     /// log records its entry into the queue, then its delivery, as it was worded then, or its drop.
     fn announce(&self, announcement: Announcement, text: &str, priority: Priority) {
+        self.publish(Event::spoken(announcement, text, priority));
+    }
+
+    fn publish(&self, event: Event) {
         self.take_written();
-        app_log::event(text);
-        self.policy.borrow_mut().publish(
-            Event::spoken(announcement, text, priority),
-            self.now(),
-            app_log::local_now(),
-        );
+        app_log::event(&event.text);
+        self.policy
+            .borrow_mut()
+            .publish(event, self.now(), app_log::local_now());
         self.write_traces();
     }
 
@@ -2794,17 +2848,30 @@ impl MainWindow {
             QuietKey::Ctrl => WXK_CONTROL,
             QuietKey::MacControl => WXK_RAW_CONTROL,
         });
-        // The meter's and the Journal's windows leave the main one usable: what is said is heard
-        // from them too.
-        let available = (self.active.get() || self.meter_active.get() || self.journal_active.get())
-            && !self.menu_open.get()
-            && self.modal_depth.get() == 0;
+        let waits_its_turn = self
+            .voice
+            .borrow()
+            .as_ref()
+            .is_some_and(Voice::waits_its_turn_in_background);
         // One utterance per pulse, whichever the voice.
         let gate_open = self.gate.borrow_mut().can_dispatch(now, control_down);
-        let Some(lowest) = due(available, gate_open) else {
+        let Some(lowest) = due(self.front(), waits_its_turn, gate_open) else {
             return;
         };
         self.hand_over(lowest, now);
+    }
+
+    fn front(&self) -> Front {
+        // The meter's and the Journal's windows leave the main one usable: what is said is heard
+        // from them too.
+        let usable = self.active.get() || self.meter_active.get() || self.journal_active.get();
+        if usable && !self.menu_open.get() && self.modal_depth.get() == 0 {
+            Front::Window
+        } else if platform::another_application_in_front() {
+            Front::OtherApplication
+        } else {
+            Front::MenuOrDialog
+        }
     }
 
     /// Hands the next utterance of priority `lowest` or above to the voice, and writes its
@@ -2821,12 +2888,13 @@ impl MainWindow {
         let Some(message) = message else {
             return;
         };
-        let urgent = message.priority == Priority::Urgent;
         // The voice that said it, or why none did.
         let said = match self.voice.borrow_mut().as_mut() {
             Some(voice) => {
                 let name = voice.name().unwrap_or_default();
-                voice.say(&message.text, urgent).map(|()| name)
+                voice
+                    .say(&message.text, message.priority.interrupts())
+                    .map(|()| name)
             }
             None => Err("no speech channel".into()),
         };
@@ -2922,6 +2990,7 @@ fn menu_bar(
     verbosity: Verbosity,
     detailed: bool,
     compact: bool,
+    clipping: bool,
 ) -> MenuBar {
     let mut bar = MenuBar::builder();
     for menu in MenuId::ALL {
@@ -2937,6 +3006,7 @@ fn menu_bar(
     bar.check_item(menu_id(registry, level), true);
     bar.check_item(menu_id(registry, CommandId::DetailedJournal), detailed);
     bar.check_item(menu_id(registry, CommandId::CompactSettings), compact);
+    bar.check_item(menu_id(registry, CommandId::AnnounceClipping), clipping);
     bar
 }
 

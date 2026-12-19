@@ -1,0 +1,10 @@
+The sound of the two sizes of A2.nam, one of NAM Core's example models, on which the engine's
+tests check that A2 models keep their sound, whatever calculation plays them.
+
+a2-lite.wav, a2-full.wav: the engine's output, 48 kHz, 24 bits, for seconds 8 and 9 of
+engine/reference/guitar-di.wav played from silence at its block of 256, the model Raw, computed by
+the generic WaveNet calculation of NAM Core 0.6.1. Redoing them takes an engine built without
+NAM_ENABLE_A2_FAST, whose A2 models go through that calculation.
+
+NAM Core and its example models are published under the MIT licence, whose text is in
+THIRD-PARTY-LICENSES.txt under "NAM Core".

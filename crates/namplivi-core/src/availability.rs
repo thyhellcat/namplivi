@@ -4,6 +4,7 @@
 
 use crate::announcements::Announcement;
 use crate::chain::{NodeKind, Processor};
+use crate::channel::older_plugin_text;
 use crate::commands::CommandId;
 use crate::features::Features;
 use crate::tabs::{TabError, TabKind, Tabs, held_by_the_daw, remote_refusal_text};
@@ -83,9 +84,9 @@ impl Hindrance {
             }
             Hindrance::Update(_) => Some(t("This copy of Namplivi does not look for updates.")),
             Hindrance::NoTuner => Some(t("The audio engine cannot run the tuner.")),
-            Hindrance::NoRemoteTuner => Some(t(
-                "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version.",
-            )),
+            // The instance speaks the application's protocol but lacks the tuner this application
+            // has: its plugin is the older of the two.
+            Hindrance::NoRemoteTuner => Some(older_plugin_text()),
             Hindrance::NoPresetOfType => Some(t("There is no preset for this type of block.")),
             Hindrance::NoPreset => Some(t("There is no preset to add.")),
             Hindrance::Chain | Hindrance::Feature => None,
@@ -622,7 +623,7 @@ mod tests {
             assert_eq!(
                 Hindrance::NoRemoteTuner.refusal().as_deref(),
                 Some(
-                    "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
+                    "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."
                 )
             );
         });

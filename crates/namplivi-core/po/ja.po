@@ -256,9 +256,6 @@ msgstr "この Namplivi は更新を確認しません。"
 msgid "The audio engine cannot run the tuner."
 msgstr "オーディオエンジンはチューナーを実行できません。"
 
-msgid "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
-msgstr "このタブのプラグインはチューナーを実行できません。プラグインとアプリを同じバージョンでインストールしてください。"
-
 msgid "There is no preset for this type of block."
 msgstr "この種類のブロックのプリセットはありません。"
 
@@ -289,8 +286,22 @@ msgstr "ノイズゲート"
 msgid "Convolution"
 msgstr "畳み込み"
 
-msgid "The Namplivi plugin (protocol {0}) cannot link to this application (protocol {1}): install the plugin and the application at the same version."
-msgstr "Namplivi プラグイン（プロトコル {0}）はこのアプリ（プロトコル {1}）に接続できません。プラグインとアプリを同じバージョンでインストールしてください。"
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW changed this instance's chain; its tab now shows the new one."
+msgstr "{0}: DAW がこのインスタンスのチェーンを変更しました。タブには新しいチェーンが表示されています。"
+
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW gave this instance a chain Namplivi cannot read; its tab still shows the previous one, and the next change in that tab will replace the DAW's chain."
+msgstr "{0}: DAW がこのインスタンスに、Namplivi が読み込めないチェーンを渡しました。タブには前のチェーンがまだ表示されており、そのタブで次に変更すると DAW のチェーンが置き換えられます。"
+
+msgid "The DAW removed this block from the chain meanwhile: nothing was changed."
+msgstr "その間に DAW がこのブロックをチェーンから取り除きました。何も変更されていません。"
+
+msgid "This Namplivi application is older than the plugin. Update Namplivi."
+msgstr "この Namplivi アプリはプラグインより古いバージョンです。Namplivi を更新してください。"
+
+msgid "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."
+msgstr "お使いの音楽ソフトは、古いバージョンの Namplivi プラグインを使用しています。プラグインが更新されるように音楽ソフトを終了してから、もう一度開いてください。このメッセージが再び表示される場合は、音楽ソフトを終了したまま Namplivi を再インストールしてください。"
 
 msgid "The instance keeps its previous chain."
 msgstr "インスタンスは前のチェーンを保持します。"
@@ -401,6 +412,18 @@ msgstr "Caps Lock"
 
 msgid "numeric keypad"
 msgstr "テンキー"
+
+msgid "Clipping at the input, tab {0}"
+msgstr "入力でクリップ、タブ {0}"
+
+msgid "Clipping at the output, tab {0}"
+msgstr "出力でクリップ、タブ {0}"
+
+msgid "Clipping announcements on."
+msgstr "クリップのアナウンスをオンにしました。"
+
+msgid "Clipping announcements off."
+msgstr "クリップのアナウンスをオフにしました。"
 
 msgid "Settings…"
 msgstr "設定…"
@@ -610,6 +633,9 @@ msgstr "既に開いているエンジンに測定を要求できます。「2 �
 
 msgid "Engine stopped. Start audio with its usual commands before requesting a measurement. This window does not start it."
 msgstr "エンジンは停止しています。測定を要求する前に、通常のコマンドでオーディオを開始してください。このウィンドウからは開始しません。"
+
+msgid "The DAW is not playing this instance. Start playback in the DAW, then choose Measure two seconds."
+msgstr "DAW はこのインスタンスを再生していません。DAW で再生を開始してから「2 秒間測定」を選んでください。"
 
 msgid "A load is in progress. Wait for it to finish, then choose Measure two seconds."
 msgstr "読み込み中です。完了を待ってから「2 秒間測定」を選んでください。"
@@ -1865,6 +1891,9 @@ msgstr "ジャーナル(&J)"
 msgid "&Detailed journal"
 msgstr "詳細ジャーナル(&D)"
 
+msgid "Announce cli&pping"
+msgstr "クリップをアナウンス(&P)"
+
 msgid "Open the &log folder"
 msgstr "ログのフォルダーを開く(&L)"
 
@@ -2110,6 +2139,9 @@ msgstr "コマンド、ブロック、選択したブロックの設定、また
 
 msgid "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were."
 msgstr "このセッションのジャーナルを専用のウィンドウで、最新のイベントの位置で開きます。Enter キーでイベントを開き、Esc キーでウィンドウを閉じて元の場所に戻ります。"
+
+msgid "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Off, the journal still keeps it."
+msgstr "ローカルタブまたはリンクされたインスタンスの入力や出力がクリップしたことを、タブの名前とともに最大で 5 秒に 1 回アナウンスします。オフにしても、ジャーナルには残ります。"
 
 msgid "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors."
 msgstr "技術的な項目もジャーナルと診断ログに書き込みます：コマンド、アナウンスのキュー、失われたアナウンス、音声、エンジンとのやり取り。オフのときは、どちらもあなたに関係する内容とエラーだけを残します。"
@@ -4027,9 +4059,6 @@ msgstr "プロジェクトは読み込まれていません。"
 msgid "Project: {0}."
 msgstr "プロジェクト：{0}。"
 
-msgid "The Namplivi application (protocol {0}) cannot link to this plugin (protocol {1}): install the plugin and the application at the same version."
-msgstr "Namplivi アプリ（プロトコル {0}）はこのプラグイン（プロトコル {1}）に接続できません。プラグインとアプリを同じバージョンでインストールしてください。"
-
 msgid "Application linked."
 msgstr "アプリに接続しました。"
 
@@ -4113,9 +4142,3 @@ msgstr "プランのファイルにフィンガープリントがありません
 
 msgid "a file of the plan is missing"
 msgstr "プランのファイルが 1 つありません"
-
-msgid "Cache folder inaccessible: {0}"
-msgstr "キャッシュフォルダーにアクセスできません：{0}"
-
-msgid "Cannot write to the cache: {0}"
-msgstr "キャッシュに書き込めません：{0}"

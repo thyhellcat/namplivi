@@ -17,7 +17,9 @@ struct NampliviTelemetry {
     uint32_t size, abi;
     uint64_t callbacks, renderedBlocks, appliedRevision, faults, overloads, rtAllocations;
     double sampleRate, cpuLast, cpuMax, inputPeak, outputPeak;
-    uint32_t effectiveFrames, blockFrames, inputLatency, outputLatency, adapterLatency, running, muted, reserved;
+    // leaving: 1 while the plan appliedRevision replaced is still read, for its ramps. Once it is 0, the
+    // next namplivi_collect frees that plan and what it alone held.
+    uint32_t effectiveFrames, blockFrames, inputLatency, outputLatency, adapterLatency, running, muted, leaving;
 };
 // Additive ABI-1 extension. Sequence is scoped to the published structure revision.
 // Control counters measure successful construction, never a claim of audible output.
@@ -102,13 +104,21 @@ NAMPLIVI_API int32_t namplivi_open(uint64_t handle, const char* json, uint32_t l
 // Call it on the thread that opens and closes devices.
 NAMPLIVI_API int32_t namplivi_wasapi_outputs(char* out, uint32_t capacity, uint32_t* needed);
 NAMPLIVI_API int32_t namplivi_offline(uint64_t handle, double rate, uint32_t block);
-// Offline test harness: schedule plan exchanges through the same fade/retirement
+// Offline test harness: schedule plan exchanges through the same ramps and retirement
 // path as the device callback. namplivi_process drives time; no device is touched.
 NAMPLIVI_API int32_t namplivi_offline_schedule(uint64_t handle, uint32_t enabled);
 NAMPLIVI_API int32_t namplivi_stop(uint64_t handle);
 NAMPLIVI_API int32_t namplivi_collect(uint64_t handle);
 NAMPLIVI_API int32_t namplivi_cancel(uint64_t handle, uint64_t revision);
 NAMPLIVI_API int32_t namplivi_plan(uint64_t handle, const char* json, uint32_t length, uint64_t revision);
+// Additive ABI-1 extension: a file of a plan, in memory. sha256 is its fingerprint, 64 hexadecimal
+// digits and a NUL.
+struct NampliviFile { const char* sha256; const void* bytes; uint64_t size; };
+// namplivi_plan, its NAM models and IRs taken from `files` by their "sha256": no file is opened and
+// "path" is left aside. Nothing of `files` is kept after the call, so each plan comes with all of its
+// own, those of the plan that plays included.
+NAMPLIVI_API int32_t namplivi_plan_files(uint64_t handle, const char* json, uint32_t length, uint64_t revision,
+    const NampliviFile* files, uint32_t count);
 // Full [{id,parameters:{"gain.db":dB,...}}] snapshot for the latest plan; omitted
 // gain = 0. No plan cancellation, suspension or model loading; an accepted update
 // cancels the meter request in flight. Reject the entire update on error.
@@ -134,6 +144,22 @@ NAMPLIVI_API int32_t namplivi_tuner(uint64_t handle, const NampliviTunerSettings
 NAMPLIVI_API int32_t namplivi_tuner_poll(uint64_t handle, NampliviTunerReading* out, uint32_t size);
 NAMPLIVI_API int32_t namplivi_suspend(uint64_t handle, uint32_t suspended);
 NAMPLIVI_API int32_t namplivi_poll(uint64_t handle, NampliviTelemetry* out, uint32_t size);
+// Additive ABI-1 extension: the sound between two looks at it. The counts only grow, for as long as
+// the handle lives; the peaks are the largest since `reader`, below 4, last called, so that readers
+// do not take each other's. Frames and peaks are counted whether the sound is let out or muted.
+// inputClipped counts the input's frames at the converter's maximum, outputClipped those the chain's
+// final clipping cut; outputPeak is the peak before that clipping. Neither looks at the output while the
+// tuner plays in place of the chain, nor during the ramps from one plan to the next: a block that
+// comes or goes passes through its dry input, so that a loud guitar clips between two chains that each
+// stay 11 dB under it (measured by the engine's test of the transitions). loadPeak is the largest
+// share of its period a callback took, 1 being all of it; busySeconds over playedSeconds is the
+// mean share. Concurrent-safe, and never blocks.
+struct NampliviLevels {
+    uint32_t size, abi;
+    uint64_t inputClipped, outputClipped;
+    double inputPeak, outputPeak, loadPeak, busySeconds, playedSeconds;
+};
+NAMPLIVI_API int32_t namplivi_levels(uint64_t handle, uint32_t reader, NampliviLevels* out, uint32_t size);
 NAMPLIVI_API int32_t namplivi_process(uint64_t handle, const float* input, float* output, uint32_t frames);
 // Offline stereo bus observation. namplivi_process returns the left bus.
 // Output planes must not overlap; input may be exactly one output plane.
@@ -154,6 +180,17 @@ NAMPLIVI_API void namplivi_host_render(NampliviHostAudio* audio, const float* in
 // Additive ABI-1, audio thread: the host's tempo in beats per minute for the blocks rendered from
 // now on, 0 or below when it gives none. A delay synced to tempo follows it; without it, its own.
 NAMPLIVI_API void namplivi_host_tempo(NampliviHostAudio* audio, double bpm);
+// Additive ABI-1, audio thread or control: by how many dB, from 0, the host's side raises the sound
+// before and after the chain, for the tail alone.
+NAMPLIVI_API void namplivi_host_raise(NampliviHostAudio* audio, double decibels);
+// Additive ABI-1: how long the chain goes on sounding once its input stops, until it stays under
+// -100 dBFS (TailSilenceDb, tail.h): the tails of the blocks in series added up, the longest of
+// parallel lanes; infinity when its repeats never die away; 0 without a plan. It follows the plan and the
+// parameters as they are given, then the host's tempo and its raise. The delay the chain adds is not counted.
+// The tail is valid until namplivi_destroy; its seconds are read from any thread, without a lock.
+typedef struct NampliviTail NampliviTail;
+NAMPLIVI_API int32_t namplivi_tail(uint64_t handle, const NampliviTail** tail);
+NAMPLIVI_API double namplivi_tail_seconds(const NampliviTail* tail);
 // Additive ABI-1: the input channels of the plans published from now on. 1, the default: one
 // signal through the chain. 2: each input channel through the chain on its own, every block with
 // its own state, a NAM block with one model per channel, so the cost of the chain doubles.
@@ -202,6 +239,9 @@ NAMPLIVI_API int32_t namplivi_hold_control(uint64_t handle, void (*held)(void* c
 // Test builds only: listing(context) is called by namplivi_asio_drivers before it loads each driver, so
 // that a test can show what that load holds.
 NAMPLIVI_API int32_t namplivi_test_listing(uint64_t handle, void (*listing)(void* context), void* context);
+// Test builds only: 1 when this process has JUCE's message manager, 0 otherwise. Where there is none,
+// JUCE drops its messages instead of delivering them on the main thread.
+NAMPLIVI_API int32_t namplivi_test_message_manager(void);
 // Test builds only: namplivi_test_device_open with a simulated separate output at `outputRate`, asking
 // `outputFrames` at a time, its own delay `outputFrames`; namplivi_test_output_render pulls `frames` from
 // it as the endpoint's thread would.
@@ -217,4 +257,9 @@ NAMPLIVI_API int32_t namplivi_test_wasapi_shared(const char* name, uint32_t leng
 // after the engine has written its output, to replace it. input is the configured input channel,
 // or null; right is null when both outputs are one channel. Set or cleared with no device open.
 NAMPLIVI_API int32_t namplivi_test_device_tap(uint64_t handle, void (*tap)(void* context, const float* input, float* left, float* right, int frames), void* context);
+// Test builds only: how many models this process built on the A2 engine, so that a test can tell that
+// it plays them: NAM Core's own calculations sound the same.
+NAMPLIVI_API uint64_t namplivi_test_a2_models();
+// Test builds only: how many plans this process holds, so that a test can tell that one was freed.
+NAMPLIVI_API uint64_t namplivi_test_plans();
 #endif

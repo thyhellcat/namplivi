@@ -9,37 +9,98 @@ use namplivi_core::preview::{Preview, Trial, alone_hindrance, journal_text};
 use super::*;
 use crate::file_browser::{FileKind, Previewer};
 
+/// The block a browser was opened for.
+pub(super) enum BrowsedBlock {
+    /// One of the project.
+    InChain(NodeId),
+    /// One being added.
+    BeingAdded(Added),
+}
+
+/// A block being added, in the project with the block where adding puts it.
+pub(super) struct Added {
+    add: Box<dyn Fn(&mut Session) -> bool>,
+    /// The project it was last put in, then the project with it, and the block.
+    placed: RefCell<(Chain, Chain, NodeId)>,
+}
+
+impl Added {
+    /// `None` when `add` adds nothing to `session`.
+    pub(super) fn new(
+        session: &Session,
+        add: impl Fn(&mut Session) -> bool + 'static,
+    ) -> Option<Added> {
+        let placed = RefCell::new(Self::put(session, &add)?);
+        Some(Added {
+            add: Box::new(add),
+            placed,
+        })
+    }
+
+    fn put(
+        session: &Session,
+        add: &dyn Fn(&mut Session) -> bool,
+    ) -> Option<(Chain, Chain, NodeId)> {
+        let mut placed = session.clone();
+        let project = placed.chain().clone();
+        let block = add(&mut placed).then(|| placed.selection()).flatten()?;
+        Some((project, placed.chain().clone(), block))
+    }
+
+    /// The same block from one trial to the next, unless the project is no longer the one it was put
+    /// in: the host of an instance may change it under the browser.
+    fn placed(&self, session: &Session) -> (Chain, NodeId) {
+        let mut placed = self.placed.borrow_mut();
+        if placed.0 != *session.chain()
+            && let Some(again) = Self::put(session, &self.add)
+        {
+            *placed = again;
+        }
+        (placed.1.clone(), placed.2)
+    }
+}
+
 /// What a browser hears through: the block it was opened for, on the tab then in front, a remote
 /// tab by its instance.
 pub(super) struct WindowPreview {
     pub(super) tab: Option<InstanceId>,
-    pub(super) block: NodeId,
-    /// For a block being added: the project with the block where adding puts it.
-    pub(super) placed: Option<Chain>,
+    pub(super) target: BrowsedBlock,
     pub(super) kind: FileKind,
 }
 
 impl Previewer for WindowPreview {
     fn hear(&self, trial: Option<Trial>, file: &str, alone: bool) {
-        let preview = trial.map(|trial| {
-            let preview = Preview::new(self.block, alone, trial);
-            match &self.placed {
-                Some(placed) => preview.in_chain(placed.clone()),
-                None => preview,
+        crate::with_window(|w| {
+            // Another tab in front hears nothing of it.
+            if !w.in_front(&self.tab) {
+                return;
             }
+            let preview = trial.map(|trial| match &self.target {
+                BrowsedBlock::InChain(block) => Preview::new(*block, alone, trial),
+                BrowsedBlock::BeingAdded(added) => {
+                    let (placed, block) = added.placed(&w.session.borrow());
+                    Preview::new(block, alone, trial).in_chain(placed)
+                }
+            });
+            w.hear(&self.tab, preview, file);
         });
-        crate::with_window(|w| w.hear(&self.tab, preview, file));
     }
 
     fn alone_hindrance(&self) -> Option<String> {
         if !self.kind.description().alone_needs_a_model {
             return None;
         }
-        let chain = match &self.placed {
-            Some(placed) => placed.clone(),
-            None => crate::with_window(|w| w.session.borrow().chain().clone())?,
-        };
-        alone_hindrance(&chain, self.block)
+        crate::with_window(|w| {
+            let session = w.session.borrow();
+            match &self.target {
+                BrowsedBlock::InChain(block) => alone_hindrance(session.chain(), *block),
+                BrowsedBlock::BeingAdded(added) => {
+                    let (placed, block) = added.placed(&session);
+                    alone_hindrance(&placed, block)
+                }
+            }
+        })
+        .flatten()
     }
 
     fn gone(&self) -> bool {
@@ -122,7 +183,7 @@ impl MainWindow {
         if let Some(instance) = tab
             && let Some(worker) = self.remotes.borrow().get(instance)
         {
-            worker.publish(chain);
+            worker.publish(chain.clone(), &chain);
         }
     }
 

@@ -36,7 +36,7 @@ cargo build
 
 `rustup toolchain install` installs the Rust version that `rust-toolchain.toml` names.
 
-`scripts/fetch_deps.sh` downloads Eigen, JUCE, NAM Core and AudioDSPTools into `third_party\`.
+`scripts/fetch_deps.sh` downloads Eigen, JUCE, NAM Core, NAM A2 Engine and AudioDSPTools into `third_party\`.
 
 `scripts\build_prism.cmd` builds Prism, the library that talks to the screen reader, into
 `build\prism\0.1.7\`.
@@ -132,7 +132,8 @@ build\cmake\Release\plugin_tests.exe
 
 Ctest runs only their version test, `plugin_version`. Run directly, the test that puts the plugin
 through pluginval is skipped, with a `SKIP` message, if pluginval is not on the PATH, not in `C:\Program Files\pluginval\`, and not
-named by the `PLUGINVAL` variable.
+named by the `PLUGINVAL` variable. On macOS, `export PLUGINVAL="$(bash scripts/fetch_pluginval.sh build/tools)"`
+downloads it and names it.
 
 ### Formatting and lint
 

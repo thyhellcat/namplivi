@@ -23,24 +23,67 @@ void collectParameters(const nlohmann::json& nodes,nlohmann::json& into) {
         if(node.contains("children"))collectParameters(node["children"],into);
     }
 }
-// Gives each NAM block's model of `nodes` the measurement `measured` lists for its content and its
-// size. Anything else in `measured` is left aside: the engine measures what it is not given.
-void carryMeasured(nlohmann::json& nodes,const nlohmann::json& measured) {
-    if(!nodes.is_array() || !measured.is_array())return;
-    const nlohmann::json none;
-    auto field=[&](const nlohmann::json& from,const char* key)->const nlohmann::json& {const auto at=from.find(key);return at==from.end() ? none : *at;};
+const nlohmann::json& field(const nlohmann::json& from,const char* key) {
+    static const nlohmann::json none;
+    const auto at=from.find(key);return at==from.end() ? none : *at;
+}
+// Whether two objects, each a measurement or a plan's model, are of the same content and size.
+bool sameModel(const nlohmann::json& a,const nlohmann::json& b) {
+    return field(a,"sha256")==field(b,"sha256") && field(a,"submodel")==field(b,"submodel");
+}
+template<class Nodes,class F> void eachNamModel(Nodes& nodes,F&& visit) {
+    if(!nodes.is_array())return;
     for(auto& node:nodes) {
         if(!node.is_object())continue;
-        if(const auto model=node.find("model");model!=node.end() && model->is_object() && node.value("processor",0)==0)
-            for(const auto& entry:measured)
-                if(entry.is_object() && field(entry,"sha256")==field(*model,"sha256") && field(entry,"submodel")==field(*model,"submodel"))
-                    (*model)["measured"]={{"reference",field(entry,"reference")},{"failure",field(entry,"failure")},{"loudnessDb",field(entry,"loudnessDb")}};
-        if(node.contains("children"))carryMeasured(node["children"],measured);
+        if(const auto model=node.find("model");model!=node.end() && model->is_object() && node.value("processor",0)==0)visit(*model);
+        if(const auto children=node.find("children");children!=node.end())eachNamModel(*children,visit);
     }
+}
+// Adds `entries` to `measured`, which keeps one entry for each model. An entry for a model already
+// there writes over its fields, the others kept, unless it alone is of another reference recording.
+// What is no measurement is left aside.
+void addMeasured(nlohmann::json& measured,const nlohmann::json& entries) {
+    if(!entries.is_array())return;
+    const auto reference=namplivi_loudness_reference();
+    for(const auto& entry:entries) {
+        if(!entry.is_object() || !field(entry,"sha256").is_string())continue;
+        const auto held=std::find_if(measured.begin(),measured.end(),[&](const auto& one) {return sameModel(one,entry);});
+        if(held==measured.end())measured.push_back(entry);
+        else if(field(entry,"reference")==reference || field(*held,"reference")!=reference)held->update(entry);
+    }
+}
+// Gives each NAM block's model of `nodes` the measurement `measured` holds for it: the engine
+// measures what it is not given.
+void carryMeasured(nlohmann::json& nodes,const nlohmann::json& measured) {
+    eachNamModel(nodes,[&](nlohmann::json& model) {
+        for(const auto& entry:measured)
+            if(sameModel(entry,model))
+                model["measured"]={{"reference",field(entry,"reference")},{"failure",field(entry,"failure")},{"loudnessDb",field(entry,"loudnessDb")}};
+    });
+}
+// The entries of `measured` of the models of `plan`.
+nlohmann::json measuredOf(const nlohmann::json& plan,const nlohmann::json& measured) {
+    auto result=nlohmann::json::array();
+    for(const auto& entry:measured) {
+        bool used=false;
+        eachNamModel(plan,[&](const nlohmann::json& model) {used|=sameModel(entry,model);});
+        if(used)result.push_back(entry);
+    }
+    return result;
+}
+// The plan of an instance left without a chain: the engine, which goes from one plan to the next
+// and never to none, plays a muted lane, as silent as before its first plan.
+nlohmann::json silentPlan() {
+    auto node=[](const char* id,int kind,nlohmann::json parameters,nlohmann::json children) {
+        return nlohmann::json{{"id",id},{"kind",kind},{"processor",0},{"bypassed",false},{"model",nullptr},{"impulseResponse",nullptr},
+            {"parameters",std::move(parameters)},{"children",std::move(children)}};
+    };
+    return nlohmann::json::array({node("silence",1,nlohmann::json::object(),
+        nlohmann::json::array({node("muted",2,{{"lane.mute",1}},nlohmann::json::array())}))});
 }
 // What `engine` says of the models of the plan it holds: `uncorrected`, the blocks Normalized cannot
 // correct, each as namplivi_nam_output_info gives it, its reason in the instance's language; and,
-// added to `measured`, what the engine had to measure itself, as carryMeasured takes it.
+// added to `measured`, what the engine had to measure itself.
 void readModels(uint64_t engine,nlohmann::json& measured,nlohmann::json& uncorrected) {
     uncorrected=nlohmann::json::array();
     uint32_t needed=0;namplivi_nam_output_info(engine,nullptr,0,&needed);
@@ -54,29 +97,33 @@ void readModels(uint64_t engine,nlohmann::json& measured,nlohmann::json& uncorre
         if(!normalization.at("measured").is_object() || normalization.at("stored").get<bool>())continue;
         auto entry=normalization.at("measured");
         entry["sha256"]=node.at("modelSha256");entry["submodel"]=node.at("modelSubmodel");
-        measured.push_back(std::move(entry));
+        addMeasured(measured,nlohmann::json::array({std::move(entry)}));
     }
+}
+int32_t givePlan(uint64_t engine,const nlohmann::json& plan,const std::vector<StateFile>& files,uint64_t revision) {
+    const auto text=plan.dump();
+    std::vector<NampliviFile> given;
+    for(const auto& file:files)given.push_back({file.sha256.c_str(),file.bytes.data(),file.bytes.size()});
+    return namplivi_plan_files(engine,text.data(),static_cast<uint32_t>(text.size()),revision,given.data(),static_cast<uint32_t>(given.size()));
 }
 // Whether the engine takes `plan`, compiled in an engine of its own at the chain's rate, the rate
 // every plan runs at whatever the host's: what prepareToPlay would refuse is refused now.
-bool playable(const nlohmann::json& plan,uint32_t channels,std::string& failure,nlohmann::json& measured,nlohmann::json& uncorrected) {
-    uint64_t probe=0;
-    if(namplivi_create(&probe)!=NAMPLIVI_OK) {failure=engineError();return false;}
-    const auto text=plan.dump();
-    const bool ok=namplivi_offline(probe,namplivi::ChainSampleRate,Processor::ChainBlock)==NAMPLIVI_OK && namplivi_input_channels(probe,channels)==NAMPLIVI_OK
-        && namplivi_cancel(probe,1)==NAMPLIVI_OK && namplivi_plan(probe,text.data(),static_cast<uint32_t>(text.size()),1)==NAMPLIVI_OK;
-    if(ok)readModels(probe,measured,uncorrected);
-    else failure=engineError();
-    namplivi_destroy(probe);
+bool playable(const nlohmann::json& plan,const std::vector<StateFile>& files,uint32_t channels,double raiseDb,std::string& failure,nlohmann::json& measured,nlohmann::json& uncorrected,double& tail) {
+    uint64_t trial=0;
+    if(namplivi_create(&trial)!=NAMPLIVI_OK) {failure=engineError();return false;}
+    NampliviHostAudio* side=nullptr;
+    const bool hosted=namplivi_host_prepare(trial,namplivi::ChainSampleRate,Processor::ChainBlock)==NAMPLIVI_OK
+        && namplivi_host_audio(trial,&side)==NAMPLIVI_OK;
+    namplivi_host_raise(side,raiseDb);
+    const bool ok=hosted && namplivi_input_channels(trial,channels)==NAMPLIVI_OK
+        && namplivi_cancel(trial,1)==NAMPLIVI_OK && givePlan(trial,plan,files,1)==NAMPLIVI_OK;
+    const NampliviTail* compiled=nullptr;
+    if(ok) {
+        readModels(trial,measured,uncorrected);
+        namplivi_tail(trial,&compiled);tail=namplivi_tail_seconds(compiled);
+    } else failure=engineError();
+    namplivi_destroy(trial);
     return ok;
-}
-juce::File defaultCache() {
-#if JUCE_WINDOWS
-    return juce::File::getSpecialLocation(juce::File::windowsLocalAppData).getChildFile("Namplivi").getChildFile("Plugin cache");
-#else
-    // In the application's data folder, which the Audio Unit's sandbox lets it write.
-    return dataFolder().getChildFile("Plugin cache");
-#endif
 }
 }
 
@@ -114,18 +161,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout() {
 
 Processor::Processor()
     : juce::AudioProcessor(buses()),
-      parameters(*this,nullptr,"Namplivi",layout()),cache(defaultCache()) {
+      parameters(*this,nullptr,"Namplivi",layout()) {
     inputGain=parameters.getRawParameterValue(InputGainId);
     outputVolume=parameters.getRawParameterValue(OutputVolumeId);
     if(namplivi_create(&engine)!=NAMPLIVI_OK) {engine=0;current.error=juce::String::fromUTF8(engineError().c_str());}
+    else namplivi_tail(engine,&engineTail);
     instance=juce::Uuid().toDashedString().toStdString();
 }
 
 Processor::~Processor() { if(engine)namplivi_destroy(engine); }
-
-void Processor::setCacheFolder(const juce::File& folder) { std::lock_guard lock(control);cache=folder; }
-
-juce::File Processor::defaultCacheFolder() { return defaultCache(); }
 
 Status Processor::status() const { std::lock_guard lock(statusLock);return current; }
 
@@ -141,12 +185,11 @@ uint32_t Processor::chainChannels(InputMode mode) const {
     return mode==InputMode::DualMono && getMainBusNumInputChannels()==2 ? 2 : 1;
 }
 
-bool Processor::publish(const nlohmann::json& next,InputMode mode,std::string& failure) {
+bool Processor::publish(const nlohmann::json& next,const std::vector<StateFile>& files,InputMode mode,std::string& failure) {
     const auto wanted=++revision;
-    const auto text=next.dump();
     const uint32_t channels=chainChannels(mode);
     if(namplivi_input_channels(engine,channels)!=NAMPLIVI_OK || namplivi_cancel(engine,wanted)!=NAMPLIVI_OK
-        || namplivi_plan(engine,text.data(),static_cast<uint32_t>(text.size()),wanted)!=NAMPLIVI_OK) {
+        || givePlan(engine,next,files,wanted)!=NAMPLIVI_OK) {
         failure=engineError();
         namplivi_cancel(engine,playing); // The plan still playing stays the one the engine wants.
         return false;
@@ -165,45 +208,90 @@ bool Processor::publish(const nlohmann::json& next,InputMode mode,std::string& f
 }
 
 bool Processor::restore(const void* data,size_t size) {
-    std::string failure;
-    return restore(data,size,nlohmann::json(),failure);
+    InstanceState state;
+    try {state=readInstanceState(data,size);}
+    catch(const std::exception& e) {
+        const auto text=utf8(e.what());
+        std::lock_guard lock(control);
+        if(!hasPlan)refused=Refused{true,{data,size},{}};
+        setStatus([&](Status& s) {s.error=text;});
+        return false;
+    }
+    bool taken=false,keepsItsChain=false;
+    {
+        std::lock_guard lock(control);
+        std::string failure;
+        // An undo of the instance's own gains gives its chain back as it is: the tab that has it keeps
+        // its history.
+        const bool another=refused || tabDiffers || state.package!=std::string_view(static_cast<const char*>(package.getData()),package.getSize());
+        taken=state.package.empty() ? dropChain(failure) : restoreChain(state.package,state.measured,
+            raiseOf(state.inputGainDb,state.outputVolumeDb),failure);
+        if(taken && another)++hostStates;
+        keepsItsChain=!taken && hasPlan;
+        if(!taken && !hasPlan)refused=Refused{false,{state.package.data(),state.package.size()},state.measured};
+    }
+    // Outside the lock: a host may ask for the state as it hears of a new value.
+    if(!keepsItsChain)
+        for(const auto& [id,value]:{std::pair{InputGainId,state.inputGainDb},std::pair{OutputVolumeId,state.outputVolumeDb}}) {
+            auto* parameter=parameters.getParameter(id);
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+        }
+    return taken;
 }
 
-bool Processor::restore(const void* data,size_t size,const nlohmann::json& measurements,std::string& failure) {
-    std::lock_guard lock(control);
+bool Processor::dropChain(std::string& failure) {
+    if(prepared && playing!=0 && !publish(silentPlan(),{},InputMode::Average,failure)) {
+        const auto text=utf8(failure);
+        setStatus([&](Status& s) {s.error=text;});
+        return false;
+    }
+    restingTail=0;package.reset();refused.reset();plan=nlohmann::json();hasPlan=false;uncorrected=nlohmann::json::array();
+    setStatus([](Status& s) {s.project={};s.error={};});
+    return true;
+}
+
+bool Processor::restoreChain(std::string_view data,const nlohmann::json& measurements,double raiseDb,std::string& failure) {
+    State state;
     nlohmann::json next;
-    std::string id;
-    juce::String name;
-    auto mode=InputMode::Average;
     try {
         if(!engine)throw PackageError(tr("Engine unavailable."));
-        const auto state=readState(data,size);
-        next=planInCache(state,cache);
-        name=juce::String::fromUTF8(state.name.c_str());
-        id=state.instance;mode=state.inputMode;
+        state=readState(data.data(),data.size());next=state.plan;
     } catch(const std::exception& e) {failure=e.what();}
     // Prepared, the engine compiles the plan as it takes it; otherwise it is compiled apart, so that
     // a package is refused now rather than when the host prepares the plugin.
-    const auto before=std::exchange(measured,measurements.is_array() ? measurements : nlohmann::json::array());
+    const auto before=measured;
+    addMeasured(measured,measurements);
     carryMeasured(next,measured);
-    if(failure.empty() && prepared)publish(next,mode,failure);
-    else if(failure.empty())playable(next,chainChannels(mode),failure,measured,uncorrected);
+    const auto mode=state.inputMode;
+    if(failure.empty() && prepared) {namplivi_host_raise(audio,raiseDb);publish(next,state.files,mode,failure);}
+    else if(failure.empty()) {
+        double tail=0;
+        if(playable(next,state.files,chainChannels(mode),raiseDb,failure,measured,uncorrected,tail))restingTail=tail;
+    }
     if(!failure.empty()) {
         measured=before;
         const auto text=juce::String::fromUTF8(failure.c_str());
         setStatus([&](Status& s) {s.error=text;});
         return false;
     }
-    package.replaceAll(data,size);carryMeasured(next,measured);plan=std::move(next);planMode=mode;hasPlan=true;
+    package.replaceAll(data.data(),data.size());carryMeasured(next,measured);plan=std::move(next);planMode=mode;hasPlan=true;
     if(!prepared)inputMode.store(mode,std::memory_order_release);
-    if(!id.empty())instance=id;
-    setStatus([&](Status& s) {s.project=name;s.error={};});
+    if(!state.instance.empty())instance=state.instance;
+    refused.reset(); // Last: `data` may be its own.
+    setStatus([&](Status& s) {s.project=utf8(state.name);s.error={};});
     return true;
+}
+
+double Processor::getTailLengthSeconds() const { return resting ? restingTail.load() : namplivi_tail_seconds(engineTail); }
+
+void Processor::rest() {
+    if(!resting)restingTail=namplivi_tail_seconds(engineTail);
+    resting=true;
 }
 
 void Processor::prepareToPlay(double sampleRate,int) {
     std::lock_guard lock(control);
-    audio=nullptr;prepared=false;
+    rest();audio=nullptr;prepared=false;
     const auto in=inputGain->load(),out=outputVolume->load();
     inputSmoothed.reset(sampleRate,.02);inputSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(in,-100.f));
     outputSmoothed.reset(sampleRate,.02);outputSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(out,-100.f));
@@ -218,15 +306,26 @@ void Processor::prepareToPlay(double sampleRate,int) {
     }
     setLatencySamples(static_cast<int>(info.totalLatency));
     prepared=true;playing=0;
+    namplivi_host_raise(audio,raise());
     std::string failure;
-    if(hasPlan && !publish(plan,planMode,failure)) {
+    if(!hasPlan) {
+        // The cause of the refusal may be gone: what the chain costs depends on the host's channels.
+        if(refused && !refused->whole
+            && restoreChain({static_cast<const char*>(refused->bytes.getData()),refused->bytes.getSize()},refused->measured,raise(),failure))++hostStates;
+        resting=false;return;
+    }
+    try {publish(plan,readState(package.getData(),package.getSize()).files,planMode,failure);}
+    catch(const std::exception& e) {failure=e.what();}
+    if(!failure.empty()) {
         const auto text=juce::String::fromUTF8(failure.c_str());
         setStatus([&](Status& s) {s.error=text;});
     }
+    resting=false;
 }
 
 void Processor::releaseResources() {
     std::lock_guard lock(control);
+    rest();
     if(engine)namplivi_stop(engine);
     audio=nullptr;prepared=false;
 }
@@ -255,7 +354,14 @@ void Processor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer&)
     if(auto* head=getPlayHead())
         if(auto position=head->getPosition())
             if(auto bpm=position->getBpm())tempo=*bpm;
-    namplivi_host_tempo(audio,tempo);
+    namplivi_host_tempo(audio,tempo);namplivi_host_raise(audio,raise());
+    double highest=0;uint64_t clipped=0;
+    for(int i=0;i<frames;++i) {
+        const double size=std::max(left ? std::abs(left[i]) : 0.f,right ? std::abs(right[i]) : 0.f);
+        if(!std::isfinite(size))continue;
+        highest=std::max(highest,size);clipped+=size>=namplivi::ConverterFullScale;
+    }
+    hostInput.note(highest,clipped);
     for(int offset=0;offset<frames;) {
         const int count=std::min(frames-offset,static_cast<int>(mono.size()));
         for(int i=0;i<count;++i) {
@@ -281,6 +387,7 @@ void Processor::updateTrackProperties(const TrackProperties& properties) {
 }
 
 Message Processor::hello() {
+    levels(); // What the sound did before the link is not the application's to tell.
     std::lock_guard lock(control);
     auto host=juce::String(juce::PluginHostType().getHostDescription());
     if(host=="Unknown")host={};
@@ -288,8 +395,19 @@ Message Processor::hello() {
     message.body={{"instance",instance},{"track",track.isEmpty() ? nlohmann::json() : nlohmann::json(track.toStdString())},
         {"host",host.isEmpty() ? nlohmann::json() : nlohmann::json(host.toStdString())},{"features",namplivi_features()},
         {"tuner",true},{"uncorrected",uncorrected}};
-    message.attachment.assign(static_cast<const char*>(package.getData()),package.getSize());
+    // A chain this build cannot load, another may: the application says whether it can.
+    const auto& sent=refused ? refused->bytes : package;
+    message.attachment.assign(static_cast<const char*>(sent.getData()),sent.getSize());
+    hostStates=hostStatesTold=0;tabDiffers=false;
     return message;
+}
+
+std::optional<Message> Processor::hostState() {
+    std::lock_guard lock(control);
+    if(hostStatesTold==hostStates)return std::nullopt;
+    hostStatesTold=hostStates;tabDiffers=false;
+    return Message{{{"type","state"},{"hostStates",hostStates},{"uncorrected",uncorrected}},
+        {static_cast<const char*>(package.getData()),package.getSize()}};
 }
 
 std::optional<nlohmann::json> Processor::answer(const Message& request) {
@@ -305,30 +423,38 @@ std::optional<nlohmann::json> Processor::answer(const Message& request) {
         else if(status!=NAMPLIVI_OK)refuse(engineError());
         return status==NAMPLIVI_OK;
     };
+    // Under `control`, with the change itself: whether the edit was made on the chain the host last
+    // gave. Refused as cancelled, which is no failure: the application receives the host's chain.
+    auto outdated=[&] {
+        if(request.body.value("hostStates",uint64_t{0})==hostStates)return false;
+        refuse("",true);return true;
+    };
     // A chain the application changed is a change of the host's session, which the host then
     // offers to save on closing. A state the host itself restores is not.
     bool changed=false;
     try {
         if(type=="publish") {
+            std::lock_guard lock(control);
             std::string failure;
-            if(restore(request.attachment.data(),request.attachment.size(),request.body.value("measured",Json()),failure)) {
-                changed=true;
-                std::lock_guard lock(control);reply["uncorrected"]=uncorrected;
+            if(outdated()) {}
+            else if(tabDiffers=true;restoreChain(request.attachment,request.body.value("measured",Json()),raise(),failure)) {
+                changed=true;tabDiffers=false;reply["uncorrected"]=uncorrected;
             } else refuse(failure);
         } else if(type=="parameters") {
             // Values for the plan that plays, which the package also carries for the host's session.
             // Without such a plan, nothing changes: the application publishes the chain instead.
             std::lock_guard lock(control);
             reply["applied"]=false;
-            if(prepared && playing!=0 && hasPlan) {
+            if(!outdated() && prepared && playing!=0 && hasPlan) {
+                tabDiffers=true; // Until the values are taken.
                 const auto state=readState(request.attachment.data(),request.attachment.size());
-                auto next=planInCache(state,cache);
+                auto next=state.plan;
                 carryMeasured(next,measured);
                 const auto values=request.body.at("parameters").dump();
                 const auto status=namplivi_parameters(engine,values.data(),static_cast<uint32_t>(values.size()),playing);
                 if(status==NAMPLIVI_OK) {
                     package.replaceAll(request.attachment.data(),request.attachment.size());plan=std::move(next);
-                    reply["applied"]=true;reply["uncorrected"]=uncorrected;changed=true;
+                    reply["applied"]=true;reply["uncorrected"]=uncorrected;changed=true;tabDiffers=false;
                 } else if(status!=NAMPLIVI_CANCELLED) {
                     refuse(engineError());
                 }
@@ -379,6 +505,13 @@ std::optional<nlohmann::json> Processor::answer(const Message& request) {
     return reply;
 }
 
+nlohmann::json Processor::levels() {
+    NampliviLevels l{};
+    if(!engine || namplivi_levels(engine,0,&l,sizeof(l))!=NAMPLIVI_OK)return nullptr;
+    return {{"inputClipped",hostInput.clipped.get()},{"outputClipped",l.outputClipped},{"inputPeak",hostInput.peak.take(0)},
+        {"outputPeak",l.outputPeak},{"loadPeak",l.loadPeak},{"busySeconds",l.busySeconds},{"playedSeconds",l.playedSeconds}};
+}
+
 nlohmann::json Processor::telemetry() {
     using Json=nlohmann::json;
     Json message{{"type","telemetry"},{"telemetry",nullptr},{"rate",nullptr}};
@@ -390,6 +523,7 @@ nlohmann::json Processor::telemetry() {
             {"effectiveFrames",t.effectiveFrames},{"blockFrames",t.blockFrames},{"inputLatency",t.inputLatency},
             {"outputLatency",t.outputLatency},{"adapterLatency",t.adapterLatency},{"running",t.running},
             {"muted",t.muted!=0 || emergency.load() ? 1u : 0u}};
+    message["levels"]=levels();
     std::lock_guard lock(control);
     // The host may rename the track at any time: the application's tab follows it from here.
     message["track"]=track.isEmpty() ? Json() : Json(track.toStdString());
@@ -413,6 +547,9 @@ void Processor::applyTuner() {
 }
 
 void Processor::setNonRealtime(bool isNonRealtime) noexcept {
+    // The VST3 wrapper calls this on the audio thread before every block, and a chain being loaded
+    // holds `control` throughout: only a change takes it.
+    if(isNonRealtime==juce::AudioProcessor::isNonRealtime())return;
     juce::AudioProcessor::setNonRealtime(isNonRealtime);
     std::lock_guard lock(control);applyTuner();
 }
@@ -426,7 +563,11 @@ void Processor::linkChanged(const juce::String& text,const juce::String& error) 
 juce::AudioProcessorEditor* Processor::createEditor() { return new Editor(*this); }
 
 void Processor::getStateInformation(juce::MemoryBlock& destination) {
-    std::lock_guard lock(control);destination=package;
+    std::lock_guard lock(control);
+    if(refused && refused->whole) {destination=refused->bytes;return;}
+    const auto& held=refused ? refused->bytes : package;
+    writeInstanceState({inputGain->load(),outputVolume->load(),refused ? refused->measured : measuredOf(plan,measured),
+        {static_cast<const char*>(held.getData()),held.getSize()}},destination);
 }
 
 void Processor::setStateInformation(const void* data,int size) {

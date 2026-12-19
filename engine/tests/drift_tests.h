@@ -82,7 +82,7 @@ void separateOutputTests() {
     check(poll(e.h).outputLatency==target+480,"the output latency is the buffer's target and the endpoint's delay");
     deviceChain(e.h,1,128);
     // Interleaved as the two devices would: 15 input buffers of 128 for 4 pulls of 480.
-    std::vector<float> in(128,.2f),l(128),r(128),ol(480),orr(480);
+    const auto in=deviceTone(128);std::vector<float> l(128),r(128),ol(480),orr(480);
     bool driverSilent=true;
     const auto run=[&](int rounds) {
         std::vector<float> heard;
@@ -99,7 +99,7 @@ void separateOutputTests() {
     };
     auto heard=run(40);
     check(driverSilent,"the driver's own outputs stay silent");
-    check(std::abs(heard.back()-.2f)<1e-4f,"the chain is heard on the separate output");
+    check(plays(heard,true),"the chain is heard on the separate output");
     auto state=deviceState(e.h);
     const auto output=state.at("output");
     std::cout<<"SEPARATE "<<output.dump()<<"\n";
@@ -113,7 +113,7 @@ void separateOutputTests() {
     check(silent(ol) && silent(orr),"the emergency mute silences the separate output at once");
     heard=run(10);check(silent(heard),"muted until lifted");
     ok(namplivi_mute(e.h,0));heard=run(20);
-    check(std::abs(heard.back()-.2f)<1e-4f,"lifted, it plays again");
+    check(plays(heard,true),"lifted, it plays again");
     // An underrun raises the target, and the latency announced with it.
     ok(namplivi_test_separate_open(e.h,48000,128,48000,480));
     for(int i=0;i<7;++i)ok(namplivi_test_device_render(e.h,in.data(),l.data(),r.data(),128,2));

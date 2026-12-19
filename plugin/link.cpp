@@ -176,8 +176,8 @@ void Link::setDiscoveryFile(const juce::File& file) { std::lock_guard lock(setti
 void Link::setApplication(const juce::File& file) { std::lock_guard lock(settings);application=file;launches=file!=juce::File(); }
 
 juce::String Link::refusalText(uint32_t theirs,uint32_t ours) {
-    return utf8(fill(tr("The Namplivi application (protocol {0}) cannot link to this plugin (protocol {1}): install the plugin and the application at the same version."),
-        {std::to_string(theirs),std::to_string(ours)}));
+    return utf8(theirs<ours ? tr("This Namplivi application is older than the plugin. Update Namplivi.")
+        : tr("Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."));
 }
 
 void Link::edit() {
@@ -289,6 +289,7 @@ void Link::converse(juce::StreamingSocket& socket) {
         auto sent=Clock::now()-TelemetryPeriod;
         while(!stopping && !broken) {
             if(editWanted.exchange(false))writeFrame(socket,{Json{{"type","edit"}},{}});
+            if(const auto state=instance.hostState())writeFrame(socket,*state);
             std::optional<Message> request;
             {
                 std::unique_lock lock(queueLock);

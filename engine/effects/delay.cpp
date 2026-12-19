@@ -35,6 +35,14 @@ struct Biquad {
     void set(double c0,double c1,double c2,double d0,double d1,double d2) noexcept {
         b0=c0/d0;b1=c1/d0;b2=c2/d0;a1=d1/d0;a2=d2/d0;
     }
+    void widen() noexcept {z1[1]=z1[0];z2[1]=z2[0];}
+    // The gain at `w` radians a frame.
+    double magnitude(double w) const noexcept {
+        const auto square=[&](double c0,double c1,double c2) {
+            const double re=c0+c1*std::cos(w)+c2*std::cos(2*w),im=c1*std::sin(w)+c2*std::sin(2*w);return re*re+im*im;
+        };
+        return std::sqrt(square(b0,b1,b2)/square(1,a1,a2));
+    }
     // A stage that comes back starts from rest, not from what it held when it stopped.
     void enable(bool on) noexcept {if(on && !active)z1.fill(0),z2.fill(0);active=on;}
 };
@@ -47,7 +55,7 @@ class RepeatsEq {
     bool started=false;
     static constexpr std::array<uint32_t,9> slots{DelayLowCutHz,DelayHighCutHz,DelayLowShelfHz,DelayLowShelfDb,
         DelayMidHz,DelayMidDb,DelayMidQ,DelayHighShelfHz,DelayHighShelfDb};
-    void design() noexcept {
+    static void design(const std::array<double,9>& now,double rate,std::array<Biquad,5>& stages) noexcept {
         const double nyquist=rate*.45,pi=3.14159265358979323846;
         const auto w=[&](double hz) {return 2*pi*std::min(hz,nyquist)/rate;};
         const auto pass=[&](Biquad& stage,double hz,bool high) {
@@ -75,7 +83,7 @@ public:
     // Once per block: the values glide a fifth of the way per 20 ms and land when close.
     void follow(const NodeParameters& values,uint32_t frames) noexcept {
         for(size_t i=0;i<slots.size();++i)target[i]=values[slots[i]];
-        if(!started) {now=target;started=true;design();return;}
+        if(!started) {now=target;started=true;design(now,rate,stages);return;}
         if(now==target)return;
         const double k=1-std::exp(-double(frames)/(.02*rate));
         for(size_t i=0;i<now.size();++i) {
@@ -84,8 +92,35 @@ public:
             const double close=(i==3 || i==5 || i==8) ? 1e-3 : std::abs(target[i])*1e-4;
             now[i]=std::abs(target[i]-next)<=close ? target[i] : next;
         }
-        design();
+        design(now,rate,stages);
     }
+    // What the EQ does to a repeat at these values: the gain of the frequency it favours most, and
+    // how long its slowest filter holds a sound back.
+    struct Pass {double gain=1,seconds=0;};
+    static Pass pass(const NodeParameters& values,double rate) noexcept {
+        std::array<double,9> settled{};
+        for(size_t i=0;i<slots.size();++i)settled[i]=values[slots[i]];
+        std::array<Biquad,5> filters{};design(settled,rate,filters);
+        Pass result;
+        bool shaped=false;
+        for(const auto& stage:filters)if(stage.active) {
+            shaped=true;
+            // A time constant: the fall of a factor e.
+            result.seconds=std::max(result.seconds,-1/(rate*std::log(slowestPole(stage.a1,stage.a2))));
+        }
+        if(!shaped)return result;
+        const auto at=[&](double hz) noexcept {
+            const double w=2*3.14159265358979323846*std::min(hz,.45*rate)/rate;double gain=1;
+            for(const auto& stage:filters)if(stage.active)gain*=stage.magnitude(w);
+            return gain;
+        };
+        result.gain=std::max({at(values[DelayLowShelfHz]),at(values[DelayMidHz]),at(values[DelayHighShelfHz])});
+        // A sixth of an octave from one frequency to the next, over the audible band.
+        for(int i=0;i<=60;++i)result.gain=std::max(result.gain,at(20*std::pow(2.,i/6.)));
+        return result;
+    }
+    // The second channel goes on from the first one's state.
+    void widen() noexcept {for(auto& stage:stages)stage.widen();}
     bool any() const noexcept {for(const auto& stage:stages)if(stage.active)return true;return false;}
     double run(uint32_t c,double x) noexcept {
         for(auto& stage:stages)if(stage.active)x=stage.run(c,x);
@@ -119,6 +154,17 @@ class Delay final : public ProcessingNode {
         const uint32_t older=newer?newer-1:capacity-1;
         return fraction==0?history[newer]:(1-fraction)*history[newer]+fraction*history[older];
     }
+    // One channel fills both lines, so that a second channel finds the echoes of the first. The second
+    // line joins the first by a ramp, from what parted them, and leaves it by another, from 0, its own
+    // share: a step in it would be heard with each repeat.
+    Ramp parting{0},own{1};
+    void keep(uint32_t channel,uint32_t at,double value) noexcept {
+        if(channel==1 && (own.remaining || parting.remaining)) {
+            own.advance();parting.advance();value=own.current*value+(1-own.current)*line[at]+parting.current;
+        }
+        line[size_t(channel)*capacity+at]=value;
+        if(spec.channels==1) {parting.advance();line[size_t(capacity)+at]=value+parting.current;}
+    }
     double blend(double input,double delayed) const noexcept {
         return balancedMix(input,delayed,mix.current);
     }
@@ -128,7 +174,7 @@ public:
          time(0),
          feedback(initial[DelayFeedbackPercent]/100.),mix(initial[DelayMixPercent]/100.),
          width(initial[DelayWidthPercent]/100.),spread(spec.sampleRate*delaySpreadMs(initial)/1000.),
-         line(std::make_unique<double[]>(size_t(capacity)*spec.channels)),loop(std::move(model)),eq(spec.sampleRate),
+         line(std::make_unique<double[]>(size_t(capacity)*2)),loop(std::move(model)),eq(spec.sampleRate),
          modelIn(decibels(initial[DelayModelInputDb])),modelOut(decibels(initial[DelayModelOutputDb])) {
         // Once the loop is in place: with one, the time is at least a block.
         time=Ramp(spec.sampleRate*playedMs(initial,0)/1000.);
@@ -141,6 +187,48 @@ public:
         return loop ? std::max(ms,1000.*spec.maxBlockFrames/spec.sampleRate) : ms;
     }
 
+    // A delay of another channel count, or another loop model, keeps the echoes.
+    // Another mode plays the same lines at other places.
+    bool takesOverElsewhere(const NodeParameters& previous,const NodeParameters& next) const noexcept override {
+        return previous[DelayModeIndex]!=next[DelayModeIndex];
+    }
+    bool takeOver(ProcessingNode& previous) noexcept override {
+        auto& other=static_cast<Delay&>(previous);
+        if(capacity!=other.capacity || spec.sampleRate!=other.spec.sampleRate)return false;
+        std::swap(line,other.line);position=other.position;
+        time=other.time;feedback=other.feedback;mix=other.mix;width=other.width;spread=other.spread;
+        modelIn=other.modelIn;modelOut=other.modelOut;eq=other.eq;
+        // Both sides start from the one there was, and the offset between them glides in.
+        if(spec.channels==2 && other.spec.channels==1) {eq.widen();spread=Ramp(0);}
+        parting=other.parting;own=other.own;
+        if(spec.channels!=other.spec.channels) {
+            // From what is in the lines, not from what `other` was: it may not have played since it
+            // took them over itself.
+            const size_t last=position ? position-1 : capacity-1;
+            parting=Ramp(line[capacity+last]-line[last]);parting.retarget(0,rampFrames);
+            own=Ramp(spec.channels==2 ? 0 : 1);own.retarget(1,rampFrames);
+        }
+        return true;
+    }
+
+    // The repeats, each quieter than the last by the feedback, the EQ and the trims of the loop
+    // model, which is itself held at the level it is given. Boosts that make up for the feedback
+    // give repeats that never die away.
+    Memory memory() const noexcept override {return Memory::Rings;}
+    Tail tail(const NodeParameters& values,const TailQuery& query) const noexcept override {
+        const double share=values[DelayMixPercent]/100,wet=balancedMix(0,1,share);
+        Tail result{0,tailDecibels(balancedMix(1,1,share))};
+        if(wet==0)return result;
+        const auto eqPass=RepeatsEq::pass(values,spec.sampleRate);
+        const double trims=loop ? decibels(values[DelayModelInputDb]+values[DelayModelOutputDb]) : 1;
+        const double gain=std::abs(values[DelayFeedbackPercent])/100*eqPass.gain*trims;
+        const double fall=query.fallDb+tailDecibels(wet*eqPass.gain*trims);
+        double pass=playedMs(values,query.tempoBpm)/1000+eqPass.seconds;
+        if(spec.channels==2 && values[DelayModeIndex]==DelayOffset)pass+=delaySpreadMs(values)/1000;
+        // The first echo comes whole, even without feedback.
+        result.seconds=std::max(pass,loopSeconds(gain,pass,fall))+(loop ? loop->tail(values,query).seconds : 0);
+        return result;
+    }
     bool process(const ProcessBlock& block,const NodeParameters& values) noexcept override {
         // Two lines may widen a mono block: both sides then read its one channel.
         const bool widening=block.channels==1 && spec.channels==2;
@@ -162,7 +250,7 @@ public:
         // Stored at once, or once the whole block is read when a model plays it.
         const auto store=[&](uint32_t c,uint32_t i,double value) noexcept {
             if(loop) {stores[c][i]=value;return;}
-            line[size_t(c)*capacity+position]=shaped ? saturate(eq.run(c,value)) : value;
+            keep(c,position,shaped ? saturate(eq.run(c,value)) : value);
         };
         const uint32_t start=position;
         feedback.retarget(values[DelayFeedbackPercent]/100.,rampFrames);
@@ -228,7 +316,7 @@ private:
             for(uint32_t c=0;c<spec.channels;++c) {
                 const double value=saturate(eq.run(c,stores[c][i]*modelOut.current));
                 if(!std::isfinite(value))return false;
-                line[size_t(c)*capacity+at]=value;
+                keep(c,at,value);
             }
             if(++at==capacity)at=0;
         }
@@ -238,7 +326,7 @@ private:
 }
 std::unique_ptr<ProcessingNode> createDelay(const PrepareSpec& spec,const NodeParameters& initial,std::unique_ptr<ProcessingNode> loop) {
     const uint64_t bytes=delayLineBytes(spec); // Validate spec before any DSP allocation.
-    if(!validDelayParameters(initial) || bytes+sizeof(Delay)>DelayInstanceMemoryBytes-65536)
+    if(!validDelayParameters(initial) || bytes/spec.channels*2+sizeof(Delay)>DelayInstanceMemoryBytes-65536)
         throw std::invalid_argument(npl::tr("Invalid delay parameters or memory requirement."));
     const auto frames=static_cast<uint32_t>(bytes/(spec.channels*sizeof(double)));
     return std::make_unique<Delay>(spec,initial,frames,std::move(loop));

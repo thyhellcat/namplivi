@@ -243,6 +243,7 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::Palette => t("&Search palette…"),
         CommandId::Journal => t("&Journal"),
         CommandId::DetailedJournal => t("&Detailed journal"),
+        CommandId::AnnounceClipping => t("Announce cli&pping"),
         CommandId::OpenLogFolder => t("Open the &log folder"),
         CommandId::CheckForUpdate => t("Check for &updates…"),
         CommandId::About => t("&About Namplivi"),
@@ -477,6 +478,9 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         ),
         CommandId::Journal => t(
             "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were.",
+        ),
+        CommandId::AnnounceClipping => t(
+            "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Off, the journal still keeps it.",
         ),
         CommandId::DetailedJournal => t(
             "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors.",

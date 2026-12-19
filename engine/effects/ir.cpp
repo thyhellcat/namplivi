@@ -60,7 +60,7 @@ void transform(Complex* values,uint32_t count,const Complex* twiddles,bool inver
 }
 class IrProcessor final : public ProcessingNode {
     PrepareSpec spec;
-    uint32_t kernelChannels=1,headCount=0,headPosition=0;
+    uint32_t frames=0,kernelChannels=1,headCount=0,headPosition=0;
     bool usesFft=false;
     std::array<std::array<double,HeadFrames>,2> head{},headHistory{};
     std::array<std::array<double,MaxBlockFrames>,2> staged{};
@@ -157,7 +157,7 @@ class IrProcessor final : public ProcessingNode {
     }
 public:
     IrProcessor(PrepareSpec prepared,const Layout& layout,const float* coefficients,const std::function<void()>& checkCancelled)
-        :spec(prepared),kernelChannels(layout.kernels),headCount(std::min(layout.frames,HeadFrames)),usesFft(layout.largest!=0) {
+        :spec(prepared),frames(layout.frames),kernelChannels(layout.kernels),headCount(std::min(layout.frames,HeadFrames)),usesFft(layout.largest!=0) {
         for(uint32_t c=0;c<kernelChannels;++c)for(uint32_t i=0;i<headCount;++i)head[c][i]=coefficients[size_t(c)*layout.frames+i];
         for(size_t index=0;index<tiers.size();++index){
             const auto shape=layout.tiers[index];if(!shape.partitions)continue;
@@ -191,6 +191,8 @@ public:
         }
         cancel(checkCancelled);
     }
+    Memory memory() const noexcept override {return Memory::Delays;}
+    Tail tail(const NodeParameters&,const TailQuery&) const noexcept override {return {frames/spec.sampleRate,0};}
     bool process(const ProcessBlock& block,const NodeParameters&) noexcept override {
         if(block.channels!=spec.channels||block.frames>spec.maxBlockFrames||!block.input||!block.output)return false;
         for(uint32_t c=0;c<block.channels;++c){

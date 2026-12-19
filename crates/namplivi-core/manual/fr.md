@@ -61,7 +61,7 @@ Un premier caractère change ce qu'elle cherche :
 
 ### Les annonces et le Journal
 
-Au niveau Minimal, celui de départ, Namplivi annonce les échecs, les incidents audio et la coupure d'urgence. Le niveau Normal annonce aussi le modèle ou la réponse impulsionnelle choisis, l'ouverture et l'enregistrement d'une chaîne, l'annulation et le rétablissement, le démarrage et l'arrêt de l'audio. Le sous-menu Options, Niveau d'annonces choisit le niveau.
+Au niveau Minimal, celui de départ, Namplivi annonce les échecs, les incidents audio et la coupure d'urgence. Le niveau Normal annonce aussi le modèle ou la réponse impulsionnelle choisis, l'ouverture et l'enregistrement d'une chaîne, l'annulation et le rétablissement, le démarrage et l'arrêt de l'audio. Le sous-menu Options, Niveau d'annonces choisit le niveau. Aux deux niveaux, Namplivi dit quand l'entrée ou la sortie de l'onglet local ou d'une instance reliée sature, avec le nom de l'onglet, au plus une fois toutes les cinq secondes. Options, Annoncer les saturations fait taire cette annonce ; le Journal la garde.
 
 Ctrl+J ouvre le Journal : la liste des 500 derniers événements depuis le lancement de Namplivi. Entrée ouvre le texte d'un événement. Échap ramène là où vous étiez.
 
@@ -184,7 +184,7 @@ Tab, depuis la chaîne, mène à la rangée. Gauche et Droite choisissent le ré
 - Écart, en Décalage : de combien l'écho d'un côté arrive après celui de l'autre ; un peu élargit l'écho, davantage le dédouble.
 - Droite en avance, en Décalage : l'écho de droite arrive en premier.
 - Préréglage : règle d’un coup le mode, la durée, la réinjection et l’égaliseur pour un son connu, comme Slapback ou Écho à bande ; en changer un le remet en Personnalisé.
-- Synchro au tempo : la durée devient une valeur de note, choisie dans Valeur de note. Dans un logiciel de musique, le plugin suit le tempo du logiciel ; ailleurs, le delay suit son propre Tempo.
+- Synchro au tempo : la durée devient une valeur de note, choisie dans Valeur de note. Dans un logiciel de MAO, le plugin suit le tempo du logiciel ; ailleurs, le delay suit son propre Tempo.
 - Coupe-bas et coupe-haut des répétitions : retirent les graves et les aigus des échos, un peu plus à chaque répétition, comme une bande ou un delay analogique.
 - Plateau grave, bande médium et plateau aigu : montent ou baissent les graves, les médiums et les aigus des échos, chacun avec sa fréquence ; la bande médium a aussi sa largeur (Q). À 0 dB, une bande est coupée.
 - Un modèle NAM sur un delay : Ctrl+M, le même raccourci que pour un bloc NAM, place un modèle dans la boucle du delay. Le premier écho et chaque répétition le traversent, comme une machine à bande ou un circuit analogique ; le son d’origine jamais, et un delay contourné ne joue aucun modèle. « Retirer le modèle de boucle du delay », dans le menu Bloc, le retire.
@@ -330,23 +330,23 @@ Entrée ouvre un son. Cochez avec Espace les modèles que vous voulez, puis choi
 
 Les modèles vont dans votre dossier des modèles, les réponses impulsionnelles dans votre dossier des réponses impulsionnelles, chaque son dans son propre dossier nommé « Créateur - Titre ».
 
-## Le plugin dans un logiciel de musique
+## Le plugin dans un logiciel de MAO
 
-Sous Windows, l'installeur met le plugin VST3 dans le dossier VST3 de Windows. Sur Mac, l'application installe le plugin VST3 dans votre dossier VST3 à chaque démarrage, s'il manque ou diffère du sien, et porte une Audio Unit version 3, que macOS trouve en elle : Logic et GarageBand ne chargent que l'Audio Unit. Ajoutez l'effet Namplivi sur une piste de votre logiciel de musique.
+Sous Windows, l'installeur met le plugin VST3 dans le dossier VST3 de Windows. Sur Mac, l'application installe le plugin VST3 dans votre dossier VST3 à chaque démarrage, s'il manque ou diffère du sien, et porte une Audio Unit version 3, que macOS trouve en elle : Logic et GarageBand ne chargent que l'Audio Unit. Ajoutez l'effet Namplivi sur une piste de votre logiciel de MAO.
 
-La fenêtre du plugin a un bouton « Éditer dans Namplivi ». Il lance l'application si elle n'est pas ouverte, et lui ouvre un onglet pour cette piste. L'onglet porte le nom de la piste, suivi du nom du logiciel de musique s'il le donne ; si le logiciel ne nomme pas la piste, il s'appelle « Instance 1 », « Instance 2 ». Dans cet onglet, vous construisez la chaîne comme dans l'onglet local.
+La fenêtre du plugin a un bouton « Éditer dans Namplivi ». Il lance l'application si elle n'est pas ouverte, et lui ouvre un onglet pour cette piste. L'onglet porte le nom de la piste, suivi du nom du logiciel de MAO s'il le donne ; si le logiciel ne nomme pas la piste, il s'appelle « Instance 1 », « Instance 2 ». Dans cet onglet, vous construisez la chaîne comme dans l'onglet local.
 
 Ctrl+Tab et Ctrl+Maj+Tab passent d'un onglet à l'autre, Ctrl+1 à Ctrl+9 vont à un onglet par sa place. Ctrl+F4 ferme l'onglet d'une piste ; l'onglet local ne se ferme pas.
 
 L'onglet d'une piste a un réglage « Mode d'entrée » : Moyenne des deux canaux, Gauche seul, Droite seul ou Double mono.
 
-Le logiciel de musique démarre l'audio et gère les périphériques : F4 et F5 ne servent pas dans cet onglet. Il peut automatiser deux réglages du plugin, Gain d'entrée et Volume de sortie. La chaîne s'enregistre avec le projet du logiciel de musique ; dans cet onglet, Ctrl+S en enregistre une copie dans un fichier.
+Le logiciel de MAO démarre l'audio et gère les périphériques : F4 et F5 ne servent pas dans cet onglet. Il peut automatiser deux réglages du plugin, Gain d'entrée et Volume de sortie. La chaîne s'enregistre avec le projet du logiciel de MAO ; dans cet onglet, Ctrl+S en enregistre une copie dans un fichier.
 
 Dans l'onglet d'une piste, Ctrl+T ouvre le même accordeur, qui tourne dans le plugin : il écoute l'entrée de la piste et joue sa note de référence dans la piste. Il s'arrête quand le dialogue se ferme ou que la liaison avec l'application prend fin, et ne joue aucune note de référence dans un export hors temps réel.
 
-Une instance qui n'est reliée à aucune application n'a pas de coupure d'urgence : servez-vous alors des commandes de votre logiciel de musique.
+Une instance qui n'est reliée à aucune application n'a pas de coupure d'urgence : servez-vous alors des commandes de votre logiciel de MAO.
 
-L'application et le plugin doivent être de la même version. Sous Windows, l'installeur met en place les deux ensemble ; sur Mac, l'application met ses plugins à jour à son démarrage.
+L'application et le plugin doivent être de la même version. Sous Windows, l'installeur met en place les deux ensemble et demande de fermer votre logiciel de MAO s'il utilise le plugin ; sur Mac, l'application met ses plugins à jour à son démarrage.
 
 ## Les réglages de l'application
 
@@ -366,7 +366,7 @@ Namplivi garde cette configuration pour les prochains démarrages. Si le pilote 
 
 Ctrl+I ouvre la fenêtre « État audio et modèle » : le pilote, la fréquence et la période effectives, la latence totale, les niveaux de crête, la charge, les erreurs et le modèle du bloc sélectionné. Échap la ferme.
 
-Ctrl+L ouvre le relevé numérique du bloc NAM sélectionné. « Relever deux secondes » mesure les niveaux à l'entrée de Namplivi, à l'entrée du modèle et à la sortie du bloc. L'audio doit être démarré.
+Ctrl+L ouvre le relevé numérique du bloc NAM sélectionné. « Relever deux secondes » mesure les niveaux à l'entrée de Namplivi, à l'entrée du modèle et à la sortie du bloc. Dans l'onglet local, l'audio doit être démarré ; dans l'onglet d'une piste, votre logiciel de MAO doit être en lecture.
 
 ### Langue
 

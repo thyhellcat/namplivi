@@ -317,6 +317,8 @@ void repeatsEq(){
 }
 // A loop model double: a gain, or a soft clip, which counts the frames it is given.
 struct LoopDouble final : namplivi::ProcessingNode {
+    namplivi::Memory memory() const noexcept override {return namplivi::Memory::None;}
+    namplivi::Tail tail(const namplivi::NodeParameters&,const namplivi::TailQuery&) const noexcept override{return {};}
     double gain;bool clip;uint32_t* frames;bool fail=false;
     LoopDouble(double g,bool c,uint32_t* seen):gain(g),clip(c),frames(seen) {}
     bool process(const namplivi::ProcessBlock& block,const namplivi::NodeParameters&) noexcept override {

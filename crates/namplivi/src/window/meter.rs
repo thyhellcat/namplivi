@@ -1,10 +1,11 @@
 //! The NAM numeric meter (Ctrl+L) and the audio status (Ctrl+I): measurements read on demand.
 //!
-//! The meter's engine calls take the engine's control lock, which the worker holds while it
+//! The meter's calls to the local engine take its control lock, which the worker holds while it
 //! publishes a chain: they are made only while the sound is open (Running or Muted), when the
-//! worker has nothing to publish. Cancelling takes no lock and is made at any time.
+//! worker has nothing to publish. Cancelling takes no lock and is made at any time. In the tab of
+//! an instance, they go to the instance, whose sound is its host's.
 
-use namplivi_core::meter;
+use namplivi_core::meter::{self, Sound};
 
 use super::*;
 
@@ -30,19 +31,17 @@ impl MainWindow {
         }
     }
 
-    fn sound_open(&self) -> bool {
-        matches!(
-            self.transport.borrow().state(),
-            State::Running | State::Muted
-        )
-    }
-
-    /// What the meter says about the engine before any request.
-    fn meter_notice(&self) -> Notice {
-        match self.transport.borrow().state() {
-            State::Running | State::Muted => Notice::Ready,
-            State::Starting => Notice::Busy,
-            State::Stopped | State::Stopping | State::Waiting => Notice::Stopped,
+    /// The sound a measurement of `instance`, or of the local tab for `None`, listens to. An
+    /// instance gone is played by no host.
+    fn meter_sound(&self, instance: Option<&InstanceId>) -> Sound {
+        match instance {
+            None => Sound::Local(self.transport.borrow().state()),
+            Some(instance) => Sound::Instance(
+                self.remotes
+                    .borrow()
+                    .get(instance)
+                    .map_or(Some(false), |worker| worker.remote().playing()),
+            ),
         }
     }
 
@@ -53,7 +52,7 @@ impl MainWindow {
             return;
         }
         let origin = self.origin();
-        let meter = Meter::new(self.meter_notice());
+        let meter = Meter::new(self.meter_sound(self.current_instance().as_ref()).notice());
         let back = self.registry.get(CommandId::OpenNamMeter).chord;
         let window = MeterWindow::open(
             &self.frame,
@@ -76,6 +75,7 @@ impl MainWindow {
         *self.meter.borrow_mut() = Some(MeterView {
             window: window.clone(),
             meter,
+            instance: None,
             origin,
             last_poll: 0,
         });
@@ -87,12 +87,12 @@ impl MainWindow {
         match action {
             Action::Start => self.start_measurement(),
             Action::Cancel => {
-                let id = self
+                let cancelled = self
                     .meter
                     .borrow_mut()
                     .as_mut()
-                    .and_then(|v| v.meter.cancel());
-                self.cancel_measurement(id);
+                    .and_then(|v| Some((v.meter.cancel()?, v.instance.clone())));
+                self.cancel_measurement(cancelled);
                 self.render_meter();
             }
             Action::Close => self.close_meter(true),
@@ -100,9 +100,12 @@ impl MainWindow {
         }
     }
 
-    fn cancel_measurement(&self, id: Option<u64>) {
-        let engine = self.connection();
-        if let (Some(id), Some(engine)) = (id, engine) {
+    /// Cancels the request of that identifier in the engine it was made to.
+    fn cancel_measurement(&self, request: Option<(u64, Option<InstanceId>)>) {
+        let Some((id, instance)) = request else {
+            return;
+        };
+        if let Some(engine) = self.connection_of(instance.as_ref()) {
             app_log::write(LogKind::Event, &format!("meter cancel #{id}"));
             // Refused once another request replaced it: nothing to do.
             if let Err(engine::Failure::Error(error)) = engine.meter_cancel(id) {
@@ -142,16 +145,25 @@ impl MainWindow {
                 .ok_or(Notice::NoSelection)?;
             (node.id, node.name.clone(), node.model.clone())
         };
-        match self.meter_notice() {
+        let instance = self.current_instance();
+        match self.meter_sound(instance.as_ref()).notice() {
             Notice::Ready => {}
             other => return Err(other),
         }
-        let engine = self.connection().ok_or(Notice::Stopped)?;
-        let published = engine.parameter_poll().ok_or(Notice::Stale)?;
-        let telemetry = engine
-            .poll()
-            .filter(|t| t.running != 0)
+        let engine = self
+            .connection_of(instance.as_ref())
             .ok_or(Notice::Stopped)?;
+        let published = engine.parameter_poll().ok_or(Notice::Stale)?;
+        // The engine of an instance, which has no device, never says it runs.
+        let telemetry = match instance {
+            Some(_) => engine.poll().ok_or(Notice::Stale)?,
+            None => engine
+                .poll()
+                .filter(|t| t.running != 0)
+                .ok_or(Notice::Stopped)?,
+        };
+        // The report is at the chain's rate, the counters at the device's or the host's.
+        let rate = engine.rate().ok_or(Notice::Stale)?;
         if published.published_sequence == 0
             || published.applied_sequence != published.published_sequence
             || telemetry.applied_revision != published.structure_revision
@@ -170,6 +182,7 @@ impl MainWindow {
             })?;
         app_log::write(LogKind::Event, &format!("meter start #{id} {name}"));
         if let Some(view) = self.meter.borrow_mut().as_mut() {
+            view.instance = instance;
             view.meter.begin(
                 id,
                 Context {
@@ -177,7 +190,7 @@ impl MainWindow {
                     name,
                     structure_revision: published.structure_revision,
                     parameter_sequence: published.published_sequence,
-                    sample_rate: telemetry.sample_rate,
+                    sample_rate: rate.chain_rate,
                     model_sha256: model.map(|m| m.sha256),
                 },
             );
@@ -207,7 +220,7 @@ impl MainWindow {
             return;
         };
         let id = view.meter.cancel();
-        self.cancel_measurement(id);
+        self.cancel_measurement(id.map(|id| (id, view.instance)));
         view.window.close();
         self.meter_active.set(false);
         if restore {
@@ -215,30 +228,29 @@ impl MainWindow {
         }
     }
 
-    /// On every pulse: a request the chain, the selection or the audio no longer matches is
+    /// On every pulse: a request the chain, the selection or its sound no longer matches is
     /// retired, the report read while it collects, and the window shown up to date.
     pub(super) fn pulse_meter(&self, now: u64) {
         let mut cancel = None;
         let mut completed = None;
+        let instance;
         {
             let mut guard = self.meter.borrow_mut();
             let Some(view) = guard.as_mut() else { return };
-            let open = self.sound_open();
+            instance = view.instance.clone();
+            let sound = self.meter_sound(view.instance.as_ref());
             if let Some(node) = view.meter.measured_node() {
-                let change = match self.transport.borrow().state() {
-                    State::Starting => Some(meter::Change::Chain),
-                    State::Stopped | State::Stopping | State::Waiting => Some(meter::Change::Audio),
-                    State::Running | State::Muted => (self.session.borrow().selection()
-                        != Some(node))
-                    .then_some(meter::Change::Selection),
-                };
+                let change = sound.retires().or_else(|| {
+                    (self.session.borrow().selection() != Some(node))
+                        .then_some(meter::Change::Selection)
+                });
                 if let Some(change) = change {
                     app_log::write(LogKind::Event, &format!("meter retired: {change:?}"));
                     cancel = view.meter.retire(change);
                 }
             }
-            let engine = self.connection();
-            if open
+            let engine = self.connection_of(view.instance.as_ref());
+            if sound.notice() == Notice::Ready
                 && cancel.is_none()
                 && now.saturating_sub(view.last_poll) >= METER_POLL_MS
                 && view.meter.to_poll().is_some()
@@ -258,7 +270,7 @@ impl MainWindow {
                 }
             }
         }
-        self.cancel_measurement(cancel);
+        self.cancel_measurement(cancel.map(|id| (id, instance)));
         if let Some(text) = completed {
             self.announce(Announcement::MeterComplete, &text, Priority::Ordinary);
         }

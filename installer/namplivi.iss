@@ -102,6 +102,9 @@ en.RuntimeRefused=The file received for Microsoft's Visual C++ runtime is not si
 en.RuntimeFailed=The installation of Microsoft's Visual C++ runtime failed, with code %2. %1%n%nNothing was installed.
 en.EraseTheUsersFiles=Also erase Namplivi's settings and the sample rates you agreed to for models?%n%nYes erases them. No keeps them for a later installation of Namplivi. Your files in Documents\Namplivi are kept either way.
 en.NoAVX2=This processor does not support the AVX2 instructions Namplivi needs. Namplivi cannot run on this computer.
+en.PluginHeld=The Namplivi plugin is in use by another program. Save your work and close your music software, then choose Retry.
+en.PluginHeldRetry=Retry
+en.PluginHeldCancel=Cancel
 
 ; French
 fr.RunningAskInstall=Namplivi est en cours d’exécution. Pour installer, il faut le fermer, comme le fait Fichier, Quitter : si la chaîne a des modifications non enregistrées, Namplivi demande d’abord s’il faut les enregistrer.%n%nFermer Namplivi et installer ?
@@ -117,6 +120,9 @@ fr.RuntimeRefused=Le fichier reçu pour le runtime Visual C++ de Microsoft n’e
 fr.RuntimeFailed=L’installation du runtime Visual C++ de Microsoft a échoué, avec le code %2. %1%n%nRien n’a été installé.
 fr.EraseTheUsersFiles=Effacer aussi les réglages de Namplivi et les fréquences d’échantillonnage acceptées pour des modèles ?%n%nOui les efface. Non les garde pour une prochaine installation de Namplivi. Vos fichiers dans Documents\Namplivi sont gardés dans les deux cas.
 fr.NoAVX2=Ce processeur ne gère pas les instructions AVX2, dont Namplivi a besoin. Namplivi ne peut pas fonctionner sur cet ordinateur.
+fr.PluginHeld=Le plugin Namplivi est utilisé par un autre logiciel. Enregistrez votre travail et fermez votre logiciel de MAO, puis choisissez Réessayer.
+fr.PluginHeldRetry=Réessayer
+fr.PluginHeldCancel=Annuler
 
 ; German
 de.RunningAskInstall=Namplivi wird gerade ausgeführt. Für die Installation muss es geschlossen werden, wie mit Datei, Beenden: Hat die Kette ungespeicherte Änderungen, fragt Namplivi zuerst, ob sie gespeichert werden sollen.%n%nNamplivi schließen und installieren?
@@ -132,6 +138,9 @@ de.RuntimeRefused=Die für die Visual C++-Laufzeit von Microsoft erhaltene Datei
 de.RuntimeFailed=Die Installation der Visual C++-Laufzeit von Microsoft ist fehlgeschlagen, mit dem Code %2. %1%n%nEs wurde nichts installiert.
 de.EraseTheUsersFiles=Auch die Einstellungen von Namplivi und die für Modelle akzeptierten Abtastraten löschen?%n%nJa löscht sie. Nein behält sie für eine spätere Installation von Namplivi. Ihre Dateien in Dokumente\Namplivi bleiben in beiden Fällen erhalten.
 de.NoAVX2=Dieser Prozessor unterstützt die AVX2-Befehle nicht, die Namplivi benötigt. Namplivi kann auf diesem Computer nicht ausgeführt werden.
+de.PluginHeld=Das Namplivi-Plugin wird von einem anderen Programm verwendet. Speichern Sie Ihre Arbeit und schließen Sie Ihre Musiksoftware, und wählen Sie dann Wiederholen.
+de.PluginHeldRetry=Wiederholen
+de.PluginHeldCancel=Abbrechen
 
 ; Spanish
 es.RunningAskInstall=Namplivi se está ejecutando. Para instalar, hay que cerrarlo, como hace Archivo, Salir: si la cadena tiene cambios sin guardar, Namplivi pregunta antes si hay que guardarlos.%n%n¿Cerrar Namplivi e instalar?
@@ -147,6 +156,9 @@ es.RuntimeRefused=El archivo recibido para el runtime de Visual C++ de Microsoft
 es.RuntimeFailed=Falló la instalación del runtime de Visual C++ de Microsoft, con el código %2. %1%n%nNo se instaló nada.
 es.EraseTheUsersFiles=¿Borrar también los ajustes de Namplivi y las frecuencias de muestreo aceptadas para modelos?%n%nSí los borra. No los conserva para una próxima instalación de Namplivi. Sus archivos en Documentos\Namplivi se conservan en ambos casos.
 es.NoAVX2=Este procesador no admite las instrucciones AVX2 que Namplivi necesita. Namplivi no puede funcionar en este equipo.
+es.PluginHeld=Otro programa está usando el plugin de Namplivi. Guarde su trabajo y cierre su programa de música; después, elija Reintentar.
+es.PluginHeldRetry=Reintentar
+es.PluginHeldCancel=Cancelar
 
 ; Italian
 it.RunningAskInstall=Namplivi è in esecuzione. Per installare bisogna chiuderlo, come fa File, Esci: se la catena ha modifiche non salvate, Namplivi chiede prima se salvarle.%n%nChiudere Namplivi e installare?
@@ -162,6 +174,9 @@ it.RuntimeRefused=Il file ricevuto per il runtime di Visual C++ di Microsoft non
 it.RuntimeFailed=L’installazione del runtime di Visual C++ di Microsoft non è riuscita, con il codice %2. %1%n%nNon è stato installato nulla.
 it.EraseTheUsersFiles=Cancellare anche le impostazioni di Namplivi e le frequenze di campionamento accettate per i modelli?%n%nSì le cancella. No le conserva per una prossima installazione di Namplivi. I tuoi file in Documenti\Namplivi vengono conservati in entrambi i casi.
 it.NoAVX2=Questo processore non supporta le istruzioni AVX2 di cui Namplivi ha bisogno. Namplivi non può funzionare su questo computer.
+it.PluginHeld=Il plugin di Namplivi è usato da un altro programma. Salva il tuo lavoro e chiudi il tuo software musicale, poi scegli Riprova.
+it.PluginHeldRetry=Riprova
+it.PluginHeldCancel=Annulla
 
 ; Portuguese of Brazil
 pt_BR.RunningAskInstall=O Namplivi está em execução. Para instalar, é preciso fechá-lo, como faz Arquivo, Sair: se a cadeia tiver alterações não salvas, o Namplivi pergunta antes se deve salvá-las.%n%nFechar o Namplivi e instalar?
@@ -177,6 +192,9 @@ pt_BR.RuntimeRefused=O arquivo recebido para o runtime do Visual C++ da Microsof
 pt_BR.RuntimeFailed=A instalação do runtime do Visual C++ da Microsoft falhou, com o código %2. %1%n%nNada foi instalado.
 pt_BR.EraseTheUsersFiles=Apagar também as configurações do Namplivi e as taxas de amostragem aceitas para modelos?%n%nSim as apaga. Não as mantém para uma próxima instalação do Namplivi. Seus arquivos em Documentos\Namplivi são mantidos nos dois casos.
 pt_BR.NoAVX2=Este processador não oferece suporte às instruções AVX2 de que o Namplivi precisa. O Namplivi não pode ser executado neste computador.
+pt_BR.PluginHeld=O plugin do Namplivi está sendo usado por outro programa. Salve seu trabalho e feche seu software de música; depois, escolha Repetir.
+pt_BR.PluginHeldRetry=Repetir
+pt_BR.PluginHeldCancel=Cancelar
 
 ; Japanese
 ja.RunningAskInstall=Namplivi が実行中です。インストールするには、「ファイル」、「終了」と同じように Namplivi を閉じる必要があります。チェーンに保存されていない変更がある場合は、Namplivi が先に保存するかどうかを確認します。%n%nNamplivi を閉じてインストールしますか?
@@ -192,6 +210,9 @@ ja.RuntimeRefused=Microsoft の Visual C++ ランタイムとして受け取っ�
 ja.RuntimeFailed=Microsoft の Visual C++ ランタイムのインストールに失敗しました (コード %2)。%1%n%n何もインストールされていません。
 ja.EraseTheUsersFiles=Namplivi の設定と、モデルに対して承認したサンプルレートも削除しますか?%n%n「はい」で削除します。「いいえ」で、次に Namplivi をインストールするときのために保持します。「ドキュメント\Namplivi」のファイルはどちらの場合も保持されます。
 ja.NoAVX2=このプロセッサーは、Namplivi に必要な AVX2 命令に対応していません。Namplivi はこのコンピューターでは動作しません。
+ja.PluginHeld=Namplivi プラグインは別のソフトが使用中です。作業を保存して音楽ソフトを終了してから、「再試行」を選んでください。
+ja.PluginHeldRetry=再試行
+ja.PluginHeldCancel=キャンセル
 
 [Files]
 Source: "{#Release}\namplivi.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -224,8 +245,9 @@ Filename: "{app}\namplivi.exe"; Description: "{cm:LaunchProgram,Namplivi}"; Flag
 
 [UninstallDelete]
 ; What Namplivi and its plugin write again by themselves, in the data folder of the account that
-; uninstalls: the diagnostic logs, the installation log, the channel's discovery file, the plugin's
-; cache, the measured loudness of each model. The settings and the agreed sample rates go only when
+; uninstalls: the diagnostic logs, the installation log, the channel's discovery file, the
+; measured loudness of each model; and the cache of models that the plugin of 0.2.0 and before left
+; there. The settings and the agreed sample rates go only when
 ; the user answers yes to the question of [Code]; otherwise they stay, and the folder with them.
 ; Documents\Namplivi is never touched.
 Type: files; Name: "{localappdata}\Namplivi\namplivi.log"
@@ -936,6 +958,120 @@ begin
   Result := RuntimeBring;
 end;
 
+// ---- A plugin another program holds ----
+
+// Windows replaces no file a program has loaded: music software left open keeps the plugin, and an
+// installation that found so while copying would leave the new application beside the old plugin.
+// So the plugin is looked at before anything is closed, downloaded or copied, and its user is
+// asked to close the program that holds it. Setup never closes that program.
+
+function HeldOpenFile(Path: String; Access, Share, Security, Disposition, Flags,
+  Template: Cardinal): Cardinal;
+  external 'CreateFileW@kernel32.dll stdcall';
+function HeldCloseFile(Handle: Cardinal): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// Whether a program has the file loaded, or open without letting it be written or deleted.
+function FileIsHeld(const Path: String): Boolean;
+var
+  Handle: Cardinal;
+  Error: Integer;
+begin
+  // GENERIC_WRITE and DELETE, every share allowed, OPEN_EXISTING.
+  Handle := HeldOpenFile(Path, $40010000, 7, 0, 3, 0, 0);
+  if Handle <> $FFFFFFFF then
+  begin
+    HeldCloseFile(Handle);
+    Result := False;
+    Exit;
+  end;
+  // ERROR_SHARING_VIOLATION and ERROR_USER_MAPPED_FILE. Any other failure is left to the copy,
+  // which names its cause.
+  Error := DLLGetLastError;
+  Result := (Error = 32) or (Error = 1224);
+  if Result then
+    Log('Held by another program: ' + Path);
+end;
+
+// Whether a file of Folder, or of a folder in it, is held.
+function AFileIsHeldIn(const Folder: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := False;
+  if not FindFirst(Folder + '\*', Found) then
+    Exit;
+  try
+    repeat
+      if Found.Attributes and FILE_ATTRIBUTE_DIRECTORY = 0 then
+        Result := FileIsHeld(Folder + '\' + Found.Name)
+      else if (Found.Name <> '.') and (Found.Name <> '..') then
+        Result := AFileIsHeldIn(Folder + '\' + Found.Name);
+    until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+function HeldHook(Kind: Integer; Callback, Module, Thread: Cardinal): Cardinal;
+  external 'SetWindowsHookExW@user32.dll stdcall';
+function HeldUnhook(Hook: Cardinal): BOOL;
+  external 'UnhookWindowsHookEx@user32.dll stdcall';
+function HeldThisThread: Cardinal;
+  external 'GetCurrentThreadId@kernel32.dll stdcall';
+function HeldNameButton(Box: HWND; Button: Integer; Name: String): BOOL;
+  external 'SetDlgItemTextW@user32.dll stdcall';
+
+// Names the two buttons of the question just before it shows.
+function NameTheButtons(Code: Integer; Window, Activation: Cardinal): Integer;
+begin
+  Result := 0;
+  // HCBT_ACTIVATE. A window without such buttons is left as it is.
+  if Code = 5 then
+  begin
+    HeldNameButton(Window, IDRETRY, CustomMessage('PluginHeldRetry'));
+    HeldNameButton(Window, IDCANCEL, CustomMessage('PluginHeldCancel'));
+  end;
+end;
+
+// Whether the installed plugin, if any, can be replaced, its user asked for as long as a program
+// holds it; False once they cancel. With message boxes suppressed the answer is Cancel.
+//
+// The question names its button, which Windows names otherwise in some languages: the buttons get
+// the installer's words. A task dialog would take them as they are, but JAWS says its button alone
+// and not its text.
+function ThePluginIsFree: Boolean;
+var
+  Hook: Cardinal;
+  Answer: Integer;
+begin
+  Result := True;
+  while AFileIsHeldIn(ExpandConstant('{commoncf64}\VST3\Namplivi.vst3')) do
+  begin
+    // WH_CBT, for this thread alone.
+    Hook := HeldHook(5, CreateCallback(@NameTheButtons), 0, HeldThisThread);
+    try
+      Answer := SuppressibleMsgBox(CustomMessage('PluginHeld'), mbError, MB_RETRYCANCEL, IDCANCEL);
+    finally
+      HeldUnhook(Hook);
+    end;
+    if Answer <> IDRETRY then
+    begin
+      Log('Cancelled: the plugin is held by another program. Nothing was installed.');
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
+// Install, on the page of the confirmation, before a running Namplivi is asked to close: Cancel
+// stays on the page.
+<event('NextButtonClick')>
+function AskForThePluginBeforeInstalling(CurPageID: Integer): Boolean;
+begin
+  Result := (CurPageID <> wpReady) or WizardSilent or ThePluginIsFree;
+end;
+
 // ---- A running Namplivi ----
 
 // Whether no Namplivi runs any more. One that runs is closed only once `Question` is answered yes,
@@ -1036,6 +1172,10 @@ function BoxClassName(Window: HWND; Name: String; Count: Integer): Integer;
   external 'GetClassNameW@user32.dll stdcall';
 function BoxTimer(Window: HWND; Id, Milliseconds, Callback: Cardinal): Cardinal;
   external 'SetTimer@user32.dll stdcall';
+function BoxFocus: HWND;
+  external 'GetFocus@user32.dll stdcall';
+procedure BoxTell(Event: Cardinal; Window: HWND; ObjectId, Child: Integer);
+  external 'NotifyWinEvent@user32.dll stdcall';
 
 const
   // The class of Windows's own dialogs, a message box among them.
@@ -1047,6 +1187,8 @@ const
 var
   // The last box brought to the front, never brought again.
   BroughtBox: HWND;
+  // The last box whose focus was told again to the screen reader.
+  ToldBox: HWND;
   // The callback that looks at each window of Setup's thread, made once.
   BoxLooker: Cardinal;
 
@@ -1080,16 +1222,27 @@ begin
     Log('A message box came behind: Windows kept it there.');
 end;
 
-// Called for each window of Setup's thread: a box that has not had the front gets it.
+// Called for each window of Setup's thread: a box that has not had the front gets it. One look
+// later, the box in front tells its focus again. NVDA drops a focus that comes while Windows still
+// names another window as the foreground, and then says nothing of the box until a key; it ignores
+// a focus it has already said.
 function BringABoxToTheFront(Window: HWND; Parameter: Integer): BOOL;
 begin
-  Result := True;
-  if (Window <> BroughtBox) and BoxIsVisible(Window) and (BoxClassOf(Window) = BoxClass) then
+  Result := not (BoxIsVisible(Window) and (BoxClassOf(Window) = BoxClass));
+  if Result then
+    Exit;
+  if Window <> BroughtBox then
   begin
     BroughtBox := Window;
     if BoxForegroundWindow <> Window then
       BringToTheFront(Window);
-    Result := False;
+  end
+  else if Window <> ToldBox then
+  begin
+    ToldBox := Window;
+    // EVENT_OBJECT_FOCUS, of the control's OBJID_CLIENT.
+    if BoxForegroundWindow = Window then
+      BoxTell($8005, BoxFocus, -4, 0);
   end;
 end;
 
@@ -1142,4 +1295,14 @@ begin
     Log('Refused: this processor does not support AVX2. ' + CustomMessage('NoAVX2'));
     SuppressibleMsgBox(CustomMessage('NoAVX2'), mbError, MB_OK, IDOK);
   end;
+end;
+
+// ---- The plugin of a silent installation ----
+
+// A silent installation shows no page: it asks as it starts, once the processor is accepted and the
+// part that brings boxes to the front is in place, and Cancel ends Setup there.
+<event('InitializeSetup')>
+function AskForThePluginWhenSilent: Boolean;
+begin
+  Result := not WizardSilent or ThePluginIsFree;
 end;

@@ -133,6 +133,8 @@ pub struct ParameterPane {
     node: Cell<Option<NodeId>>,
     /// The row that has the focus.
     focused: Cell<Option<usize>>,
+    /// The row that had it as the window was left; past the last one once it is destroyed.
+    left: Cell<Option<usize>>,
     /// The row last used on each node: Enter on the block goes back to it.
     current: RefCell<HashMap<NodeId, &'static str>>,
     /// Text was typed in the focused field and not yet accepted.
@@ -170,6 +172,7 @@ impl ParameterPane {
             rows: RefCell::new(Vec::new()),
             node: Cell::new(None),
             focused: Cell::new(None),
+            left: Cell::new(None),
             current: RefCell::new(HashMap::new()),
             draft: Cell::new(false),
             assigning: Cell::new(false),
@@ -193,6 +196,26 @@ impl ParameterPane {
     /// Whether one of the rows has the focus.
     pub fn has_focus(&self) -> bool {
         self.focused.get().is_some()
+    }
+
+    /// The window is no longer the active one: the row that has the focus is the one to come back to.
+    pub fn window_left(&self) {
+        self.left.set(self.focused.get());
+    }
+
+    /// Whether the row the window was left on was destroyed or greyed since.
+    pub fn left_row_gone(&self) -> bool {
+        let rows = self.rows.borrow();
+        self.left
+            .take()
+            .is_some_and(|index| rows.get(index).is_none_or(|row| !row.is_active()))
+    }
+
+    /// The rows from `first` on are being destroyed.
+    fn forget_left(&self, first: usize) {
+        if self.left.get().is_some_and(|index| index >= first) {
+            self.left.set(Some(usize::MAX));
+        }
     }
 
     /// Whether text typed in the focused field waits to be accepted.
@@ -391,6 +414,7 @@ impl ParameterPane {
 
     fn rebuild(&self, descriptors: &'static [Descriptor]) {
         self.focused.set(None);
+        self.forget_left(0);
         self.draft.set(false);
         self.rows.borrow_mut().clear();
         if let Some(old) = self.rows_panel.borrow_mut().take() {
@@ -416,6 +440,7 @@ impl ParameterPane {
     /// that held it with its label: that line stays, empty and without height, until the rows'
     /// panel is recreated.
     fn replace_after(&self, common: usize, descriptors: &'static [Descriptor]) {
+        self.forget_left(common);
         if self.focused.get().is_some_and(|index| index >= common) {
             self.focused.set(None);
             self.draft.set(false);

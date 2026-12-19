@@ -61,7 +61,7 @@ Um primeiro caractere muda o que ela procura:
 
 ### Os anúncios e o Diário
 
-No nível Mínimo, o inicial, o Namplivi anuncia as falhas, os incidentes de áudio e o silenciamento de emergência. O nível Normal anuncia também o modelo ou a resposta ao impulso escolhidos, a abertura e o salvamento de uma cadeia, o desfazer e o refazer, o início e a parada do áudio. O submenu Opções, Nível de anúncios escolhe o nível.
+No nível Mínimo, o inicial, o Namplivi anuncia as falhas, os incidentes de áudio e o silenciamento de emergência. O nível Normal anuncia também o modelo ou a resposta ao impulso escolhidos, a abertura e o salvamento de uma cadeia, o desfazer e o refazer, o início e a parada do áudio. O submenu Opções, Nível de anúncios escolhe o nível. Nos dois níveis, o Namplivi diz quando a entrada ou a saída da aba local ou de uma instância vinculada satura, com o nome da aba, no máximo uma vez a cada cinco segundos. Opções, Anunciar as saturações silencia esse anúncio; o Diário o conserva.
 
 Ctrl+J abre o Diário: a lista dos últimos 500 eventos desde que o Namplivi foi iniciado. Enter abre o texto de um evento. Esc volta para onde você estava.
 
@@ -346,7 +346,7 @@ Na aba de uma faixa, Ctrl+T abre o mesmo afinador, que funciona no plugin: ele o
 
 Uma instância que não está vinculada a nenhum aplicativo não tem silenciamento de emergência: use então os comandos do seu software de música.
 
-O aplicativo e o plugin precisam ser da mesma versão. No Windows, o instalador instala os dois juntos; no Mac, o aplicativo atualiza seus plugins ao ser iniciado.
+O aplicativo e o plugin precisam ser da mesma versão. No Windows, o instalador instala os dois juntos e pede que você feche seu software de música se ele estiver usando o plugin; no Mac, o aplicativo atualiza seus plugins ao ser iniciado.
 
 ## Os ajustes do aplicativo
 
@@ -366,7 +366,7 @@ O Namplivi guarda essa configuração para as próximas inicializações. Se o d
 
 Ctrl+I abre a janela “Estado do áudio e do modelo”: o driver, a taxa de amostragem e o período efetivos, a latência total, os níveis de pico, a carga, os erros e o modelo do bloco selecionado. Esc a fecha.
 
-Ctrl+L abre o medidor numérico do bloco NAM selecionado. “Medir dois segundos” mede os níveis na entrada do Namplivi, na entrada do modelo e na saída do bloco. O áudio precisa estar iniciado.
+Ctrl+L abre o medidor numérico do bloco NAM selecionado. “Medir dois segundos” mede os níveis na entrada do Namplivi, na entrada do modelo e na saída do bloco. Na aba local, o áudio precisa estar iniciado; na aba de uma faixa, o seu software de música precisa estar reproduzindo.
 
 ### Idioma
 

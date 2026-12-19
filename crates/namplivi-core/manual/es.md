@@ -61,7 +61,7 @@ Un primer carácter cambia lo que busca:
 
 ### Los anuncios y el Registro
 
-En el nivel Mínimo, el inicial, Namplivi anuncia los fallos, los incidentes de audio y el silencio de emergencia. El nivel Normal anuncia también el modelo o la respuesta al impulso elegidos, la apertura y el guardado de una cadena, el deshacer y el rehacer, el inicio y la parada del audio. El submenú Opciones, Nivel de anuncios elige el nivel.
+En el nivel Mínimo, el inicial, Namplivi anuncia los fallos, los incidentes de audio y el silencio de emergencia. El nivel Normal anuncia también el modelo o la respuesta al impulso elegidos, la apertura y el guardado de una cadena, el deshacer y el rehacer, el inicio y la parada del audio. El submenú Opciones, Nivel de anuncios elige el nivel. En los dos niveles, Namplivi dice cuándo se satura la entrada o la salida de la pestaña local o de una instancia vinculada, con el nombre de la pestaña, como mucho una vez cada cinco segundos. Opciones, Anunciar las saturaciones silencia este anuncio; el Registro lo conserva.
 
 Ctrl+J abre el Registro: la lista de los 500 últimos eventos desde el inicio de Namplivi. Entrar abre el texto de un evento. Esc vuelve a donde usted estaba.
 
@@ -346,7 +346,7 @@ En la pestaña de una pista, Ctrl+T abre el mismo afinador, que funciona en el p
 
 Una instancia que no está vinculada a ninguna aplicación no tiene silencio de emergencia: use entonces los comandos de su programa de música.
 
-La aplicación y el plugin deben ser de la misma versión. En Windows, el instalador instala los dos juntos; en Mac, la aplicación actualiza sus plugins al iniciarse.
+La aplicación y el plugin deben ser de la misma versión. En Windows, el instalador instala los dos juntos y le pide que cierre su programa de música si está usando el plugin; en Mac, la aplicación actualiza sus plugins al iniciarse.
 
 ## Los ajustes de la aplicación
 
@@ -366,7 +366,7 @@ Namplivi conserva esta configuración para los próximos inicios. Si el controla
 
 Ctrl+I abre la ventana «Estado del audio y del modelo»: el controlador, la frecuencia y el período efectivos, la latencia total, los niveles de pico, la carga, los errores y el modelo del bloque seleccionado. Esc la cierra.
 
-Ctrl+L abre el Medidor numérico NAM del bloque NAM seleccionado. «Medir dos segundos» mide los niveles en la entrada de Namplivi, en la entrada del modelo y en la salida del bloque. El audio debe estar iniciado.
+Ctrl+L abre el Medidor numérico NAM del bloque NAM seleccionado. «Medir dos segundos» mide los niveles en la entrada de Namplivi, en la entrada del modelo y en la salida del bloque. En la pestaña local, el audio debe estar iniciado; en la pestaña de una pista, su programa de música debe estar reproduciendo.
 
 ### Idioma
 

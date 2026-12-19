@@ -21,6 +21,8 @@ public:
     GainNode(PrepareSpec prepared,double initialDb)
         :spec(checked(prepared,initialDb)),gainDb(initialDb),smooth{SmoothedGain(std::pow(10.0,initialDb/20.0),spec.sampleRate),
           SmoothedGain(std::pow(10.0,initialDb/20.0),spec.sampleRate)} {}
+    Memory memory() const noexcept override {return Memory::None;}
+    Tail tail(const NodeParameters& values,const TailQuery&) const noexcept override {return {0,values[GainDb]};}
     bool process(const ProcessBlock& block,const NodeParameters& values) noexcept override {
         if(block.channels!=spec.channels || block.channels<1 || block.channels>2 || block.frames>spec.maxBlockFrames
            || !block.input || !block.output)return false;

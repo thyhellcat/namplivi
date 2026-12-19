@@ -49,7 +49,7 @@ void levels() {
     std::cout<<"TEST reverb and delay keep the guitar's level as their mix rises, and leave the effect alone at 100 %\n";
     constexpr size_t latency=128,rate=48000;
     const auto guitar=pluckedGuitar(rate,8);
-    const double dry=rms(guitar,rate,guitar.size()-latency);
+    const double dry=rms(centred(guitar),rate,guitar.size()-latency);
     check(dry>.01 && *std::max_element(guitar.begin(),guitar.end())<.5f,"the guitar stays far under the output ceiling");
     const std::vector<std::pair<std::string,std::function<Json(double)>>> effects{
         {"reverb digital",[](double m){return reverb(m,0);}},{"reverb room",[](double m){return reverb(m,1);}},
@@ -103,12 +103,12 @@ void compressorMix() {
     };
     for(double mix:{0.,50.,100.}) {
         const auto out=through(block(mix),guitar);
+        std::vector<float> expected(guitar.size());
+        for(size_t n=0;n<guitar.size();++n)expected[n]=static_cast<float>(mix==0?guitar[n]:mix==100?compressed[n]:guitar[n]+compressed[n]);
+        expected=centred(expected);
         double worst=0;
         // The engine fades a new plan in over its first 5 ms.
-        for(size_t n=480;n+latency<out.size();++n) {
-            const double dry=guitar[n],expected=mix==0?dry:mix==100?compressed[n]:dry+compressed[n];
-            worst=std::max(worst,std::abs(double(out[n+latency])-expected));
-        }
+        for(size_t n=480;n+latency<out.size();++n)worst=std::max(worst,std::abs(double(out[n+latency])-expected[n]));
         std::cout<<"COMPRESSOR mix="<<mix<<" largest difference="<<worst<<std::endl;
         check(worst<1e-6,"the compressor's mix follows the balanced law");
     }

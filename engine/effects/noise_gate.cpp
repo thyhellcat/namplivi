@@ -102,6 +102,8 @@ public:
         lowpassCoefficient=1.0-std::exp(-2*std::numbers::pi*LowpassHz/spec.sampleRate);
         applied.fill(std::numeric_limits<double>::quiet_NaN());apply(initial);
     }
+    Memory memory() const noexcept override {return Memory::None;}
+    Tail tail(const NodeParameters&,const TailQuery&) const noexcept override {return {};} // It only turns its input down.
     bool process(const ProcessBlock& block,const NodeParameters& values) noexcept override {
         if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames || !block.input || !block.output
            || !validNoiseGateParameters(values))return false;

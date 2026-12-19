@@ -61,7 +61,7 @@ Ein erstes Zeichen ändert, wonach sie sucht:
 
 ### Die Ansagen und das Protokoll
 
-Auf der Ebene Minimal, der anfänglichen, sagt Namplivi Fehlschläge, Audiostörungen und die Not-Stummschaltung an. Die Ebene Normal sagt außerdem das gewählte Modell oder die gewählte Impulsantwort an, das Öffnen und Speichern einer Kette, Rückgängig und Wiederherstellen, das Starten und Stoppen des Audios. Das Untermenü Optionen, Ebene der Ansagen wählt die Ebene.
+Auf der Ebene Minimal, der anfänglichen, sagt Namplivi Fehlschläge, Audiostörungen und die Not-Stummschaltung an. Die Ebene Normal sagt außerdem das gewählte Modell oder die gewählte Impulsantwort an, das Öffnen und Speichern einer Kette, Rückgängig und Wiederherstellen, das Starten und Stoppen des Audios. Das Untermenü Optionen, Ebene der Ansagen wählt die Ebene. Auf beiden Ebenen sagt Namplivi mit dem Namen des Tabs, wenn der Eingang oder der Ausgang des lokalen Tabs oder einer verbundenen Instanz übersteuert, höchstens einmal alle fünf Sekunden. Optionen, Übersteuerungen ansagen schaltet diese Ansage ab; das Protokoll behält sie.
 
 Strg+J öffnet das Protokoll: die Liste der letzten 500 Ereignisse seit dem Start von Namplivi. Eingabe öffnet den Text eines Ereignisses. Esc führt dorthin zurück, wo Sie waren.
 
@@ -346,7 +346,7 @@ Im Tab einer Spur öffnet Strg+T dasselbe Stimmgerät, das im Plugin läuft: Es 
 
 Eine Instanz, die mit keiner Anwendung verbunden ist, hat keine Not-Stummschaltung: Verwenden Sie dann die Befehle Ihrer Musiksoftware.
 
-Die Anwendung und das Plugin müssen dieselbe Version haben. Unter Windows richtet das Installationsprogramm beide zusammen ein; auf dem Mac bringt die Anwendung ihre Plugins beim Start auf den neuesten Stand.
+Die Anwendung und das Plugin müssen dieselbe Version haben. Unter Windows richtet das Installationsprogramm beide zusammen ein und bittet Sie, Ihre Musiksoftware zu schließen, wenn sie das Plugin verwendet; auf dem Mac bringt die Anwendung ihre Plugins beim Start auf den neuesten Stand.
 
 ## Die Einstellungen der Anwendung
 
@@ -366,7 +366,7 @@ Namplivi behält diese Konfiguration für die nächsten Starts. Verschwindet der
 
 Strg+I öffnet das Fenster „Audio- und Modellstatus“: den tatsächlichen Treiber, die tatsächliche Abtastrate und Periode, die Gesamtlatenz, die Spitzenpegel, die Last, die Fehler und das Modell des ausgewählten Blocks. Esc schließt es.
 
-Strg+L öffnet die numerische Messanzeige des ausgewählten NAM-Blocks. „Zwei Sekunden messen“ misst die Pegel am Eingang von Namplivi, am Eingang des Modells und am Ausgang des Blocks. Das Audio muss gestartet sein.
+Strg+L öffnet die numerische Messanzeige des ausgewählten NAM-Blocks. „Zwei Sekunden messen“ misst die Pegel am Eingang von Namplivi, am Eingang des Modells und am Ausgang des Blocks. Im lokalen Tab muss das Audio gestartet sein; im Tab einer Spur muss die Wiedergabe Ihrer Musiksoftware laufen.
 
 ### Sprache
 

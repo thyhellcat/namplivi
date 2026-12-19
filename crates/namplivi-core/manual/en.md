@@ -61,7 +61,7 @@ A first character changes what it searches for:
 
 ### Announcements and the Journal
 
-At the Minimal level, the starting one, Namplivi announces failures, audio incidents and the emergency mute. The Normal level also announces the chosen model or impulse response, opening and saving a chain, undo and redo, and starting and stopping the audio. The Options, Announcement level submenu chooses the level.
+At the Minimal level, the starting one, Namplivi announces failures, audio incidents and the emergency mute. The Normal level also announces the chosen model or impulse response, opening and saving a chain, undo and redo, and starting and stopping the audio. The Options, Announcement level submenu chooses the level. At both levels, Namplivi says when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Options, Announce clipping silences it; the Journal still keeps it.
 
 Ctrl+J opens the Journal: the list of the last 500 events since Namplivi started. Enter opens the text of an event. Escape takes you back to where you were.
 
@@ -346,7 +346,7 @@ In a track's tab, Ctrl+T opens the same tuner, which runs in the plugin: it list
 
 An instance that is linked to no application has no emergency mute: use the commands of your music software instead.
 
-The application and the plugin must be the same version. On Windows, the installer sets up both together; on a Mac, the application brings its plugins up to date when it starts.
+The application and the plugin must be the same version. On Windows, the installer sets up both together; if your music software is using the plugin, the installer asks you to close it; on a Mac, the application brings its plugins up to date when it starts.
 
 ## Application settings
 
@@ -366,7 +366,7 @@ Namplivi keeps this configuration for the next starts. If the driver disappears,
 
 Ctrl+I opens the “Audio and model status” window: the actual driver, sample rate and period, the total latency, the peak levels, the load, the errors and the model of the selected block. Escape closes it.
 
-Ctrl+L opens the numeric meter of the selected NAM block. “Measure two seconds” measures the levels at Namplivi's input, at the model's input and at the block's output. The audio must be started.
+Ctrl+L opens the numeric meter of the selected NAM block. “Measure two seconds” measures the levels at Namplivi's input, at the model's input and at the block's output. In the local tab, the audio must be started; in a track's tab, your music software must be playing.
 
 ### Language
 

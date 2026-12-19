@@ -1,9 +1,25 @@
 #pragma once
+#include "tail.h"
 #include <array>
 #include <cstdint>
 
 namespace namplivi {
 inline constexpr uint32_t MaxBlockFrames=256, MaxNodeParameters=32;
+// The kinds of block, as a plan numbers them. A new one is added here, to the switches over them, which
+// do not compile without it, and to what engine.cpp reads and prepares.
+enum ProcessorKind : int { NamBlock=0,BoostBlock=1,DelayBlock=2,ReverbBlock=3,CompressorBlock=4,NoiseGateBlock=5,
+    PedalCompressorBlock=6,ConvolutionBlock=7,ModulationBlock=8 };
+inline constexpr int LastProcessorKind=ModulationBlock;
+// What a processor still has of the sound it received, which a change of chain has to know.
+enum class Memory {
+    // Nothing that lasts beyond the 5 ms ramps: what it gives follows what it receives.
+    None,
+    // It gives back later what it received: a step in what enters it would be heard after the ramps,
+    // so that what enters it ramps as well.
+    Delays,
+    // The same, and it goes on sounding by itself: when blocks change order, the others move.
+    Rings,
+};
 struct PrepareSpec { double sampleRate=48000;uint32_t maxBlockFrames=128,channels=1; };
 using NodeParameters=std::array<double,MaxNodeParameters>;
 // Stable built-in slots, in physical units. Other processor types may define
@@ -49,5 +65,19 @@ public:
     virtual ~ProcessingNode()=default;
     virtual bool process(const ProcessBlock&,const NodeParameters&) noexcept=0;
     virtual uint32_t latencyFrames() const noexcept { return 0; }
+    // Audio thread, between two blocks: goes on from the state of `previous`, the instance that
+    // played the same block, of the same type, until now and plays no more. It allocates and frees
+    // nothing: what is large is exchanged. False, nothing touched: the state stays apart, and the
+    // engine crosses over from one instance to the other.
+    virtual bool takeOver(ProcessingNode& previous) noexcept { (void)previous;return false; }
+    // Whether an instance that takes over, at the values `next`, from one at the values `previous` reads
+    // its state elsewhere, so that it jumps: the block then passes through its dry input.
+    virtual bool takesOverElsewhere(const NodeParameters& previous,const NodeParameters& next) const noexcept { (void)previous;(void)next;return false; }
+    // Pure, so that a new block states its own: left out, it would click or lose its echoes.
+    virtual Memory memory() const noexcept=0;
+    // The block's tail at these values, which the plugin's host is told. Pure, so that a new block
+    // states its own. Called by control while the audio thread processes: it reads only what never
+    // changes after preparation. No allocation either: the audio thread calls it too.
+    virtual Tail tail(const NodeParameters&,const TailQuery&) const noexcept=0;
 };
 }

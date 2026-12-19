@@ -38,9 +38,13 @@ bool valid(const NodeParameters& p) noexcept {
         if(!std::isfinite(p[slot]) || p[slot]<0 || p[slot]>10)return false;
     return true;
 }
+double bandDb(uint32_t band,double value) noexcept {
+    constexpr std::array<double,3> scales{4,3,2};
+    return scales[band]*(value-5);
+}
 Coefficients coefficients(uint32_t band,double value,double rate) noexcept {
-    constexpr std::array<double,3> frequencies{150,425,1800},scales{4,3,2};
-    const double db=scales[band]*(value-5);
+    constexpr std::array<double,3> frequencies{150,425,1800};
+    const double db=bandDb(band,value);
     const double q=band==1 ? (db<0 ? 1.5 : .7) : .707;
     const double a=std::pow(10.0,db/40.0);
     const double omega=2.0*std::numbers::pi*frequencies[band]/rate;
@@ -100,6 +104,20 @@ public:
             auto& band=bands[i];band.value=initial[ToneBass+i];
             band.current=band.target=coefficients(i,band.value,spec.sampleRate);
         }
+    }
+    // The bands follow one another: each rings on from where the one before has fallen.
+    Memory memory() const noexcept override {return Memory::None;}
+    Tail tail(const NodeParameters& p,const TailQuery& query) const noexcept override {
+        Tail result;
+        if(p[ToneEnabled]==0)return result;
+        for(uint32_t i=0;i<bands.size();++i)result.gainDb+=std::max(0.,bandDb(i,p[ToneBass+i]));
+        for(uint32_t i=0;i<bands.size();++i) {
+            // At 5 a band's poles and zeros cancel out.
+            if(p[ToneBass+i]==5)continue;
+            const auto c=coefficients(i,p[ToneBass+i],spec.sampleRate);
+            result.seconds+=decaySeconds(slowestPole(-c[3],-c[4]),1/spec.sampleRate,query.fallDb+result.gainDb);
+        }
+        return result;
     }
     bool process(const ProcessBlock& block,const NodeParameters& p) noexcept override {
         if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames

@@ -262,8 +262,9 @@ mod tests {
         let chain = Chain::empty();
         let found = search_fr(&chain, None, &[], &[], "onglet");
         let mut expected = vec![
-            // Its help speaks of the local tab, and the help is searched too.
+            // Their help speaks of a tab, and the help is searched too.
             "Coupure d’urgence — Ctrl+Maj+Espace".to_string(),
+            "Annoncer les saturations".to_string(),
             "Onglet suivant — Ctrl+Tab".to_string(),
             "Onglet précédent — Ctrl+Maj+Tab".to_string(),
         ];

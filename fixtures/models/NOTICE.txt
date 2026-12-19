@@ -1,5 +1,5 @@
-These fixtures derive from the example models of NAM Core 0.6.1, found in
-third_party/NeuralAmpModelerCore-0.6.1/example_models/, each changed so that the engine refuses it.
+These fixtures derive from the example models of NAM Core 0.7.0-a17870c, found in
+third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/, each changed so that the engine refuses it.
 NAM Core is published under the MIT licence, whose text is in THIRD-PARTY-LICENSES.txt
 under "NAM Core".
 

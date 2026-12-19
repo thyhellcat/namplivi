@@ -1,13 +1,15 @@
 #pragma once
 // The VST3 plugin: the engine, hosted, playing the state package the application made. The plugin
-// knows neither the chain nor the project format: it validates the package, copies its files into
-// a cache named by fingerprint, points the plan at them and gives the plan to the engine.
+// knows neither the chain nor the project format: it validates the package and gives the engine its
+// plan and its files, from memory.
 #include "api.h"
-#include "state_package.h"
+#include "instance_state.h"
+#include "levels.h"
 #include "link.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <mutex>
+#include <optional>
 
 namespace npl {
 
@@ -36,13 +38,11 @@ public:
     static void setLanguageForTests(const std::string& language);
 #endif
 
-    // Validates, extracts and plays a package; what was playing keeps playing on failure, and the
-    // window says why. Any thread but the audio thread, at any time, the sound running or not.
+    // Takes the state of a host's session (instance_state.h): its chain, or none, and its two host
+    // parameters. A refused state leaves an instance that has a chain as it was; one without a
+    // chain takes the parameters alone and keeps the rest for the host (`Refused`). The window says
+    // why. Any thread but the audio thread, at any time, the sound running or not.
     bool restore(const void* data,size_t size);
-    // The cache the package's files go to; tests point it elsewhere.
-    void setCacheFolder(const juce::File& folder);
-    // The cache of a new instance: Plugin cache in the application's data folder.
-    static juce::File defaultCacheFolder();
     // Where the link finds the application, for the tests (Link::setDiscoveryFile, setApplication).
     void setDiscoveryFile(const juce::File& file) { link.setDiscoveryFile(file); }
     void setApplication(const juce::File& application) { link.setApplication(application); }
@@ -68,7 +68,8 @@ public:
     const juce::String getName() const override { return "Namplivi"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0; }
+    // The chain's tail, infinite when its repeats never die away; 0 without a chain. Any thread.
+    double getTailLengthSeconds() const override;
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
@@ -83,17 +84,31 @@ public:
     juce::AudioProcessorValueTreeState parameters;
 
 private:
-    // The same, the package's models with the `measurements` the application sent beside it.
-    bool restore(const void* data,size_t size,const nlohmann::json& measurements,std::string& failure);
-    bool publish(const nlohmann::json& plan,InputMode mode,std::string& failure);
+    // Validates and plays the package of a chain, with the `measurements` of its models
+    // that came with it; what was playing keeps playing on failure. The host parameters stay;
+    // `raiseDb` is what they add to the sound, or will once set (raiseOf). Under `control`.
+    bool restoreChain(std::string_view data,const nlohmann::json& measurements,double raiseDb,std::string& failure);
+    // By how many dB the two host parameters raise the sound: one that turns it down counts for
+    // nothing, as the host may turn it up while the sound dies away.
+    static double raiseOf(double inputGainDb,double outputVolumeDb) { return std::max(0.,inputGainDb)+std::max(0.,outputVolumeDb); }
+    double raise() const { return raiseOf(inputGain->load(std::memory_order_relaxed),outputVolume->load(std::memory_order_relaxed)); }
+    // Leaves the instance without a chain, silent, as one just inserted. Under `control`.
+    bool dropChain(std::string& failure);
+    // `files`: those of the plan's package.
+    bool publish(const nlohmann::json& plan,const std::vector<StateFile>& files,InputMode mode,std::string& failure);
     uint32_t chainChannels(InputMode mode) const;
     void requireEngine() const;
+    // Keeps the playing chain's tail as the engine lets go of its plan. Under `control`.
+    void rest();
     // Gives the engine the tuner the application wants, off while the host renders offline. Under
     // `control`.
     void applyTuner();
     Message hello() override;
     std::optional<nlohmann::json> answer(const Message& request) override;
+    std::optional<Message> hostState() override;
     nlohmann::json telemetry() override;
+    // What the sound did since the last call, the link's being the only one; null without an engine.
+    nlohmann::json levels();
     void emergencyMute(bool muted) override;
     void linkChanged(const juce::String& text,const juce::String& error) override;
     void setStatus(std::function<void(Status&)> change);
@@ -105,19 +120,39 @@ private:
     // Control side: everything below up to `audio` is touched under `control` only.
     mutable std::mutex control;
     uint64_t engine=0;
+    const NampliviTail* engineTail=nullptr; // Set once, by the constructor.
+    // While the plugin is not prepared, the engine holds no plan: the tail of the chain it waits with.
+    std::atomic<double> restingTail{0};
+    std::atomic<bool> resting{true};
     uint64_t revision=0,playing=0;
     bool prepared=false;
+    // The only copy of the chain's models and IRs, compressed: the engine keeps what it prepared, not
+    // the files, which are read from here each time it has to prepare them again.
     juce::MemoryBlock package;
+    // What the host gave an instance without a chain and the plugin could not load: given back in the
+    // host's state and sent to the application, so that nothing erases it, until a chain loads or
+    // the host gives another state.
+    struct Refused {
+        bool whole=false; // The state itself, unreadable; otherwise the package of its chain.
+        juce::MemoryBlock bytes;
+        nlohmann::json measured; // Those that came with the package.
+    };
+    std::optional<Refused> refused;
     nlohmann::json plan;
-    // The measurements of the last package's models, by fingerprint and size, those the application
-    // sent and those the engine made: given to the engine with each plan, so that no model is
-    // measured twice, and no part of the package the host keeps.
+    // The measurements of every model the instance has held, one for each fingerprint and size: those
+    // of the host's state, those the application sent and those the engine made. Given to the engine
+    // with each plan, so that no model is measured twice; the host's state takes the chain's.
     nlohmann::json measured=nlohmann::json::array();
     // The blocks of the plan last taken that Normalized cannot correct, for the application to say.
     nlohmann::json uncorrected=nlohmann::json::array();
     InputMode planMode=InputMode::Average;
     bool hasPlan=false;
-    juce::File cache;
+    // How many times, since the link's first message, the instance took another chain than the
+    // application's: the host's. Each edit of the application carries the count it was made under,
+    // and one made before the host's last change is refused: it would bring the old chain back.
+    uint64_t hostStates=0,hostStatesTold=0;
+    // The application's last edit was refused: its tab shows another chain than the instance's.
+    bool tabDiffers=false;
     // The instance's stable identifier: made once, then the one its package carries.
     std::string instance;
     juce::String track;
@@ -133,13 +168,16 @@ private:
     std::atomic<float>* outputVolume=nullptr;
     juce::SmoothedValue<float> inputSmoothed,outputSmoothed;
     // The mode of the package playing, which the audio thread reads; set once its plan is given
-    // to the engine, which fades from one plan to the next.
+    // to the engine, which ramps from one plan to the next.
     std::atomic<InputMode> inputMode{InputMode::Average};
     // The application's emergency mute: the output falls to zero at once, and comes back over a
     // 5 ms ramp of the processor's own. It outlives the link: only the application lifts it.
     std::atomic<bool> emergency{false};
     float emergencyGain=1.f,emergencyStep=1.f;
     std::array<float,8192> mono{},second{};
+    // The host's signal as it comes, before the instance's gain and its input mode: its maximum is
+    // the interface's, which the engine, after them, cannot tell. Read as the link's telemetry.
+    namplivi::Level hostInput;
 
     // Last: its thread calls the members above, and stops before they go.
     Link link{*this};

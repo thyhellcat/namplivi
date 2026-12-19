@@ -104,14 +104,16 @@ impl MainWindow {
                 );
             } else {
                 self.admit_preset_model(&mut checked);
-                let plan = engine::snapshot(&self.session.borrow().heard());
-                if self.session.borrow_mut().load_preset(id, &checked) {
-                    self.show_chain();
-                    self.reload_if_changed(&plan);
+                if !self.block_gone(id) {
+                    let plan = engine::snapshot(&self.session.borrow().heard());
+                    if self.session.borrow_mut().load_preset(id, &checked) {
+                        self.show_chain();
+                        self.reload_if_changed(&plan);
+                    }
+                    let mut said = vec![presets::loaded_text(&entry.name)];
+                    said.extend(checked.set_aside.iter().map(|s| s.text()));
+                    self.say_preset(&checked, &said.join(" "), Announcement::PresetLoaded);
                 }
-                let mut said = vec![presets::loaded_text(&entry.name)];
-                said.extend(checked.set_aside.iter().map(|s| s.text()));
-                self.say_preset(&checked, &said.join(" "), Announcement::PresetLoaded);
             }
         }
         self.page().chain.tree.set_focus();

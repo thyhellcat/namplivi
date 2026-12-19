@@ -75,18 +75,18 @@ void parallelTests(const Json& manifest) {
     for(uint32_t block:{32,64,97,128,160,256}) {
         Handle e;ok(namplivi_offline(e.h,48000,block));
         auto board=Json::array({aParallel(Json::array({aLane("left",Json::array({aGain("a")})),aLane("right",Json::array({aGain("b")}))}))});
-        load(e.h,board,900);ok(namplivi_mute(e.h,0));auto output=aStereo(e.h,std::vector<float>(4096,.1f),113);
-        near(output[0].back(),.2f,"two unity lanes sum at +6.02dB left");near(output[1].back(),.2f,"two unity lanes sum at +6.02dB right");
+        load(e.h,board,900);ok(namplivi_mute(e.h,0));auto output=aStereo(e.h,alternating(4096,.1f,true),113);
+        near(levelOf(output[0]),.2f,"two unity lanes sum at +6.02dB left");near(levelOf(output[1]),.2f,"two unity lanes sum at +6.02dB right");
         auto& left=board[0]["children"][0]["parameters"];auto& right=board[0]["children"][1]["parameters"];
-        right["lane.invert"]=1;ok(parameters(e.h,aSnapshot(board),900));output=aStereo(e.h,std::vector<float>(2048,.1f));
-        near(output[0].back(),0,"opposite phases cancel left");near(output[1].back(),0,"opposite phases cancel right");
+        right["lane.invert"]=1;ok(parameters(e.h,aSnapshot(board),900));output=aStereo(e.h,alternating(2048,.1f));
+        near(levelOf(output[0]),0,"opposite phases cancel left");near(levelOf(output[1]),0,"opposite phases cancel right");
         right=Json::object();left["lane.pan"]=-1;right["lane.pan"]=1;left["gain.db"]=-6.020599913279624;
-        ok(parameters(e.h,aSnapshot(board),900));output=aStereo(e.h,std::vector<float>(2048,.2f));
-        near(output[0].back(),.1f,"left lane pan and half gain");near(output[1].back(),.2f,"right lane remains independent");
-        right["lane.solo"]=1;ok(parameters(e.h,aSnapshot(board),900));output=aStereo(e.h,std::vector<float>(2048,.2f));
-        near(output[0].back(),0,"solo excludes other lane");near(output[1].back(),.2f,"solo lane remains audible");
-        left["lane.solo"]=1;right["lane.mute"]=1;ok(parameters(e.h,aSnapshot(board),900));output=aStereo(e.h,std::vector<float>(2048,.2f));
-        near(output[0].back(),.1f,"multiple solos include every unmuted solo");near(output[1].back(),0,"mute takes precedence on solo lane");
+        ok(parameters(e.h,aSnapshot(board),900));output=aStereo(e.h,alternating(2048,.2f));
+        near(levelOf(output[0]),.1f,"left lane pan and half gain");near(levelOf(output[1]),.2f,"right lane remains independent");
+        right["lane.solo"]=1;ok(parameters(e.h,aSnapshot(board),900));output=aStereo(e.h,alternating(2048,.2f));
+        near(levelOf(output[0]),0,"solo excludes other lane");near(levelOf(output[1]),.2f,"solo lane remains audible");
+        left["lane.solo"]=1;right["lane.mute"]=1;ok(parameters(e.h,aSnapshot(board),900));output=aStereo(e.h,alternating(2048,.2f));
+        near(levelOf(output[0]),.1f,"multiple solos include every unmuted solo");near(levelOf(output[1]),0,"mute takes precedence on solo lane");
         auto before=parameterPoll(e.h);auto invalid=aSnapshot(board);invalid[0]["parameters"]["gain.db"]=0;
         check(parameters(e.h,invalid,900)==NAMPLIVI_ERROR,"section rejects block control");
         invalid=aSnapshot(board);invalid[1]["parameters"]["lane.pan"]=1.1;
@@ -95,22 +95,23 @@ void parallelTests(const Json& manifest) {
         left=Json::object();right=Json::object();
         // A NAM following the stereo bus must retain separate input histories.
         board.push_back(node(asset(manifest,"half-scale"),"post"));left["lane.pan"]=-1;right["lane.pan"]=1;left["gain.db"]=-6.020599913279624;
-        load(e.h,board,901);ok(namplivi_mute(e.h,0));output=aStereo(e.h,std::vector<float>(2048,.2f));
-        near(output[0].back(),.05f,"post-parallel NAM left mono instance");near(output[1].back(),.1f,"post-parallel NAM right mono instance");
+        load(e.h,board,901);ok(namplivi_mute(e.h,0));output=aStereo(e.h,alternating(2048,.2f));
+        near(levelOf(output[0]),.05f,"post-parallel NAM left mono instance");near(levelOf(output[1]),.1f,"post-parallel NAM right mono instance");
         check(parameterPoll(e.h).modelLoads==1,"stereo NAM counted as one logical block preparation");
         board[0]["children"][0]["children"].push_back(aGain("new"));load(e.h,board,902);ok(namplivi_mute(e.h,0));
-        output=aStereo(e.h,std::vector<float>(2048,.2f));near(output[0].back(),.05f,"surviving lane state across structural edit");
+        output=aStereo(e.h,alternating(2048,.2f));near(levelOf(output[0]),.05f,"surviving lane state across structural edit");
         check(parameterPoll(e.h).modelLoads==1,"stereo NAM retained across structural edit");
-        board[0]["bypassed"]=true;load(e.h,board,903);ok(namplivi_mute(e.h,0));output=aStereo(e.h,std::vector<float>(2048,.2f));
-        near(output[0].back(),.1f,"bypassed split passes unchanged left");near(output[1].back(),.1f,"bypassed mono split duplicates right for stereo successor");
+        board[0]["bypassed"]=true;load(e.h,board,903);ok(namplivi_mute(e.h,0));output=aStereo(e.h,alternating(2048,.2f));
+        near(levelOf(output[0]),.1f,"bypassed split passes unchanged left");near(levelOf(output[1]),.1f,"bypassed mono split duplicates right for stereo successor");
         auto firBoard=Json::array({aParallel(Json::array({aLane("only",Json::array(),{{"lane.pan",1}})})),node(asset(manifest,"fir"),"fir-stereo")});
-        load(e.h,firBoard,904);ok(namplivi_mute(e.h,0));output=aStereo(e.h,std::vector<float>(4096,.2f),113);
+        ok(namplivi_offline(e.h,48000,block)); // The DC blocker forgets the chain before.
+        load(e.h,firBoard,904);ok(namplivi_mute(e.h,0));output=aStereo(e.h,alternating(4096,.2f),113);
         check(std::all_of(output[0].begin()+1024,output[0].end(),[](float value){return value==0;}),"stereo FIR histories never leak right input into silent left at block boundaries");
-        near(output[1].back(),.075f,"retained single lane drives right FIR state");
+        near(levelOf(output[1]),.175f,"retained single lane drives right FIR state");
         auto limitedBoard=Json::array({aParallel(Json::array({aLane("only",Json::array(),{{"gain.db",24}})}))});
-        load(e.h,limitedBoard,905);ok(namplivi_mute(e.h,0));output=aStereo(e.h,std::vector<float>(2048,.9f));
-        near(output[0].back(),.944060876f,"final protection limits summed left");near(output[1].back(),.944060876f,"final protection limits summed right");
-        ok(namplivi_mute(e.h,1));output=aStereo(e.h,std::vector<float>(1,.9f));near(output[0][0],0,"emergency mutes stereo left immediately");near(output[1][0],0,"emergency mutes stereo right immediately");
+        load(e.h,limitedBoard,905);ok(namplivi_mute(e.h,0));output=aStereo(e.h,alternating(2048,.9f));
+        near(levelOf(output[0]),.944060876f,"final protection limits summed left");near(levelOf(output[1]),.944060876f,"final protection limits summed right");
+        ok(namplivi_mute(e.h,1));output=aStereo(e.h,alternating(1,.9f));near(output[0][0],0,"emergency mutes stereo left immediately");near(output[1][0],0,"emergency mutes stereo right immediately");
         check(poll(e.h).faults==0 && poll(e.h).rtAllocations==0,"parallel render has zero observed allocation free or fault");
     }
     aLaneMixerTests();
@@ -123,7 +124,8 @@ void parallelDelayTests() {
     board[0]["parameters"]={{"parallel.compensate",0}};
     ok(parameters(e.h,aSnapshot(board),980));aStereo(e.h,std::vector<float>(1024,0));
     std::vector<float> impulse(512,0);impulse[0]=.2f;auto output=aStereo(e.h,impulse,7);
-    for(int i=0;i<512;++i) {const float expected=i==129 || i==130 ? .1f : 0;
+    std::vector<float> wanted(512,0);wanted[129]=wanted[130]=.1f;wanted=centred(wanted);
+    for(int i=0;i<512;++i) {const float expected=wanted[i];
         near(output[0][i],expected,"fractional delay through real engine and block adapter left");near(output[1][i],expected,"fractional delay through real engine and block adapter right");}
     check(parameterPoll(e.h).planBuilds==1 && parameterPoll(e.h).appliedSequence==2,"delay and compensation toggle do not rebuild plan");
     const auto sequence=parameterPoll(e.h).publishedSequence;auto invalid=aSnapshot(board);invalid[1]["parameters"]["lane.delay.ms"]=250.01;
@@ -133,22 +135,22 @@ void parallelDelayTests() {
 void parallelTransitionTests() {
     Handle e;ok(namplivi_offline(e.h,48000,128));ok(namplivi_offline_schedule(e.h,1));
     auto board=Json::array({aParallel(Json::array({aLane("left",Json::array({aGain("a")})),aLane("right",Json::array({aGain("b")}))}))});
-    load(e.h,board,950);ok(namplivi_mute(e.h,0));aStereo(e.h,std::vector<float>(2048,.1f));
+    load(e.h,board,950);ok(namplivi_mute(e.h,0));aStereo(e.h,alternating(2048,.1f,true));
     board[0]["children"][1]["parameters"]["lane.mute"]=1;ok(parameters(e.h,aSnapshot(board),950));
-    auto transition=aStereo(e.h,std::vector<float>(512,.1f),1);
+    auto transition=aStereo(e.h,alternating(512,.1f),1);for(auto& channel:transition)channel=levels(channel);
     for(int i=0;i<128;++i)near(transition[0][i],.2f,"lane mute leaves previously buffered samples intact");
     for(int i=128;i<368;++i) {const float expected=.2f-.1f*static_cast<float>(i-127)/240;
         near(transition[0][i],expected,"exact 5ms lane mute ramp left");near(transition[1][i],expected,"exact 5ms lane mute ramp right");}
     for(int i=0;i<500;++i) {board[0]["children"][0]["parameters"]["lane.pan"]=i==499 ? -1 : 1;ok(parameters(e.h,aSnapshot(board),950));}
-    auto output=aStereo(e.h,std::vector<float>(512,.1f));near(output[0].back(),.1f,"last dense lane target wins left");near(output[1].back(),0,"last dense lane target wins right");
+    auto output=aStereo(e.h,alternating(512,.1f));near(levelOf(output[0]),.1f,"last dense lane target wins left");near(levelOf(output[1]),0,"last dense lane target wins right");
     auto changed=board;changed.push_back(aGain("new"));load(e.h,changed,951);
-    auto early=aStereo(e.h,std::vector<float>(256,.1f),1);check(poll(e.h).appliedRevision==950,"parallel swap waits for fade to zero");
-    check(early[0].back()<early[0][128] && early[0][128]<early[0][0],"parallel structure attenuates at its real transition");
     check(submit(e.h,changed,951)==NAMPLIVI_BUSY,"parallel pending slot bounded");
     check(poll(e.h).muted,"rejected structural request keeps failure mute policy");ok(namplivi_mute(e.h,0));
-    auto late=aStereo(e.h,std::vector<float>(768,.1f));check(poll(e.h).appliedRevision==951,"parallel swap eventually acknowledged");
-    near(late[0].back(),.1f,"parallel structure reaches target");near(late[1].back(),0,"parallel structure does not duplicate left onto right");
-    ok(namplivi_collect(e.h));load(e.h,board,952);ok(namplivi_cancel(e.h,953));aStereo(e.h,std::vector<float>(1024,.1f));
+    auto early=aStereo(e.h,alternating(256,.1f),1);early[0]=levels(early[0]);check(poll(e.h).appliedRevision==951,"parallel swap at the next block when no block has to leave");
+    check(*std::min_element(early[0].begin(),early[0].end())>.0999f,"the lanes go on through the exchange");
+    auto late=aStereo(e.h,alternating(768,.1f));
+    near(levelOf(late[0]),.1f,"parallel structure reaches target");near(levelOf(late[1]),0,"parallel structure does not duplicate left onto right");
+    ok(namplivi_collect(e.h));load(e.h,board,952);ok(namplivi_cancel(e.h,953));aStereo(e.h,alternating(1024,.1f));
     check(poll(e.h).appliedRevision==951,"cancelled parallel plan never replaces active");ok(namplivi_collect(e.h));
     load(e.h,board,954);ok(namplivi_stop(e.h));ok(namplivi_collect(e.h));check(parameterPoll(e.h).structureRevision==0,"stop frees pending parallel state without next block");
     ok(namplivi_offline(e.h,48000,128));auto invalid=board;invalid[0]["children"][0]["children"]=Json::array({aParallel(Json::array(),"nested")});
@@ -156,7 +158,7 @@ void parallelTransitionTests() {
     auto lanes=Json::array();for(int i=0;i<9;++i)lanes.push_back(aLane(std::to_string(i),Json::array()));
     check(submit(e.h,Json::array({aParallel(lanes)}),955)==NAMPLIVI_ERROR,"nine lanes exceed bounded capacity");
     lanes.erase(lanes.size()-1);load(e.h,Json::array({aParallel(lanes)}),956);ok(namplivi_mute(e.h,0));
-    output=aStereo(e.h,std::vector<float>(2048,.01f));near(output[0].back(),.08f,"eight empty dry lanes supported at capacity");
+    output=aStereo(e.h,alternating(2048,.01f));near(levelOf(output[0]),.08f,"eight empty dry lanes supported at capacity");
     std::array<float,8> in{},out{};out.fill(.3f);
     check(namplivi_process_stereo(e.h,in.data(),out.data(),out.data()+1,4)==NAMPLIVI_ERROR,"overlapping stereo outputs rejected");
     check(std::all_of(out.begin(),out.end(),[](float v){return v==.3f;}),"rejected stereo buffers untouched");

@@ -3,10 +3,14 @@
 namespace compressorcontracttest {
 template<class F> void rejects(F action,const char* message) {bool rejected=false;try{action();}catch(const std::exception&){rejected=true;}check(rejected,message);}
 struct WrongLatencyDouble final : namplivi::ProcessingNode {
+    namplivi::Memory memory() const noexcept override {return namplivi::Memory::None;}
+    namplivi::Tail tail(const namplivi::NodeParameters&,const namplivi::TailQuery&) const noexcept override{return {};}
     bool process(const namplivi::ProcessBlock&,const namplivi::NodeParameters&) noexcept override{return false;}
     uint32_t latencyFrames() const noexcept override{return 1;}
 };
 struct LifetimeTestDouble final : namplivi::ProcessingNode {
+    namplivi::Memory memory() const noexcept override {return namplivi::Memory::None;}
+    namplivi::Tail tail(const namplivi::NodeParameters&,const namplivi::TailQuery&) const noexcept override{return {};}
     const namplivi::CompressorMemoryBudget& budget;bool& destroyed;bool& reservedAtDestruction;
     LifetimeTestDouble(const namplivi::CompressorMemoryBudget& b,bool& d,bool& r):budget(b),destroyed(d),reservedAtDestruction(r) {}
     ~LifetimeTestDouble() override {destroyed=true;reservedAtDestruction=budget.used==namplivi::CompressorInstanceMemoryBytes;}
@@ -99,14 +103,14 @@ void absent(const Json& manifest) {
     std::cout<<"TEST absent compressor capability refuses active/bypassed blocks and retains actual Gain/NAM; features="<<namplivi_features()<<"\n";
     Handle e;ok(namplivi_offline(e.h,48000,128));Json gain={{"id","gain"},{"kind",0},{"processor",1},{"bypassed",false},{"model",nullptr}};
     const auto nam=node(asset(manifest,"half-scale"));load(e.h,Json::array({gain,nam}),42);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"Gain and NAM witness before compressor refusal");const auto before=parameterPoll(e.h);
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"Gain and NAM witness before compressor refusal");const auto before=parameterPoll(e.h);
     Json compressor={{"id","echo"},{"kind",0},{"processor",4},{"bypassed",false},{"model",nullptr},
         {"parameters",{{"compressor.threshold.db",-23.567},{"compressor.ratio",7.125},{"compressor.attack.ms",4.875},{"compressor.release.ms",587.125},{"compressor.output.gain.db",-2.375}}}};
     for(bool bypass:{false,true}) {
         compressor["bypassed"]=bypass;check(submit(e.h,Json::array({gain,compressor,nam}),42)==NAMPLIVI_ERROR,"compressor plan refused regardless of bypass");
         check(parameterPoll(e.h).planBuilds==before.planBuilds && parameterPoll(e.h).modelLoads==before.modelLoads
             && parameterPoll(e.h).publishedSequence==before.publishedSequence,"refusal publishes no new plan or parameters");
-        ok(namplivi_mute(e.h,0));near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"refused compressor never substitutes a passthrough for existing chain");
+        ok(namplivi_mute(e.h,0));near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"refused compressor never substitutes a passthrough for existing chain");
     }
     Json lane={{"id","lane"},{"kind",2},{"bypassed",false},{"children",Json::array({compressor})}};
     Json split={{"id","split"},{"kind",1},{"bypassed",true},{"children",Json::array({lane})}};
@@ -124,7 +128,8 @@ void absent(const Json& manifest) {
         check(submit(e.h,Json::array({delay,compressor}),43)==NAMPLIVI_ERROR,"real delay plan survives unsupported compressor request");
         ok(namplivi_mute(e.h,0));render(e.h,std::vector<float>(1024,0));
         std::vector<float> impulse(512,0);impulse[0]=.25f;const auto response=render(e.h,impulse);
-        for(size_t i=0;i<response.size();++i)near(response[i],i==176?.25f:0,"prior actual delay exact 48-frame echo plus 128-frame adapter");
+        std::vector<float> wanted(512,0);wanted[176]=.25f;wanted=centred(wanted);
+        for(size_t i=0;i<response.size();++i)near(response[i],wanted[i],"prior actual delay exact 48-frame echo plus 128-frame adapter");
     }
     if(namplivi_features() & NAMPLIVI_FEATURE_REVERB) {
         Handle control;

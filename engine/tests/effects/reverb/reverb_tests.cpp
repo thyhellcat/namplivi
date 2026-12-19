@@ -215,7 +215,7 @@ void invalidAndMemoryTests() {
         for(unsigned k=0;k<20;++k) {require(process(*tested,{input,output,2,256},p),"warm tested");require(process(*witness,{input,wo,2,256},p),"warm witness");}
         outL.fill(123);outR.fill(-456);auto bad=parameters(100,0,0);ProcessBlock block{input,output,2,256};
         switch(which) {
-            case 0:block.channels=1;break;case 1:block.frames=257;break;
+            case 0:block.channels=3;break;case 1:block.frames=257;break;
             case 2:block.input=nullptr;break;case 3:block.output=nullptr;break;
             case 4:input[1]=nullptr;break;case 5:output[1]=nullptr;break;
             case 6:y[255]=NAN;break;case 7:y[255]=INFINITY;break;

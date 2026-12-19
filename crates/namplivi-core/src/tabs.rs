@@ -829,7 +829,7 @@ mod tests {
                 assert_eq!(
                     remote_refusal(id).as_deref(),
                     Some(
-                        "Le DAW tient le son de cette instance : le démarrage, l’arrêt et les périphériques audio se règlent dans le DAW."
+                        "Le logiciel de MAO tient le son de cette instance : le démarrage, l’arrêt et les périphériques audio se règlent dans le logiciel de MAO."
                     ),
                     "{id:?}"
                 );

@@ -2,6 +2,7 @@
 rem Builds the engine, the VST3 plugin and their C++ tests from the root CMakeLists.txt into
 rem build\cmake\<configuration>\, with Ninja and clang-cl.
 rem Usage: build_engine.cmd [Release | ReleaseAsserts | Asan], Release by default.
+rem Asan checks the memory accesses of the engine and of its tests, and builds no plugin.
 rem Visual Studio is found by vswhere, whose folder Microsoft fixes whatever folder Visual Studio
 rem itself is installed in; a 2022 install (version 17) comes first, the toolchain the engine is
 rem built and measured with. clang-cl is LLVM's, from the folder its installer records in the
@@ -40,7 +41,7 @@ set "NAMPLIVI_FLAGS=-DNAMPLIVI_ASAN=OFF -DNAMPLIVI_ASSERTS=OFF"
 if "%NAMPLIVI_CONFIG%"=="ReleaseAsserts" set "NAMPLIVI_TYPE=Release"
 if "%NAMPLIVI_CONFIG%"=="ReleaseAsserts" set "NAMPLIVI_FLAGS=-DNAMPLIVI_ASAN=OFF -DNAMPLIVI_ASSERTS=ON"
 if "%NAMPLIVI_CONFIG%"=="Asan" set "NAMPLIVI_TYPE=RelWithDebInfo"
-if "%NAMPLIVI_CONFIG%"=="Asan" set "NAMPLIVI_FLAGS=-DNAMPLIVI_ASAN=ON -DNAMPLIVI_ASSERTS=ON"
+if "%NAMPLIVI_CONFIG%"=="Asan" set "NAMPLIVI_FLAGS=-DNAMPLIVI_ASAN=ON -DNAMPLIVI_ASSERTS=ON -DNAMPLIVI_PLUGIN=OFF"
 cmake -G Ninja -S . -B build/cmake/%NAMPLIVI_CONFIG% -DCMAKE_BUILD_TYPE=%NAMPLIVI_TYPE% -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_CXX_FLAGS="/Zc:__cplusplus /utf-8 /EHsc /arch:AVX2" %NAMPLIVI_FLAGS%
 if errorlevel 1 exit /b 1
 rem NAMPLIVI_ENGINE_TARGETS, when set, names the only CMake targets built, separated by spaces: the

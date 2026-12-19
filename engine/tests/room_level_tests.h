@@ -104,12 +104,14 @@ void cabinetsKeepTheirLaw(const std::filesystem::path& folder) {
         std::vector<float> taps(frames,0);taps[0]=.5f;taps[frames-1]=.25f;
         const auto ir=convolutiontest::response(folder,"cabinet.wav",{taps},true);
         const auto out=convolutiontest::through(Json::array({convolutiontest::convolution(ir,fullMix())}),input);
-        double gap=0;
-        for(size_t i=From;i<input.size();++i) {
+        std::vector<float> expected(input.size(),0);
+        for(size_t i=Latency;i<input.size();++i) {
             const size_t at=i-Latency;
-            const double expected=namplivi::CabinetIrGain*(.5*input[at]+(at>=frames-1 ? .25*input[at-(frames-1)] : 0));
-            gap=std::max(gap,std::abs(out.left[i]-expected));
+            expected[i]=static_cast<float>(namplivi::CabinetIrGain*(.5*input[at]+(at>=frames-1 ? .25*input[at-(frames-1)] : 0)));
         }
+        expected=centred(expected);
+        double gap=0;
+        for(size_t i=From;i<input.size();++i)gap=std::max(gap,std::abs(double(out.left[i])-expected[i]));
         std::cout<<"CABINET "<<frames<<" frames: largest gap to the file 18 dB down "<<gap<<"\n";
         check(gap<1e-6,"a cabinet plays its file 18 dB down");
         const auto asRoom=convolutiontest::through(Json::array({convolutiontest::convolution(

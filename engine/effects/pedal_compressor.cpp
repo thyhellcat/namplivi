@@ -18,6 +18,10 @@ public:
         compressor(createCompressor(s,pedalCompressorSettings(p))),
         rampFrames(static_cast<uint32_t>(std::ceil(.005*s.sampleRate))),
         levelDb(p[PedalLevelDb]),level(std::pow(10.,p[PedalLevelDb]/20.)),levelTarget(level) {}
+    Memory memory() const noexcept override {return Memory::None;}
+    Tail tail(const NodeParameters& p,const TailQuery& query) const noexcept override {
+        auto result=compressor->tail(pedalCompressorSettings(p),query);result.gainDb+=p[PedalLevelDb];return result;
+    }
     bool process(const ProcessBlock& block,const NodeParameters& p) noexcept override {
         if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames || !validPedalCompressorParameters(p))return false;
         if(block.frames==0)return true;

@@ -27,7 +27,7 @@ set(ENGINE "${ROOT}/engine")
 set(TEXT "${ENGINE}/text")
 set(PLUGIN "${ROOT}/plugin")
 set(ENGINE_TESTS "${ENGINE}/tests")
-set(CORE "${ROOT}/third_party/NeuralAmpModelerCore-0.6.1")
+set(CORE "${ROOT}/third_party/NeuralAmpModelerCore-0.7.0-a17870c")
 # What differs between the platforms. Windows: clang-cl's options, the engine built for AVX2, ASIO
 # and WASAPI, the plugin as VST3. macOS: clang's, Core Audio, the plugin as VST3 and as an Audio
 # Unit version 3, an app extension the application carries.
@@ -68,7 +68,16 @@ set(NAM_SRC ${CORE}/NAM/activations.cpp ${CORE}/NAM/container.cpp ${CORE}/NAM/co
   ${CORE}/NAM/convnet.cpp ${CORE}/NAM/dsp.cpp ${CORE}/NAM/get_dsp.cpp ${CORE}/NAM/linear.cpp
   ${CORE}/NAM/lstm.cpp ${CORE}/NAM/nam_file.cpp ${CORE}/NAM/ring_buffer.cpp ${CORE}/NAM/sequential.cpp
   ${CORE}/NAM/util.cpp ${CORE}/NAM/wav.cpp
-  ${CORE}/NAM/wavenet/a2_fast.cpp ${CORE}/NAM/wavenet/model.cpp ${CORE}/NAM/wavenet/slimmable.cpp)
+  ${CORE}/NAM/standard/a2/model.cpp ${CORE}/NAM/wavenet/model.cpp ${CORE}/NAM/wavenet/slimmable.cpp)
+# NAM A2 Engine, which plays the models of the A2 shape through NAM Core's factory for them: its
+# adapter, what installs it, and its two C files.
+set(A2 "${ROOT}/third_party/nam-a2-engine")
+list(APPEND NAM_SRC ${A2}/adapters/nam-core/a2_engine_dsp.cpp ${ENGINE}/a2_engine.cpp)
+set_source_files_properties(${NAM_SRC} PROPERTIES COMPILE_DEFINITIONS NAM_ENABLE_A2_FAST
+  INCLUDE_DIRECTORIES "${A2}/adapters/nam-core;${A2}/engines/simd/a2lite;${A2}/engines/simd/a2full")
+# The allocation hooks are C++: the C files stay out of them, and allocate nothing.
+set_source_files_properties(${NAM_SRC} ${ENGINE}/allocation_selftest.cpp PROPERTIES COMPILE_OPTIONS "${NAMPLIVI_FORCE_INCLUDE}${ENGINE}/nam_allocation_hooks.h")
+list(APPEND NAM_SRC ${A2}/engines/simd/a2lite/nam_a2lite.c ${A2}/engines/simd/a2full/nam_a2full.c)
 # Gives `target` engine/text: `tr()` and its translations of the texts the listed sources give it,
 # read from the application's catalogues at build time (scripts/cpp_catalogue.py).
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
@@ -99,7 +108,6 @@ add_library(NampliviEngine SHARED ${ENGINE}/engine.cpp ${ENGINE}/reference/recor
   ${ENGINE}/effects/compressor.cpp ${ENGINE}/effects/pedal_compressor.cpp ${ENGINE}/effects/reverb.cpp ${ENGINE}/effects/delay.cpp
   ${ENGINE}/effects/modulation.cpp)
 target_include_directories(NampliviEngine SYSTEM PRIVATE ${CORE} ${CORE}/Dependencies/nlohmann ${ROOT}/third_party/eigen ${ROOT}/third_party/AudioDSPTools)
-set_source_files_properties(${NAM_SRC} ${ENGINE}/allocation_selftest.cpp PROPERTIES COMPILE_OPTIONS "${NAMPLIVI_FORCE_INCLUDE}${ENGINE}/nam_allocation_hooks.h")
 target_compile_options(NampliviEngine PRIVATE ${NAMPLIVI_CXX_OPTIONS})
 # ASIO, with the ASIO headers JUCE bundles, is the application's engine's only driver: in a DAW
 # the host holds the driver, so the plugin compiles none. JUCE's ASIO device is compiled by
@@ -113,15 +121,27 @@ target_link_libraries(NampliviEngine PRIVATE juce::juce_audio_devices juce::juce
 if(APPLE)
   set_target_properties(NampliviEngine PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 endif()
-option(NAMPLIVI_ASAN "Address sanitizer for the offline harness" OFF)
+option(NAMPLIVI_ASAN "Address sanitizer for the engine, its tests and the effect benches, on Windows" OFF)
 option(NAMPLIVI_ASSERTS "Keep assertions in optimized builds" OFF)
 if(NAMPLIVI_ASAN)
   execute_process(COMMAND "${CMAKE_CXX_COMPILER}" /clang:-print-resource-dir OUTPUT_VARIABLE NAMPLIVI_CLANG_RESOURCE OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
   set(NAMPLIVI_ASAN_DIR "${NAMPLIVI_CLANG_RESOURCE}/lib/windows")
-  target_compile_options(NampliviEngine PRIVATE /fsanitize=address /Zi)
-  target_link_options(NampliviEngine PRIVATE /INCREMENTAL:NO /DEBUG)
-  target_link_libraries(NampliviEngine PRIVATE "${NAMPLIVI_ASAN_DIR}/clang_rt.asan_dynamic-x86_64.lib")
-  target_link_options(NampliviEngine PRIVATE /include:__asan_seh_interceptor "/wholearchive:${NAMPLIVI_ASAN_DIR}/clang_rt.asan_dynamic_runtime_thunk-x86_64.lib")
+endif()
+# Gives `target` the address sanitizer when the build asks for it. CMake links with lld-link itself,
+# which, unlike clang-cl, adds no sanitizer runtime.
+# No use-after-return: for it, clang 22 moves a function's locals to a frame chosen as it runs, and a
+# `throw;` from a catch block of such a function then crashes in the C++ runtime, in a program of a
+# few lines as in the engine. The runtime leaves that detection off on Windows in any case.
+function(namplivi_sanitize target)
+  if(NAMPLIVI_ASAN)
+    target_compile_options(${target} PRIVATE /fsanitize=address /clang:-fsanitize-address-use-after-return=never /Zi)
+    target_link_options(${target} PRIVATE /INCREMENTAL:NO /DEBUG
+      /include:__asan_seh_interceptor "/wholearchive:${NAMPLIVI_ASAN_DIR}/clang_rt.asan_dynamic_runtime_thunk-x86_64.lib")
+    target_link_libraries(${target} PRIVATE "${NAMPLIVI_ASAN_DIR}/clang_rt.asan_dynamic-x86_64.lib")
+  endif()
+endfunction()
+namplivi_sanitize(NampliviEngine)
+if(NAMPLIVI_ASAN)
   add_custom_command(TARGET NampliviEngine POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NAMPLIVI_ASAN_DIR}/clang_rt.asan_dynamic-x86_64.dll" "$<TARGET_FILE_DIR:NampliviEngine>")
 endif()
 if(NAMPLIVI_ASSERTS)
@@ -156,12 +176,7 @@ if(APPLE)
   target_sources(engine_tests PRIVATE ${ENGINE_TESTS}/core_audio_system.cpp)
   target_link_libraries(engine_tests PRIVATE "-framework CoreAudio" "-framework CoreFoundation")
 endif()
-if(NAMPLIVI_ASAN)
-  target_compile_options(engine_tests PRIVATE /fsanitize=address /Zi)
-  target_link_options(engine_tests PRIVATE /INCREMENTAL:NO /DEBUG)
-  target_link_libraries(engine_tests PRIVATE "${NAMPLIVI_ASAN_DIR}/clang_rt.asan_dynamic-x86_64.lib")
-  target_link_options(engine_tests PRIVATE /include:__asan_seh_interceptor "/wholearchive:${NAMPLIVI_ASAN_DIR}/clang_rt.asan_dynamic_runtime_thunk-x86_64.lib")
-endif()
+namplivi_sanitize(engine_tests)
 
 # The effect benches: each effect against its reference, sample by sample. Each is a program of
 # its own because each replaces the global allocator to count what its effect allocates. The
@@ -173,6 +188,7 @@ function(namplivi_bench name)
   target_link_libraries(${name} PRIVATE juce::juce_core)
   target_compile_definitions(${name} PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JUCE_STANDALONE_APPLICATION=1
     NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS=1)
+  namplivi_sanitize(${name})
 endfunction()
 set(BENCHES "${ENGINE_TESTS}/effects")
 namplivi_bench(compressor_tests ${BENCHES}/compressor/compressor_tests.cpp ${BENCHES}/compressor/reference.cpp
@@ -244,14 +260,14 @@ if(NAMPLIVI_PLUGIN)
     COPY_PLUGIN_AFTER_BUILD FALSE
     NEEDS_WEB_BROWSER FALSE
     NEEDS_CURL FALSE)
-  target_sources(NampliviPlugin PRIVATE ${PLUGIN}/processor.cpp ${PLUGIN}/editor.cpp ${PLUGIN}/state_package.cpp ${PLUGIN}/link.cpp ${PLUGIN}/host_focus.cpp)
+  target_sources(NampliviPlugin PRIVATE ${PLUGIN}/processor.cpp ${PLUGIN}/editor.cpp ${PLUGIN}/state_package.cpp ${PLUGIN}/instance_state.cpp ${PLUGIN}/link.cpp ${PLUGIN}/host_focus.cpp)
   if(APPLE)
     target_sources(NampliviPlugin PRIVATE ${PLUGIN}/launch_mac.mm)
   endif()
   # The embedded engine speaks the plugin's language: its texts join the plugin's catalogue.
   file(GLOB_RECURSE NAMPLIVI_ENGINE_TEXTS CONFIGURE_DEPENDS "${ENGINE}/*.cpp" "${ENGINE}/*.h")
   list(FILTER NAMPLIVI_ENGINE_TEXTS EXCLUDE REGEX "^(${TEXT}|${ENGINE_TESTS})/")
-  namplivi_catalogue(NampliviPlugin ${PLUGIN}/processor.cpp ${PLUGIN}/editor.cpp ${PLUGIN}/state_package.cpp ${PLUGIN}/link.cpp ${NAMPLIVI_ENGINE_TEXTS})
+  namplivi_catalogue(NampliviPlugin ${PLUGIN}/processor.cpp ${PLUGIN}/editor.cpp ${PLUGIN}/state_package.cpp ${PLUGIN}/instance_state.cpp ${PLUGIN}/link.cpp ${NAMPLIVI_ENGINE_TEXTS})
   target_include_directories(NampliviPlugin PUBLIC ${ENGINE} ${PLUGIN})
   target_include_directories(NampliviPlugin SYSTEM PUBLIC ${CORE} ${CORE}/Dependencies/nlohmann ${ROOT}/third_party/eigen ${ROOT}/third_party/AudioDSPTools)
   target_compile_options(NampliviPlugin PRIVATE ${NAMPLIVI_CXX_OPTIONS})
@@ -289,8 +305,8 @@ if(NAMPLIVI_PLUGIN)
       message(FATAL_ERROR "${NAMPLIVI_APPEX_PLIST}: JUCE no longer names the extension com.namplivi.plugin.pluginAUv3.")
     endif()
     # AudioComponentBundle lets a host load the framework into its own process, where the plugin
-    # would run under the host's sandbox, which denies it the discovery file, the settings and the
-    # cache without a word. Without it, every host loads the extension in its own sandbox.
+    # would run under the host's sandbox, which denies it the discovery file and the settings without
+    # a word. Without it, every host loads the extension in its own sandbox.
     set(NAMPLIVI_IN_PROCESS "<key>AudioComponentBundle</key>[ \t\r\n]*<string>[^<]*</string>[ \t\r\n]*")
     if(NOT NAMPLIVI_APPEX_INFO MATCHES "${NAMPLIVI_IN_PROCESS}")
       message(FATAL_ERROR "${NAMPLIVI_APPEX_PLIST}: no AudioComponentBundle to remove: JUCE writes the extension's Info.plist otherwise.")

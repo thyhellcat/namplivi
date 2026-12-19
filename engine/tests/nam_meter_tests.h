@@ -4,10 +4,11 @@ Json poll(uint64_t h) {
     uint32_t needed=0;check(namplivi_nam_meter_poll(h,nullptr,0,&needed)==NAMPLIVI_BUFFER && needed<=16384,"meter size query bounded");
     std::vector<char> bytes(needed);ok(namplivi_nam_meter_poll(h,bytes.data(),needed,&needed));return Json::parse(bytes.data());
 }
-uint64_t start(uint64_t h,const char* id="one") {
+uint64_t start(uint64_t h,const char* id) {
     const auto parameters=parameterPoll(h);uint64_t request=0;
     ok(namplivi_nam_meter_start(h,id,static_cast<uint32_t>(std::strlen(id)),parameters.structureRevision,parameters.publishedSequence,&request));return request;
 }
+uint64_t start(uint64_t h) {return start(h,"one");}
 namplivi::MeterCommand command(uint64_t id=1) {
     namplivi::MeterCommand c;c.id=id;c.configuration=1;c.revision=7;c.sequence=3;c.publication=1;c.target=32;c.nodeIndex=0;c.channels={1,2,2};return c;
 }
@@ -98,14 +99,14 @@ void engine(const Json& manifest) {
     uint64_t intact=987;check(namplivi_nam_meter_start(e.h,"one",3,1,0,&intact)==NAMPLIVI_CANCELLED && intact==987,"stale start preserves output ID");
     check(namplivi_nam_meter_start(e.h,"one",3,1,1,nullptr)==NAMPLIVI_ERROR && namplivi_nam_meter_start(e.h,nullptr,3,1,1,&intact)==NAMPLIVI_ERROR,"start pointers validated");
     const char bad[]{char(0xff)};check(namplivi_nam_meter_start(e.h,bad,1,1,1,&intact)==NAMPLIVI_ERROR && poll(e.h)==waiting,"UTF8 refused without replacing current request");
-    ok(namplivi_mute(e.h,0));const auto audio=render(e.h,std::vector<float>(96128,.2f));const auto complete=poll(e.h);
+    ok(namplivi_mute(e.h,0));const auto audio=render(e.h,alternating(96128,.2f));const auto complete=poll(e.h);
     check(complete["state"]==3 && complete["sourceKind"]==1 && complete["nodeId"]=="one" && complete["modelSha256"]==block["model"]["sha256"],"completed source and prepared identity explicit");
     const double levels[]{double(.2f),double(.2f)*.5,double(.2f)*25};
     for(int t=0;t<3;++t) {
         const auto& value=complete["taps"][t]["channels"][0];
         check(value["count"]==96000 && std::abs(value["rms"].get<double>()-levels[t])<1e-10 && value["fullScaleCount"]==(t==2 ? 96000 : 0),"three tap analytic levels and full-scale counts");
     }
-    near(audio.back(),.944060876f,"meter output is before the actual protective ceiling");
+    near(levelOf(audio),.944060876f,"meter output is before the actual protective ceiling");
     check(parameterPoll(e.h).planBuilds==before.planBuilds && parameterPoll(e.h).modelLoads==before.modelLoads
         && parameterPoll(e.h).publishedSequence==before.publishedSequence,"meter commands never publish parameters or rebuild DSP");
     uint32_t needed=0;check(namplivi_nam_meter_poll(e.h,nullptr,0,&needed)==NAMPLIVI_BUFFER,"meter query");std::vector<char> tiny(needed,'!');

@@ -6,7 +6,7 @@
 //! change of selection, chain or audio state is retired: its terminal result stays readable,
 //! marked historical, and never revives.
 
-use crate::audio::AudioConfiguration;
+use crate::audio::{AudioConfiguration, State};
 use crate::chain::NodeId;
 use crate::dialog_keys::DialogKey;
 use crate::model::ModelAsset;
@@ -402,6 +402,8 @@ fn join(lines: Vec<String>) -> String {
 pub enum Notice {
     Ready,
     Stopped,
+    /// In the tab of an instance its host does not play.
+    HostStopped,
     Busy,
     Stale,
     NoSelection,
@@ -418,6 +420,9 @@ impl Notice {
             Notice::Stopped => t(
                 "Engine stopped. Start audio with its usual commands before requesting a measurement. This window does not start it.",
             ),
+            Notice::HostStopped => t(
+                "The DAW is not playing this instance. Start playback in the DAW, then choose Measure two seconds.",
+            ),
             Notice::Busy => {
                 t("A load is in progress. Wait for it to finish, then choose Measure two seconds.")
             }
@@ -429,6 +434,42 @@ impl Notice {
             Notice::Failed(error) => {
                 fill(&t("The measurement could not be obtained: {0}"), &[error])
             }
+        }
+    }
+}
+
+/// The sound a measurement listens to: the application's own in the local tab, its host's in the
+/// tab of an instance, where the application's own changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    Local(State),
+    /// Whether the host plays the instance; `None` while it cannot be told yet.
+    Instance(Option<bool>),
+}
+
+impl Sound {
+    /// What the meter says of it before any request: [`Notice::Ready`] when one can be made.
+    pub fn notice(self) -> Notice {
+        match self {
+            Sound::Local(State::Running | State::Muted) | Sound::Instance(Some(true)) => {
+                Notice::Ready
+            }
+            Sound::Local(State::Starting) => Notice::Busy,
+            Sound::Local(State::Stopped | State::Stopping | State::Waiting) => Notice::Stopped,
+            Sound::Instance(Some(false)) => Notice::HostStopped,
+            Sound::Instance(None) => Notice::Stale,
+        }
+    }
+
+    /// Why it retires a request still collecting, if it does.
+    pub fn retires(self) -> Option<Change> {
+        match self {
+            Sound::Local(State::Running | State::Muted) | Sound::Instance(Some(true) | None) => {
+                None
+            }
+            Sound::Local(State::Starting) => Some(Change::Chain),
+            Sound::Local(State::Stopped | State::Stopping | State::Waiting)
+            | Sound::Instance(Some(false)) => Some(Change::Audio),
         }
     }
 }
@@ -1257,6 +1298,30 @@ mod tests {
             ),
             "{text}"
         );
+    }
+
+    /// The local tab's answer in each state of the local sound; an instance's comes from its host
+    /// alone, no state of the local sound being asked.
+    #[test]
+    fn a_measurement_needs_the_sound_of_the_engine_it_is_made_to() {
+        let says = |sound: Sound| (sound.notice(), sound.retires());
+        let cases = [
+            (State::Running, Notice::Ready, None),
+            (State::Muted, Notice::Ready, None),
+            (State::Starting, Notice::Busy, Some(Change::Chain)),
+            (State::Stopped, Notice::Stopped, Some(Change::Audio)),
+            (State::Stopping, Notice::Stopped, Some(Change::Audio)),
+            (State::Waiting, Notice::Stopped, Some(Change::Audio)),
+        ];
+        for (state, notice, change) in cases {
+            assert_eq!(says(Sound::Local(state)), (notice, change), "{state:?}");
+        }
+        assert_eq!(says(Sound::Instance(Some(true))), (Notice::Ready, None));
+        assert_eq!(
+            says(Sound::Instance(Some(false))),
+            (Notice::HostStopped, Some(Change::Audio))
+        );
+        assert_eq!(says(Sound::Instance(None)), (Notice::Stale, None));
     }
 
     #[test]

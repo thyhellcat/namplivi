@@ -59,6 +59,8 @@ void onlyWhatCannotPlayIsRefused() {
 }
 template<class F> void rejects(F action,const char* message) {bool rejected=false;try{action();}catch(const std::exception&){rejected=true;}check(rejected,message);}
 struct WrongLatencyDouble final : namplivi::ProcessingNode {
+    namplivi::Memory memory() const noexcept override {return namplivi::Memory::None;}
+    namplivi::Tail tail(const namplivi::NodeParameters&,const namplivi::TailQuery&) const noexcept override{return {};}
     bool process(const namplivi::ProcessBlock&,const namplivi::NodeParameters&) noexcept override{return false;}
     uint32_t latencyFrames() const noexcept override{return 1;}
 };
@@ -115,14 +117,14 @@ void absent(const Json& manifest) {
     std::cout<<"TEST absent delay capability refuses active/bypassed blocks and retains actual Gain/NAM\n";
     Handle e;ok(namplivi_offline(e.h,48000,128));Json gain={{"id","gain"},{"kind",0},{"processor",1},{"bypassed",false},{"model",nullptr}};
     const auto nam=node(asset(manifest,"half-scale"));load(e.h,Json::array({gain,nam}),42);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"Gain and NAM witness before delay refusal");const auto before=parameterPoll(e.h);
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"Gain and NAM witness before delay refusal");const auto before=parameterPoll(e.h);
     Json delay={{"id","echo"},{"kind",0},{"processor",2},{"bypassed",false},{"model",nullptr},
         {"parameters",delaySettings({{"delay.time.ms",2000},{"delay.feedback.percent",95},{"delay.mix.percent",100}})}};
     for(bool bypass:{false,true}) {
         delay["bypassed"]=bypass;check(submit(e.h,Json::array({gain,delay,nam}),42)==NAMPLIVI_ERROR,"delay plan refused regardless of bypass");
         check(parameterPoll(e.h).planBuilds==before.planBuilds && parameterPoll(e.h).modelLoads==before.modelLoads
             && parameterPoll(e.h).publishedSequence==before.publishedSequence,"refusal publishes no new plan or parameters");
-        ok(namplivi_mute(e.h,0));near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"refused delay never substitutes a passthrough for existing chain");
+        ok(namplivi_mute(e.h,0));near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"refused delay never substitutes a passthrough for existing chain");
     }
     const auto update=Json::array({Json{{"id","gain"},{"parameters",{{"delay.time.ms",400}}}},Json{{"id","one"},{"parameters",Json::object()}}});
     check(::parameters(e.h,update,42)==NAMPLIVI_ERROR && parameterPoll(e.h).publishedSequence==before.publishedSequence,"delay keys on real gain refused atomically");

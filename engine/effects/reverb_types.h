@@ -6,6 +6,7 @@
 // Each type renders one sample of a mono excitation into a left and a right output, in place in
 // the storage the reverb hands it. No allocation, lock or call outside this file while processing.
 #include "../reverb_contract.h"
+#include "../tail.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -45,6 +46,7 @@ inline double poleAt(double coefficient,double reference,double rate) noexcept {
 inline bool finite(double a,double b) noexcept {return std::isfinite(a) && std::isfinite(b);}
 
 class Plate {
+    static double tankGain(double decayPercent) noexcept {return .25+.72*decayPercent/100;}
     std::array<DelayLine,4> diffusers;
     std::array<DelayLine,2> modulated;
     // d, e, f: left first delay, allpass, second delay; a, b, c: the same on the right.
@@ -71,9 +73,15 @@ public:
         return at;
     }
     void configure(double decayPercent,double dampingPercent,double rate) noexcept {
-        decay=.25+.72*decayPercent/100;
+        decay=tankGain(decayPercent);
         diffusion=std::clamp(decay+.15,.25,.5);
         damping=poleAt(.6*dampingPercent/100,PlateReferenceRate,rate);
+    }
+    // Half the tank, one modulated allpass, two delays and one allpass, multiplies the sound by its
+    // gain twice.
+    double tailSeconds(double decayPercent,double fallDb,double rate) const noexcept {
+        const double half=std::max(modulatedCentres[0]+excursion+d.length+e.length+f.length,modulatedCentres[1]+excursion+a.length+b.length+c.length);
+        return loopSeconds(tankGain(decayPercent)*tankGain(decayPercent),half/rate,fallDb);
     }
     void clear() noexcept {
         for(auto& line:diffusers)line.clear();
@@ -112,6 +120,8 @@ public:
 };
 
 class Room {
+    // The seconds in which the sound falls 60 dB.
+    static double decayTime(double decayPercent) noexcept {return .2*std::pow(10.,decayPercent/100);}
     struct Tap {double ms,left,right;};
     static constexpr std::array<Tap,8> Taps{{{4.3,.84,.70},{7.1,.72,.80},{11.9,.62,.55},{15.3,.50,.58},
         {19.7,.42,.38},{24.1,.33,.36},{29.3,.26,.24},{35.9,.19,.21}}};
@@ -133,9 +143,14 @@ public:
         return at;
     }
     void configure(double decayPercent,double dampingPercent,double rate) noexcept {
-        const double seconds=.2*std::pow(10.,decayPercent/100);
+        const double seconds=decayTime(decayPercent);
         for(size_t i=0;i<8;++i)gains[i]=std::pow(10.,-3.*lines[i].length/(seconds*rate));
         damping=poleAt(.7*dampingPercent/100,48000,rate);
+    }
+    // The early reflections, then every line at the same rate, 60 dB in the decay time.
+    double tailSeconds(double decayPercent,double fallDb,double rate) const noexcept {
+        double longest=0;for(const auto& line:lines)longest=std::max(longest,double(line.length));
+        return (early.length+longest)/rate+decayTime(decayPercent)*std::max(0.,fallDb)/60;
     }
     void clear() noexcept {early.clear();for(auto& line:lines)line.clear();lowpass={};}
     bool render(double input,double& left,double& right) noexcept {
@@ -166,6 +181,9 @@ public:
 };
 
 class Spring {
+    // The seconds in which the sound falls 60 dB, the allpasses apart.
+    static double decayTime(double decayPercent) noexcept {return .6*std::pow(6.,decayPercent/100);}
+    static double dampingPole(double dampingPercent,double rate) noexcept {return poleAt(.6*dampingPercent/100,48000,rate);}
     struct Biquad {
         double b0=0,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
         void lowpass(double hz,double q,double rate) noexcept {
@@ -198,13 +216,29 @@ public:
         return at;
     }
     void configure(double decayPercent,double dampingPercent,double rate) noexcept {
-        const double seconds=.6*std::pow(6.,decayPercent/100);
+        const double seconds=decayTime(decayPercent);
         for(uint32_t c=0;c<channels;++c) {
             auto& n=networks[c];
             n.gainLow=std::pow(10.,-3.*n.low.length/(seconds*rate));
             n.gainHigh=std::pow(10.,-3.*n.high.length/(.6*seconds*rate));
         }
-        damping=poleAt(.6*dampingPercent/100,48000,rate);
+        damping=dampingPole(dampingPercent,rate);
+    }
+    // The loop of the chirps outlasts that of the highs: its allpasses hold each frequency back by a
+    // delay of its own, and the one held back longest, and damped least, dies away last.
+    double tailSeconds(double decayPercent,double dampingPercent,double fallDb,double rate) const noexcept {
+        const double pole=dampingPole(dampingPercent,rate);
+        double slowest=0,pass=0;
+        for(uint32_t c=0;c<channels;++c)for(int i=0;i<=32;++i) {
+            // `turn` is the stretched allpasses' own angle: half a turn at the transition.
+            const double turn=std::numbers::pi*i/32,w=turn/stretch,length=networks[c].low.length;
+            const double held=SpringStages*stretch*(1-Dispersion*Dispersion)/(1+Dispersion*Dispersion+2*Dispersion*std::cos(turn));
+            const double kept=(1-pole)/std::sqrt(1+pole*pole-2*pole*std::cos(w));
+            const double gain=std::pow(10.,-3.*length/(decayTime(decayPercent)*rate))*kept;
+            const double seconds=loopSeconds(gain,(length+held)/rate,fallDb);
+            slowest=std::max(slowest,seconds);pass=std::max(pass,(length+held)/rate);
+        }
+        return pass+slowest;
     }
     void clear() noexcept {
         position=0;

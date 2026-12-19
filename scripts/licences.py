@@ -338,6 +338,11 @@ NOT_CRATES = {
         "notes": ["NeuralAmpModelerCore, the library that runs the models."],
         "native": True,
     },
+    "NAM A2 Engine": {
+        "sources": [("tp", "nam-a2-engine/LICENSE")],
+        "notes": ["Runs the models of the A2 shape. Its `simd` engine and its adapter to NAM Core."],
+        "native": True,
+    },
     "JSON for Modern C++": {
         "sources": [("kept", "json-3.12.0/LICENSE.MIT")],
         "notes": ["Built into NAM Core."],
@@ -1049,7 +1054,7 @@ def pins():
     with open(FETCH_DEPS, encoding="utf-8") as f:
         script = f.read()
     found = {}
-    for name in ("EIGEN_VER", "JUCE_VER", "NAM_VER", "ADT_COMMIT"):
+    for name in ("EIGEN_VER", "JUCE_VER", "NAM_VER", "A2_COMMIT", "ADT_COMMIT"):
         value = re.search(rf"^{name}=(\S+)$", script, re.M)
         if not value:
             raise Refused(f"scripts/fetch_deps.sh no longer sets {name}")
@@ -1062,6 +1067,7 @@ def check_pins(tp, pinned):
     marks = [
         os.path.join(tp, "eigen", f".version-{pinned['EIGEN_VER']}"),
         os.path.join(tp, f"NeuralAmpModelerCore-{pinned['NAM_VER']}", f".version-v{pinned['NAM_VER']}"),
+        os.path.join(tp, "nam-a2-engine", f".commit-{pinned['A2_COMMIT']}"),
         os.path.join(tp, "AudioDSPTools", f".commit-{pinned['ADT_COMMIT']}"),
     ]
     for mark in marks:
@@ -1158,7 +1164,9 @@ def component_of(path, checkout, vendored):
             if inner.split("/")[1:3] == ["Dependencies", "nlohmann"]:
                 return "JSON for Modern C++"
             return "NAM Core"
-        return {"eigen": "Eigen", "AudioDSPTools": "AudioDSPTools"}.get(top, f"third_party/{top}")
+        return {
+            "eigen": "Eigen", "AudioDSPTools": "AudioDSPTools", "nam-a2-engine": "NAM A2 Engine",
+        }.get(top, f"third_party/{top}")
     if relative.startswith(("engine/", "plugin/")):
         if relative in BORROWED:
             return BORROWED[relative]
@@ -1208,6 +1216,7 @@ def native_version(name, pinned, vendored, juce):
             return version
     return {
         "NAM Core": pinned["NAM_VER"], "Eigen": pinned["EIGEN_VER"],
+        "NAM A2 Engine": f"commit {pinned['A2_COMMIT']}",
         "AudioDSPTools": f"commit {pinned['ADT_COMMIT']}",
     }.get(name)
 

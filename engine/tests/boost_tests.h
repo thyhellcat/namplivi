@@ -24,11 +24,11 @@ double rms(const std::vector<float>& v) {
     for(size_t i=from;i<v.size();++i)sum+=double(v[i])*double(v[i]);
     return std::sqrt(sum/double(v.size()-from));
 }
-// The settled level of a sine at `hertz` through the block, in dB against the input, far under
-// the saturation.
+// The settled level of a sine at `hertz` through the block, in dB against the same sine through no
+// block, far under the saturation.
 double response(int type,double hertz) {
     const auto input=sine(hertz,.001,.5);
-    return 20*std::log10(rms(through(boost(0,type),input))/rms(input));
+    return 20*std::log10(rms(through(boost(0,type),input))/rms(centred(input)));
 }
 void cleanIsThePlainGain() {
     std::cout<<"TEST Clean plays exactly what the gain block played\n";
@@ -95,14 +95,18 @@ void saturation() {
 void typeChangeGlides() {
     std::cout<<"TEST a change of type glides over 5 ms\n";
     Handle e;ok(namplivi_offline(e.h,Rate,128));load(e.h,Json::array({boost(0,0)}),700);ok(namplivi_mute(e.h,0));
-    render(e.h,std::vector<float>(1024,.2f));
+    // A low tone, two whole periods at a time, at its highest where the type changes: Treble removes
+    // nearly all of it, the glide makes the fall gradual.
+    std::vector<float> low(4800);
+    for(size_t i=0;i<low.size();++i)low[i]=static_cast<float>(.2*std::cos(2*Pi*20*double(i)/Rate));
+    render(e.h,low);
     ok(parameters(e.h,Json::array({{{"id","boost"},{"parameters",{{"gain.db",0},{"boost.type",1}}}}}),700));
-    // A constant input: Treble removes it entirely, the glide makes the fall gradual.
-    const auto after=render(e.h,std::vector<float>(1024,.2f));
+    const auto after=render(e.h,low);
     double largest=0;for(size_t i=1;i<after.size();++i)largest=std::max(largest,double(std::abs(after[i]-after[i-1])));
     std::cout<<"BOOST largest step after the change="<<largest<<"\n";
     check(largest<.002,"no jump when the type changes");
-    check(std::abs(after.back())<.01,"Treble removes a constant input");
+    float left=0;for(size_t i=after.size()-2400;i<after.size();++i)left=std::max(left,std::abs(after[i]));
+    check(left<.01,"Treble removes a low tone");
 }
 void settings() {
     std::cout<<"TEST the boost's type: Clean 0, Treble 1, Mid 2, nothing else, and only on a boost\n";

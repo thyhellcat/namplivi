@@ -252,6 +252,7 @@ impl Session {
             | CommandId::Palette
             | CommandId::Journal
             | CommandId::DetailedJournal
+            | CommandId::AnnounceClipping
             | CommandId::OpenLogFolder
             | CommandId::CheckForUpdate
             | CommandId::About
@@ -263,6 +264,34 @@ impl Session {
             | CommandId::Verbosity(_)
             | CommandId::Help => true,
         }
+    }
+
+    /// The host of a remote tab's instance gave it another chain, which the session shows from now
+    /// on with a history of its own, so that no undo brings back a chain the instance no longer has.
+    /// What was under way on the former chain, a held key or a file tried, is dropped. The
+    /// selection stays on its node; gone, it goes where a deletion would put it.
+    pub fn take_host_chain(&mut self, chain: Chain, input_mode: InputMode) {
+        let selection = match self.selection {
+            Some(id) if chain.node(id).is_none() => {
+                let location = self.chain.locate(id).expect("the selection exists");
+                let (before, after) = self
+                    .chain
+                    .children(location.parent)
+                    .split_at(location.index);
+                let sibling = after
+                    .iter()
+                    .chain(before.iter().rev())
+                    .map(|n| n.id)
+                    .find(|id| chain.node(*id).is_some());
+                focus_after_removal(&self.chain, &chain, id, sibling)
+            }
+            selection => selection,
+        };
+        let clipboard = self.take_clipboard();
+        *self = Session::new(chain).with_input_mode(input_mode);
+        self.set_clipboard(clipboard);
+        // With nothing of the former chain left, the first node, as a new session selects it.
+        self.selection = selection.or(self.selection);
     }
 
     /// Replaces the whole chain by `chain`, its first node selected, as one undo step: undo gives
@@ -1044,6 +1073,63 @@ mod tests {
         assert!(session.undo());
         assert_eq!(outline(&session), "");
         assert_eq!(session.input_mode(), InputMode::Left);
+    }
+
+    #[test]
+    fn a_chain_from_the_host_empties_the_history_and_keeps_the_selection_and_the_clipboard() {
+        let mut session = Session::new(Chain::empty());
+        for name in ["amp", "cab", "room"] {
+            session.add(name).unwrap();
+        }
+        let host = session.chain().clone();
+        let cab = host.roots()[1].id;
+        session.select(Some(cab));
+        assert!(session.copy());
+        assert!(session.toggle_bypass());
+        assert!(session.toggle_bypass() && session.undo());
+        assert!(session.begin_gesture(ParameterAddress {
+            node: cab,
+            id: parameters::GAIN
+        }));
+        session.set_preview(Some(Preview::new(
+            cab,
+            true,
+            crate::preview::Trial::Silent {
+                reason: String::new(),
+            },
+        )));
+
+        session.take_host_chain(host.clone(), InputMode::Left);
+        assert_eq!(*session.heard(), host);
+        assert_eq!(session.input_mode(), InputMode::Left);
+        assert_eq!(session.selection(), Some(cab));
+        assert!(!session.gesture_active());
+        assert!(!session.undo() && !session.redo(), "no former chain back");
+        assert!(session.paste(), "the clipboard stays");
+    }
+
+    #[test]
+    fn a_selection_the_hosts_chain_lacks_goes_where_a_deletion_would_put_it() {
+        let blocks: Vec<Node> = ["a", "b", "c", "d"].map(Node::block).into();
+        let left = |names: &[&str]| {
+            let kept = blocks.iter().filter(|n| names.contains(&n.name.as_str()));
+            Chain::new(kept.cloned().collect()).unwrap()
+        };
+        let other = Chain::new(vec![Node::block("other")]).unwrap();
+        for (host, expected) in [
+            (left(&["a", "d"]), Some("d")),
+            (left(&["a"]), Some("a")),
+            (other, Some("other")),
+            (Chain::empty(), None),
+        ] {
+            let mut session = Session::new(Chain::new(blocks.clone()).unwrap());
+            session.select(Some(blocks[1].id));
+            session.take_host_chain(host, InputMode::Average);
+            assert_eq!(session.selected().map(|n| n.name.as_str()), expected);
+        }
+        let mut empty = Session::new(Chain::empty());
+        empty.take_host_chain(left(&["a", "b"]), InputMode::Average);
+        assert_eq!(empty.selected().map(|n| n.name.as_str()), Some("a"));
     }
 
     #[test]

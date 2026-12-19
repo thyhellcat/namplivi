@@ -4,6 +4,7 @@
 
 use std::cell::{Ref, RefCell, RefMut};
 
+use namplivi_core::channel::HostState;
 use namplivi_core::tabs::{Switched, TabError, Tabs, project_name, window_title};
 
 use super::*;
@@ -32,6 +33,12 @@ impl TabbedSession {
     pub(super) fn tabs(&self) -> &RefCell<Tabs<Origin>> {
         &self.0
     }
+}
+
+/// The name an instance's next packages give its chain: the one its package gave, or the name of
+/// its `tab` without one, an instance without a chain giving none.
+fn package_name<'a>(given: &'a str, tab: &'a str) -> &'a str {
+    if given.is_empty() { tab } else { given }
 }
 
 impl MainWindow {
@@ -133,7 +140,10 @@ impl MainWindow {
                 Incoming::Refused { theirs } => {
                     app_log::write(
                         LogKind::Event,
-                        &format!("channel: instance of protocol {theirs} refused"),
+                        &format!(
+                            "channel: instance of protocol {theirs} refused, this application speaks {}",
+                            channel::PROTOCOL
+                        ),
                     );
                     self.announce(
                         Announcement::LinkRefused,
@@ -164,11 +174,27 @@ impl MainWindow {
             }
         }
         // Over a dialog, they wait: a tab closing under it would leave the dialog acting on another.
-        while self.modal_depth.get() == 0
-            && let Ok(event) = self.remote_events.try_recv()
-        {
+        // The host's chain alone does not: what the dialog tries or chooses is sent at once, and is
+        // cancelled until the tab has that chain.
+        while let Ok(event) = self.remote_events.try_recv() {
+            match event {
+                RemoteEvent::HostState {
+                    instance,
+                    link,
+                    state,
+                } => self.take_host_state(&instance, link, *state),
+                event => self.held_events.borrow_mut().push_back(event),
+            }
+        }
+        let next = || {
+            (self.modal_depth.get() == 0)
+                .then(|| self.held_events.borrow_mut().pop_front())
+                .flatten()
+        };
+        while let Some(event) = next() {
             app_log::write(LogKind::Event, &format!("channel: {event:?}"));
             match event {
+                RemoteEvent::HostState { .. } => unreachable!("taken as it came"),
                 RemoteEvent::Edit(instance) => self.show_instance(&instance),
                 RemoteEvent::Renamed {
                     instance,
@@ -205,6 +231,74 @@ impl MainWindow {
                 &channel::instance_error_text(),
                 Priority::Ordinary,
             );
+        }
+    }
+
+    /// The host gave the instance another chain, an undo for example: its tab shows it. Nothing is
+    /// said, and the Journal has a line. A chain the application cannot read leaves the tab as it
+    /// is, which is said: the user's next change replaces it.
+    fn take_host_state(&self, instance: &InstanceId, link: u64, state: HostState) {
+        let found = self.session.tabs().borrow().find_remote(instance);
+        let remotes = self.remotes.borrow();
+        let (Some(index), Some(worker)) = (
+            found,
+            remotes
+                .get(instance)
+                .filter(|worker| worker.remote().link() == link),
+        ) else {
+            return;
+        };
+        for error in worker.forget_waiting() {
+            app_log::write(LogKind::Error, &format!("instance: {error}"));
+        }
+        let mut tabs = self.session.tabs().borrow_mut();
+        let tab = tabs.get_mut(index).expect("just found");
+        let name = tab.name().to_string();
+        app_log::write(
+            LogKind::Event,
+            &format!("channel: the host's chain {} for {name:?}", state.count),
+        );
+        let held = match state.chain {
+            Ok(held) => held,
+            Err(error) => {
+                worker.remote().accept_edits_after(state.count);
+                tab.session_mut().set_preview(None);
+                drop(tabs);
+                drop(remotes);
+                app_log::write(LogKind::Error, &format!("channel: {error:?}"));
+                // Said everywhere: the host is in front when the user undoes there.
+                let text = channel::host_chain_unreadable_text(&name);
+                let event = Event::spoken(
+                    Announcement::HostChainUnreadable,
+                    &text,
+                    Priority::Everywhere,
+                );
+                self.publish(event.about(&text));
+                return;
+            }
+        };
+        let package_name = package_name(&held.name, &name);
+        worker
+            .remote()
+            .follow_host(state.count, &held, package_name, &state.uncorrected);
+        tab.session_mut()
+            .take_host_chain(held.project.chain, held.input_mode);
+        // Counted as told: the user did not ask for this chain, and hears nothing of it.
+        let reasons = self
+            .told_uncorrected
+            .borrow_mut()
+            .entry(Some(instance.clone()))
+            .or_default()
+            .news(state.uncorrected, tab.session().chain());
+        let shown = tabs.current_index() == index;
+        drop(tabs);
+        drop(remotes);
+        if shown {
+            self.show_chain();
+        }
+        self.journal(&channel::host_chain_text(&name));
+        for reason in reasons {
+            self.journal(&reason);
         }
     }
 
@@ -261,12 +355,6 @@ impl MainWindow {
             .get(linked.index)
             .map(|tab| tab.name().to_string())
             .unwrap_or_default();
-        // The chain keeps the name its package gives it; a new one takes the tab's.
-        let package_name = if opening.package_name.is_empty() {
-            &name
-        } else {
-            &opening.package_name
-        };
         let hello = channel::Hello {
             instance: linked.instance.clone(),
             ..hello.clone()
@@ -274,7 +362,7 @@ impl MainWindow {
         let remote = match Remote::start(
             stream,
             &hello,
-            package_name,
+            package_name(&opening.package_name, &name),
             opening.input_mode,
             opening.files,
             Some(self.loudness.clone()),
@@ -308,8 +396,12 @@ impl MainWindow {
         }
         let worker = RemoteWorker::start(remote);
         if live {
-            worker.publish(chain);
+            worker.publish(chain.clone(), &chain);
         }
+        // What its sound did while it was not linked is not told.
+        self.sounds
+            .borrow_mut()
+            .remove(&Some(linked.instance.clone()));
         self.remotes
             .borrow_mut()
             .insert(linked.instance.clone(), worker);

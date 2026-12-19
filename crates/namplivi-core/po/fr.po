@@ -255,9 +255,6 @@ msgstr "Cette copie de Namplivi ne recherche pas de mise à jour."
 msgid "The audio engine cannot run the tuner."
 msgstr "Le moteur audio ne peut pas faire tourner l’accordeur."
 
-msgid "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
-msgstr "Le plugin de cet onglet ne peut pas faire tourner l’accordeur : installez le plugin et l’application à la même version."
-
 msgid "There is no preset for this type of block."
 msgstr "Il n’y a aucun préréglage pour ce type de bloc."
 
@@ -288,8 +285,22 @@ msgstr "Noise gate"
 msgid "Convolution"
 msgstr "Convolution"
 
-msgid "The Namplivi plugin (protocol {0}) cannot link to this application (protocol {1}): install the plugin and the application at the same version."
-msgstr "Le plugin Namplivi (protocole {0}) ne peut pas se relier à cette application (protocole {1}) : installez le plugin et l’application à la même version."
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW changed this instance's chain; its tab now shows the new one."
+msgstr "{0} : le logiciel de MAO a changé la chaîne de cette instance ; son onglet montre maintenant la nouvelle."
+
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW gave this instance a chain Namplivi cannot read; its tab still shows the previous one, and the next change in that tab will replace the DAW's chain."
+msgstr "{0} : le logiciel de MAO a donné à cette instance une chaîne que Namplivi ne peut pas lire ; son onglet montre encore la précédente, et la prochaine modification dans cet onglet remplacera la chaîne du logiciel de MAO."
+
+msgid "The DAW removed this block from the chain meanwhile: nothing was changed."
+msgstr "Entre-temps, le logiciel de MAO a retiré ce bloc de la chaîne : rien n’a été changé."
+
+msgid "This Namplivi application is older than the plugin. Update Namplivi."
+msgstr "Cette application Namplivi est plus ancienne que le plugin. Mettez Namplivi à jour."
+
+msgid "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."
+msgstr "Votre logiciel de MAO utilise une ancienne version du plugin Namplivi. Fermez-le pour que le plugin soit mis à jour, puis rouvrez-le. Si ce message revient, gardez votre logiciel de MAO fermé et réinstallez Namplivi."
 
 msgid "The instance keeps its previous chain."
 msgstr "L’instance garde sa chaîne précédente."
@@ -400,6 +411,18 @@ msgstr "Verrouillage majuscules"
 
 msgid "numeric keypad"
 msgstr "pavé numérique"
+
+msgid "Clipping at the input, tab {0}"
+msgstr "Saturation en entrée, onglet {0}"
+
+msgid "Clipping at the output, tab {0}"
+msgstr "Saturation en sortie, onglet {0}"
+
+msgid "Clipping announcements on."
+msgstr "Annonces des saturations activées."
+
+msgid "Clipping announcements off."
+msgstr "Annonces des saturations désactivées."
 
 msgid "Settings…"
 msgstr "Réglages…"
@@ -609,6 +632,9 @@ msgstr "Prêt à demander un relevé au moteur déjà ouvert. Choisissez Relever
 
 msgid "Engine stopped. Start audio with its usual commands before requesting a measurement. This window does not start it."
 msgstr "Moteur arrêté. Démarrez l’audio depuis ses commandes habituelles avant de demander un relevé. Cette fenêtre ne le démarre pas."
+
+msgid "The DAW is not playing this instance. Start playback in the DAW, then choose Measure two seconds."
+msgstr "Le logiciel de MAO ne joue pas cette instance. Lancez la lecture dans le logiciel de MAO, puis choisissez Relever deux secondes."
 
 msgid "A load is in progress. Wait for it to finish, then choose Measure two seconds."
 msgstr "Un chargement est en cours. Attendez sa fin puis choisissez Relever deux secondes."
@@ -890,13 +916,13 @@ msgid "Sets the delay's mode, time and EQ at once, for a known sound: touching o
 msgstr "Règle d'un coup le mode, la durée et l'égaliseur du delay, pour un son connu : toucher l'un d'eux le remet en Personnalisé."
 
 msgid "Makes the time a note value at the tempo: the music software's when the delay plays in it, otherwise the delay's own."
-msgstr "Fait de la durée une valeur de note au tempo : celui du logiciel de musique quand le delay y joue, sinon le sien."
+msgstr "Fait de la durée une valeur de note au tempo : celui du logiciel de MAO quand le delay y joue, sinon le sien."
 
 msgid "Chooses the note value the echoes follow, synced to the tempo."
 msgstr "Choisit la valeur de note que suivent les échos, synchronisés au tempo."
 
 msgid "Sets the tempo the synced echoes follow when no music software gives its own."
-msgstr "Règle le tempo que suivent les échos synchronisés quand aucun logiciel de musique ne donne le sien."
+msgstr "Règle le tempo que suivent les échos synchronisés quand aucun logiciel de MAO ne donne le sien."
 
 msgid "Removes the low frequencies under this one from the echoes, a little more at each repeat; at 20 Hz it is off."
 msgstr "Retire des échos les fréquences graves sous celle-ci, un peu plus à chaque répétition ; à 20 Hz, il est coupé."
@@ -1676,7 +1702,7 @@ msgid "Dual mono"
 msgstr "Double mono"
 
 msgid "The DAW holds this instance's sound: starting, stopping and audio devices are set in the DAW."
-msgstr "Le DAW tient le son de cette instance : le démarrage, l’arrêt et les périphériques audio se règlent dans le DAW."
+msgstr "Le logiciel de MAO tient le son de cette instance : le démarrage, l’arrêt et les périphériques audio se règlent dans le logiciel de MAO."
 
 msgid "Chain opened in the instance."
 msgstr "Chaîne ouverte dans l’instance."
@@ -1863,6 +1889,9 @@ msgstr "&Journal"
 
 msgid "&Detailed journal"
 msgstr "Journal &détaillé"
+
+msgid "Announce cli&pping"
+msgstr "Annoncer les &saturations"
 
 msgid "Open the &log folder"
 msgstr "&Ouvrir le dossier du journal de diagnostic"
@@ -2109,6 +2138,9 @@ msgstr "Rechercher une commande, un bloc, un paramètre du bloc sélectionné ou
 
 msgid "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were."
 msgstr "Ouvrir le Journal de cette session dans sa propre fenêtre, sur son événement le plus récent. Entrée ouvre un événement ; Échap ferme la fenêtre et revient là où vous étiez."
+
+msgid "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Off, the journal still keeps it."
+msgstr "Dire quand l’entrée ou la sortie de l’onglet local ou d’une instance reliée sature, avec le nom de l’onglet, au plus une fois toutes les cinq secondes. Désactivé, le Journal le garde quand même."
 
 msgid "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors."
 msgstr "Écrire aussi les entrées techniques dans le Journal et dans le journal de diagnostic : commandes, file d’annonces, annonces perdues, voix et échanges avec le moteur. Décoché, tous deux gardent ce qui vous concerne et les erreurs."
@@ -4026,9 +4058,6 @@ msgstr "Aucun projet chargé."
 msgid "Project: {0}."
 msgstr "Projet : {0}."
 
-msgid "The Namplivi application (protocol {0}) cannot link to this plugin (protocol {1}): install the plugin and the application at the same version."
-msgstr "L’application Namplivi (protocole {0}) ne peut pas se relier à ce plugin (protocole {1}) : installez le plugin et l’application à la même version."
-
 msgid "Application linked."
 msgstr "Application reliée."
 
@@ -4112,9 +4141,3 @@ msgstr "fichier du plan sans empreinte"
 
 msgid "a file of the plan is missing"
 msgstr "un fichier du plan manque"
-
-msgid "Cache folder inaccessible: {0}"
-msgstr "Dossier de cache inaccessible : {0}"
-
-msgid "Cannot write to the cache: {0}"
-msgstr "Écriture impossible dans le cache : {0}"

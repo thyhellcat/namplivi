@@ -119,6 +119,8 @@ pub enum CommandId {
     Journal,
     /// Add the technical entries to the Journal and the diagnostic log, or take them out.
     DetailedJournal,
+    /// Whether the clipping of the sound is announced.
+    AnnounceClipping,
     /// Open the data folder in the Explorer, the diagnostic log selected.
     OpenLogFolder,
     /// Ask the public repository for a later version of Namplivi, and offer it: ship-shape's own
@@ -589,6 +591,7 @@ impl Registry {
                     .in_submenu(Submenu::Verbosity),
             );
         }
+        commands.push(Command::new(C::AnnounceClipping, Menu::Options, Everywhere).check());
         commands.push(Command::new(C::Folders, Menu::Options, Everywhere));
         commands.push(Command::new(C::Help, Menu::Help, Everywhere).chord("F1"));
         commands.push(Command::new(C::Manual, Menu::Help, Everywhere));
@@ -1047,6 +1050,7 @@ mod tests {
                     "CompactSettings Ctrl+E",
                     "Language: Language(0), Language(1)",
                     "Verbosity: Verbosity(Minimal), Verbosity(Normal)",
+                    "AnnounceClipping",
                     "Folders",
                 ],
             ),

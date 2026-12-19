@@ -64,6 +64,33 @@ std::vector<float> render(uint64_t handle,const std::vector<float>& input,const 
     }
     return output;
 }
+// The output's DC blocker removes a constant level, so a level is played as an alternation of sign
+// at every sample: the blocker's gain there is exactly 1, and a gain or a ramp acts on it as on a
+// constant. `fromSilence` halves the first sample: an alternation that starts whole carries a small
+// offset the blocker then takes its time to remove.
+std::vector<float> alternating(size_t frames,float level,bool fromSilence=false) {
+    std::vector<float> signal(frames);
+    for(size_t i=0;i<frames;++i)signal[i]=i%2 ? -level : level;
+    if(fromSilence && frames)signal[0]*=.5f;
+    return signal;
+}
+// The level an alternation has reached at the end of a render, whatever offset is still leaving.
+float levelOf(const std::vector<float>& output) {
+    check(output.size()>=2,"a level needs two samples");
+    return static_cast<float>(std::abs(double(output.back())-output[output.size()-2])/2);
+}
+// The level of an alternation at every sample.
+std::vector<float> levels(std::vector<float> output) { for(float& value:output)value=std::abs(value);return output; }
+// What the output's DC blocker makes of a chain's output that starts from silence: each sample less
+// the share of all the earlier ones that a first-order filter at 5 Hz takes for their offset.
+std::vector<float> centred(const std::vector<float>& signal) {
+    const double w=std::tan(3.14159265358979323846*5/48000),keep=(1-w)/(1+w);
+    std::vector<float> output(signal.size());double history=0;
+    for(size_t i=0;i<signal.size();++i) {
+        output[i]=static_cast<float>((signal[i]-2*w/(1+w)*history)/(1+w));history=keep*history+signal[i];
+    }
+    return output;
+}
 void near(float actual,float expected,const char* label) {
     if(std::abs(actual-expected)>2e-6f) throw std::runtime_error(std::string(label)+": actual="+std::to_string(actual)+" expected="+std::to_string(expected));
 }
@@ -137,16 +164,25 @@ void contractTests(const Json& manifest) {
     auto rejected=[&](Json bad,const char* label) {
         ok(namplivi_cancel(e.h,3));check(submit(e.h,bad,3)==NAMPLIVI_ERROR,label);
         auto info=poll(e.h);check(info.muted,"failed plan must mute the output");
-        ok(namplivi_mute(e.h,0));auto output=render(e.h,std::vector<float>(1024,.2f));near(output.back(),.1f,"failed plan keeps previous model");
+        ok(namplivi_mute(e.h,0));const auto output=render(e.h,alternating(1024,.2f));near(levelOf(output),.1f,"failed plan keeps previous model");
         check(poll(e.h).appliedRevision==2,"failed plan must not apply revision");
     };
     auto duplicate=valid;duplicate.push_back(valid[0]);rejected(duplicate,"duplicate IDs refused");
     auto split=valid;split[0]["kind"]=1;rejected(split,"split refused");
     auto noModel=valid;noModel[0]["model"]=nullptr;rejected(noModel,"active model required");
     auto many=Json::array();for(int i=0;i<33;++i) {auto n=node(nullptr,std::to_string(i));n["bypassed"]=true;many.push_back(n);}rejected(many,"33 blocks refused");
-    many.erase(many.end()-1);load(e.h,many,4);ok(namplivi_mute(e.h,0));near(render(e.h,std::vector<float>(1024,.2f)).back(),.2f,"32 bypassed absent models accepted");
+    many.erase(many.end()-1);load(e.h,many,4);ok(namplivi_mute(e.h,0));near(levelOf(render(e.h,alternating(1024,.2f))),.2f,"32 bypassed absent models accepted");
     ok(namplivi_stop(e.h));out.fill(.731f);check(namplivi_process(e.h,in.data(),out.data(),1)==NAMPLIVI_ERROR && out[0]==.731f,"stopped processing refused untouched");
     check(submit(e.h,valid,4)==NAMPLIVI_ERROR,"plan before configure refused");
+}
+
+namespace nammetertest { Json poll(uint64_t h);uint64_t start(uint64_t h,const char* id); }
+// The level a model block plays at for a steady input, offset included: the NAM meter reads it at
+// the block, before the output's DC blocker.
+float blockOutput(uint64_t handle,const char* id,float input) {
+    render(handle,std::vector<float>(4096,input));nammetertest::start(handle,id);render(handle,std::vector<float>(96512,input));
+    const auto result=nammetertest::poll(handle);check(result["state"]==3,"the meter's window is complete");
+    return result["taps"][2]["channels"][0]["rms"].get<float>();
 }
 
 void modelTests(const Json& manifest) {
@@ -155,25 +191,33 @@ void modelTests(const Json& manifest) {
     Handle e;
     for(int block:{32,48,64,96,97,128,160,256}) {
         ok(namplivi_offline(e.h,48000,block));load(e.h,Json::array({node(half)}),10);ok(namplivi_mute(e.h,0));
-        std::vector<float> signal(20000);for(size_t i=0;i<signal.size();++i)signal[i]=.2f*std::sin(i*.023);
+        std::vector<float> signal(40000);for(size_t i=0;i<signal.size();++i)signal[i]=.2f*std::sin(i*.023);
+        // The model's output `block` samples later, through the DC blocker; read once the offset of the
+        // sine's start, or of the change of plan, has left.
+        constexpr size_t Settled=30000;
+        const auto expected=[&](float gain) {
+            std::vector<float> wanted(signal.size());for(size_t i=block;i<signal.size();++i)wanted[i]=signal[i-block]*gain;
+            return centred(wanted);
+        };
         auto output=render(e.h,signal,{1,7,97,257,8192,13});
-        for(size_t i=block+300;i<signal.size();++i)near(output[i],signal[i-block]*.5f,"half model exact adapter delay");
+        const auto halved=expected(.5f);for(size_t i=Settled;i<signal.size();++i)near(output[i],halved[i],"half model exact adapter delay");
         const auto telemetry=poll(e.h);check(telemetry.faults==0 && telemetry.rtAllocations==0,"Linear finite allocation-free rendering");
         check(telemetry.adapterLatency==block && telemetry.blockFrames==block,"exact block telemetry");
         load(e.h,Json::array({node(half),node(half,"two")}),11);
-        output=render(e.h,signal,{97,33,205});for(size_t i=block+300;i<signal.size();++i)near(output[i],signal[i-block]*.25f,"two half models quarter amplitude");
+        output=render(e.h,signal,{97,33,205});const auto quartered=expected(.25f);for(size_t i=Settled;i<signal.size();++i)near(output[i],quartered[i],"two half models quarter amplitude");
     }
     ok(namplivi_offline(e.h,48000,160));
     load(e.h,Json::array({node(half),node(bias,"two")}),20);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.15f,"gain then bias");
+    near(blockOutput(e.h,"two",.2f),.15f,"gain then bias");
     load(e.h,Json::array({node(bias),node(half,"two")}),21);
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.125f,"bias then gain proves serial order");
+    near(blockOutput(e.h,"two",.2f),.125f,"bias then gain proves serial order");
     load(e.h,Json::array({node(asset(manifest,"fir"))}),22);
-    render(e.h,std::vector<float>(1600,0));std::vector<float> impulse(1024,0);impulse[0]=.5f;
+    render(e.h,std::vector<float>(48000,0));std::vector<float> impulse(1024,0);impulse[0]=.5f;
     auto response=render(e.h,impulse,{97,31,205});
-    for(size_t i=0;i<response.size();++i)near(response[i],i==160 ? .25f : i==161 ? -.125f : i==162 ? .0625f : 0,"FIR impulse order and adapter delay");
+    std::vector<float> wanted(1024,0);wanted[160]=.25f;wanted[161]=-.125f;wanted[162]=.0625f;wanted=centred(wanted);
+    for(size_t i=0;i<response.size();++i)near(response[i],wanted[i],"FIR impulse order and adapter delay");
     auto bypass=node(half);bypass["bypassed"]=true;load(e.h,Json::array({bypass}),23);
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.2f,"bypass is dry");
+    near(levelOf(render(e.h,alternating(1024,.2f))),.2f,"bypass is dry");
     check(poll(e.h).rtAllocations==0,"all deterministic render paths allocation free");
     std::cout<<"TEST frequency/hash consent, changed or missing files, mono restriction\n";
     auto rejectAsset=[&](Json model,const char* reason){ok(namplivi_cancel(e.h,30));check(submit(e.h,Json::array({node(model)}),30)==NAMPLIVI_ERROR,reason);};
@@ -187,10 +231,28 @@ void modelTests(const Json& manifest) {
     auto unknown=asset(manifest,"unknown-rate");rejectAsset(unknown,"unknown frequency without consent");
     unknown["assumedSampleRate"]=44100;rejectAsset(unknown,"unknown rate consent must match exactly");
     unknown["assumedSampleRate"]=48000;load(e.h,Json::array({node(unknown)}),31);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"explicit unknown rate consent accepted");
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"explicit unknown rate consent accepted");
     auto changed=asset(manifest,"modified");changed["sha256"]=half["sha256"];changed["assumedSampleRate"]=48000;
     rejectAsset(changed,"modified bytes invalidate hash and consent");
     auto missing=half;missing["path"]=half["path"].get<std::string>()+".absent";rejectAsset(missing,"missing file refused");
+    std::cout<<"TEST a plan given its files in memory plays them, opens none and refuses one that is not given or is altered\n";
+    {
+        std::ifstream source(fromUtf8(half.at("path").get<std::string>()),std::ios::binary);
+        std::string bytes{std::istreambuf_iterator<char>(source),{}};
+        const auto hash=half.at("sha256").get<std::string>();
+        const NampliviFile given{hash.c_str(),bytes.data(),bytes.size()};
+        auto withFiles=[&](const Json& model,const NampliviFile* files,uint32_t count) {
+            const auto text=Json::array({node(model,"memory")}).dump();ok(namplivi_cancel(e.h,30));
+            return namplivi_plan_files(e.h,text.data(),static_cast<uint32_t>(text.size()),30,files,count);
+        };
+        ok(withFiles(missing,&given,1));ok(namplivi_mute(e.h,0));
+        near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"the model played from memory");
+        auto other=half;other["submodel"]=nullptr; // Another identity: the engine has to read it.
+        check(withFiles(other,nullptr,0)==NAMPLIVI_ERROR,"a file on the disk alone is not opened");
+        check(lastError()=="NAM model not found: "+hash+'\0',"the refusal names the fingerprint");
+        bytes.back()^=1;
+        check(withFiles(other,&given,1)==NAMPLIVI_ERROR,"an altered file is refused");
+    }
     // The chain runs at 48 kHz whatever the device's rate: consent and refusal follow the chain.
     ok(namplivi_offline(e.h,44100,97));load(e.h,Json::array({node(unknown)}),32);
     rejectAsset(asset(manifest,"44100"),"known 44100 model refused on a 44100 device");
@@ -234,7 +296,7 @@ void lifetimeTests(const Json& manifest) {
         else {
             auto t=poll(e.h);check(t.appliedRevision!=100,"cancelled result never published");
             if(action==1)check(t.muted && !t.running,"stop after loader leaves muted stopped");
-            else {load(e.h,Json::array(),101);ok(namplivi_mute(e.h,0));near(render(e.h,std::vector<float>(1024,.2f)).back(),.2f,"new revision works after cancellation");}
+            else {load(e.h,Json::array(),101);ok(namplivi_mute(e.h,0));near(levelOf(render(e.h,alternating(1024,.2f))),.2f,"new revision works after cancellation");}
         }
     }
 }
@@ -256,7 +318,7 @@ void preflightTests(const Json& manifest) {
     auto upper=asset(manifest,"half-scale");auto hash=upper["sha256"].get<std::string>();
     for(char& c:hash)if(c>='a' && c<='f')c=static_cast<char>(c-'a'+'A');upper["sha256"]=hash;
     load(e.h,Json::array({node(upper)}),201);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"uppercase SHA256 accepted for identical bytes");
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"uppercase SHA256 accepted for identical bytes");
     check(poll(e.h).faults==0,"valid model works after structural failures");
     std::cout<<"PREFLIGHT rejected="<<rejected<<" matching hashes; uppercase hash accepted\n";
 }
@@ -264,7 +326,7 @@ void preflightTests(const Json& manifest) {
 void suspensionTests() {
     std::cout<<"TEST 5ms ordinary suspension/resume ramp, immediate emergency mute and non-RT collection\n";
     Handle e;ok(namplivi_offline(e.h,48000,160));load(e.h,Json::array(),300);ok(namplivi_mute(e.h,0));
-    auto warm=render(e.h,std::vector<float>(1024,.2f));near(warm.back(),.2f,"ramp initial steady signal");
+    auto warm=levels(render(e.h,alternating(1024,.2f,true)));near(warm.back(),.2f,"ramp initial steady signal");
     float previous=.2f,maximumJump=0;
     auto continuous=[&](const std::vector<float>& samples,const char* label) {
         for(float value:samples) {
@@ -272,27 +334,27 @@ void suspensionTests() {
             check(jump<=.001f,label);previous=value;
         }
     };
-    ok(namplivi_suspend(e.h,1));const auto down=render(e.h,std::vector<float>(480,.2f),{1,97,13});
+    ok(namplivi_suspend(e.h,1));const auto down=levels(render(e.h,alternating(480,.2f),{1,97,13}));
     continuous(down,"ordinary suspension never jumps more than .001");
     check(down.front()>0 && down.front()<.2f,"ordinary suspension fades instead of hard mute");
     for(size_t i=240;i<down.size();++i)near(down[i],0,"suspension finishes within 5ms");
     check(poll(e.h).muted,"suspended state visible in telemetry");
     ok(namplivi_collect(e.h));ok(namplivi_collect(e.h));
-    ok(namplivi_suspend(e.h,0));const auto up=render(e.h,std::vector<float>(480,.2f),{7,97,31});
+    ok(namplivi_suspend(e.h,0));const auto up=levels(render(e.h,alternating(480,.2f),{7,97,31}));
     continuous(up,"ordinary resume never jumps more than .001");
     for(size_t i=240;i<up.size();++i)near(up[i],.2f,"resume finishes within 5ms");
     check(!poll(e.h).muted,"resumed state visible in telemetry");
     check(namplivi_suspend(e.h,2)==NAMPLIVI_ERROR,"invalid suspension flag refused");
-    ok(namplivi_mute(e.h,1));auto silent=render(e.h,std::vector<float>(64,.2f));
+    ok(namplivi_mute(e.h,1));auto silent=render(e.h,alternating(64,.2f));
     check(std::all_of(silent.begin(),silent.end(),[](float f){return f==0;}),"emergency mute is immediately zero");
-    ok(namplivi_suspend(e.h,0));silent=render(e.h,std::vector<float>(64,.2f));
+    ok(namplivi_suspend(e.h,0));silent=render(e.h,alternating(64,.2f));
     check(std::all_of(silent.begin(),silent.end(),[](float f){return f==0;}),"ordinary resume cannot override emergency mute");
-    previous=0;ok(namplivi_mute(e.h,0));continuous(render(e.h,std::vector<float>(480,.2f),{1,33,97}),"emergency release resumes with ramp");
+    previous=0;ok(namplivi_mute(e.h,0));continuous(levels(render(e.h,alternating(480,.2f),{1,33,97})),"emergency release resumes with ramp");
     near(previous,.2f,"emergency release returns to steady signal");
     check(poll(e.h).rtAllocations==0 && poll(e.h).faults==0,"suspension/mute rendering allocation and fault counters");
     check(namplivi_collect(0)==NAMPLIVI_ERROR && namplivi_suspend(0,0)==NAMPLIVI_ERROR,"collector and suspension validate handles");
     ok(namplivi_stop(e.h));ok(namplivi_collect(e.h));
-    std::cout<<"RAMP maximum adjacent delta="<<maximumJump<<" for constant .2, rate=48000\n";
+    std::cout<<"RAMP maximum adjacent delta="<<maximumJump<<" for a steady .2, rate=48000\n";
 }
 
 void deviceTest(const char* configPath,const char* planPath) {
@@ -352,6 +414,7 @@ void deviceTest(const char* configPath,const char* planPath) {
 #include "pedal_compressor_tests.h"
 #include "boost_tests.h"
 #include "resampling_tests.h"
+#include "dc_blocker_tests.h"
 #include "device_event_tests.h"
 #include "drift_tests.h"
 #include "delay_stereo_tests.h"
@@ -359,7 +422,11 @@ void deviceTest(const char* configPath,const char* planPath) {
 #include "convolution_tests.h"
 #include "room_level_tests.h"
 #include "normalization_tests.h"
+#include "a2_reference_tests.h"
 #include "tuner_contract_tests.h"
+#include "tail_tests.h"
+#include "levels_tests.h"
+#include "transition_tests.h"
 #ifdef __APPLE__
 #include "core_audio_tests.h"
 #endif
@@ -528,7 +595,7 @@ int main(int argc,char** argv) {
     }
     const auto manifest=fixtures();
     const std::string suite=argc==3 && std::string(argv[1])=="--suite" ? argv[2] : "";
-    check(suite.empty() || suite=="contracts" || suite=="models" || suite=="container" || suite=="lifetime" || suite=="preflight" || suite=="suspension" || suite=="gain" || suite=="parallel" || suite=="nam-output" || suite=="normalization" || suite=="nam-meter" || suite=="delay-contract" || suite=="reverb-contract" || suite=="compressor-contract" || suite=="mix-level" || suite=="reverb-types" || suite=="noise-gate" || suite=="pedal-compressor" || suite=="boost" || suite=="resampling" || suite=="drivers" || suite=="block-size" || suite=="device-events" || suite=="drift" || suite=="driver-rate" || suite=="delay-stereo" || suite=="ir-length" || suite=="convolution" || suite=="room-level" || suite=="tuner" || suite=="modulation","unknown test suite");
+    check(suite.empty() || suite=="contracts" || suite=="models" || suite=="container" || suite=="a2-reference" || suite=="lifetime" || suite=="preflight" || suite=="suspension" || suite=="gain" || suite=="parallel" || suite=="nam-output" || suite=="normalization" || suite=="nam-meter" || suite=="delay-contract" || suite=="reverb-contract" || suite=="compressor-contract" || suite=="mix-level" || suite=="reverb-types" || suite=="noise-gate" || suite=="pedal-compressor" || suite=="boost" || suite=="resampling" || suite=="dc-blocker" || suite=="drivers" || suite=="block-size" || suite=="device-events" || suite=="drift" || suite=="driver-rate" || suite=="delay-stereo" || suite=="ir-length" || suite=="convolution" || suite=="room-level" || suite=="tuner" || suite=="modulation" || suite=="levels" || suite=="tail" || suite=="transition","unknown test suite");
     if(suite=="ir-length")irtest::longest(manifest);
     if(suite.empty() || suite=="drivers")driverTests();
     if(suite.empty() || suite=="drivers")concurrentListingTests();
@@ -540,6 +607,7 @@ int main(int argc,char** argv) {
     if(suite.empty() || suite=="drift") {driftControllerTests();sampleKindTests();separateOutputTests();wasapiListingTests();wasapiSeparateTests();}
     if(suite.empty() || suite=="driver-rate")driverRateTests();
     if(suite.empty() || suite=="resampling")resamplingTests(manifest);
+    if(suite.empty() || suite=="dc-blocker")dcBlockerTests(manifest);
     if(suite.empty() || suite=="compressor-contract")compressorContractTests(manifest);
     if(suite.empty() || suite=="reverb-contract")reverbContractTests(manifest);
     if(suite.empty() || suite=="mix-level")mixLevelTests();
@@ -551,11 +619,15 @@ int main(int argc,char** argv) {
     if(suite.empty() || suite=="delay-stereo")delayStereoTests(manifest);
     if(suite.empty() || suite=="modulation")modulationTests();
     if(suite.empty() || suite=="delay-stereo")hostTempoTests();
+    if(suite.empty() || suite=="transition")transitionTests(manifest);
     if(suite.empty() || suite=="convolution")convolutionTests(manifest);
     if(suite.empty() || suite=="room-level")roomLevelTests();
+    if(suite.empty() || suite=="tail")tailTests();
     if(suite.empty() || suite=="tuner")tunertest::tunerTests();
+    if(suite.empty() || suite=="levels")levelsTests(manifest);
     if(suite.empty() || suite=="nam-meter")namMeterTests(manifest);
     if(suite.empty() || suite=="container")containerTests(manifest);
+    if(suite.empty() || suite=="a2-reference")a2ReferenceTests(manifest);
     if(suite.empty() || suite=="nam-output")namOutputTests(manifest);
     if(suite.empty() || suite=="normalization")normalizationTests();
     if(suite.empty() || suite=="parallel") {parallelTests(manifest);parallelTransitionTests();parallelDelayTests();}
@@ -573,17 +645,17 @@ int main(int argc,char** argv) {
     check(namplivi_offline(e.h,48000,257)==NAMPLIVI_ERROR,"block bound");ok(namplivi_offline(e.h,48000,160));
     const std::string empty="[]";ok(namplivi_cancel(e.h,1));
     check(namplivi_plan(e.h,empty.data(),2,0)==NAMPLIVI_CANCELLED,"cancel stale");ok(namplivi_plan(e.h,empty.data(),2,1));ok(namplivi_mute(e.h,0));
-    input.fill(0.2f);ok(namplivi_process(e.h,input.data(),output.data(),8192));
-    for(int i=400;i<8192;++i) check(std::abs(output[i]-.2f)<1e-6f,"serial passthrough");
+    const auto steady=alternating(8192,.2f,true);ok(namplivi_process(e.h,steady.data(),output.data(),8192));
+    for(int i=400;i<8192;++i) check(std::abs(output[i]-steady[i-160])<1e-6f,"serial passthrough");
     NampliviTelemetry t{};ok(namplivi_poll(e.h,&t,sizeof(t)));check(t.blockFrames==160 && t.adapterLatency==160 && t.rtAllocations==0,"telemetry/adaptation");
     // Exact adapter delay after the startup ramp, irregular caller sizes.
-    input.fill(0);ok(namplivi_process(e.h,input.data(),output.data(),8192));
-    input[0]=.3f;ok(namplivi_process(e.h,input.data(),output.data(),97));check(output[0]==0,"no early impulse");
+    input.fill(0);for(int i=0;i<4;++i)ok(namplivi_process(e.h,input.data(),output.data(),8192));
+    input[0]=.3f;ok(namplivi_process(e.h,input.data(),output.data(),97));check(std::abs(output[0])<1e-6f,"no early impulse");
     input[0]=0;ok(namplivi_process(e.h,input.data(),output.data(),127));
-    check(std::abs(output[63]-.3f)<1e-6f,"exact 160 frame adapter latency");
-    input.fill(2);ok(namplivi_process(e.h,input.data(),output.data(),8192));
-    check(std::abs(output[8191]-.944060876f)<1e-6f,"ceiling");
-    ok(namplivi_mute(e.h,1));ok(namplivi_process(e.h,input.data(),output.data(),160));for(int i=0;i<160;++i)check(output[i]==0,"mute");
+    check(std::abs(output[63]-centred({.3f})[0])<1e-6f,"exact 160 frame adapter latency");
+    const auto loud=alternating(8192,2);ok(namplivi_process(e.h,loud.data(),output.data(),8192));
+    check(std::abs(levelOf({output.end()-2,output.end()})-.944060876f)<1e-6f,"ceiling");
+    ok(namplivi_mute(e.h,1));ok(namplivi_process(e.h,loud.data(),output.data(),160));for(int i=0;i<160;++i)check(output[i]==0,"mute");
     // Payload coherence with a concurrent reader; failed reads preserve output.
     struct Pair { uint64_t n=0,inverse=~uint64_t(0); };
     nam::rt::Seqlock<Pair> seq;seq.store(Pair{});std::atomic<bool> done=false;std::atomic<int> failures=0;

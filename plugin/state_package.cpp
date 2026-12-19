@@ -6,14 +6,13 @@
 namespace npl {
 namespace {
 using Json=nlohmann::json;
-[[noreturn]] void damaged(const std::string& reason) { throw PackageError(fill(tr("Damaged state package: {0}."),{reason})); }
 uint32_t u32(const unsigned char* p) { return uint32_t(p[0])|uint32_t(p[1])<<8|uint32_t(p[2])<<16|uint32_t(p[3])<<24; }
 uint64_t u64(const unsigned char* p) { return uint64_t(u32(p))|uint64_t(u32(p+4))<<32; }
 bool fingerprint(const std::string& text) {
     return text.size()==64 && text.find_first_not_of("0123456789abcdefABCDEF")==std::string::npos;
 }
 std::string lower(std::string text) { for(auto& c:text)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return text; }
-std::string sha256(const std::string& bytes) {
+std::string sha256(std::string_view bytes) {
     return juce::SHA256(bytes.data(),bytes.size()).toHexString().toStdString();
 }
 template<class F> void eachAsset(Json& plan,F&& visit) {
@@ -25,19 +24,42 @@ template<class F> void eachAsset(Json& plan,F&& visit) {
         if(node.contains("children"))eachAsset(node["children"],visit);
     }
 }
+// The settings a delay saved by 0.1.0 lacks, at the core's defaults, under which it sounds as it
+// did. The engine wants every setting and has no default. A test of the core holds the two equal.
+constexpr struct { const char* id; double value; } DelayDefaults[]{
+    {"delay.sync",0},{"delay.division",5},{"delay.tempo.bpm",120},{"delay.lowcut.hz",20},{"delay.highcut.hz",20000},
+    {"delay.low.hz",200},{"delay.low.db",0},{"delay.mid.hz",1000},{"delay.mid.db",0},{"delay.mid.q",0.7},
+    {"delay.high.hz",4000},{"delay.high.db",0},{"delay.model.input.db",0},{"delay.model.output.db",0},
+};
+constexpr int DelayProcessor=2;
+void completeDelays(Json& nodes) {
+    if(!nodes.is_array())return;
+    for(auto& node:nodes) {
+        if(!node.is_object())continue;
+        const auto processor=node.find("processor"),parameters=node.find("parameters");
+        if(processor!=node.end() && *processor==DelayProcessor && parameters!=node.end() && parameters->is_object())
+            for(const auto& setting:DelayDefaults)parameters->emplace(setting.id,setting.value);
+        if(node.contains("children"))completeDelays(node["children"]);
+    }
+}
+}
+
+void damaged(const std::string& reason) { throw PackageError(fill(tr("Damaged state package: {0}."),{reason})); }
+
+void unknownFormat(uint32_t format,uint32_t read) {
+    throw PackageError(fill(tr("Namplivi state in format {0}: this plugin reads format {1}."),{std::to_string(format),std::to_string(read)}));
 }
 
 State readState(const void* data,size_t size) {
     const auto* bytes=static_cast<const unsigned char*>(data);
     if(!bytes || size<20 || std::memcmp(bytes,"NPLVSTAT",8)!=0)damaged(tr("this is not a Namplivi state"));
     const auto format=u32(bytes+8);
-    if(format!=StateFormat)
-        throw PackageError(fill(tr("Namplivi state in format {0}: this plugin reads format {1}."),{std::to_string(format),std::to_string(StateFormat)}));
+    if(format!=StateFormat)unknownFormat(format,StateFormat);
     const auto length=u64(bytes+12);
     if(length>MaximumBodyBytes)damaged(tr("announced size out of bounds"));
     juce::MemoryInputStream source(bytes+20,size-20,false);
     juce::GZIPDecompressorInputStream decompressor(&source,false,juce::GZIPDecompressorInputStream::zlibFormat,static_cast<juce::int64>(length));
-    std::string body(static_cast<size_t>(length),'\0');
+    const auto held=std::make_shared<std::string>(static_cast<size_t>(length),'\0');auto& body=*held;
     size_t read=0;
     while(read<body.size()) {
         const auto count=decompressor.read(body.data()+read,static_cast<int>(std::min<size_t>(body.size()-read,1<<20)));
@@ -53,7 +75,7 @@ State readState(const void* data,size_t size) {
     try {manifest=Json::parse(body.begin()+4,body.begin()+4+manifestLength);}
     catch(const std::exception&) {damaged(tr("manifest unreadable"));}
     if(!manifest.is_object())damaged(tr("manifest unreadable"));
-    State state;
+    State state;state.body=held;
     auto text=[&](const char* key) {
         if(!manifest.contains(key) || !manifest[key].is_string())damaged(fill(tr("manifest without {0}"),{key}));
         return manifest[key].get<std::string>();
@@ -66,7 +88,7 @@ State readState(const void* data,size_t size) {
     else if(mode=="dualMono")state.inputMode=InputMode::DualMono;
     else damaged(tr("unknown input mode"));
     if(!manifest.contains("plan") || !manifest["plan"].is_array())damaged(tr("manifest without a plan"));
-    state.plan=manifest["plan"];
+    state.plan=manifest["plan"];completeDelays(state.plan);
     if(!manifest.contains("files") || !manifest["files"].is_array())damaged(tr("manifest without files"));
     size_t offset=4+manifestLength;
     for(const auto& file:manifest["files"]) {
@@ -77,7 +99,7 @@ State readState(const void* data,size_t size) {
         const auto fileSize=file["size"].get<uint64_t>();
         if(fileSize>body.size()-offset)damaged(tr("files truncated"));
         for(const auto& known:state.files)if(known.sha256==declared)damaged(tr("duplicate file"));
-        StateFile entry{declared,body.substr(offset,static_cast<size_t>(fileSize))};
+        StateFile entry{declared,std::string_view(body).substr(offset,static_cast<size_t>(fileSize))};
         offset+=static_cast<size_t>(fileSize);
         if(lower(sha256(entry.bytes))!=declared)damaged(tr("a file does not match its fingerprint"));
         state.files.push_back(std::move(entry));
@@ -88,29 +110,9 @@ State readState(const void* data,size_t size) {
         const auto wanted=lower(asset["sha256"].get<std::string>());
         bool found=false;for(const auto& file:state.files)found|=file.sha256==wanted;
         if(!found)damaged(tr("a file of the plan is missing"));
+        asset["path"]=""; // A path may come from another machine: the fingerprint names the file.
     });
     return state;
-}
-
-Json planInCache(const State& state,const juce::File& cache) {
-    if(!cache.createDirectory())throw PackageError(fill(tr("Cache folder inaccessible: {0}"),{cache.getFullPathName().toStdString()}));
-    for(const auto& file:state.files) {
-        const auto target=cache.getChildFile(file.sha256);
-        if(target.existsAsFile() && static_cast<size_t>(target.getSize())==file.bytes.size()) {
-            juce::MemoryBlock present;
-            if(target.loadFileAsData(present) && lower(sha256(std::string(static_cast<const char*>(present.getData()),present.getSize())))==file.sha256)continue;
-        }
-        const auto temporary=target.getNonexistentSibling(false).withFileExtension("tmp");
-        if(!temporary.replaceWithData(file.bytes.data(),file.bytes.size()) || !temporary.moveFileTo(target)) {
-            temporary.deleteFile();
-            throw PackageError(fill(tr("Cannot write to the cache: {0}"),{target.getFullPathName().toStdString()}));
-        }
-    }
-    Json plan=state.plan;
-    eachAsset(plan,[&](Json& asset) {
-        asset["path"]=cache.getChildFile(lower(asset["sha256"].get<std::string>())).getFullPathName().toStdString();
-    });
-    return plan;
 }
 
 }

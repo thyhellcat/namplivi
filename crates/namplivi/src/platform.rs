@@ -5,9 +5,10 @@
 mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::{
-    SystemChords, activate, bring_to_front, device_arrivals, double_click_time, focus_within,
-    in_menu_mode, outline_beside_selected_row, outline_item_under_pointer, outline_set_label,
-    outline_two_state_boxes, register_system_chords, show_refusal, wait_for_process_end,
+    SystemChords, activate, another_application_in_front, bring_to_front, device_arrivals,
+    double_click_time, focus_within, in_menu_mode, outline_beside_selected_row,
+    outline_item_under_pointer, outline_set_label, outline_two_state_boxes, register_system_chords,
+    show_refusal, wait_for_process_end,
 };
 pub mod plugins;
 mod updates;
@@ -783,6 +784,26 @@ pub fn bring_to_front(window: *mut std::ffi::c_void) {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn bring_to_front(_window: *mut std::ffi::c_void) {}
+
+/// Whether a window of another process has the foreground. Not while none has it, as when one
+/// window gives way to the next.
+#[cfg(windows)]
+pub fn another_application_in_front() -> bool {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn GetWindowThreadProcessId(window: *mut std::ffi::c_void, process: *mut u32) -> u32;
+    }
+    let mut process = 0;
+    // SAFETY: a window that ended since leaves the process at 0.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
+    process != 0 && process != std::process::id()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn another_application_in_front() -> bool {
+    false
+}
 
 /// Activates the top-level window `window` of this thread, as a click on it would: the window
 /// gets its activation message, which gives the focus back to the control it had.

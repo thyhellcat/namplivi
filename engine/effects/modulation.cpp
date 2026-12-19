@@ -149,6 +149,8 @@ class Modulation final : public ProcessingNode {
         width.target=v[ModulationWidthPercent]/100;age.target=v[ModulationAgePercent]/100;
         drive.target=v[ModulationDrivePercent]/100;compander.target=v[ModulationCompanderPercent]/100;
     }
+    // The stages' frequency, `position` from 0 to 1 along the sweep.
+    static double phaserCentre(double position) noexcept {return 150*std::pow(16.0,std::pow(position,1.5));}
     static double driveGain(double amount) noexcept {return 1+15*amount*amount;}
     // Driven by `gain`, then brought back so that the compander's unity level passes at its own:
     // Drive adds the saturation of a louder signal, not its level.
@@ -184,6 +186,26 @@ public:
         lampRise=1-std::exp(-1/(.005*spec.sampleRate));
         retarget(initial);
         for(auto* value:{&depth,&mix,&feedback,&manual,&width,&age,&drive,&compander})value->reset(value->target);
+    }
+    // The delay lines and the filters ring for less than the longest delay a line holds. Only the
+    // flanger and the phaser feed their sound back; Drive raises a quiet sound, and so their loop,
+    // which at the ends of both settings never dies away. A wide sweep moves the sound out of the
+    // loop's resonances and ends it sooner than said here. The hiss is no tail: it is always there.
+    Memory memory() const noexcept override {return Memory::Delays;}
+    Tail tail(const NodeParameters& v,const TailQuery& query) const noexcept override {
+        constexpr double Line=ModulationMaximumDelayMs/1000;
+        const double gain=driveGain(v[ModulationDrivePercent]/100),drive=gain*makeup(gain),back=std::abs(v[ModulationFeedbackPercent])/100*drive;
+        Tail result{Line,tailDecibels(drive)};
+        if(v[ModulationTypeIndex]==ModulationFlanger) {
+            const double sweep=std::pow(4.,std::abs(v[ModulationDepthPercent])/100);
+            result.seconds+=loopSeconds(back,std::min(v[ModulationManualMs]/1000*sweep,Line),query.fallDb+result.gainDb);
+        }
+        // A stage holds the low notes back the longest, by 2/w, at the bottom of its sweep.
+        if(v[ModulationTypeIndex]==ModulationPhaser) {
+            const double bottom=phaserCentre(std::max(0.,.5-.5*std::abs(v[ModulationDepthPercent])/100))*(1-.3*std::min(std::abs(v[ModulationAgePercent])/100,1.));
+            result.seconds+=loopSeconds(back,ModulationPhaserStages[static_cast<size_t>(v[ModulationStagesIndex])]*2/(2*Pi*bottom),query.fallDb+result.gainDb);
+        }
+        return result;
     }
     bool process(const ProcessBlock& block,const NodeParameters& v) noexcept override {
         const uint32_t in=block.channels;
@@ -268,8 +290,7 @@ public:
                 // All-pass stages swept between 150 Hz and 2.4 kHz, the sweep bent as a transistor
                 // bends it, each stage a little off with age, the feedback saturated.
                 if(i%4==0) {
-                    const double sweep=std::pow(.5+.5*d*lfo.value(0,.6),1.5);
-                    const double centre=150*std::pow(16.0,sweep);
+                    const double centre=phaserCentre(.5+.5*d*lfo.value(0,.6));
                     for(uint32_t k=0;k<count;++k) {
                         const double t=std::tan(Pi*std::min(centre*(1+.3*a*StageMismatch[k]),.45*rate)/rate);
                         coefficients[k]=(t-1)/(t+1);

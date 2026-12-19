@@ -286,14 +286,15 @@ void unchangedAt48k(const Json& manifest) {
     std::cout<<"REFERENCE 48k fingerprint="<<hash<<"\n";
     // The render of the same chain and signal without the boundary. It changes with any effect's
     // output on this chain, never with the boundary.
-    // The x64 reference is Windows' render before the boundary. ARM64 rounds the chain's math its own
+    // The x64 reference differs from Windows' render without the boundary by the output's DC blocker
+    // alone. ARM64 rounds the chain's math its own
     // way: whether the compiler fuses multiply-adds alone changes its fingerprint, and neither choice
     // gives Windows'. Its reference was rendered with the boundary in place, so on ARM64 the test
     // guards against a change and proves nothing about the boundary: Windows' run does.
 #if defined(__aarch64__)
-    constexpr uint64_t Reference=18037974878236429780ull;
+    constexpr uint64_t Reference=12649742079509306528ull;
 #else
-    constexpr uint64_t Reference=13999155637938365784ull;
+    constexpr uint64_t Reference=9357089409694938049ull;
 #endif
     check(hash==Reference,"48 kHz render bit-identical to the reference");
 }

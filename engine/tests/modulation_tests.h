@@ -65,15 +65,15 @@ double sineGain(const Json& settings,double hz) {
 
 void dryIsUntouched() {
     std::cout<<"TEST a dry modulation leaves the sound as it is\n";
-    const auto in=sine(440,.1,.5);
+    const auto in=sine(440,.1,.5),expected=centred(in);
     for(int type:{0,1,2,3}) {
         const auto out=through({{"modulation.type",type},{"modulation.mix.percent",0}},in);
-        float worst=0;for(size_t i=0;i<in.size();++i)worst=std::max({worst,std::abs(out.left[i]-in[i]),std::abs(out.right[i]-in[i])});
+        float worst=0;for(size_t i=0;i<in.size();++i)worst=std::max({worst,std::abs(out.left[i]-expected[i]),std::abs(out.right[i]-expected[i])});
         std::cout<<"DRY type="<<type<<" worst difference="<<worst<<"\n";
         check(worst<1e-6f,"at a mix of 0 % the sound passes unchanged, on both sides");
     }
     const auto still=through({{"modulation.type",5},{"modulation.depth.percent",0}},in);
-    float worst=0;for(size_t i=0;i<in.size();++i)worst=std::max(worst,std::abs(still.left[i]-in[i]));
+    float worst=0;for(size_t i=0;i<in.size();++i)worst=std::max(worst,std::abs(still.left[i]-expected[i]));
     check(worst<1e-6f,"an optical tremolo at a depth of 0 % changes nothing");
 }
 void defaultsKeepTheLevel() {
@@ -204,6 +204,8 @@ void choicesAreRefusedOutsideTheirValues() {
 }
 // Stands for the modulation in the reservation's test: the engine library exports only its C API.
 struct ModulationTestDouble final : namplivi::ProcessingNode {
+    namplivi::Memory memory() const noexcept override {return namplivi::Memory::None;}
+    namplivi::Tail tail(const namplivi::NodeParameters&,const namplivi::TailQuery&) const noexcept override{return {};}
     bool process(const namplivi::ProcessBlock&,const namplivi::NodeParameters&) noexcept override{return false;}
 };
 void memoryBudget() {

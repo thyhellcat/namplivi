@@ -135,8 +135,18 @@ pub struct CompactRow {
     field: TextCtrl,
     /// The field is open: Enter opened it, and neither Enter nor Escape closed it yet.
     typing: Cell<bool>,
+    /// What had the focus as the window was left.
+    left: Cell<Left>,
     handler: RefCell<Option<Handler>>,
     me: Weak<CompactRow>,
+}
+
+/// Where the focus was as the window was left.
+#[derive(Clone, Copy)]
+enum Left {
+    Row,
+    Field,
+    Elsewhere,
 }
 
 impl CompactRow {
@@ -194,6 +204,7 @@ impl CompactRow {
             typing_label,
             field,
             typing: Cell::new(false),
+            left: Cell::new(Left::Elsewhere),
             handler: RefCell::new(None),
             me: me.clone(),
         });
@@ -215,6 +226,26 @@ impl CompactRow {
     /// Whether the row, or its typing field, has the focus.
     pub fn has_focus(&self) -> bool {
         self.row.has_focus() || self.field.has_focus()
+    }
+
+    /// The window is no longer the active one: what has the focus is what to come back to.
+    pub fn window_left(&self) {
+        self.left.set(if self.field.has_focus() {
+            Left::Field
+        } else if self.row.has_focus() {
+            Left::Row
+        } else {
+            Left::Elsewhere
+        });
+    }
+
+    /// Whether the row or the field the window was left on can no longer take the focus.
+    pub fn left_setting_gone(&self) -> bool {
+        match self.left.replace(Left::Elsewhere) {
+            Left::Elsewhere => false,
+            Left::Row => !self.row.is_shown(),
+            Left::Field => !self.row.is_shown() || !self.typing.get(),
+        }
     }
 
     /// Whether the row's typing field has the focus.

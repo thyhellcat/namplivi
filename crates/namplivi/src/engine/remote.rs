@@ -14,11 +14,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use namplivi_core::chain::Chain;
-use namplivi_core::channel::{self, Admission, Discovery, Hello, Message, kind};
+use namplivi_core::channel::{
+    self, Admission, Discovery, HeldChain, Hello, HostState, Message, kind,
+};
 use namplivi_core::features::Features;
+use namplivi_core::levels::Levels;
 use namplivi_core::loudness::{Uncorrected, played_models};
 use namplivi_core::meter::{InstanceNames, Snapshot};
 use namplivi_core::plan::measurements_json;
@@ -27,10 +30,12 @@ use namplivi_core::state_package::{self, InputMode};
 use namplivi_core::tabs::InstanceId;
 use namplivi_core::tuner::{Reading, TunerSettings};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use super::contract::Contract;
 use super::{
-    Failure, Loudness, ParameterTelemetry, RateInfo, Telemetry, parameters_json, parse_meter,
+    Failure, LevelReader, Loudness, ParameterTelemetry, RateInfo, Telemetry, parameters_json,
+    parse_meter,
 };
 
 /// How long a publication may take in the plugin: its engine loads every model of the chain.
@@ -39,6 +44,48 @@ const PUBLISH_LIMIT: Duration = Duration::from_secs(120);
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
 /// How long a connection may take to send its first message.
 const HELLO_LIMIT: Duration = Duration::from_secs(10);
+/// How often the plugin sends its counters when nothing else makes it (`TelemetryPeriod` in
+/// `plugin/link.cpp`): a host that plays has its instance process a buffer in that time.
+const TELEMETRY_PERIOD: Duration = Duration::from_millis(250);
+
+/// Whether the host plays the instance, read from the instance's counters: its engine, which has no
+/// device, never says it runs.
+#[derive(Default)]
+struct Playing {
+    /// The count of buffers at its last change, and when it came.
+    last: Option<(u64, Instant)>,
+    /// `None` until two telemetries can be compared.
+    playing: Option<bool>,
+}
+
+impl Playing {
+    /// A telemetry received at `now`: its count of buffers, `None` when it has none, and whether
+    /// the host has prepared the instance. Two telemetries can come closer together than two
+    /// buffers, one being sent before each reply: the count must stand still for a whole period
+    /// before the host is said to have stopped.
+    fn telemetry(&mut self, callbacks: Option<u64>, prepared: bool, now: Instant) {
+        if !prepared {
+            *self = Playing {
+                last: None,
+                playing: Some(false),
+            };
+            return;
+        }
+        let Some(callbacks) = callbacks else { return };
+        match self.last {
+            Some((last, _)) if last != callbacks => {
+                self.last = Some((callbacks, now));
+                self.playing = Some(true);
+            }
+            Some((_, since)) => {
+                if now.saturating_duration_since(since) >= TELEMETRY_PERIOD {
+                    self.playing = Some(false);
+                }
+            }
+            None => self.last = Some((callbacks, now)),
+        }
+    }
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -57,11 +104,21 @@ pub enum RemoteEvent {
         track: Option<String>,
         host: Option<String>,
     },
+    /// The host gave the instance another chain. `link`: the [`Remote::link`] it came through, as an
+    /// instance may link again before this is read.
+    HostState {
+        instance: InstanceId,
+        link: u64,
+        state: Box<HostState>,
+    },
 }
 
 /// One linked instance of the plugin.
 pub struct Remote {
     instance: InstanceId,
+    link: u64,
+    /// The count of the host's chain the tab shows ([`HostState::count`]), which each edit carries.
+    host_states: AtomicU64,
     features: u32,
     /// The host's names, as the instance's first message gave them, the track's following the
     /// host's renames.
@@ -73,14 +130,21 @@ pub struct Remote {
     pending: Mutex<HashMap<u64, Sender<Value>>>,
     next: AtomicU64,
     telemetry: Mutex<Option<Telemetry>>,
+    /// The instance's levels, the peaks held for each reader; `None`: it does not tell them.
+    levels: Mutex<Option<[Levels; LevelReader::COUNT]>>,
     rate: Mutex<Option<RateInfo>>,
+    playing: Mutex<Playing>,
     /// The name the package gives the project, which the plugin's window shows.
     name: Mutex<String>,
     /// How the instance takes a stereo input: its packages carry it.
     input_mode: Mutex<InputMode>,
-    /// The files of the instance's package, by fingerprint: a chain made on another machine
+    /// The files of the packages the instance sent, by fingerprint: a chain made on another machine
     /// names paths this one may lack.
     files: Mutex<HashMap<String, Vec<u8>>>,
+    /// The other files the instance was sent, by fingerprint: it has them, whatever becomes of them
+    /// on the disk. Only those of the last package made and of the tab's own chain, as trying models
+    /// one after the other would otherwise keep them all.
+    sent: Mutex<HashMap<String, Vec<u8>>>,
     /// Where the models' measurements are, which the instance's engine is given; `None`: it
     /// measures them itself.
     loudness: Option<Loudness>,
@@ -121,8 +185,11 @@ impl Remote {
                     }
                 }
             })?;
+        static LINKS: AtomicU64 = AtomicU64::new(0);
         let remote = Arc::new(Remote {
             instance: hello.instance.clone(),
+            link: LINKS.fetch_add(1, Ordering::Relaxed),
+            host_states: AtomicU64::new(0),
             // The engine's tuner feature counts only where the instance answers its requests:
             // an older plugin would leave them unanswered.
             features: if hello.tuner {
@@ -139,10 +206,13 @@ impl Remote {
             pending: Mutex::new(HashMap::new()),
             next: AtomicU64::new(0),
             telemetry: Mutex::new(None),
+            levels: Mutex::new(None),
             rate: Mutex::new(None),
+            playing: Mutex::new(Playing::default()),
             name: Mutex::new(name.to_string()),
             input_mode: Mutex::new(input_mode),
             files: Mutex::new(files.into_iter().collect()),
+            sent: Mutex::new(HashMap::new()),
             loudness,
             uncorrected: Mutex::new(hello.uncorrected.clone()),
             open: AtomicBool::new(true),
@@ -159,9 +229,46 @@ impl Remote {
         lock(&self.names).clone()
     }
 
+    /// This connection's own number, which no other has.
+    pub fn link(&self) -> u64 {
+        self.link
+    }
+
+    /// The tab shows the chain of `count` ([`HostState::count`]): the edits made from now on are
+    /// edits of that one, under `name`. `held` and `uncorrected` are that chain's, as the instance
+    /// sent it. Called on the thread that makes the edits.
+    pub fn follow_host(
+        &self,
+        count: u64,
+        held: &HeldChain,
+        name: &str,
+        uncorrected: &[Uncorrected],
+    ) {
+        self.accept_edits_after(count);
+        name.clone_into(&mut lock(&self.name));
+        self.set_input_mode(held.input_mode);
+        // Beside the former files: a block copied from the former chain may be pasted.
+        lock(&self.files).extend(held.files.iter().cloned());
+        *lock(&self.uncorrected) = uncorrected.to_vec();
+    }
+
+    /// The next edits replace the host's chain of `count`, whatever it is.
+    pub fn accept_edits_after(&self, count: u64) {
+        self.host_states.store(count, Ordering::Release);
+    }
+
+    fn host_states(&self) -> u64 {
+        self.host_states.load(Ordering::Acquire)
+    }
+
     /// Whether the connection is still open.
     pub fn is_open(&self) -> bool {
         self.open.load(Ordering::Acquire)
+    }
+
+    /// Whether the host plays the instance; `None` while the link is too recent to tell.
+    pub fn playing(&self) -> Option<bool> {
+        lock(&self.playing).playing
     }
 
     /// The input mode the next packages carry.
@@ -197,8 +304,16 @@ impl Remote {
                     }
                 }
                 kind::TELEMETRY => {
-                    *lock(&self.telemetry) = message.body.get("telemetry").and_then(telemetry);
-                    *lock(&self.rate) = message.body.get("rate").and_then(rate);
+                    let counters = message.body.get("telemetry").and_then(telemetry);
+                    let rates = message.body.get("rate").and_then(rate);
+                    lock(&self.playing).telemetry(
+                        counters.map(|t| t.callbacks),
+                        rates.is_some(),
+                        Instant::now(),
+                    );
+                    *lock(&self.telemetry) = counters;
+                    self.hold(message.body.get("levels").and_then(levels));
+                    *lock(&self.rate) = rates;
                     // A telemetry without the field says nothing of the track.
                     if let Some(track) = message.body.get("track") {
                         let track = track
@@ -220,6 +335,15 @@ impl Remote {
                         }
                     }
                 }
+                kind::STATE => {
+                    if let Some(state) = HostState::read(&message) {
+                        let _ = events.send(RemoteEvent::HostState {
+                            instance: self.instance.clone(),
+                            link: self.link,
+                            state: Box::new(state),
+                        });
+                    }
+                }
                 kind::EDIT => {
                     let _ = events.send(RemoteEvent::Edit(self.instance.clone()));
                 }
@@ -230,6 +354,15 @@ impl Remote {
         // Whoever waits for a reply learns that none will come.
         lock(&self.pending).clear();
         let _ = events.send(RemoteEvent::Closed(self.instance.clone()));
+    }
+
+    /// The levels of one telemetry: its peaks are held until each reader has read them.
+    fn hold(&self, newer: Option<Levels>) {
+        let mut held = lock(&self.levels);
+        *held = newer.map(|newer| match &*held {
+            Some(held) => held.map(|levels| levels.then(&newer)),
+            None => [newer; LevelReader::COUNT],
+        });
     }
 
     /// Sends a request and waits at most `limit` for its reply.
@@ -265,29 +398,98 @@ impl Remote {
         Err(Failure::Error(error.to_string()))
     }
 
-    /// The state package of `chain` for this instance. A file is read from its path, or taken
-    /// from the instance's own package when this machine lacks it.
-    pub fn package(&self, chain: &Chain) -> Result<Vec<u8>, String> {
+    /// The state package of `chain` for this instance. A file the instance has is sent again as
+    /// it has it; the others are read from their paths. `own` is the tab's own chain, which `chain`
+    /// is not while a browser tries a file: the files it names stay at hand for when it comes back.
+    fn package(&self, chain: &Chain, own: &Chain) -> Result<Vec<u8>, String> {
         let project = Project {
             chain: chain.clone(),
         };
         let files = lock(&self.files);
-        state_package::build(
+        let mut sent = lock(&self.sent);
+        let mut sending = HashMap::new();
+        let package = state_package::build(
             &project,
             Path::new(""),
             &lock(&self.name),
             &self.instance,
             self.input_mode(),
-            &mut |path, sha256| match std::fs::read(path) {
-                Ok(bytes) => Ok(bytes),
-                Err(error) => files
-                    .get(&sha256.to_ascii_lowercase())
-                    .cloned()
-                    .ok_or(error),
+            &mut |path, sha256| {
+                let key = sha256.to_ascii_lowercase();
+                if let Some(bytes) = files.get(&key) {
+                    return Ok(bytes.clone());
+                }
+                if let Some(bytes) = sent.get(&key) {
+                    sending.insert(key, bytes.clone());
+                    return Ok(bytes.clone());
+                }
+                let bytes = std::fs::read(path)?;
+                // Another content is the instance's to refuse; kept, it would be sent again even
+                // once the right file is back.
+                if fingerprint(&bytes) == key {
+                    sending.insert(key, bytes.clone());
+                }
+                Ok(bytes)
             },
         )
-        .map_err(|error| format!("{error:?}"))
+        .map_err(|error| format!("{error:?}"))?;
+        for node in own.nodes() {
+            for (_, sha256) in state_package::assets(node) {
+                let key = sha256.to_ascii_lowercase();
+                if let Some(bytes) = sent.remove(&key) {
+                    sending.entry(key).or_insert(bytes);
+                }
+            }
+        }
+        *sent = sending;
+        Ok(package)
     }
+
+    /// [`Contract::publish`] of a chain made under the host's chain of count `host_states`: cancelled
+    /// when the host gave another since. `own`: as [`Remote::package`].
+    fn publish_under(&self, chain: &Chain, own: &Chain, host_states: u64) -> Result<(), Failure> {
+        let package = self.package(chain, own)?;
+        let mut request = json!({ "type": kind::PUBLISH, "hostStates": host_states });
+        if let Some(loudness) = &self.loudness {
+            request["measured"] = measurements_json(chain, &|model| loudness.known(model));
+        }
+        let reply = self.ask(request, package, PUBLISH_LIMIT)?;
+        *lock(&self.uncorrected) = Uncorrected::listed(reply.get("uncorrected"));
+        Ok(())
+    }
+
+    /// [`Contract::update_parameters`], as [`Remote::publish_under`].
+    fn update_parameters_under(
+        &self,
+        chain: &Chain,
+        own: &Chain,
+        host_states: u64,
+    ) -> Result<bool, String> {
+        let package = self.package(chain, own)?;
+        let parameters: Value =
+            serde_json::from_str(&parameters_json(chain)).expect("parameters are JSON");
+        match self.ask(
+            json!({ "type": kind::PARAMETERS, "hostStates": host_states, "parameters": parameters }),
+            package,
+            REQUEST_LIMIT,
+        ) {
+            Ok(reply) => {
+                if let Some(nodes) = reply.get("uncorrected") {
+                    *lock(&self.uncorrected) = Uncorrected::listed(Some(nodes));
+                }
+                Ok(reply.get("applied").and_then(Value::as_bool) == Some(true))
+            }
+            Err(Failure::Cancelled) => Ok(false),
+            Err(Failure::Error(error)) => Err(error),
+        }
+    }
+}
+
+fn fingerprint(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn closed() -> String {
@@ -319,7 +521,21 @@ fn telemetry(value: &Value) -> Option<Telemetry> {
         adapter_latency: small("adapterLatency")?,
         running: small("running")?,
         muted: small("muted")?,
-        reserved: 0,
+        leaving: 0,
+    })
+}
+
+fn levels(value: &Value) -> Option<Levels> {
+    let count = |key: &str| value.get(key).and_then(Value::as_u64);
+    let real = |key: &str| value.get(key).and_then(Value::as_f64);
+    Some(Levels {
+        input_clipped: count("inputClipped")?,
+        output_clipped: count("outputClipped")?,
+        input_peak: real("inputPeak")?,
+        output_peak: real("outputPeak")?,
+        load_peak: real("loadPeak")?,
+        busy_seconds: real("busySeconds")?,
+        played_seconds: real("playedSeconds")?,
     })
 }
 
@@ -352,16 +568,9 @@ impl Contract for Remote {
     }
 
     /// Sends the package of `chain`; returns once the plugin has its plan compiled and given to
-    /// its audio thread, which takes it behind the engine's fade, the sound never cut.
+    /// its audio thread, which goes from the former one to it block by block, the sound never cut.
     fn publish(&self, chain: &Chain) -> Result<(), Failure> {
-        let package = self.package(chain)?;
-        let mut request = json!({ "type": kind::PUBLISH });
-        if let Some(loudness) = &self.loudness {
-            request["measured"] = measurements_json(chain, &|model| loudness.known(model));
-        }
-        let reply = self.ask(request, package, PUBLISH_LIMIT)?;
-        *lock(&self.uncorrected) = Uncorrected::listed(reply.get("uncorrected"));
-        Ok(())
+        self.publish_under(chain, chain, self.host_states())
     }
 
     fn uncorrected(&self) -> Vec<Uncorrected> {
@@ -370,27 +579,17 @@ impl Contract for Remote {
 
     /// Sends the values, and the package that holds them for the host's session.
     fn update_parameters(&self, chain: &Chain) -> Result<bool, String> {
-        let package = self.package(chain)?;
-        let parameters: Value =
-            serde_json::from_str(&parameters_json(chain)).expect("parameters are JSON");
-        match self.ask(
-            json!({ "type": kind::PARAMETERS, "parameters": parameters }),
-            package,
-            REQUEST_LIMIT,
-        ) {
-            Ok(reply) => {
-                if let Some(nodes) = reply.get("uncorrected") {
-                    *lock(&self.uncorrected) = Uncorrected::listed(Some(nodes));
-                }
-                Ok(reply.get("applied").and_then(Value::as_bool) == Some(true))
-            }
-            Err(Failure::Cancelled) => Ok(false),
-            Err(Failure::Error(error)) => Err(error),
-        }
+        self.update_parameters_under(chain, chain, self.host_states())
     }
 
     fn poll(&self) -> Option<Telemetry> {
         *lock(&self.telemetry)
+    }
+
+    fn levels(&self, reader: LevelReader) -> Option<Levels> {
+        lock(&self.levels)
+            .as_mut()
+            .map(|held| held[reader.0].take())
     }
 
     fn rate(&self) -> Option<RateInfo> {
@@ -725,9 +924,15 @@ pub struct RemoteWorker {
 }
 
 #[derive(Debug)]
-enum Job {
-    Publish(Chain),
-    Parameters(Chain),
+struct Job {
+    chain: Chain,
+    /// The tab's own chain: another than `chain` while a browser tries a file.
+    own: Chain,
+    /// The whole chain goes; otherwise its parameter values alone.
+    whole: bool,
+    /// The count of the host's chain the edit was made under, read as it is made: the host may give
+    /// another chain before the edit is sent.
+    host_states: u64,
 }
 
 impl RemoteWorker {
@@ -746,34 +951,35 @@ impl RemoteWorker {
                     let Some(job) = lock(&jobs).take() else {
                         continue;
                     };
-                    let chain = match job {
-                        Job::Publish(chain) => Some(chain),
-                        Job::Parameters(chain) => match working.update_parameters(&chain) {
-                            Ok(true) => None,
+                    let whole = job.whole
+                        || match working.update_parameters_under(
+                            &job.chain,
+                            &job.own,
+                            job.host_states,
+                        ) {
+                            Ok(true) => false,
                             // No plan takes them: the whole chain goes.
-                            Ok(false) => Some(chain),
+                            Ok(false) => true,
                             Err(error) => {
                                 if report.send(error).is_err() {
                                     break;
                                 }
-                                None
+                                false
                             }
-                        },
-                    };
-                    let result = match chain {
-                        Some(chain) if !measured(&working, &chain, &jobs) => {
-                            // The instance never got this chain: values meant for it go with the
-                            // whole of theirs.
-                            let mut latest = lock(&jobs);
-                            *latest = latest.take().map(|newer| match newer {
-                                Job::Publish(chain) | Job::Parameters(chain) => Job::Publish(chain),
-                            });
-                            Ok(())
+                        };
+                    let result = if !whole {
+                        Ok(())
+                    } else if measured(&working, &job.chain, &jobs) {
+                        working
+                            .publish_under(&job.chain, &job.own, job.host_states)
+                            .inspect(|()| taken.store(true, Ordering::Release))
+                    } else {
+                        // The instance never got this chain: values meant for it go with the
+                        // whole of theirs.
+                        if let Some(newer) = lock(&jobs).as_mut() {
+                            newer.whole = true;
                         }
-                        Some(chain) => working
-                            .publish(&chain)
-                            .inspect(|()| taken.store(true, Ordering::Release)),
-                        None => Ok(()),
+                        Ok(())
                     };
                     if let Err(Failure::Error(error)) = result
                         && report.send(error).is_err()
@@ -803,21 +1009,36 @@ impl RemoteWorker {
         &self.remote
     }
 
-    /// The chain changed in what the plugin must load again.
-    pub fn publish(&self, chain: Chain) {
-        *lock(&self.latest) = Some(Job::Publish(chain));
+    /// The chain changed in what the plugin must load again. `own`: the tab's own chain, another
+    /// than `chain` while a browser tries a file.
+    pub fn publish(&self, chain: Chain, own: &Chain) {
+        *lock(&self.latest) = Some(Job {
+            chain,
+            own: own.clone(),
+            whole: true,
+            host_states: self.remote.host_states(),
+        });
         let _ = self.wake.send(());
     }
 
     /// Only parameter values changed. A publication still waiting carries them instead.
-    pub fn update_parameters(&self, chain: Chain) {
+    pub fn update_parameters(&self, chain: Chain, own: &Chain) {
         let mut latest = lock(&self.latest);
-        *latest = Some(match latest.take() {
-            Some(Job::Publish(_)) => Job::Publish(chain),
-            _ => Job::Parameters(chain),
+        *latest = Some(Job {
+            chain,
+            own: own.clone(),
+            whole: latest.as_ref().is_some_and(|waiting| waiting.whole),
+            host_states: self.remote.host_states(),
         });
         drop(latest);
         let _ = self.wake.send(());
+    }
+
+    /// Drops the change still waiting, made on a chain the host replaced, and the failures not yet
+    /// read of those before it, which it gives.
+    pub fn forget_waiting(&self) -> Vec<String> {
+        *lock(&self.latest) = None;
+        self.errors.try_iter().collect()
     }
 
     /// The next failure the plugin reported, in its engine's words.
@@ -826,8 +1047,8 @@ impl RemoteWorker {
     }
 }
 
-/// Waits until the models `chain` plays are measured, the instance playing on meanwhile. `false`
-/// when a newer job takes over.
+/// Waits until the models `chain` plays are measured, the instance playing on meanwhile. `false` when a
+/// newer job takes over.
 fn measured(remote: &Remote, chain: &Chain, jobs: &Mutex<Option<Job>>) -> bool {
     let Some(loudness) = &remote.loudness else {
         return true;
@@ -849,12 +1070,13 @@ mod tests {
     use std::io::{BufRead, BufReader, Read};
     use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
     use std::sync::atomic::AtomicU32;
-    use std::time::Instant;
 
     use namplivi_core::chain::{Node, Processor};
     use namplivi_core::loudness::{FILE_NAME, Measurements, ModelKey};
     use namplivi_core::meter::SourceKind;
     use namplivi_core::parameters;
+    use namplivi_core::preview::{Preview, Trial};
+    use namplivi_core::session::Session;
     use namplivi_core::text::with_locale;
 
     use super::super::contract_suite::{Bench, block, contract_suite, fixture, rms, sine};
@@ -909,6 +1131,21 @@ mod tests {
             (self.line(), self.line())
         }
 
+        /// Gives the plugin back a state of its host's session: whether it takes it.
+        fn restore(&mut self, state: &[u8]) -> bool {
+            writeln!(self.input, "restore {}", state.len()).unwrap();
+            self.input.write_all(state).unwrap();
+            self.input.flush().unwrap();
+            self.line() == "ok"
+        }
+
+        /// The state the plugin gives its host to save.
+        fn save(&mut self) -> Vec<u8> {
+            let mut state = vec![0u8; self.command("save").parse().unwrap()];
+            self.output.read_exact(&mut state).unwrap();
+            state
+        }
+
         fn render(&mut self, input: &[f32]) -> Vec<f32> {
             writeln!(self.input, "render {}", input.len()).unwrap();
             let bytes: Vec<u8> = input.iter().flat_map(|s| s.to_le_bytes()).collect();
@@ -956,7 +1193,7 @@ mod tests {
         host: Mutex<Host>,
         listener: Listener,
         remote: Arc<Remote>,
-        _events: Receiver<RemoteEvent>,
+        events: Receiver<RemoteEvent>,
     }
 
     static BENCHES: AtomicU32 = AtomicU32::new(0);
@@ -1014,7 +1251,7 @@ mod tests {
             host: Mutex::new(host),
             listener,
             remote,
-            _events: received,
+            events: received,
         })
     }
 
@@ -1069,10 +1306,7 @@ mod tests {
             );
             assert_eq!(
                 errors,
-                format!(
-                    "L’application Namplivi (protocole {}) ne peut pas se relier à ce plugin (protocole {version}) : installez le plugin et l’application à la même version.",
-                    channel::PROTOCOL
-                ),
+                "Cette application Namplivi est plus ancienne que le plugin. Mettez Namplivi à jour.",
                 "the plugin's window"
             );
             Err(said)
@@ -1122,6 +1356,56 @@ mod tests {
         wait_muted(&bench, true);
         let cut = bench.render(&input);
         assert!(cut.iter().all(|&s| s == 0.0), "cut again: silent");
+    }
+
+    /// The plugin's own counters tell whether its host plays it, in a process that has no audio:
+    /// each buffer rendered counts, and a host that renders nothing more is told within a few
+    /// telemetries.
+    #[test]
+    fn an_instance_plays_while_its_host_renders_and_no_longer_once_it_stops() {
+        let Some(bench) = remote_bench() else {
+            return;
+        };
+        bench.remote.publish(&Chain::empty()).unwrap();
+        wait("the host that renders nothing", || {
+            (bench.remote.playing() == Some(false)).then_some(())
+        });
+        let input = sine(512);
+        wait("the host that renders", || {
+            bench.render(&input);
+            (bench.remote.playing() == Some(true)).then_some(())
+        });
+        assert_eq!(
+            bench.remote.poll().map(|t| t.running),
+            Some(0),
+            "the engine itself never says it runs"
+        );
+        wait("the host stopped", || {
+            (bench.remote.playing() == Some(false)).then_some(())
+        });
+    }
+
+    /// Replies bring telemetries closer together than the host's buffers: a count unchanged for
+    /// less than a period is no stop.
+    #[test]
+    fn a_count_of_buffers_stands_still_a_whole_period_before_the_host_is_said_stopped() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut playing = Playing::default();
+        playing.telemetry(Some(10), true, at(0));
+        assert_eq!(playing.playing, None, "one telemetry tells nothing");
+        playing.telemetry(Some(11), true, at(1));
+        assert_eq!(playing.playing, Some(true));
+        playing.telemetry(Some(11), true, at(2));
+        playing.telemetry(None, true, at(400));
+        playing.telemetry(Some(11), true, at(250));
+        assert_eq!(playing.playing, Some(true));
+        playing.telemetry(Some(11), true, at(251));
+        assert_eq!(playing.playing, Some(false));
+        playing.telemetry(Some(12), true, at(300));
+        assert_eq!(playing.playing, Some(true));
+        playing.telemetry(Some(13), false, at(301));
+        assert_eq!(playing.playing, Some(false), "not prepared by its host");
     }
 
     /// A data folder whose measurements are `lines`.
@@ -1178,7 +1462,7 @@ mod tests {
                 remote.publish(&chain).unwrap();
                 bench.render(&input);
                 let level = rms(&bench.render(&input)[4096..]);
-                let package = remote.package(&chain).unwrap();
+                let package = remote.package(&chain, &chain).unwrap();
                 let plan = state_package::read(&package).unwrap().plan.to_string();
                 assert!(!plan.contains("measured"), "{plan}");
                 Some((level, remote.uncorrected()))
@@ -1223,14 +1507,15 @@ mod tests {
         };
         let worker = RemoteWorker::start(bench.remote.clone());
         assert!(worker.take_published(), "linked");
-        worker.publish(Chain::empty());
+        worker.publish(Chain::empty(), &Chain::empty());
         wait("the first chain", || worker.take_published().then_some(()));
         let input = sine(1024);
         bench.render(&input);
         let before = rms(&bench.render(&input));
         let amp = a1();
         let model = amp.model.clone().unwrap();
-        worker.publish(Chain::new(vec![amp]).unwrap());
+        let chain = Chain::new(vec![amp]).unwrap();
+        worker.publish(chain.clone(), &chain);
         let mut heard = 0;
         loop {
             let output = bench.render(&input);
@@ -1261,17 +1546,19 @@ mod tests {
         };
         let worker = RemoteWorker::start(bench.remote.clone());
         assert!(worker.take_published(), "linked");
-        worker.publish(Chain::empty());
+        worker.publish(Chain::empty(), &Chain::empty());
         wait("the first chain", || worker.take_published().then_some(()));
         let (amp, mut gain) = (a1(), Node::block_of(Processor::Gain, "gain"));
         let model = amp.model.clone().unwrap();
-        worker.publish(Chain::new(vec![amp.clone(), gain.clone()]).unwrap());
+        let chain = Chain::new(vec![amp.clone(), gain.clone()]).unwrap();
+        worker.publish(chain.clone(), &chain);
         wait("the chain taken by the worker", || {
             lock(&worker.latest).is_none().then_some(())
         });
         let descriptor = parameters::find(&gain, parameters::GAIN).unwrap();
         gain.parameters.set(descriptor, -60.0);
-        worker.update_parameters(Chain::new(vec![amp, gain]).unwrap());
+        let chain = Chain::new(vec![amp, gain]).unwrap();
+        worker.update_parameters(chain.clone(), &chain);
         assert_eq!(loudness.known(&model), None, "changed during the wait");
         wait("the chain with its values", || {
             worker.take_published().then_some(())
@@ -1281,6 +1568,309 @@ mod tests {
         let level = rms(&bench.render(&input)[4096..]);
         assert!(level < 0.01, "the gain block's -60 dB: {level}");
         assert_eq!(worker.try_error(), None);
+    }
+
+    /// An instance plays a chosen model, whose file then `changes` on the disk: setting another
+    /// block, then removing it, are accepted, and the model heard stays the one chosen.
+    fn a_chosen_model_outlives_its_file(name: &str, changes: impl Fn(&Path)) {
+        let Some(bench) = remote_bench() else {
+            return;
+        };
+        let folder =
+            std::env::temp_dir().join(format!("namplivi-remote-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("chosen.nam");
+        std::fs::copy(fixture("half-scale.nam"), &file).unwrap();
+        let (amp, mut gain) = (block(&file, None), Node::block_of(Processor::Gain, "gain"));
+        let descriptor = parameters::find(&gain, parameters::GAIN).unwrap();
+        gain.parameters.set(descriptor, 0.0);
+        let input = sine(8192);
+        let level = || {
+            // The second render is past the fade and the smoothing.
+            bench.render(&input);
+            rms(&bench.render(&input)[4096..])
+        };
+        let remote = &bench.remote;
+        remote
+            .publish(&Chain::new(vec![amp.clone(), gain.clone()]).unwrap())
+            .unwrap();
+        let chosen = level();
+        changes(&file);
+
+        gain.parameters.set(descriptor, -6.0);
+        let set = Chain::new(vec![amp.clone(), gain]).unwrap();
+        assert_eq!(remote.update_parameters(&set), Ok(true));
+        let ratio = level() / chosen;
+        let expected = 10f64.powf(-6.0 / 20.0);
+        assert!((ratio - expected).abs() < 0.01 * expected, "set: {ratio}");
+
+        remote.publish(&Chain::new(vec![amp]).unwrap()).unwrap();
+        let ratio = level() / chosen;
+        assert!((ratio - 1.0).abs() < 0.01, "removed: {ratio}");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_model_deleted_from_the_disk_stays_usable_by_its_instance() {
+        a_chosen_model_outlives_its_file("deleted", |file| std::fs::remove_file(file).unwrap());
+    }
+
+    #[test]
+    fn a_model_replaced_on_the_disk_stays_the_one_its_instance_plays() {
+        a_chosen_model_outlives_its_file("replaced", |file| {
+            std::fs::copy(fixture("fir.nam"), file).unwrap();
+        });
+    }
+
+    /// A model tried in a browser leaves the files of the tab's own chain usable, gone from the disk
+    /// as they are: another block tried alone, whose chain holds only that block, or another model
+    /// on the block itself. The browser cancelled, the tab's chain is heard again.
+    #[test]
+    fn a_model_gone_from_the_disk_outlives_a_trial_alone_or_in_its_place() {
+        let Some(bench) = remote_bench() else {
+            return;
+        };
+        let folder =
+            std::env::temp_dir().join(format!("namplivi-remote-trial-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("chosen.nam");
+        std::fs::copy(fixture("half-scale.nam"), &file).unwrap();
+        let (amp, mut other) = (block(&file, None), block(&fixture("fir.nam"), None));
+        other.name = "other".into();
+        let tried = a1().model.unwrap();
+        let input = sine(8192);
+        let level = || {
+            // The second render is past the ramps.
+            bench.render(&input);
+            rms(&bench.render(&input)[4096..])
+        };
+        let mut session = Session::new(Chain::new(vec![amp.clone(), other.clone()]).unwrap());
+        let worker = RemoteWorker::start(bench.remote.clone());
+        assert!(worker.take_published(), "linked");
+        let publish = |session: &Session, what: &str| {
+            worker.publish(session.heard().into_owned(), session.chain());
+            wait(what, || {
+                assert_eq!(worker.try_error(), None, "{what}");
+                worker.take_published().then_some(())
+            });
+        };
+        publish(&session, "the tab's chain");
+        let chosen = level();
+        std::fs::remove_file(&file).unwrap();
+        for (target, alone) in [(&other, true), (&amp, false)] {
+            let trial = Trial::Model {
+                asset: tried.clone(),
+                gear_type: None,
+            };
+            session.set_preview(Some(Preview::new(target.id, alone, trial)));
+            publish(&session, "the trial");
+            assert!((level() / chosen - 1.0).abs() > 0.05, "the trial is heard");
+            session.set_preview(None);
+            publish(&session, "the tab's chain again");
+            let ratio = level() / chosen;
+            assert!((ratio - 1.0).abs() < 0.01, "as before the trial: {ratio}");
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// The plugin refuses a model at another rate than the chain's, the application reads the chain
+    /// that holds it: "Edit in Namplivi" opens the tab on that chain, and the next edit replaces it
+    /// in the host's session.
+    #[test]
+    fn an_instance_that_could_not_load_its_chain_opens_its_tab_on_it() {
+        let mut gain = Node::block_of(Processor::Gain, "kept");
+        let chain = vec![block(&fixture("44100.nam"), None), gain.clone()];
+        let kept = package_of(Chain::new(chain).unwrap());
+        let Some((mut host, listener)) = refusing_host("kept", &kept) else {
+            return;
+        };
+        assert_eq!(package_within(&host.save()), kept, "kept for the host");
+        let (stream, hello, opening) = opened(&mut host, &listener);
+        let opening = opening.unwrap();
+        let names = |chain: &Chain| -> Vec<String> {
+            chain.roots().iter().map(|n| n.name.clone()).collect()
+        };
+        assert_eq!(names(&opening.project.chain).len(), 2);
+        assert_eq!(names(&opening.project.chain)[1], "kept");
+        assert_eq!(package_within(&host.save()), kept, "still, once linked");
+
+        let (events, _received) = mpsc::channel();
+        let remote = Remote::start(
+            stream,
+            &hello,
+            &opening.package_name,
+            opening.input_mode,
+            opening.files,
+            None,
+            events,
+        )
+        .unwrap();
+        gain.name = "edited".into();
+        remote.publish(&Chain::new(vec![gain]).unwrap()).unwrap();
+        let saved = state_package::read(&package_within(&host.save())).unwrap();
+        assert!(saved.project.to_string().contains("edited"), "replaced");
+        assert_eq!(host.window().1, "", "no error left in the window");
+    }
+
+    /// A state of a later format, which neither side reads, opens no tab and stays in the session.
+    #[test]
+    fn an_instance_whose_state_nobody_reads_opens_no_tab_and_keeps_it() {
+        let mut later = package_of(Chain::empty());
+        later[8] = 2;
+        // Alone, and in an envelope that is of a later format itself.
+        let mut envelope = b"NPLVINST".to_vec();
+        envelope.extend([2, 0, 0, 0]);
+        envelope.extend(&later);
+        for (name, state) in [("later", &later), ("later-envelope", &envelope)] {
+            let Some((mut host, listener)) = refusing_host(name, state) else {
+                return;
+            };
+            let before = host.save();
+            assert!(before.ends_with(state), "kept for the host");
+            assert!(opened(&mut host, &listener).2.is_err(), "no tab");
+            assert_eq!(host.save(), before);
+        }
+    }
+
+    /// The next chain the host gave the instance, as the window takes it.
+    fn take_host_state(bench: &RemoteBench, worker: &RemoteWorker) -> HostState {
+        let event = wait("the host's chain", || bench.events.try_recv().ok());
+        let RemoteEvent::HostState { link, state, .. } = event else {
+            panic!("{event:?}")
+        };
+        assert_eq!(link, bench.remote.link(), "attributed by its connection");
+        worker.forget_waiting();
+        let held = state.chain.as_ref().unwrap();
+        bench
+            .remote
+            .follow_host(state.count, held, &held.name, &state.uncorrected);
+        *state
+    }
+
+    /// An undo in the host, the real plugin linked: its chain reaches the application, the edit on
+    /// its way then is cancelled without an error, and the next edit brings nothing of the former
+    /// chain back. The application's own chains do not come back to it.
+    #[test]
+    fn a_chain_the_host_restores_reaches_the_application_and_cancels_the_edit_on_its_way() {
+        let Some(bench) = remote_bench() else {
+            return;
+        };
+        let remote = &bench.remote;
+        let worker = RemoteWorker::start(remote.clone());
+        assert!(worker.take_published(), "linked");
+        let held = || state_package::read(&package_within(&lock(&bench.host).save())).unwrap();
+        let names = || -> Vec<String> {
+            let roots = held().project["board"]["roots"].as_array().unwrap().clone();
+            roots
+                .iter()
+                .map(|n| n["name"].as_str().unwrap().into())
+                .collect()
+        };
+        let named = |name: &str| Node::block_of(Processor::Gain, name);
+        let chain = |nodes: &[&Node]| Chain::new(nodes.iter().copied().cloned().collect()).unwrap();
+        let publish = |chain: Chain| {
+            worker.publish(chain.clone(), &chain);
+            wait("the instance takes the chain", || {
+                worker.take_published().then_some(())
+            });
+        };
+        let (first, second, third) = (
+            block(&fixture("fir.nam"), None),
+            named("second"),
+            named("third"),
+        );
+        remote.set_input_mode(InputMode::Left);
+        publish(chain(&[&first, &second]));
+        let before = lock(&bench.host).save();
+        remote.set_input_mode(InputMode::Average);
+        publish(chain(&[&first, &second, &third]));
+        assert!(
+            bench.events.try_recv().is_err(),
+            "its own chains do not come back"
+        );
+
+        assert!(lock(&bench.host).restore(&before), "undone in the host");
+        // Made before the window takes the host's chain.
+        let late = chain(&[&first, &second, &third]);
+        assert_eq!(remote.publish(&late), Err(Failure::Cancelled));
+        assert_eq!(remote.update_parameters(&late), Ok(false));
+        worker.publish(late.clone(), &late);
+        assert_eq!(lock(&bench.host).save(), before, "nothing of it arrived");
+
+        let state = take_host_state(&bench, &worker);
+        assert_eq!(state.count, 1);
+        let given = state.chain.unwrap();
+        assert_eq!(given.project.chain.roots()[0].id, first.id);
+        assert_eq!(given.project.chain.roots().len(), 2);
+        assert_eq!(given.input_mode, InputMode::Left);
+        assert_eq!(remote.input_mode(), InputMode::Left);
+        let edited = named("edited");
+        let mut roots = given.project.chain.roots().to_vec();
+        roots.push(edited);
+        publish(Chain::new(roots).unwrap());
+        assert_eq!(names(), [first.name.as_str(), "second", "edited"]);
+        assert_eq!(worker.try_error(), None, "cancelled, which is no failure");
+        assert_eq!(held().input_mode, InputMode::Left);
+
+        // A state the plugin refuses changes nothing.
+        let mut later = package_of(Chain::empty());
+        later[8] = 2;
+        assert!(!lock(&bench.host).restore(&later));
+        publish(chain(&[&third]));
+        assert_eq!(names(), ["third"]);
+        assert!(bench.events.try_recv().is_err(), "nothing heard of it");
+    }
+
+    fn package_of(chain: Chain) -> Vec<u8> {
+        state_package::build(
+            &Project { chain },
+            Path::new(""),
+            "Riff",
+            &InstanceId("e5a1".into()),
+            InputMode::Average,
+            &mut |path, _| std::fs::read(path),
+        )
+        .unwrap()
+    }
+
+    /// The core's package in a state the plugin gives its host, whose envelope precedes it.
+    fn package_within(state: &[u8]) -> Vec<u8> {
+        let at = state.windows(8).position(|w| w == b"NPLVSTAT").unwrap();
+        state[at..].to_vec()
+    }
+
+    /// The plugin in its own process, which its host just gave `state` and which refused it, with
+    /// the listener it links to.
+    fn refusing_host(name: &str, state: &[u8]) -> Option<(Host, Listener)> {
+        let folder =
+            std::env::temp_dir().join(format!("namplivi-remote-{name}-{}", std::process::id()));
+        let discovery = folder.join("channel.json");
+        let listener = Listener::start(&discovery, Arc::new(AtomicBool::new(false))).unwrap();
+        let mut host = Host::start(&discovery)?;
+        assert!(!host.restore(state), "refused");
+        Some((host, listener))
+    }
+
+    /// The link the plugin's button makes, and the tab the application makes of it.
+    fn opened(
+        host: &mut Host,
+        listener: &Listener,
+    ) -> (
+        TcpStream,
+        channel::Hello,
+        Result<channel::Opening, channel::OpeningError>,
+    ) {
+        let Incoming::Instance {
+            stream,
+            hello,
+            package,
+            ..
+        } = link(host, listener)
+        else {
+            panic!("the plugin was not admitted")
+        };
+        let opening = channel::opening(&hello, &package, "Instance 1".into());
+        (stream, hello, opening)
     }
 
     mod remote_contract {

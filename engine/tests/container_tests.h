@@ -6,20 +6,20 @@ void sizes(const Json& manifest) {
     Handle e;ok(namplivi_offline(e.h,48000,160));
     const auto container=asset(manifest,"container");
     load(e.h,Json::array({node(container)}),1);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"the default size is the largest one");
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"the default size is the largest one");
     auto snapshot=namoutputtest::info(e.h);
     check(namoutputtest::corrects(snapshot["nodes"][0],.5),"the largest size is corrected by its own measurement");
     check(snapshot["nodes"][0]["inputLevelDbu"]==static_cast<double>(14.76f),"calibration declared once by the container reaches the size");
     auto small=container;small["submodel"]=0;
     load(e.h,Json::array({node(small)}),2);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.05f,"the named size is the one that renders");
+    near(levelOf(render(e.h,alternating(1024,.2f))),.05f,"the named size is the one that renders");
     snapshot=namoutputtest::info(e.h);
     check(namoutputtest::corrects(snapshot["nodes"][0],.25),"each size is corrected by its own measurement");
     check(snapshot["nodes"][0]["modelSubmodel"]==0,"the snapshot names the size the plan named");
     check(snapshot["nodes"][0]["inputLevelDbu"]==static_cast<double>(14.76f),"a size's own metadata does not drop inherited calibration");
     auto largest=container;largest["submodel"]=1;
     load(e.h,Json::array({node(largest)}),3);ok(namplivi_mute(e.h,0));
-    near(render(e.h,std::vector<float>(1024,.2f)).back(),.1f,"naming the largest size matches the default");
+    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"naming the largest size matches the default");
     check(poll(e.h).rtAllocations==0,"container sizes render allocation free");
     auto reject=[&](Json model,const char* reason,const char* fragment) {
         ok(namplivi_cancel(e.h,10));check(submit(e.h,Json::array({node(model)}),10)==NAMPLIVI_ERROR,reason);

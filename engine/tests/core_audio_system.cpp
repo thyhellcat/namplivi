@@ -1,9 +1,12 @@
 // The Core Audio and Core Foundation calls of core_audio_tests.h, apart from engine_tests.cpp:
 // MacTypes.h declares a Handle of its own.
 #include <CoreAudio/CoreAudio.h>
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -97,7 +100,18 @@ uint32_t createAggregate(uint32_t device,const std::string& aggregateName) {
     AudioObjectID aggregate=kAudioObjectUnknown;
     const bool made=AudioHardwareCreateAggregateDevice(description,&aggregate)==noErr;
     CFRelease(description);CFRelease(subs);CFRelease(sub);CFRelease(privateNumber);CFRelease(uidText);CFRelease(nameText);CFRelease(uids.front());
-    return made ? aggregate : 0;
+    if(!made)return 0;
+    // Core Audio returns the new device before its own list of devices holds it (measured: most often
+    // absent at the first read, there within a millisecond): an engine opening it by its name at once
+    // would find it missing.
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+    while(std::chrono::steady_clock::now()<deadline) {
+        const auto devices=property<AudioObjectID>(kAudioObjectSystemObject,kAudioHardwarePropertyDevices);
+        if(std::find(devices.begin(),devices.end(),aggregate)!=devices.end())return aggregate;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    AudioHardwareDestroyAggregateDevice(aggregate);
+    return 0;
 }
 bool destroyAggregate(uint32_t device) { return AudioHardwareDestroyAggregateDevice(device)==noErr; }
 }

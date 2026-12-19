@@ -91,6 +91,8 @@ pub enum Announcement {
     NoBlock,
     NotNam,
     NoImpulseResponse,
+    /// What a dialog chose for a block the host took out of the chain meanwhile.
+    BlockGone,
     /// A delay command on a block that is not a delay.
     NotDelay,
     /// Removing a delay's loop model when it has none.
@@ -112,6 +114,8 @@ pub enum Announcement {
     LinkRefused,
     InstanceKeptItsChain,
     InstanceChainUnreadable,
+    /// The host gave an instance a chain the application cannot read: its tab shows another.
+    HostChainUnreadable,
     InstanceClosed,
     SignedIn,
     Folders,
@@ -128,6 +132,10 @@ pub enum Announcement {
     NewChain,
     /// The Detailed journal setting switched, the answer to its command.
     DetailedJournal,
+    /// A tab's input or output clips.
+    Clipping,
+    /// The clipping announcements switched, the answer to their command.
+    ClippingSwitched,
     /// An agreement to a model's unknown rate that could not be kept for the next run.
     AgreementNotSaved,
     /// The help of the focused element, which F1 asked for.
@@ -161,7 +169,7 @@ pub enum Announcement {
 }
 
 impl Announcement {
-    pub const ALL: [Announcement; 74] = {
+    pub const ALL: [Announcement; 78] = {
         use Announcement::*;
         [
             LevelChanged,
@@ -200,6 +208,7 @@ impl Announcement {
             NoBlock,
             NotNam,
             NoImpulseResponse,
+            BlockGone,
             NotDelay,
             NoLoopModel,
             LoopModelRemoved,
@@ -212,6 +221,7 @@ impl Announcement {
             LinkRefused,
             InstanceKeptItsChain,
             InstanceChainUnreadable,
+            HostChainUnreadable,
             InstanceClosed,
             SignedIn,
             Folders,
@@ -223,6 +233,8 @@ impl Announcement {
             Favorite,
             NewChain,
             DetailedJournal,
+            Clipping,
+            ClippingSwitched,
             AgreementNotSaved,
             Help,
             UpdateRefused,
@@ -288,6 +300,7 @@ impl Announcement {
             | NoBlock
             | NotNam
             | NoImpulseResponse
+            | BlockGone
             | NotDelay
             | NoLoopModel
             | LoopModelRemoved
@@ -299,6 +312,7 @@ impl Announcement {
             | LinkRefused
             | InstanceKeptItsChain
             | InstanceChainUnreadable
+            | HostChainUnreadable
             | SignedIn
             | DownloadEnded
             | ToneListLoaded
@@ -306,6 +320,8 @@ impl Announcement {
             | CodeCopied
             | Favorite
             | DetailedJournal
+            | Clipping
+            | ClippingSwitched
             | AgreementNotSaved
             | Help
             | UpdateRefused
@@ -326,8 +342,9 @@ impl Announcement {
     pub fn key(self) -> EventKey {
         use Announcement::*;
         match self {
-            LevelChanged | SettingsNotSaved | DetailedJournal | CompactSettings | Folders
-            | FolderNotOpened => EventKey::SETTINGS,
+            LevelChanged | SettingsNotSaved | DetailedJournal | ClippingSwitched
+            | CompactSettings | Folders | FolderNotOpened => EventKey::SETTINGS,
+            Clipping => EventKey::CLIPPING,
             LanguageChosen => EventKey::LANGUAGE,
             AudioFault => EventKey::AUDIO_FAULT,
             EmergencyMute => EventKey::AUDIO_MUTE,
@@ -358,15 +375,17 @@ impl Announcement {
             ImpulseResponseRemoved => EventKey::IR_REMOVED,
             LoopModelRemoved => EventKey::MODEL_REMOVED,
             NormalizedUnavailable => EventKey::PARAMETER_REFUSED,
-            NoBlock | NotNam | NoImpulseResponse | NotDelay | NoLoopModel | NoLane => {
+            NoBlock | NotNam | NoImpulseResponse | BlockGone | NotDelay | NoLoopModel | NoLane => {
                 EventKey::AUDIO_SELECT
             }
             LanePanned => EventKey::LANE_PAN,
             HeldByTheDaw => EventKey::REMOTE,
             TabShown | TabRefused => EventKey::TAB,
-            LinkRefused | InstanceKeptItsChain | InstanceChainUnreadable | InstanceClosed => {
-                EventKey::LINK
-            }
+            LinkRefused
+            | InstanceKeptItsChain
+            | InstanceChainUnreadable
+            | HostChainUnreadable
+            | InstanceClosed => EventKey::LINK,
             SignedIn | Tone3000Failed | SignedOut | CodeCopied => EventKey::TONE3000,
             DownloadEnded => EventKey::TONE3000_DOWNLOAD,
             ToneListLoaded => EventKey::TONE3000_LIST,
@@ -381,18 +400,31 @@ impl Announcement {
     }
 }
 
-/// Urgent events (a failure, an audio event) pass ordinary ones and have their own rate.
+/// How far from the window an event is heard, and whether it cuts what the screen reader says. The
+/// order is that of where each is still said: [`due`] gives the lowest one that passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
+    /// Said in the window alone, after what the screen reader is saying.
     Ordinary,
+    /// Said from another application too, after what the screen reader is saying, by a voice that can
+    /// (`due`): an ordinary event in all else, whose turn and rate it shares.
+    Everywhere,
+    /// A failure, an audio event: said wherever the user is, at once. It cuts the screen reader,
+    /// passes the others and has its own rate.
     Urgent,
 }
 
 impl Priority {
+    /// Whether it cuts what the screen reader is saying.
+    pub fn interrupts(self) -> bool {
+        self == Priority::Urgent
+    }
+
     /// Its fixed English word in the log.
     pub fn word(self) -> &'static str {
         match self {
             Priority::Ordinary => "ordinary",
+            Priority::Everywhere => "everywhere",
             Priority::Urgent => "urgent",
         }
     }
@@ -458,6 +490,8 @@ impl EventKey {
     pub const TONE3000_DOWNLOAD: EventKey = EventKey("tone3000:download");
     /// The plugins the application installs at start.
     pub const PLUGINS: EventKey = EventKey("plugins");
+    /// A tab's input or output that clips: each side of each tab apart (`Event::about`).
+    pub const CLIPPING: EventKey = EventKey("clipping");
     /// The help F1 says.
     pub const HELP: EventKey = EventKey("help");
     /// What only the journal keeps.
@@ -491,6 +525,8 @@ impl EventKey {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Event {
     pub key: EventKey,
+    /// Which of several things of one key it is about: each is grouped and said apart.
+    pub about: String,
     pub text: String,
     pub priority: Priority,
     /// Spoken only at this verbosity or above.
@@ -504,10 +540,19 @@ impl Event {
     pub fn spoken(announcement: Announcement, text: &str, priority: Priority) -> Self {
         Event {
             key: announcement.key(),
+            about: String::new(),
             text: text.into(),
             priority,
             minimum: announcement.minimum(),
             journal_only: false,
+        }
+    }
+
+    /// The same, about `what` among the things its key covers.
+    pub fn about(self, what: &str) -> Self {
+        Event {
+            about: what.into(),
+            ..self
         }
     }
 
@@ -516,6 +561,7 @@ impl Event {
     pub fn journal_only(key: EventKey, text: &str) -> Self {
         Event {
             key,
+            about: String::new(),
             text: text.into(),
             priority: Priority::Ordinary,
             minimum: Verbosity::Normal,
@@ -547,7 +593,7 @@ pub enum DropReason {
     Expired,
     /// A newer event of its key took its place, or a full queue pushed it out for an urgent one.
     Replaced,
-    /// The queue was full of ordinary events: it never entered.
+    /// The queue was full of events none of which is urgent: it never entered.
     Full,
     /// Taken back before its turn: the verbosity changed, a newer help took its place, or what it
     /// was about closed.
@@ -588,9 +634,10 @@ impl Trace {
                 priority,
                 voice,
             } => {
-                let kind = match priority {
-                    Priority::Ordinary => LogKind::Announcement,
-                    Priority::Urgent => LogKind::UrgentAnnouncement,
+                let kind = if priority.interrupts() {
+                    LogKind::UrgentAnnouncement
+                } else {
+                    LogKind::Announcement
                 };
                 (kind, format!("[{voice}] {text}"))
             }
@@ -634,7 +681,8 @@ struct Pending {
 pub struct AnnouncementPolicy {
     journal: VecDeque<JournalEntry>,
     pending: Vec<Pending>,
-    spoken: Vec<((Priority, EventKey), u64)>,
+    /// The priority, the key and what it was about of each event spoken lately, and when.
+    spoken: Vec<((Priority, EventKey, String), u64)>,
     sequence: u64,
     next_ordinary: u64,
     next_urgent: u64,
@@ -801,11 +849,12 @@ impl AnnouncementPolicy {
             return;
         }
         self.prune(now);
-        if let Some(existing) = self
-            .pending
-            .iter_mut()
-            .find(|p| !p.answer && p.event.priority == event.priority && p.event.key == event.key)
-        {
+        if let Some(existing) = self.pending.iter_mut().find(|p| {
+            !p.answer
+                && p.event.priority == event.priority
+                && p.event.key == event.key
+                && p.event.about == event.about
+        }) {
             let replaced = std::mem::replace(&mut existing.event, event);
             existing.count += 1;
             let event = existing.event.clone();
@@ -814,16 +863,16 @@ impl AnnouncementPolicy {
             return;
         }
         if self.pending.len() >= QUEUE_CAPACITY {
-            // At saturation, a rare urgent event displaces the oldest ordinary one.
-            let oldest_ordinary = self
+            // At saturation, a rare urgent event displaces the oldest of the others.
+            let oldest = self
                 .pending
                 .iter()
                 .enumerate()
-                .filter(|(_, p)| p.event.priority == Priority::Ordinary)
+                .filter(|(_, p)| !p.event.priority.interrupts())
                 .min_by_key(|(_, p)| (p.first, p.order))
                 .map(|(index, _)| index);
-            match oldest_ordinary {
-                Some(index) if event.priority == Priority::Urgent => {
+            match oldest {
+                Some(index) if event.priority.interrupts() => {
                     let displaced = self.pending.remove(index);
                     self.dropped_speech += displaced.count as u64;
                     self.dropped(&displaced.event, DropReason::Replaced);
@@ -879,7 +928,7 @@ impl AnnouncementPolicy {
             .enumerate()
             .filter(|(_, p)| p.event.priority >= lowest)
             .filter(|(_, p)| {
-                let next = if p.event.priority == Priority::Urgent {
+                let next = if p.event.priority.interrupts() {
                     self.next_urgent
                 } else {
                     self.next_ordinary
@@ -888,15 +937,20 @@ impl AnnouncementPolicy {
                     && now >= next
                     && (p.answer || !self.spoken_recently(p, now))
             })
-            .min_by_key(|(_, p)| (std::cmp::Reverse(p.event.priority), p.first, p.order))
+            .min_by_key(|(_, p)| (!p.event.priority.interrupts(), p.first, p.order))
             .map(|(index, _)| index)?;
         let ready = self.pending.remove(index);
-        let key = (ready.event.priority, ready.event.key);
+        let key = (
+            ready.event.priority,
+            ready.event.key,
+            ready.event.about.clone(),
+        );
         self.spoken.retain(|(k, _)| *k != key);
         self.spoken.push((key, now));
-        match ready.event.priority {
-            Priority::Urgent => self.next_urgent = now + RATE_MS,
-            Priority::Ordinary => self.next_ordinary = now + RATE_MS,
+        if ready.event.priority.interrupts() {
+            self.next_urgent = now + RATE_MS;
+        } else {
+            self.next_ordinary = now + RATE_MS;
         }
         let text = if ready.count == 1 {
             ready.event.text
@@ -911,8 +965,11 @@ impl AnnouncementPolicy {
     }
 
     fn spoken_recently(&self, pending: &Pending, now: u64) -> bool {
-        self.spoken.iter().any(|((priority, key), at)| {
-            *priority == pending.event.priority && *key == pending.event.key && now - at < REPEAT_MS
+        self.spoken.iter().any(|((priority, key, about), at)| {
+            *priority == pending.event.priority
+                && *key == pending.event.key
+                && *about == pending.event.about
+                && now - at < REPEAT_MS
         })
     }
 
@@ -953,15 +1010,27 @@ pub fn check_state_said(platform: Platform, by: CheckToggle, active: bool) -> Op
     })
 }
 
-/// The lowest priority a pulse may take now, or `None` to hold everything back. The voice waits
-/// for its gate, and away from the window (`available` false: another application, a menu, a
-/// dialog) it takes only urgent events. The fake voice waits the same way as a real one.
-pub fn due(available: bool, gate_open: bool) -> Option<Priority> {
-    match (available, gate_open) {
-        (_, false) => None,
-        (true, true) => Some(Priority::Ordinary),
-        (false, true) => Some(Priority::Urgent),
-    }
+/// What is in front, for what may be said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Front {
+    /// One of the application's windows that leave the main one usable.
+    Window,
+    /// A menu or a dialog of the application, which an announcement would talk over.
+    MenuOrDialog,
+    /// Another application is in front, whatever is open in this one.
+    OtherApplication,
+}
+
+/// The lowest priority a pulse may take now, or `None` to hold everything back: the voice waits
+/// for its gate. `waits_its_turn`: from another application, the voice says a sentence after what
+/// the screen reader is saying; one that cannot gets nothing there that must not interrupt. The fake
+/// voice waits for its gate as a real one does.
+pub fn due(front: Front, waits_its_turn: bool, gate_open: bool) -> Option<Priority> {
+    gate_open.then_some(match front {
+        Front::Window => Priority::Ordinary,
+        Front::OtherApplication if waits_its_turn => Priority::Everywhere,
+        Front::OtherApplication | Front::MenuOrDialog => Priority::Urgent,
+    })
 }
 
 /// The modifier whose holding keeps speech quiet: the one that silences the screen reader.
@@ -1048,10 +1117,24 @@ mod tests {
 
     #[test]
     fn speech_waits_for_the_window_and_its_gate_but_urgent_events_are_heard_away_from_it() {
-        assert_eq!(due(true, true), Some(Priority::Ordinary));
-        assert_eq!(due(false, true), Some(Priority::Urgent));
-        assert_eq!(due(true, false), None);
-        assert_eq!(due(false, false), None);
+        assert_eq!(due(Front::Window, true, true), Some(Priority::Ordinary));
+        assert_eq!(
+            due(Front::OtherApplication, true, true),
+            Some(Priority::Everywhere)
+        );
+        assert_eq!(due(Front::MenuOrDialog, true, true), Some(Priority::Urgent));
+        for front in [Front::Window, Front::OtherApplication, Front::MenuOrDialog] {
+            assert_eq!(due(front, true, false), None);
+        }
+    }
+
+    #[test]
+    fn a_voice_that_cannot_wait_its_turn_there_says_only_urgent_events_from_another_application() {
+        assert_eq!(
+            due(Front::OtherApplication, false, true),
+            Some(Priority::Urgent)
+        );
+        assert_eq!(due(Front::Window, false, true), Some(Priority::Ordinary));
     }
 
     #[test]
@@ -1085,6 +1168,7 @@ mod tests {
     fn event(key: &'static str, text: &str, priority: Priority) -> Event {
         Event {
             key: EventKey(key),
+            about: String::new(),
             text: text.into(),
             priority,
             minimum: Verbosity::Minimal,
@@ -1131,6 +1215,30 @@ mod tests {
     }
 
     #[test]
+    fn what_is_said_everywhere_is_taken_from_another_application_after_the_urgent_ones() {
+        let mut policy = AnnouncementPolicy::default();
+        policy.publish(ordinary("a", "A"), 0, T0);
+        policy.publish(event("clips", "Clips", Priority::Everywhere), 10, T0);
+        policy.publish(urgent("mute", "Muted"), 20, T0);
+        let mut away = |now| policy.take_at_least(Priority::Everywhere, now, aggregate);
+        assert_eq!(away(200).unwrap().text, "Muted");
+        assert_eq!(away(200).unwrap().text, "Clips");
+        assert_eq!(away(5000), None, "the ordinary one waits for the window");
+        assert!(Priority::Urgent.interrupts());
+        assert!(!Priority::Everywhere.interrupts());
+    }
+
+    #[test]
+    fn in_the_window_what_is_said_everywhere_takes_its_turn_among_the_ordinary_ones() {
+        let mut policy = AnnouncementPolicy::default();
+        policy.publish(ordinary("a", "A"), 0, T0);
+        policy.publish(event("clips", "Clips", Priority::Everywhere), 10, T0);
+        policy.publish(ordinary("b", "B"), 20, T0);
+        let said = [200, 700, 1200].map(|now| policy.take(now, aggregate).unwrap().text);
+        assert_eq!(said, ["A", "Clips", "B"]);
+    }
+
+    #[test]
     fn what_the_screen_reader_says_goes_to_the_journal_only() {
         let mut policy = AnnouncementPolicy::default();
         policy.publish(Event::journal_only(EventKey("start"), "Started"), 0, T0);
@@ -1170,6 +1278,23 @@ mod tests {
         policy.publish(ordinary("k", "Late"), 0, T0);
         assert_eq!(policy.take(10_001, aggregate), None);
         assert_eq!(policy.dropped_speech(), 1);
+    }
+
+    #[test]
+    fn events_of_one_key_about_different_things_are_each_said() {
+        let mut policy = AnnouncementPolicy::default();
+        for text in ["Guitar clips", "Bass clips", "Guitar clips"] {
+            policy.publish(ordinary("clip", text).about(text), 0, T0);
+        }
+        let mut said = Vec::new();
+        for now in [150, 150 + RATE_MS] {
+            said.push(policy.take(now, aggregate).unwrap());
+        }
+        let said: Vec<_> = said.iter().map(|u| (&*u.text, u.occurrences)).collect();
+        assert_eq!(
+            said,
+            [(&*aggregate("Guitar clips", 2), 2), ("Bass clips", 1)]
+        );
     }
 
     #[test]
@@ -1521,6 +1646,10 @@ mod tests {
             (74, A::CheckState, M),
             (75, A::FolderNotOpened, M),
             (76, A::PluginsNotInstalled, M),
+            (77, A::Clipping, M),
+            (78, A::ClippingSwitched, M),
+            (79, A::BlockGone, M),
+            (80, A::HostChainUnreadable, M),
         ];
         for (number, announcement, level) in table {
             assert_eq!(

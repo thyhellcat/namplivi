@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches Eigen, JUCE, NAM Core and AudioDSPTools into third_party/ (not versioned).
+# Fetches Eigen, JUCE, NAM Core, NAM A2 Engine and AudioDSPTools into third_party/ (not versioned).
 # Idempotent: what is already in place is not downloaded again.
 # Each archive is fetched by a commit and refused, before anything of it is extracted, unless its
 # SHA-256 is the one written here: a commit names the sources, not the bytes of the archive a
@@ -78,11 +78,12 @@ if grep -q 'static constexpr float INVALID = NAN;' "$HB_COMMON"; then
 fi
 
 # --- NAM Core (MIT), example models included ---
-# Fetched by the commit of the official tag v0.6.1, not by the tag, which could be moved.
+# Fetched by the commit that gives the sources the version 0.7.0: no tag names it, so the folder
+# carries both.
 # Its submodules are not fetched: the engine uses the Eigen above and the json.hpp NAM Core ships.
-NAM_VER=0.6.1
-NAM_COMMIT=91d7a1391d01f7081c055560393658828ba825ce
-NAM_SHA256=ac8dbaa7613cc450e2a9537070ffe0aefb6834da4275758099cb7b80e8636e49
+NAM_VER=0.7.0-a17870c
+NAM_COMMIT=a17870c3b0dfc0a3a49dc053d6f34d6bd2e7a018
+NAM_SHA256=255b0b9d4350ccc74ad9613df1598f54f5e7fb626c17bc59243fc8a47578f6be
 NAM_DIR="$TP/NeuralAmpModelerCore-$NAM_VER"
 if [ ! -f "$NAM_DIR/.version-v$NAM_VER" ]; then
   echo "==> NAM Core $NAM_VER"
@@ -94,6 +95,24 @@ if [ ! -f "$NAM_DIR/.version-v$NAM_VER" ]; then
   rm -rf "$tmp"
 else
   echo "==> NAM Core already present"
+fi
+
+# --- NAM A2 Engine (MIT) ---
+# Fetched by commit: its adapter to NAM Core's A2 factory is in no release tag yet. The `simd`
+# engine and the adapter are compiled, unmodified.
+A2_COMMIT=69e58b70d9c1bbc76befe88be1ecf23bf3603db3
+A2_SHA256=e9c64ac038eef03d27c82787e9a6083d29867a52648cd4f0b17985f9f1ae8091
+A2_DIR="$TP/nam-a2-engine"
+if [ ! -f "$A2_DIR/.commit-$A2_COMMIT" ]; then
+  echo "==> NAM A2 Engine $A2_COMMIT"
+  tmp=$(mktemp -d)
+  fetch "https://github.com/tone-3000/nam-a2-engine/archive/$A2_COMMIT.tar.gz" "$A2_SHA256" "$tmp"
+  rm -rf "$A2_DIR"
+  mv "$tmp/nam-a2-engine-$A2_COMMIT" "$A2_DIR"
+  touch "$A2_DIR/.commit-$A2_COMMIT"
+  rm -rf "$tmp"
+else
+  echo "==> NAM A2 Engine already present"
 fi
 
 # --- AudioDSPTools (MIT; its resampler headers carry the iPlug2 zlib-style licence) ---

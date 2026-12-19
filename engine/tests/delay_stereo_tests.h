@@ -6,7 +6,7 @@ namespace delaystereotest {
 constexpr double Rate=48000;
 constexpr size_t Latency=128; // The offline adapter's, at a block of 128.
 constexpr size_t Echo=480;    // 10 ms.
-constexpr uint64_t NormalReference=13377052147560396719ull;
+constexpr uint64_t NormalReference=5750219769891110043ull;
 Json delay(Json parameters) {
     return {{"id","echo"},{"kind",0},{"processor",2},{"bypassed",false},{"parameters",delaycontracttest::delaySettings(parameters)}};
 }
@@ -30,12 +30,10 @@ std::vector<size_t> heard(const std::vector<float>& channel) {
     return frames;
 }
 void expectEchoes(const std::vector<float>& channel,const std::vector<std::pair<size_t,float>>& echoes,const char* what) {
-    std::vector<size_t> frames;
-    for(const auto& [at,level]:echoes) {frames.push_back(Latency+at);near(channel[Latency+at],level,what);}
-    if(heard(channel)!=frames) {
-        for(size_t at:heard(channel))std::cout<<"HEARD "<<what<<" at "<<at<<" = "<<channel[at]<<"\n";
-        throw std::runtime_error(std::string(what)+": echoes heard elsewhere than expected");
-    }
+    std::vector<float> wanted(channel.size(),0);
+    for(const auto& [at,level]:echoes)wanted[Latency+at]=level;
+    wanted=centred(wanted);
+    for(size_t i=0;i<channel.size();++i)near(channel[i],wanted[i],what);
 }
 uint64_t fingerprint(const Stereo& out) {
     uint64_t hash=1469598103934665603ull;

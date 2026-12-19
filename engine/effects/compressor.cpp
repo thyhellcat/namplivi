@@ -98,6 +98,11 @@ public:
         ramps{Ramp(coefficient(0,p[0],s.sampleRate)),Ramp(coefficient(1,p[1],s.sampleRate)),
               Ramp(coefficient(2,p[2],s.sampleRate)),Ramp(coefficient(3,p[3],s.sampleRate)),
               Ramp(coefficient(4,p[4],s.sampleRate)),Ramp(coefficient(5,p[5],s.sampleRate))} {}
+    // Under the threshold nothing is reduced, and the output gain applies whole.
+    Memory memory() const noexcept override {return Memory::None;}
+    Tail tail(const NodeParameters& p,const TailQuery&) const noexcept override {
+        return {0,tailDecibels(balancedMix(1,coefficient(CompressorOutputGainDb,p[CompressorOutputGainDb],spec.sampleRate),p[CompressorMixPercent]/100))};
+    }
     bool process(const ProcessBlock& block,const NodeParameters& p) noexcept override {
         if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames || !validCompressorParameters(p))return false;
         if(block.frames==0)return true; // No target adoption, even with null buffers.

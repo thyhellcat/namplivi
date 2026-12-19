@@ -256,9 +256,6 @@ msgstr "Esta copia de Namplivi no busca actualizaciones."
 msgid "The audio engine cannot run the tuner."
 msgstr "El motor de audio no puede ejecutar el afinador."
 
-msgid "The plugin of this tab cannot run the tuner: install the plugin and the application at the same version."
-msgstr "El plugin de esta pestaña no puede ejecutar el afinador: instale el plugin y la aplicación en la misma versión."
-
 msgid "There is no preset for this type of block."
 msgstr "No hay ningún preajuste para este tipo de bloque."
 
@@ -289,8 +286,22 @@ msgstr "Puerta de ruido"
 msgid "Convolution"
 msgstr "Convolución"
 
-msgid "The Namplivi plugin (protocol {0}) cannot link to this application (protocol {1}): install the plugin and the application at the same version."
-msgstr "El plugin de Namplivi (protocolo {0}) no puede vincularse con esta aplicación (protocolo {1}): instale el plugin y la aplicación en la misma versión."
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW changed this instance's chain; its tab now shows the new one."
+msgstr "{0}: el DAW cambió la cadena de esta instancia; su pestaña muestra ahora la nueva."
+
+#. TRANSLATORS: {0} is the name of the instance's tab.
+msgid "{0}: the DAW gave this instance a chain Namplivi cannot read; its tab still shows the previous one, and the next change in that tab will replace the DAW's chain."
+msgstr "{0}: el DAW dio a esta instancia una cadena que Namplivi no puede leer; su pestaña muestra todavía la anterior, y el próximo cambio en esa pestaña reemplazará la cadena del DAW."
+
+msgid "The DAW removed this block from the chain meanwhile: nothing was changed."
+msgstr "Mientras tanto, el DAW quitó este bloque de la cadena: no se cambió nada."
+
+msgid "This Namplivi application is older than the plugin. Update Namplivi."
+msgstr "Esta aplicación Namplivi es más antigua que el plugin. Actualice Namplivi."
+
+msgid "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."
+msgstr "Su programa de música usa una versión anterior del plugin de Namplivi. Ciérrelo para que el plugin se actualice y vuelva a abrirlo. Si este mensaje vuelve a aparecer, deje cerrado su programa de música y reinstale Namplivi."
 
 msgid "The instance keeps its previous chain."
 msgstr "La instancia conserva su cadena anterior."
@@ -401,6 +412,18 @@ msgstr "Bloq Mayús"
 
 msgid "numeric keypad"
 msgstr "teclado numérico"
+
+msgid "Clipping at the input, tab {0}"
+msgstr "Saturación en la entrada, pestaña {0}"
+
+msgid "Clipping at the output, tab {0}"
+msgstr "Saturación en la salida, pestaña {0}"
+
+msgid "Clipping announcements on."
+msgstr "Anuncios de las saturaciones activados."
+
+msgid "Clipping announcements off."
+msgstr "Anuncios de las saturaciones desactivados."
 
 msgid "Settings…"
 msgstr "Ajustes…"
@@ -610,6 +633,9 @@ msgstr "Listo para solicitar una medición al motor ya abierto. Elija Medir dos 
 
 msgid "Engine stopped. Start audio with its usual commands before requesting a measurement. This window does not start it."
 msgstr "Motor detenido. Inicie el audio con sus comandos habituales antes de solicitar una medición. Esta ventana no lo inicia."
+
+msgid "The DAW is not playing this instance. Start playback in the DAW, then choose Measure two seconds."
+msgstr "El DAW no está reproduciendo esta instancia. Inicie la reproducción en el DAW y elija Medir dos segundos."
 
 msgid "A load is in progress. Wait for it to finish, then choose Measure two seconds."
 msgstr "Hay una carga en curso. Espere a que termine y elija Medir dos segundos."
@@ -1865,6 +1891,9 @@ msgstr "&Registro"
 msgid "&Detailed journal"
 msgstr "Registro &detallado"
 
+msgid "Announce cli&pping"
+msgstr "Anunciar las &saturaciones"
+
 msgid "Open the &log folder"
 msgstr "Abrir la &carpeta del registro"
 
@@ -2110,6 +2139,9 @@ msgstr "Buscar un comando, un bloque, un ajuste del bloque seleccionado o una ay
 
 msgid "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were."
 msgstr "Abrir el Registro de esta sesión en su propia ventana, en su evento más reciente. Entrar abre un evento; Esc cierra la ventana y vuelve a donde estaba."
+
+msgid "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Off, the journal still keeps it."
+msgstr "Decir cuándo se satura la entrada o la salida de la pestaña local o de una instancia vinculada, con el nombre de la pestaña, como mucho una vez cada cinco segundos. Desactivado, el Registro lo conserva igualmente."
 
 msgid "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors."
 msgstr "Escribir también las entradas técnicas en el Registro y en el registro de diagnóstico: comandos, cola de anuncios, anuncios perdidos, voz e intercambios con el motor. Desactivado, ambos guardan lo que le concierne y los errores."
@@ -4027,9 +4059,6 @@ msgstr "Ningún proyecto cargado."
 msgid "Project: {0}."
 msgstr "Proyecto: {0}."
 
-msgid "The Namplivi application (protocol {0}) cannot link to this plugin (protocol {1}): install the plugin and the application at the same version."
-msgstr "La aplicación Namplivi (protocolo {0}) no puede vincularse con este plugin (protocolo {1}): instale el plugin y la aplicación en la misma versión."
-
 msgid "Application linked."
 msgstr "Aplicación vinculada."
 
@@ -4113,9 +4142,3 @@ msgstr "archivo del plan sin huella"
 
 msgid "a file of the plan is missing"
 msgstr "falta un archivo del plan"
-
-msgid "Cache folder inaccessible: {0}"
-msgstr "Carpeta de caché inaccesible: {0}"
-
-msgid "Cannot write to the cache: {0}"
-msgstr "No se puede escribir en la caché: {0}"
