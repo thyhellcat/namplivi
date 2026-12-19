@@ -1,13 +1,16 @@
 //! The keys of the application's windows, seen before AppKit hands them to the menu bar or to the
 //! focused control: a local event monitor of NSEvent, the Mac's counterpart of the Windows hook.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char, c_void};
+use std::sync::OnceLock;
 
 use namplivi_core::chord::{Chord, Key};
 use namplivi_core::key_fate::{TextAction, text_action};
 use namplivi_core::platform::Platform;
 
+use super::block::Block;
+use super::runtime::replace_method;
 use super::{Id, Sel, application, class, objc_msgSend, selector, send, send1};
 use crate::platform::KeyFate;
 
@@ -15,9 +18,49 @@ type Pressed = Box<dyn FnMut(Chord, usize) -> KeyFate>;
 
 thread_local! {
     static WATCHER: RefCell<Option<Pressed>> = const { RefCell::new(None) };
+    /// The key event being given to its control, which the menus leave alone; null when there is
+    /// none.
+    static GIVEN: Cell<Id> = const { Cell::new(std::ptr::null_mut()) };
+    /// The button Escape presses in its window; null when there is none.
+    static ESCAPED: Cell<Id> = const { Cell::new(std::ptr::null_mut()) };
 }
 
-const KEY_DOWN: u64 = 10;
+/// `-[NSMenu performKeyEquivalent:]`.
+type KeyEquivalent = unsafe extern "C" fn(Id, Sel, Id) -> bool;
+
+/// AppKit's own answer, which [`menu_key_equivalent`] stands in front of.
+static MENU_KEY_EQUIVALENT: OnceLock<KeyEquivalent> = OnceLock::new();
+
+/// Keeps the menus from answering a key given to its control. Each control of wxWidgets offers the
+/// keys it receives to the menu bar before it looks at them, and only an accelerator table that
+/// holds the key would stop it: the menus themselves have to let it through.
+fn keep_given_keys_from_the_menus() {
+    if MENU_KEY_EQUIVALENT.get().is_some() {
+        return;
+    }
+    let with = menu_key_equivalent as *const c_void;
+    // SAFETY: a method of NSMenu, replaced by one of the same signature that calls it.
+    unsafe {
+        if let Some(own) = replace_method(class(c"NSMenu"), c"performKeyEquivalent:", with) {
+            let own = std::mem::transmute::<*const c_void, KeyEquivalent>(own);
+            let _ = MENU_KEY_EQUIVALENT.set(own);
+        }
+    }
+}
+
+unsafe extern "C" fn menu_key_equivalent(menu: Id, name: Sel, event: Id) -> bool {
+    if !event.is_null() && event == GIVEN.get() {
+        return false;
+    }
+    let Some(own) = MENU_KEY_EQUIVALENT.get() else {
+        return false;
+    };
+    // SAFETY: AppKit's own method, with the arguments it was called with.
+    unsafe { own(menu, name, event) }
+}
+
+/// `NSEventTypeKeyDown`.
+pub const KEY_DOWN: u64 = 10;
 const KEY_UP: u64 = 11;
 const KEY_DOWN_MASK: u64 = 1 << KEY_DOWN;
 const KEY_UP_MASK: u64 = 1 << KEY_UP;
@@ -83,36 +126,6 @@ const KEYPAD: [u16; 18] = [
     65, 67, 69, 71, 75, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 64,
 ];
 
-/// An Objective-C block taking an `NSEvent` and returning one, as `+[NSEvent
-/// addLocalMonitorForEventsMatchingMask:handler:]` takes it. Global: it captures nothing, and
-/// copying it gives itself.
-#[repr(C)]
-struct Block {
-    isa: *const c_void,
-    flags: i32,
-    reserved: i32,
-    invoke: unsafe extern "C" fn(*mut Block, Id) -> Id,
-    descriptor: *const Descriptor,
-}
-
-#[repr(C)]
-struct Descriptor {
-    reserved: usize,
-    size: usize,
-}
-
-const BLOCK_IS_GLOBAL: i32 = 1 << 28;
-
-static DESCRIPTOR: Descriptor = Descriptor {
-    reserved: 0,
-    size: std::mem::size_of::<Block>(),
-};
-
-#[link(name = "System")]
-unsafe extern "C" {
-    static _NSConcreteGlobalBlock: [*const c_void; 32];
-}
-
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGEventSourceFlagsState(state: i32) -> u64;
@@ -132,16 +145,10 @@ pub struct KeyWatch {
 impl KeyWatch {
     /// `None` if AppKit gave no monitor.
     pub fn install(pressed: impl FnMut(Chord, usize) -> KeyFate + 'static) -> Option<KeyWatch> {
-        // Leaked: AppKit keeps the block as long as the monitor, and a global block is never
-        // freed by it.
-        let block = Box::leak(Box::new(Block {
-            isa: std::ptr::addr_of!(_NSConcreteGlobalBlock).cast(),
-            flags: BLOCK_IS_GLOBAL,
-            reserved: 0,
-            invoke: watch,
-            descriptor: &DESCRIPTOR,
-        }));
-        let add: unsafe extern "C" fn(Id, Sel, u64, *mut Block) -> Id =
+        /// What `+[NSEvent addLocalMonitorForEventsMatchingMask:handler:]` runs.
+        // SAFETY: the handler takes an NSEvent and returns one, as `watch` does.
+        static WATCH: Block = unsafe { Block::global(watch as *const c_void) };
+        let add: unsafe extern "C" fn(Id, Sel, u64, *const Block) -> Id =
             // SAFETY: objc_msgSend called with the method's signature.
             unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
         // SAFETY: a class method taking a mask and a block, returning the monitor.
@@ -150,7 +157,7 @@ impl KeyWatch {
                 class(c"NSEvent"),
                 selector(c"addLocalMonitorForEventsMatchingMask:handler:"),
                 KEY_DOWN_MASK | KEY_UP_MASK,
-                block,
+                &raw const WATCH,
             )
         };
         if monitor.is_null() {
@@ -158,8 +165,29 @@ impl KeyWatch {
         }
         // SAFETY: kept until the watch is dropped, as `removeMonitor:` requires.
         let monitor: Id = unsafe { send(monitor, c"retain") };
+        keep_given_keys_from_the_menus();
         WATCHER.with_borrow_mut(|w| *w = Some(Box::new(pressed)));
         Some(KeyWatch { monitor })
+    }
+}
+
+/// While it lives, Escape presses a button of an alert, as the `KeyWatch` sees it pressed in the
+/// alert's window.
+pub struct EscapePresses {
+    before: Id,
+}
+
+impl EscapePresses {
+    pub fn new(button: Id) -> EscapePresses {
+        EscapePresses {
+            before: ESCAPED.replace(button),
+        }
+    }
+}
+
+impl Drop for EscapePresses {
+    fn drop(&mut self) {
+        ESCAPED.set(self.before);
     }
 }
 
@@ -174,7 +202,7 @@ impl Drop for KeyWatch {
     }
 }
 
-unsafe extern "C" fn watch(_block: *mut Block, event: Id) -> Id {
+unsafe extern "C" fn watch(_block: *const Block, event: Id) -> Id {
     // SAFETY: AppKit calls the monitor on the main thread with a key event, which answers these.
     let (kind, flags, window): (u64, u64, Id) = unsafe {
         (
@@ -199,6 +227,17 @@ unsafe extern "C" fn watch(_block: *mut Block, event: Id) -> Id {
     let Some(chord) = chord_of(event, flags) else {
         return event;
     };
+    let button = ESCAPED.get();
+    let alone = !(chord.ctrl || chord.mac_control || chord.alt || chord.shift);
+    if chord.key == Key::Escape && alone && !button.is_null() {
+        // SAFETY: a button alive as long as its `EscapePresses`, on the UI thread.
+        unsafe {
+            if send::<Id>(button, c"window") == window {
+                send1::<Id, ()>(button, c"performClick:", std::ptr::null_mut());
+                return std::ptr::null_mut();
+            }
+        }
+    }
     // SAFETY: a window answers its content view.
     let root = unsafe { send::<Id>(window, c"contentView") } as usize;
     // Taken out while it runs: what it does may run an event loop, which comes back here.
@@ -249,8 +288,13 @@ fn to_control(event: Id, window: Id, chord: Chord) {
                 )
             };
         }
-        // SAFETY: the window the event is for; its first responder receives the key.
-        None => unsafe { send1::<Id, ()>(window, c"sendEvent:", event) },
+        None => {
+            // What the key does may open a dialog, whose own keys come here before this one ends.
+            let outer = GIVEN.replace(event);
+            // SAFETY: the window the event is for; its first responder receives the key.
+            unsafe { send1::<Id, ()>(window, c"sendEvent:", event) };
+            GIVEN.set(outer);
+        }
     }
 }
 

@@ -31,6 +31,7 @@ impl MainWindow {
         let folder = self.presets_folder();
         let title = plain(&command_label(CommandId::SaveBlockPreset));
         let mut initial = block.name.clone();
+        let origin = self.origin();
         let name = loop {
             let Some(name) = self.ask_text(
                 &title,
@@ -38,7 +39,7 @@ impl MainWindow {
                 &initial,
                 presets::checked_preset_name,
             ) else {
-                self.page().chain.tree.set_focus();
+                self.restore(origin);
                 return;
             };
             if !presets::path_of(&folder, preset.processor, &name).exists() {
@@ -70,11 +71,12 @@ impl MainWindow {
             }
             Err(error) => self.preset_refused(&error),
         }
-        self.page().chain.tree.set_focus();
+        self.restore(origin);
     }
 
     /// "Load preset…": a preset of the selected block's type chosen, then its sound given to the
-    /// block, one undo step. A file it names that is missing or changed is set aside and said.
+    /// block, one undo step, and the focus to the chain; given up or refused, the focus goes back
+    /// where it was. A file it names that is missing or changed is set aside and said.
     pub(super) fn load_block_preset(&self) {
         let Some((id, processor)) = self
             .session
@@ -86,6 +88,8 @@ impl MainWindow {
         };
         let entries = presets::of_type(&self.presets_folder(), processor);
         let title = plain(&command_label(CommandId::LoadBlockPreset));
+        let origin = self.origin();
+        let mut loaded = false;
         let chosen = self.choose_preset(&entries, |parent| {
             preset_dialog::choose(parent, &title, processor, &entries)
         });
@@ -106,6 +110,7 @@ impl MainWindow {
                 self.admit_preset_model(&mut checked);
                 if !self.block_gone(id) {
                     let plan = engine::snapshot(&self.session.borrow().heard());
+                    loaded = true;
                     if self.session.borrow_mut().load_preset(id, &checked) {
                         self.show_chain();
                         self.reload_if_changed(&plan);
@@ -116,12 +121,12 @@ impl MainWindow {
                 }
             }
         }
-        self.page().chain.tree.set_focus();
+        self.focus_after_choice(loaded, origin);
     }
 
     /// "Add from preset…": a preset of any type the engine plays chosen, after its type or "All",
     /// then an active block with its sound added where Ctrl+B adds one, named after it, one undo
-    /// step.
+    /// step. The focus as for "Load preset…".
     pub(super) fn add_from_preset(&self) {
         let playable = addable(self.features());
         let entries: Vec<Entry> = presets::list(&self.presets_folder())
@@ -130,6 +135,8 @@ impl MainWindow {
             .collect();
         let title = plain(&command_label(CommandId::AddFromPreset));
         let types = presets::type_choices(&playable);
+        let origin = self.origin();
+        let mut added = false;
         let chosen = self.choose_preset(&entries, |parent| {
             preset_dialog::choose_by_type(parent, &title, &types, &entries)
         });
@@ -138,9 +145,10 @@ impl MainWindow {
         {
             self.admit_preset_model(&mut checked);
             let plan = engine::snapshot(&self.session.borrow().heard());
-            let added = self.session.borrow_mut().add_preset(&entry.name, &checked);
-            match added {
+            let block = self.session.borrow_mut().add_preset(&entry.name, &checked);
+            match block {
                 Some(_) => {
+                    added = true;
                     self.show_chain();
                     self.reload_if_changed(&plan);
                     let name = self
@@ -176,7 +184,7 @@ impl MainWindow {
                 }
             }
         }
-        self.page().chain.tree.set_focus();
+        self.focus_after_choice(added, origin);
     }
 
     /// "Open presets folder": the Explorer or the Finder on it, made first if it is missing.
@@ -197,10 +205,7 @@ impl MainWindow {
         if entries.is_empty() {
             return None;
         }
-        let origin = self.origin();
-        let chosen = self.modal(|| ask(&self.frame));
-        self.restore(origin);
-        chosen
+        self.modal(|| ask(&self.frame))
     }
 
     /// The preset of `entry`, read in full and its files checked; a preset that cannot be read

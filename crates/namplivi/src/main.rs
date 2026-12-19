@@ -27,10 +27,12 @@ mod palette_dialog;
 mod parameter_pane;
 mod platform;
 mod preset_dialog;
+mod read_only_field;
 mod relabel;
 mod speech;
 mod tone3000_dialog;
 mod tuner_dialog;
+mod value_field;
 mod window;
 
 use std::cell::RefCell;
@@ -43,12 +45,14 @@ use namplivi_core::channel::discovery_path;
 use namplivi_core::commands::CommandId;
 use namplivi_core::journal;
 use namplivi_core::language::{choose, command_line_language};
+#[cfg(target_os = "macos")]
+use namplivi_core::launch::command_line_bundle_texts;
 use namplivi_core::launch::{
     DataFiles, INSTANCE_MUTEX, REFUSED_WITHOUT_AVX2, UpdateSource, avx2_refusal,
-    command_line_asio_list, command_line_channel, command_line_detailed_journal,
-    command_line_fake_browser, command_line_fake_voice, command_line_no_system_shortcut,
-    command_line_quit, command_line_tone3000, command_line_update_source, data_folder,
-    documents_folder, lacks_avx2, session_name,
+    command_line_asio_list, command_line_built_in_microphone, command_line_channel,
+    command_line_detailed_journal, command_line_fake_browser, command_line_fake_voice,
+    command_line_no_system_shortcut, command_line_quit, command_line_tone3000,
+    command_line_update_source, data_folder, documents_folder, lacks_avx2, session_name,
 };
 use namplivi_core::log::LogKind;
 use namplivi_core::loudness::Measurements;
@@ -68,6 +72,14 @@ thread_local! {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    #[cfg(target_os = "macos")]
+    if let Some(resources) = command_line_bundle_texts(&args) {
+        if let Err(error) = write_bundle_texts(Path::new(resources)) {
+            eprintln!("{resources}: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let folder = data_folder(&args, platform::local_data_folder().as_deref());
     let files = folder.as_deref().map(DataFiles::in_folder);
     let channel = command_line_channel(&args)
@@ -192,6 +204,9 @@ fn main() {
         if command_line_fake_browser(&args) {
             platform::use_fake_browser();
         }
+        if command_line_built_in_microphone(&args) {
+            platform::use_built_in_microphone();
+        }
         if let Some(key) = command_line_asio_list(&args) {
             platform::use_asio_list(key);
             app_log::write(
@@ -244,6 +259,22 @@ fn main() {
     if let Err(error) = result {
         app_log::write(LogKind::Error, &format!("wxWidgets: {error}"));
     }
+}
+
+/// Writes `InfoPlist.strings` in each language's folder of `resources`, the bundle's. English has its
+/// own folder too: without it, macOS would take the user's next language.
+#[cfg(target_os = "macos")]
+fn write_bundle_texts(resources: &Path) -> std::io::Result<()> {
+    for language in text::languages() {
+        text::init_without_wx(&language.code);
+        let folder = resources.join(format!("{}.lproj", language.code.replace('_', "-")));
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(
+            folder.join("InfoPlist.strings"),
+            namplivi_core::voiceover::bundle_texts(),
+        )?;
+    }
+    Ok(())
 }
 
 /// The processor's own answer to whether it runs AVX2 (`lacks_avx2`).

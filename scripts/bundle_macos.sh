@@ -37,7 +37,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>Namplivi plays your guitar through its chain: it needs the audio input.</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleDocumentTypes</key>
   <array><dict>
     <key>CFBundleTypeName</key><string>Namplivi chain</string>
@@ -47,6 +47,21 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+# Namplivi's own texts that macOS shows, in each language: the application holds the translations. One
+# built without its catalogues would speak English alone, and say nothing of it.
+texts="$app/Contents/Resources"
+"$built/namplivi" --bundle-texts "$texts"
+for catalogue in crates/namplivi-core/po/*.po; do
+  language=$(basename "$catalogue" .po)
+  [ -f "$texts/${language/_/-}.lproj/InfoPlist.strings" ] || {
+    echo "$built/namplivi holds no translation in $language: touch crates/namplivi-core/po/*.po, then build again." >&2
+    exit 1
+  }
+done
+for text in NSAppleEventsUsageDescription NSMicrophoneUsageDescription; do
+  english=$(/usr/bin/plutil -extract "$text" raw "$texts/en.lproj/InfoPlist.strings")
+  /usr/bin/plutil -insert "$text" -string "$english" "$app/Contents/Info.plist"
+done
 codesign --force --sign - "$app/Contents/MacOS/libNampliviEngine.dylib"
 codesign --force --sign - "$app"
 echo "$app"

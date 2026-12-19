@@ -403,7 +403,9 @@ Nel resto di questo manuale, i tasti sono quelli di Windows. Su Mac, Comando sos
 
 Un dispositivo di uscita diverso da quello di ingresso aggiunge latenza; Namplivi tiene i due allineati. Un'unica interfaccia per ingresso e uscita dà la latenza più breve.
 
-La prima volta che Namplivi apre un dispositivo di ingresso, macOS chiede l'accesso al microfono. Consentilo: senza questo accesso, il suono della chitarra non entra.
+La prima volta che Namplivi apre un dispositivo di ingresso, macOS chiede l'accesso al microfono. Consentilo: senza questo accesso, il suono della chitarra non entra. Se lo hai negato, il suono non parte: Namplivi dice perché e «Apri impostazioni» apre la pagina della privacy di Impostazioni di Sistema. Autorizza lì Namplivi; macOS può allora proporre di uscire da Namplivi, il che non è necessario. Poi riavvia il suono.
+
+Se l'ingresso è il microfono del Mac e l'uscita i suoi altoparlanti, Namplivi chiede conferma prima di avviare il suono, perché è probabile un forte effetto Larsen. Con le cuffie nella presa del Mac, o con un'interfaccia audio, non chiede nulla.
 
 ### I tasti funzione
 

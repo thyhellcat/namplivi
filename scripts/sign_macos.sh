@@ -64,8 +64,9 @@ ditto "$release/Namplivi.app" "$work/Namplivi.app"
 app="$work/Namplivi.app"
 
 # Inside out: the engine, the VST3, the Audio Unit's framework and its extension, nested code the
-# application's signature seals, then the application. The application has one entitlement, the
-# audio input, without which macOS gives the hardened application silence instead of the guitar.
+# application's signature seals, then the application. The application has two entitlements: the
+# audio input, without which macOS gives the hardened application silence instead of the guitar,
+# and Apple events, without which macOS refuses it the control of VoiceOver and never asks the user.
 # The VST3 runs in a host's process, whose own entitlements apply: it gets none. The extension
 # runs in a sandbox of its own, which its entitlements open to the loopback address and to the
 # application's data folder, where the channel's discovery file and the settings are.
@@ -87,10 +88,12 @@ codesign "${signing[@]}" "$work/$framework"
 codesign "${signing[@]}" --entitlements "$extension_entitlements" "$work/$appex"
 codesign "${signing[@]}" --entitlements "$entitlements" "$app"
 codesign --verify --deep --strict "$app"
-codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "com.apple.security.device.audio-input" || {
-  echo "sign_macos.sh: the application lacks the audio-input entitlement." >&2
-  exit 1
-}
+for right in device.audio-input automation.apple-events; do
+  codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "com.apple.security.$right" || {
+    echo "sign_macos.sh: the application lacks the $right entitlement." >&2
+    exit 1
+  }
+done
 codesign -d --entitlements - --xml "$work/$appex" 2>/dev/null | grep -q "com.apple.security.app-sandbox" || {
   echo "sign_macos.sh: the Audio Unit lacks its sandbox: macOS would refuse it." >&2
   exit 1

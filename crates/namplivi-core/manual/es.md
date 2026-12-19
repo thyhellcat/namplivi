@@ -403,7 +403,9 @@ En el resto de este manual, las teclas son las de Windows. En Mac, Comando susti
 
 Un dispositivo de salida distinto del de entrada añade latencia; Namplivi mantiene los dos sincronizados. Una sola interfaz para la entrada y la salida da la latencia más corta.
 
-La primera vez que Namplivi abre un dispositivo de entrada, macOS pide acceso al micrófono. Permítalo: sin este acceso, el sonido de la guitarra no entra.
+La primera vez que Namplivi abre un dispositivo de entrada, macOS pide acceso al micrófono. Permítalo: sin este acceso, el sonido de la guitarra no entra. Si lo rechazó, el sonido no se inicia: Namplivi dice por qué y «Abrir ajustes» abre la página de privacidad de Ajustes del Sistema. Autorice allí a Namplivi; es posible que macOS proponga entonces salir de Namplivi, lo que no es necesario. Después, vuelva a iniciar el sonido.
+
+Si la entrada es el micrófono del Mac y la salida sus propios altavoces, Namplivi pregunta antes de iniciar el sonido, porque es probable un acople fuerte. Con auriculares en la toma del Mac, o con una interfaz de audio, no pregunta nada.
 
 ### Las teclas de función
 

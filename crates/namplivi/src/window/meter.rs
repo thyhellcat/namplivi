@@ -10,27 +10,6 @@ use namplivi_core::meter::{self, Sound};
 use super::*;
 
 impl MainWindow {
-    pub(super) fn origin(&self) -> Origin {
-        if self.help_button.has_focus() {
-            Origin::HelpButton
-        } else if self.page().input_mode_has_focus() {
-            Origin::InputMode
-        } else {
-            Origin::Chain
-        }
-    }
-
-    pub(super) fn restore(&self, origin: Origin) {
-        match origin {
-            Origin::Chain => self.page().chain.tree.set_focus(),
-            Origin::InputMode => match &self.page().input_mode {
-                Some(choice) => choice.set_focus(),
-                None => self.page().chain.tree.set_focus(),
-            },
-            Origin::HelpButton => self.help_button.set_focus(),
-        }
-    }
-
     /// The sound a measurement of `instance`, or of the local tab for `None`, listens to. An
     /// instance gone is played by no host.
     fn meter_sound(&self, instance: Option<&InstanceId>) -> Sound {
@@ -45,13 +24,18 @@ impl MainWindow {
         }
     }
 
-    /// Ctrl+L: the meter's window, modeless, or the one already open brought forward.
+    /// Ctrl+L: the meter's window, modeless, or the one already open brought forward. Closing it
+    /// gives the focus back to where Ctrl+L was last pressed in the main window.
     pub(super) fn open_meter(&self) {
-        if let Some(view) = self.meter.borrow().as_ref() {
-            view.window.bring_forward();
+        let origin = self.origin();
+        let open = self.meter.borrow_mut().as_mut().map(|view| {
+            view.origin = origin;
+            view.window.clone()
+        });
+        if let Some(window) = open {
+            window.bring_forward();
             return;
         }
-        let origin = self.origin();
         let meter = Meter::new(self.meter_sound(self.current_instance().as_ref()).notice());
         let back = self.registry.get(CommandId::OpenNamMeter).chord;
         let window = MeterWindow::open(

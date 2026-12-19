@@ -3,6 +3,9 @@
 
 use std::ffi::c_void;
 
+use super::runtime::{
+    add_method, inherited_method, objc_getAssociatedObject, objc_setAssociatedObject,
+};
 use super::{Id, is_kind_of, ns_string, send, send1};
 
 /// The outline view of a data view control's handle, or the handle itself.
@@ -39,6 +42,219 @@ pub fn outline_two_state_boxes(handle: *mut c_void) -> usize {
         }
     }
     changed
+}
+
+/// A child of one parent that comes, goes or moves, by its place among its siblings as the edits
+/// before it left them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowEdit {
+    Insert(usize),
+    Remove(usize),
+    Move { from: usize, to: usize },
+}
+
+/// Whether `outline` is wxWidgets' own, whose items and data source are what [`item_of`] takes.
+fn is_wx_outline(outline: Id) -> bool {
+    is_kind_of(outline, c"wxCocoaOutlineView")
+}
+
+/// The outline's own item for `pointer`, a pointer its model handed out; null when the outline
+/// never asked for it.
+unsafe fn item_of(outline: Id, pointer: *mut c_void) -> Id {
+    // SAFETY: the caller gives wxWidgets' outline, on the UI thread. Its items are wxPointerObject,
+    // equal when they hold the same pointer; its data source keeps the ones the outline knows,
+    // which AppKit tells apart by their address.
+    unsafe {
+        let key: Id = send(super::class(c"wxPointerObject"), c"alloc");
+        let key: Id = send1(key, c"initWithPointer:", pointer);
+        let source: Id = send(outline, c"dataSource");
+        let item: Id = send1(source, c"getItemFromBuffer:", key);
+        send::<()>(key, c"release");
+        item
+    }
+}
+
+/// Whether the row of the item its model names by `pointer` is there and open.
+pub fn outline_is_open(handle: *mut c_void, pointer: *mut c_void) -> bool {
+    let outline = outline_view(handle);
+    if !is_wx_outline(outline) {
+        return false;
+    }
+    // SAFETY: AppKit's documented methods, on the UI thread, with an item of this outline.
+    unsafe {
+        let item = item_of(outline, pointer);
+        !item.is_null()
+            && send1::<Id, isize>(outline, c"rowForItem:", item) >= 0
+            && send1::<Id, bool>(outline, c"isItemExpanded:", item)
+    }
+}
+
+/// Makes the rows of the outline follow its model, already changed, by `edits`: each names its
+/// parent, open, by its model's pointer, `None` for the first level; an edit under a parent the
+/// outline does not know is left out. No other row is read again, opened or closed.
+pub fn outline_edit_rows(handle: *mut c_void, edits: &[(Option<*mut c_void>, RowEdit)]) {
+    let outline = outline_view(handle);
+    if edits.is_empty() || !is_wx_outline(outline) {
+        return;
+    }
+    let index_set = |at: usize| -> Id {
+        // SAFETY: an autoreleased NSIndexSet of one index.
+        unsafe { send1(super::class(c"NSIndexSet"), c"indexSetWithIndex:", at) }
+    };
+    const NO_ANIMATION: usize = 0;
+    // SAFETY: AppKit's documented methods, on the UI thread, each called with its signature; an
+    // outline of cells takes these edits between `beginUpdates` and `endUpdates` only. The data
+    // source is wxWidgets', which answers for a child from the children it last read when the
+    // parent is the same: asking it their number makes it read the model again.
+    unsafe {
+        let source: Id = send(outline, c"dataSource");
+        send::<()>(outline, c"beginUpdates");
+        for (parent, edit) in edits {
+            let item = parent.map(|pointer| item_of(outline, pointer));
+            // To AppKit, null is the first level.
+            if item.is_some_and(|item| item.is_null()) {
+                continue;
+            }
+            let parent = item.unwrap_or(std::ptr::null_mut());
+            let _: isize = send2(
+                source,
+                c"outlineView:numberOfChildrenOfItem:",
+                outline,
+                parent,
+            );
+            match *edit {
+                RowEdit::Insert(at) => send3::<_, _, _, ()>(
+                    outline,
+                    c"insertItemsAtIndexes:inParent:withAnimation:",
+                    index_set(at),
+                    parent,
+                    NO_ANIMATION,
+                ),
+                RowEdit::Remove(at) => send3::<_, _, _, ()>(
+                    outline,
+                    c"removeItemsAtIndexes:inParent:withAnimation:",
+                    index_set(at),
+                    parent,
+                    NO_ANIMATION,
+                ),
+                RowEdit::Move { from, to } => send4::<_, _, _, _, ()>(
+                    outline,
+                    c"moveItemAtIndex:inParent:toIndex:inParent:",
+                    from,
+                    parent,
+                    to,
+                    parent,
+                ),
+            }
+        }
+        send::<()>(outline, c"endUpdates");
+    }
+}
+
+/// Keeps VoiceOver from hearing of the outline's changes while it is set: AppKit tells it nothing of
+/// a view that is not an accessibility element. Dropped, VoiceOver finds the outline again: to be
+/// done before the event loop turns.
+pub struct OutlineQuiet {
+    outline: Id,
+}
+
+impl OutlineQuiet {
+    /// Over the outline of `handle`, not quiet yet. It is dropped while the outline lives.
+    pub fn new(handle: *mut c_void) -> OutlineQuiet {
+        OutlineQuiet {
+            outline: outline_view(handle),
+        }
+    }
+
+    pub fn set(&self, quiet: bool) {
+        if is_kind_of(self.outline, c"NSOutlineView") {
+            // SAFETY: `setAccessibilityElement:` takes a BOOL, on any NSView.
+            unsafe { send1::<bool, ()>(self.outline, c"setAccessibilityElement:", !quiet) };
+        }
+    }
+}
+
+impl Drop for OutlineQuiet {
+    fn drop(&mut self) {
+        self.set(false);
+    }
+}
+
+/// Has VoiceOver say `text` if the outline has the keys, as it would say a row it reads itself.
+pub fn outline_say(handle: *mut c_void, text: &str) {
+    let text = ns_string(text);
+    if text.is_null() || !super::focus_within(handle) {
+        return;
+    }
+    // SAFETY: the window of a live view and a string, on the UI thread.
+    unsafe { super::announce(send(handle, c"window"), text) };
+}
+
+/// Its address is the key under which an outline keeps what a press on it calls.
+static PRESSED: u8 = 0;
+
+/// What a press on `outline` calls; `None` for an outline that takes none.
+fn pressed_of(outline: Id) -> Option<fn()> {
+    // SAFETY: the object under `PRESSED`, when there is one, is the NSValue `outline_on_press`
+    // made of a `fn()`.
+    unsafe {
+        let value = objc_getAssociatedObject(outline, (&raw const PRESSED).cast());
+        (!value.is_null()).then(|| {
+            std::mem::transmute::<*mut c_void, fn()>(send::<*mut c_void>(value, c"pointerValue"))
+        })
+    }
+}
+
+/// Gives the outline the press action and calls `pressed` when it is asked for: when VoiceOver's
+/// cursor is on the outline as a whole, VO-Space presses it. Without the action VoiceOver clicks
+/// the middle of the outline instead, where there is often no row, which unselects everything.
+/// Called from inside the press.
+pub fn outline_on_press(handle: *mut c_void, pressed: fn()) {
+    extern "C" fn press(outline: Id, _: super::Sel) -> bool {
+        let pressed = pressed_of(outline);
+        if let Some(pressed) = pressed {
+            pressed();
+        }
+        pressed.is_some()
+    }
+    /// The other outlines of the same class do not offer the action.
+    extern "C" fn allowed(outline: Id, name: super::Sel, asked: super::Sel) -> bool {
+        if asked == super::selector(c"accessibilityPerformPress") {
+            return pressed_of(outline).is_some();
+        }
+        // SAFETY: the method of the class above wxWidgets', called with its signature.
+        unsafe {
+            let inherited: extern "C" fn(Id, super::Sel, super::Sel) -> bool =
+                std::mem::transmute(inherited_method(super::class(c"wxCocoaOutlineView"), name));
+            inherited(outline, name, asked)
+        }
+    }
+    let outline = outline_view(handle);
+    if !is_wx_outline(outline) {
+        return;
+    }
+    const RETAIN_NONATOMIC: usize = 1;
+    // SAFETY: the Objective-C runtime's documented functions, on the UI thread: two methods added
+    // once to wxWidgets' class (a second time changes nothing), with the signatures of
+    // NSAccessibility's, and an NSValue kept by the outline for as long as it lives.
+    unsafe {
+        let class = super::class(c"wxCocoaOutlineView");
+        let press = press as *const c_void;
+        add_method(class, c"accessibilityPerformPress", press, c"B@:");
+        let allowed = allowed as *const c_void;
+        add_method(class, c"isAccessibilitySelectorAllowed:", allowed, c"B@::");
+        let value: Id = send1(
+            super::class(c"NSValue"),
+            c"valueWithPointer:",
+            pressed as *mut c_void,
+        );
+        objc_setAssociatedObject(
+            outline,
+            (&raw const PRESSED).cast(),
+            value,
+            RETAIN_NONATOMIC,
+        );
+    }
 }
 
 /// Names the outline for VoiceOver: the label beside it in the window is not tied to it.
@@ -188,4 +404,20 @@ unsafe fn send2<A, B, R>(receiver: Id, name: &std::ffi::CStr, a: A, b: B) -> R {
     let function: unsafe extern "C" fn(Id, super::Sel, A, B) -> R =
         unsafe { std::mem::transmute(super::objc_msgSend as unsafe extern "C" fn()) };
     unsafe { function(receiver, super::selector(name), a, b) }
+}
+
+/// `[receiver name:a b:b c:c]`, returning `R`, under the same contract as `send`.
+unsafe fn send3<A, B, C, R>(receiver: Id, name: &std::ffi::CStr, a: A, b: B, c: C) -> R {
+    // SAFETY: as in `send2`.
+    let function: unsafe extern "C" fn(Id, super::Sel, A, B, C) -> R =
+        unsafe { std::mem::transmute(super::objc_msgSend as unsafe extern "C" fn()) };
+    unsafe { function(receiver, super::selector(name), a, b, c) }
+}
+
+/// `[receiver name:a b:b c:c d:d]`, returning `R`, under the same contract as `send`.
+unsafe fn send4<A, B, C, D, R>(receiver: Id, name: &std::ffi::CStr, a: A, b: B, c: C, d: D) -> R {
+    // SAFETY: as in `send2`.
+    let function: unsafe extern "C" fn(Id, super::Sel, A, B, C, D) -> R =
+        unsafe { std::mem::transmute(super::objc_msgSend as unsafe extern "C" fn()) };
+    unsafe { function(receiver, super::selector(name), a, b, c, d) }
 }

@@ -138,6 +138,18 @@ msgstr "Ce pilote ne s’est pas chargé : {0}"
 msgid "This device did not load: {0}"
 msgstr "Ce périphérique ne s’est pas chargé : {0}"
 
+msgid "macOS does not let Namplivi use the audio input: your guitar cannot be heard. Allow Namplivi in the privacy settings, then start the sound again."
+msgstr "macOS refuse à Namplivi l’accès à l’entrée audio : votre guitare ne peut pas être entendue. Autorisez Namplivi dans les réglages de confidentialité, puis redémarrez le son."
+
+msgid "Open settings"
+msgstr "Ouvrir les réglages"
+
+msgid "The computer's microphone and speakers are chosen together: a loud feedback is likely. Start anyway?"
+msgstr "Le micro et les haut-parleurs de l’ordinateur sont choisis ensemble : un larsen fort est probable. Démarrer quand même ?"
+
+msgid "Do not ask again for these two devices"
+msgstr "Ne plus demander pour ces deux périphériques"
+
 msgid "Configured ASIO driver absent: {0}. Choose another one in Audio configuration."
 msgstr "Pilote ASIO configuré absent : {0}. Choisissez-en un autre dans Configuration audio."
 
@@ -438,6 +450,9 @@ msgstr "{0} ou {1}"
 
 msgid "{0} opens the list."
 msgstr "{0} ouvre la liste."
+
+msgid "{0} closes this window, as Escape does."
+msgstr "{0} ferme cette fenêtre, comme Échap."
 
 msgid "The folder {0} did not open."
 msgstr "Le dossier {0} ne s'est pas ouvert."
@@ -2693,6 +2708,12 @@ msgstr "Impossible d’obtenir le chemin de l’exécutable en cours"
 
 msgid "Failed to launch update script"
 msgstr "Impossible de lancer le script de mise à jour"
+
+msgid "Namplivi uses VoiceOver to tell you its announcements, even when another application is in front."
+msgstr "Namplivi utilise VoiceOver pour vous dire ses annonces, même quand une autre application est au premier plan."
+
+msgid "Namplivi plays your guitar through its chain: it needs the audio input."
+msgstr "Namplivi fait passer votre guitare dans sa chaîne : il a besoin de l’entrée audio."
 
 msgid "&Type"
 msgstr "&Type"

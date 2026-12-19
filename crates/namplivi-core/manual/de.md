@@ -403,7 +403,9 @@ An anderen Stellen dieses Handbuchs sind die Tasten die von Windows. Auf dem Mac
 
 Ein anderes Ausgangsgerät als das Eingangsgerät fügt Latenz hinzu; Namplivi hält beide im Gleichschritt. Ein einziges Interface für Eingang und Ausgang gibt die kürzeste Latenz.
 
-Wenn Namplivi zum ersten Mal ein Eingangsgerät öffnet, fragt macOS nach dem Zugriff auf das Mikrofon. Erlauben Sie ihn: ohne diesen Zugriff kommt der Ton der Gitarre nicht an.
+Wenn Namplivi zum ersten Mal ein Eingangsgerät öffnet, fragt macOS nach dem Zugriff auf das Mikrofon. Erlauben Sie ihn: ohne diesen Zugriff kommt der Ton der Gitarre nicht an. Wenn Sie ihn verweigert haben, startet der Ton nicht: Namplivi nennt den Grund, und „Einstellungen öffnen“ öffnet die Datenschutzseite der Systemeinstellungen. Erlauben Sie Namplivi dort den Zugriff; macOS bietet dann möglicherweise an, Namplivi zu beenden, was nicht nötig ist. Starten Sie danach den Ton erneut.
+
+Wenn der Eingang das Mikrofon des Mac und der Ausgang seine eigenen Lautsprecher sind, fragt Namplivi vor dem Start des Tons nach, denn eine laute Rückkopplung ist wahrscheinlich. Mit einem Kopfhörer an der Buchse des Mac oder einem Audio-Interface fragt es nichts.
 
 ### Die Funktionstasten
 

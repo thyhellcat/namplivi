@@ -134,7 +134,7 @@ impl MainWindow {
     /// extension is proposed, never written over unasked. Whether it was saved.
     pub(super) fn save_project(&self, choose: bool) -> bool {
         // Text typed in a setting is part of the chain to save; a refused one keeps the focus.
-        if self.page().pane.has_focus() && !self.accept_draft() {
+        if !self.accept_typed() {
             return false;
         }
         let known = self.document.borrow().path().map(Path::to_path_buf);

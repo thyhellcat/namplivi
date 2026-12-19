@@ -71,6 +71,34 @@ pub fn open_list_sentence(platform: Platform) -> Option<String> {
     open_list(platform).map(|keys| fill(&t("{0} opens the list."), &[&keys]))
 }
 
+/// The chord that closes a modeless window in front, beside Escape: Command-W on a Mac, as in its
+/// other applications. `None` on Windows.
+pub fn close_window(platform: Platform) -> Option<Chord> {
+    match platform {
+        Platform::Windows => None,
+        Platform::Mac => Some(Chord::parse("Ctrl+W").expect("a chord")),
+    }
+}
+
+/// Whether `chord`, the one pressed in a modeless window if it is a chord, is [`close_window`].
+pub fn closes_window(chord: Option<Chord>, platform: Platform) -> bool {
+    chord.is_some() && chord == close_window(platform)
+}
+
+/// `help`, a modeless window's, with the sentence that names [`close_window`], on a Mac only.
+pub fn with_close_window(help: String, platform: Platform) -> String {
+    match close_window(platform) {
+        Some(chord) => {
+            let sentence = fill(
+                &t("{0} closes this window, as Escape does."),
+                &[&chord.written(platform)],
+            );
+            format!("{help} {sentence}")
+        }
+        None => help,
+    }
+}
+
 /// The key that reaches the menu bar, as a text names it: Alt on Windows. `None` on a Mac, where
 /// the screen reader has its own.
 pub fn menu_bar(platform: Platform) -> Option<String> {
@@ -126,5 +154,17 @@ mod tests {
             vec![chord("F4"), chord("Alt+Down"), chord("Alt+Up")]
         );
         assert_eq!(list_openers(Platform::Mac), Vec::<Chord>::new());
+    }
+
+    #[test]
+    fn a_modeless_window_names_command_w_on_a_mac_and_nothing_on_windows() {
+        with_locale("en", || {
+            let help = |platform| with_close_window("F1 explains.".to_string(), platform);
+            assert_eq!(
+                help(Platform::Mac),
+                "F1 explains. Command-W closes this window, as Escape does."
+            );
+            assert_eq!(help(Platform::Windows), "F1 explains.");
+        });
     }
 }

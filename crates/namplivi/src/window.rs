@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use namplivi_core::about;
 use namplivi_core::announcements::{
-    Announcement, AnnouncementPolicy, CheckToggle, Event, EventKey, Front, Priority, QuietKey,
-    SpeechGate, Verbosity, check_state_said, due,
+    Announcement, AnnouncementPolicy, CheckToggle, DropReason, Event, EventKey, Front, Priority,
+    QuietKey, SpeechGate, Utterance, Verbosity, check_state_said, due,
 };
 use namplivi_core::audio::{
     AudioConfiguration, ChordEffect, Outcome, Registration, Request, Say, State, Transport, Work,
@@ -53,6 +53,7 @@ use namplivi_core::text::{
     LanguageInfo, command_help, command_label, fill, language_name, languages, menu_title, plain,
     submenu_title,
 };
+use namplivi_core::voiceover::Unsaid;
 use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
 
@@ -75,6 +76,7 @@ use crate::platform::{self, KeyFate};
 use crate::speech::{FAKE_VOICE, Speech, Voice};
 
 mod compact_settings;
+mod focus_return;
 mod folders;
 mod help;
 mod language;
@@ -85,11 +87,15 @@ mod preview;
 mod projects;
 mod remote_commands;
 mod sound;
+mod start;
+#[cfg(target_os = "macos")]
+mod tab_strip;
 mod tabs;
 pub mod tone3000;
 mod tuner;
 mod updates;
 
+use focus_return::Origin;
 pub(crate) use help::TextHelp;
 use preview::BrowsedBlock;
 use tabs::TabbedSession;
@@ -145,6 +151,8 @@ pub struct MainWindow {
     /// the greying, still inside the loop.
     menus_open: Cell<u32>,
     modal_depth: Cell<u32>,
+    /// A start of the sound waits for the user's answer to macOS about the audio input.
+    start_awaits_access: Cell<bool>,
     /// While a file browser's command runs, from its opening to its file applied: the browser's
     /// tab stays in front, as the file chosen goes to the block of that tab.
     browsing: Cell<u32>,
@@ -237,10 +245,16 @@ struct Page {
 trait SettingsView {
     /// Whether one of its settings has the focus.
     fn setting_has_focus(&self) -> bool;
+    /// Whether text typed in the setting that has the focus waits to be accepted.
+    fn has_typed(&self) -> bool;
+    /// Accepts that text, if any: `false` when it is refused, which is said. `commit` takes a typed
+    /// text for a setting, and gives whether it was accepted, where the view does not itself.
+    fn accept_typed(&self, commit: &dyn Fn(ParameterAddress, &str) -> bool) -> bool;
     /// The setting that has the focus.
     fn focused_setting(&self) -> Option<ParameterAddress>;
-    /// Gives the focus to the setting of `address`.
-    fn focus_setting(&self, address: ParameterAddress);
+    /// Gives the focus to the setting of `address`: `false` when the view does not show it, or
+    /// shows it greyed.
+    fn focus_setting(&self, address: ParameterAddress) -> bool;
     /// Gives the focus to the setting last used on the selection: `false` when it has none.
     fn focus_settings(&self) -> bool;
     /// The window is no longer the active one.
@@ -255,14 +269,23 @@ impl SettingsView for ParameterPane {
         self.has_focus()
     }
 
+    fn has_typed(&self) -> bool {
+        ParameterPane::has_typed(self)
+    }
+
+    fn accept_typed(&self, commit: &dyn Fn(ParameterAddress, &str) -> bool) -> bool {
+        self.typed()
+            .is_none_or(|(address, text)| commit(address, &text))
+    }
+
     /// The hidden pane may still hold the row it had before a switch: only while it has the
     /// focus.
     fn focused_setting(&self) -> Option<ParameterAddress> {
         self.focused_address().filter(|_| self.has_focus())
     }
 
-    fn focus_setting(&self, address: ParameterAddress) {
-        self.focus_row(address);
+    fn focus_setting(&self, address: ParameterAddress) -> bool {
+        self.focus_row(address)
     }
 
     fn focus_settings(&self) -> bool {
@@ -283,12 +306,20 @@ impl SettingsView for CompactRow {
         self.has_focus()
     }
 
+    fn has_typed(&self) -> bool {
+        CompactRow::has_typed(self)
+    }
+
+    fn accept_typed(&self, _commit: &dyn Fn(ParameterAddress, &str) -> bool) -> bool {
+        CompactRow::accept_typed(self)
+    }
+
     fn focused_setting(&self) -> Option<ParameterAddress> {
         self.focused_address()
     }
 
-    fn focus_setting(&self, address: ParameterAddress) {
-        CompactRow::focus_setting(self, address);
+    fn focus_setting(&self, address: ParameterAddress) -> bool {
+        CompactRow::focus_setting(self, address)
     }
 
     fn focus_settings(&self) -> bool {
@@ -434,15 +465,6 @@ struct MeterView {
     last_poll: u64,
 }
 
-/// A control of the main window the focus can come back to.
-#[derive(Clone, Copy, Debug)]
-enum Origin {
-    Chain,
-    /// A remote tab's input mode.
-    InputMode,
-    HelpButton,
-}
-
 pub struct Startup {
     pub language: String,
     pub settings: Settings,
@@ -498,6 +520,8 @@ impl MainWindow {
             namplivi_core::clipping::announced(&startup.settings),
         ));
 
+        #[cfg(target_os = "macos")]
+        platform::keep_the_focus_in_read_only_texts();
         let panel = Panel::builder(&frame).build();
         // Otherwise the panel is exposed with its internal name, "panel".
         panel.set_label("");
@@ -505,6 +529,7 @@ impl MainWindow {
         let notebook = Notebook::builder(&panel).build();
         // Its name when it has the focus; each tab is named after its own content.
         notebook.set_label(&tabs_label_text());
+        platform::name_by_its_label(&notebook, &tabs_label_text());
         let local_name = session.tabs().borrow().current().name().to_string();
         let page = Page::add(&notebook, &local_name, false, compact);
         notebook.change_selection(0);
@@ -598,6 +623,7 @@ impl MainWindow {
             greyed: Cell::new(false),
             menus_open: Cell::new(0),
             modal_depth: Cell::new(0),
+            start_awaits_access: Cell::new(false),
             browsing: Cell::new(0),
             held_fronts: RefCell::new(Vec::new()),
             pulse_timer: Timer::new(&frame),
@@ -757,6 +783,8 @@ impl MainWindow {
                 w.tab_chosen_on_strip(index);
             }
         });
+        #[cfg(target_os = "macos")]
+        MainWindow::bind_tab_strip(&window, &panel);
         let w = window.clone();
         window.pulse_timer.on_tick(move |_| w.pulse());
         window.pulse_timer.start(PULSE_MS, false);
@@ -830,13 +858,9 @@ impl MainWindow {
                     .map(|c| c.id);
                 if let Some(id) = command {
                     event.skip(false);
-                    let active = || w.session.borrow().selected().map(|n| !n.bypassed);
-                    let before = active();
-                    w.run(id);
-                    if id == CommandId::Bypass
-                        && let Some(now) = active().filter(|now| Some(*now) != before)
-                    {
-                        w.announce_check_state(CheckToggle::Space, now);
+                    match id {
+                        CommandId::Bypass => w.toggle_selected_box(),
+                        _ => w.run(id),
                     }
                     return;
                 }
@@ -923,6 +947,17 @@ impl MainWindow {
                 });
             }));
         });
+        // Space on the selected item, when VoiceOver presses the list as a whole: it says nothing
+        // of the box itself then.
+        page.chain.on_list_pressed(|| {
+            call_after(Box::new(|| {
+                crate::with_window(|w| {
+                    if w.session.borrow().selected().is_some() {
+                        w.toggle_selected_box();
+                    }
+                });
+            }));
+        });
         let (w, this) = (Rc::downgrade(window), page.clone());
         page.chain.on_menu_asked(move |at_pointer| {
             let Some(w) = w.upgrade() else { return };
@@ -960,6 +995,17 @@ impl MainWindow {
 
     fn now(&self) -> u64 {
         u64::try_from(self.clock.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// The bypass command on the selected item, and its box's new state said if the core decides
+    /// it is.
+    fn toggle_selected_box(&self) {
+        let active = || self.session.borrow().selected().map(|n| !n.bypassed);
+        let before = active();
+        self.run(CommandId::Bypass);
+        if let Some(now) = active().filter(|now| Some(*now) != before) {
+            self.announce_check_state(CheckToggle::Space, now);
+        }
     }
 
     fn run(&self, id: CommandId) {
@@ -1134,6 +1180,7 @@ impl MainWindow {
     /// The emergency mute's chord, or its menu item: cuts the local tab first, its own output,
     /// then every linked instance, or brings the sound back to all of them (`EmergencyMute`).
     fn emergency_key(&self) {
+        self.start_awaits_access.set(false);
         let local_cut = self.transport.borrow().is_cut();
         let press = self.emergency.borrow_mut().press(self.now(), local_cut);
         app_log::write(LogKind::Event, &format!("emergency {press:?}"));
@@ -1171,9 +1218,29 @@ impl MainWindow {
         }
     }
 
-    /// F5: under the emergency mute, it lifts it whole, the linked instances' sound back with the
-    /// local tab's.
+    /// F5: starts or stops the sound. A start the user is told of or gives up (`may_start`) leaves
+    /// everything as it was, the emergency mute of the linked instances included.
     fn audio_toggle(&self) {
+        if self.f5_opens_the_device() {
+            self.once_input_access_is_known(|w| {
+                let configuration = w.audio.borrow().clone();
+                if w.f5_opens_the_device() && w.may_start(&configuration) {
+                    w.toggle_sound();
+                }
+            });
+        } else {
+            self.toggle_sound();
+        }
+    }
+
+    /// Whether the sound is stopped, with a device to open.
+    fn f5_opens_the_device(&self) -> bool {
+        self.transport.borrow().state() == State::Stopped && self.audio.borrow().has_driver()
+    }
+
+    /// F5 once nothing stands in its way. Under the emergency mute, it lifts it whole: the linked
+    /// instances' sound comes back with the local tab's.
+    fn toggle_sound(&self) {
         self.audio_request(Request::Toggle);
         if self.emergency.borrow_mut().lift() {
             app_log::write(LogKind::Event, "emergency lifted by F5");
@@ -1362,10 +1429,9 @@ impl MainWindow {
     fn show_audio_settings(&self, devices: Devices) {
         let Ok(lister) = self.lister() else { return };
         let current = self.audio.borrow().clone();
-        let mut applied = None;
-        self.modal(|| {
-            applied = audio_dialog::show(&self.frame, &lister, &current, &devices);
-        });
+        let origin = self.origin();
+        let applied = self.modal(|| audio_dialog::show(&self.frame, &lister, &current, &devices));
+        self.restore(origin);
         let Some(applied) = applied else { return };
         app_log::write(
             LogKind::Event,
@@ -1374,10 +1440,24 @@ impl MainWindow {
                 engine::configuration_json(&applied)
             ),
         );
+        // Other devices while the sound passes, or will again by itself: they start with it.
+        let opens = !matches!(
+            self.transport.borrow().state(),
+            State::Stopped | State::Stopping
+        );
+        let others = (applied.input(), &applied.driver) != (current.input(), &current.driver);
+        let heard = !(opens && others) || self.may_start(&applied);
         // The machine's, not the project's: written at once, and no change to the chain.
         *self.audio.borrow_mut() = applied;
         self.keep_audio_configuration();
-        let outcome = self.transport.borrow_mut().configured();
+        let outcome = {
+            let mut transport = self.transport.borrow_mut();
+            if heard {
+                transport.configured()
+            } else {
+                transport.configured_unheard()
+            }
+        };
         self.follow(outcome);
     }
 
@@ -1531,17 +1611,15 @@ impl MainWindow {
     }
 
     /// Runs a command that changes the chain, then shows the result in the tree and gives the
-    /// focus back to it, unless an undo or a redo came from a setting that is still there.
+    /// focus back to it, unless an undo or a redo came from a setting that is still there. Given up
+    /// or without effect, it gives the focus back where it was.
     fn edit(&self, id: CommandId) {
         if !self.available(id) {
             return;
         }
         // Adding answers from a setting: the text typed there is accepted first, as the block
         // it belongs to leaves the pane. A refused text keeps the focus.
-        if matches!(id, CommandId::Add | CommandId::AddParallel)
-            && self.page().pane.has_focus()
-            && !self.accept_draft()
-        {
+        if matches!(id, CommandId::Add | CommandId::AddParallel) && !self.accept_typed() {
             return;
         }
         let selected_name = || self.session.borrow().selected().map(|n| n.name.clone());
@@ -1550,6 +1628,7 @@ impl MainWindow {
         // Ctrl+Z and Ctrl+Y from a setting stay on it, as long as it is still there.
         let in_setting =
             || self.page().settings().setting_has_focus() || self.page().input_mode_has_focus();
+        let origin = self.origin();
         let from_pane = in_setting() && matches!(id, CommandId::Undo | CommandId::Redo);
         let done = match id {
             CommandId::AddConvolution => self.add_convolution(None, add_in_series),
@@ -1633,7 +1712,9 @@ impl MainWindow {
                 }
             }
         }
-        if !(from_pane && in_setting()) {
+        if !done {
+            self.restore(origin);
+        } else if !(from_pane && in_setting()) {
             self.page().chain.tree.set_focus();
         }
     }
@@ -1690,7 +1771,8 @@ impl MainWindow {
 
     /// Ctrl+M: the model browser for the selected block, then the sample-rate rule, then the
     /// model set on the block and heard if the sound passes. `run` refuses it without a block
-    /// that takes a model.
+    /// that takes a model. The focus then goes to the chain, or back where it was when no model was
+    /// set.
     fn choose_model(&self) {
         self.browsing(|| self.choose_model_browsing());
     }
@@ -1700,14 +1782,16 @@ impl MainWindow {
         let Some(id) = selected else {
             return;
         };
+        let origin = self.origin();
         let (chosen, tab) = self.browse(FileKind::Model, BrowsedBlock::InChain(id));
         // Chosen while the trial still plays: the model heard is the one set, and the chain
         // loads again only where the project's differs from what was heard.
-        if let Some(Facts::Model(info)) = chosen {
-            self.admit_model(id, info);
-        }
+        let set = match chosen {
+            Some(Facts::Model(info)) => self.admit_model(id, info),
+            _ => false,
+        };
         self.end_preview(&tab);
-        self.page().chain.tree.set_focus();
+        self.focus_after_choice(set, origin);
     }
 
     /// The browser of `kind` for `target`, heard on the tab in front, its list on the block's own
@@ -1773,18 +1857,20 @@ impl MainWindow {
         gone
     }
 
-    fn admit_model(&self, id: namplivi_core::chain::NodeId, info: ModelInfo) {
+    /// The sample-rate rule on the model `info` chosen for the block `id`, then the model set on it:
+    /// whether the rule let it in.
+    fn admit_model(&self, id: namplivi_core::chain::NodeId, info: ModelInfo) -> bool {
         let mut admission = info.admit(&self.consents.borrow());
         if let Admission::NeedsConsent { chain_rate } = admission {
             if !self.agree_to_rate(&info.path, &info.sha256, chain_rate) {
-                return;
+                return false;
             }
             admission = info.admit(&self.consents.borrow());
         }
         match admission {
             Admission::Admitted(asset) => {
                 if self.block_gone(id) {
-                    return;
+                    return false;
                 }
                 let plan = engine::snapshot(&self.session.borrow().heard());
                 let file = std::path::Path::new(&asset.path)
@@ -1809,6 +1895,7 @@ impl MainWindow {
                     self.announce(Announcement::ModelChosen, &text, Priority::Ordinary);
                     self.reload_if_changed(&plan);
                 }
+                true
             }
             Admission::Refused { model_rate } => {
                 let text = refusal_text(model_rate);
@@ -1822,8 +1909,9 @@ impl MainWindow {
                         .build()
                         .show_modal()
                 });
+                false
             }
-            Admission::NeedsConsent { .. } => {}
+            Admission::NeedsConsent { .. } => false,
         }
     }
 
@@ -1866,7 +1954,7 @@ impl MainWindow {
 
     /// Ctrl+R: the impulse response browser for the selected block, then the WAV file chosen set
     /// on the block and heard if the sound passes. Cancelling leaves the block as it was; a
-    /// convolution block keeps its name.
+    /// convolution block keeps its name. The focus as for a model.
     fn choose_impulse_response(&self) {
         self.browsing(|| self.choose_impulse_response_browsing());
     }
@@ -1875,6 +1963,8 @@ impl MainWindow {
         let Some(id) = self.session.borrow().selected().map(|n| n.id) else {
             return;
         };
+        let origin = self.origin();
+        let mut set = false;
         let (chosen, tab) = self.browse(FileKind::ImpulseResponse, BrowsedBlock::InChain(id));
         // Chosen while the trial still plays: the response heard is the one set.
         if let Some(Facts::Response(asset)) = chosen {
@@ -1884,7 +1974,8 @@ impl MainWindow {
             );
             let plan = engine::snapshot(&self.session.borrow().heard());
             let text = impulse::chosen_text(&asset);
-            if !self.block_gone(id)
+            set = !self.block_gone(id);
+            if set
                 && self
                     .session
                     .borrow_mut()
@@ -1900,7 +1991,7 @@ impl MainWindow {
             }
         }
         self.end_preview(&tab);
-        self.page().chain.tree.set_focus();
+        self.focus_after_choice(set, origin);
     }
 
     /// The file and the name of a new convolution block: `name`, or the file's when `None` or
@@ -2074,7 +2165,7 @@ impl MainWindow {
     fn key_focus(&self) -> Focus {
         if self.page().settings().setting_has_focus() {
             Focus::Setting {
-                drafting: self.page().pane.drafting(),
+                typed: self.page().settings().has_typed(),
             }
         } else {
             Focus::Elsewhere
@@ -2082,11 +2173,10 @@ impl MainWindow {
     }
 
     /// Accepts the text typed in the focused setting, if any: `false` when it is refused.
-    fn accept_draft(&self) -> bool {
-        match self.page().pane.draft() {
-            Some((address, text)) => self.commit_parameter(address, &text),
-            None => true,
-        }
+    fn accept_typed(&self) -> bool {
+        self.page()
+            .settings()
+            .accept_typed(&|address, text| self.commit_parameter(address, text))
     }
 
     fn parameter_event(&self, event: PaneEvent) {
@@ -2103,7 +2193,7 @@ impl MainWindow {
                 then,
             } => {
                 let accepted =
-                    !self.page().pane.drafting() || self.commit_parameter(address, &text);
+                    !self.page().pane.has_typed() || self.commit_parameter(address, &text);
                 if accepted {
                     self.page().pane.navigate(then);
                 }
@@ -2113,7 +2203,7 @@ impl MainWindow {
                 // A gesture still held is taken back; text typed is given up.
                 let plan = engine::snapshot(&self.session.borrow().heard());
                 self.session.borrow_mut().end_gesture(false);
-                self.page().pane.forget_draft();
+                self.page().pane.give_up_typed();
                 self.sync_pane();
                 self.reload_if_changed(&plan);
                 self.page().chain.tree.set_focus();
@@ -2137,7 +2227,7 @@ impl MainWindow {
     /// Up or Down, Page Up or Page Down in a field: one step, fine or coarse, within the gesture
     /// of a held key. Text typed is accepted first.
     fn step_parameter(&self, address: ParameterAddress, direction: i32, coarse: bool) {
-        if self.page().pane.drafting() && !self.accept_draft() {
+        if self.page().pane.has_typed() && !self.accept_typed() {
             return;
         }
         let next = {
@@ -2180,7 +2270,7 @@ impl MainWindow {
         match descriptor.parse(text) {
             Ok(value) => {
                 self.session.borrow_mut().end_gesture(true);
-                self.page().pane.forget_draft();
+                self.page().pane.give_up_typed();
                 self.set_parameter(address, value);
                 true
             }
@@ -2441,12 +2531,9 @@ impl MainWindow {
     /// already open brought forward, its selection kept. Closing it gives the focus back to where
     /// Ctrl+J was last pressed in the main window.
     fn go_to_journal(&self) {
-        let in_journal = self.journal_has_focus();
-        let origin = (!in_journal).then(|| self.origin());
+        let origin = self.origin();
         if let Some((window, kept)) = self.journal.borrow_mut().as_mut() {
-            if let Some(origin) = origin {
-                *kept = origin;
-            }
+            *kept = origin;
             window.bring_forward();
             return;
         }
@@ -2465,7 +2552,7 @@ impl MainWindow {
             }
             event.skip(true);
         });
-        *self.journal.borrow_mut() = Some((window.clone(), origin.unwrap_or(Origin::Chain)));
+        *self.journal.borrow_mut() = Some((window.clone(), origin));
         window.show(self.policy.borrow().journal());
     }
 
@@ -2493,10 +2580,6 @@ impl MainWindow {
             .borrow()
             .as_ref()
             .map(|(window, _)| window.clone())
-    }
-
-    fn journal_has_focus(&self) -> bool {
-        self.journal_active.get() && self.journal.borrow().is_some()
     }
 
     /// Lists in the Journal what the log took since the last call: the errors, and the technical
@@ -2662,6 +2745,7 @@ impl MainWindow {
     /// Help > About: a read-only text the reading keys work in, closed by Escape.
     fn show_about(&self) {
         let body = about::about_text(platform::current());
+        let origin = self.origin();
         self.modal(|| {
             show_text(
                 &self.frame,
@@ -2672,23 +2756,19 @@ impl MainWindow {
                 TextHelp::Opens,
             )
         });
+        self.restore(origin);
     }
 
     /// Ctrl+Shift+P: the palette, then what was chosen in it, from where the user was. The focus
     /// goes back there first; a block or a setting chosen takes it on.
     fn show_palette(&self) {
         let origin = self.origin();
-        let setting = self.page().pane.focused_address();
         let chosen = self.modal(|| {
             palette_dialog::show(&self.frame, |query| {
                 crate::with_window(|w| w.palette_search(query)).unwrap_or_default()
             })
         });
-        let back = || match setting {
-            Some(address) => self.page().pane.focus_row(address),
-            None => self.restore(origin),
-        };
-        back();
+        self.restore(origin);
         let Some(entry) = chosen else {
             return;
         };
@@ -2706,7 +2786,7 @@ impl MainWindow {
                         TextHelp::Opens,
                     )
                 });
-                back();
+                self.restore(origin);
             }
             Target::Block(id) => {
                 if !self.block_gone(id) && self.session.borrow_mut().select(Some(id)) {
@@ -2715,9 +2795,15 @@ impl MainWindow {
                 }
             }
             Target::Parameter(id) => {
+                // Text typed in the setting left is accepted first, as Tab does; refused, it keeps
+                // the focus.
+                if !self.accept_typed() {
+                    return;
+                }
                 let node = self.session.borrow().selection();
                 if let Some(node) = node {
-                    self.page().pane.focus_row(ParameterAddress { node, id });
+                    let address = ParameterAddress { node, id };
+                    self.page().settings().focus_setting(address);
                 }
             }
         }
@@ -2888,6 +2974,13 @@ impl MainWindow {
         let Some(message) = message else {
             return;
         };
+        if message.is_of_the_emergency_mute() {
+            // What is still to be said from behind is of the state before.
+            platform::withdraw_what_is_behind();
+            if self.front() == Front::OtherApplication && self.say_from_behind(&message) {
+                return;
+            }
+        }
         // The voice that said it, or why none did.
         let said = match self.voice.borrow_mut().as_mut() {
             Some(voice) => {
@@ -2898,20 +2991,45 @@ impl MainWindow {
             }
             None => Err("no speech channel".into()),
         };
-        match said {
+        self.conclude(&message, said.map_err(Unsaid::Failed));
+    }
+
+    /// Hands `message` to the voices heard from behind another application, which tell later how it
+    /// went; `false` when the usual voice is heard from there.
+    fn say_from_behind(&self, message: &Utterance) -> bool {
+        let handed = message.clone();
+        let tell = move |said| {
+            crate::with_window(|window| window.conclude(&handed, said));
+        };
+        self.voice.borrow().as_ref().is_some_and(|voice| {
+            voice.say_behind_another_application(&message.text, &self.language.borrow(), tell)
+        })
+    }
+
+    /// Writes to the log which voice said `message`, or why none did, as far as is known, and then
+    /// to the Journal too, unless a newer one took its place.
+    fn conclude(&self, message: &Utterance, said: Result<String, Unsaid>) {
+        let (reason, error) = match said {
             Ok(voice) => {
-                self.policy.borrow_mut().delivered(&message, &voice);
+                self.policy.borrow_mut().delivered(message, &voice);
                 self.write_traces();
+                return;
             }
-            Err(error) => {
-                self.policy.borrow_mut().unspoken(&message);
-                self.write_traces();
-                app_log::write(LogKind::Error, &format!("speech: {error}"));
-                self.journal(&fill(
-                    &t("Announcement not delivered: {0}"),
-                    &[&message.text],
-                ));
+            Err(Unsaid::Superseded) => (DropReason::Replaced, None),
+            Err(Unsaid::Unanswered) => {
+                let error = "VoiceOver did not answer, and may have said it";
+                (DropReason::Unanswered, Some(error.to_string()))
             }
+            Err(Unsaid::Failed(error)) => (DropReason::Unspoken, Some(error)),
+        };
+        self.policy.borrow_mut().unspoken(message, reason);
+        self.write_traces();
+        if let Some(error) = error {
+            app_log::write(LogKind::Error, &format!("speech: {error}"));
+            self.journal(&fill(
+                &t("Announcement not delivered: {0}"),
+                &[&message.text],
+            ));
         }
     }
 }

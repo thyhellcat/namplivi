@@ -403,7 +403,9 @@ Ailleurs dans ce manuel, les touches sont celles de Windows. Sur Mac, Commande r
 
 Un périphérique de sortie autre que celui d'entrée ajoute de la latence ; Namplivi garde les deux en phase. Une seule interface pour l'entrée et la sortie donne la latence la plus courte.
 
-La première fois que Namplivi ouvre un périphérique d'entrée, macOS demande l'accès au micro. Acceptez : sans cet accès, le son de la guitare n'arrive pas.
+La première fois que Namplivi ouvre un périphérique d'entrée, macOS demande l'accès au micro. Acceptez : sans cet accès, le son de la guitare n'arrive pas. Si vous l'avez refusé, le son ne démarre pas : Namplivi dit pourquoi, et « Ouvrir les réglages » ouvre la page de confidentialité de Réglages Système. Autorisez-y Namplivi ; macOS peut alors proposer de quitter Namplivi, ce qui n'est pas nécessaire. Redémarrez ensuite le son.
+
+Si l'entrée est le micro du Mac et la sortie ses propres haut-parleurs, Namplivi demande confirmation avant de démarrer le son, car un larsen fort est probable. Avec un casque sur la prise du Mac, ou une interface audio, il ne demande rien.
 
 ### Les touches de fonction
 

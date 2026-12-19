@@ -14,9 +14,7 @@ impl MainWindow {
     /// accepted first, and a value refused leaves the view as it is.
     pub(super) fn switch_compact_settings(&self) {
         let page = self.page();
-        let accepted =
-            (!page.pane.drafting() || self.accept_draft()) && page.compact.accept_typing();
-        if !accepted {
+        if !self.accept_typed() {
             // The menu's check item ticked itself: it shows the view still in force.
             self.check_settings();
             return;
@@ -33,12 +31,14 @@ impl MainWindow {
             panel.layout();
         }
         match setting {
-            Some(address) => page.settings().focus_setting(address),
+            Some(address) => {
+                page.settings().focus_setting(address);
+            }
             None if in_settings => page.chain.tree.set_focus(),
             None => {}
         }
         // Once the focus is in the other view: the field greyed under it would be read again.
-        page.compact.close_typing(false);
+        page.compact.close_field(false);
         self.check_settings();
         compact_settings::set_enabled(&mut self.settings.borrow_mut(), on);
         if let Err(error) = self.save_settings() {
@@ -50,6 +50,13 @@ impl MainWindow {
             &compact_settings::answer(on),
             Priority::Ordinary,
         );
+    }
+
+    /// The screen reader's own gesture on a setting of the compact row.
+    pub(crate) fn compact_gesture(&self, node: accesskit::NodeId, gesture: accesskit::Action) {
+        if self.compact.get() {
+            self.page().compact.gesture(node, gesture);
+        }
     }
 
     /// A change from the compact row; gives the element as the change left it. Normalized is

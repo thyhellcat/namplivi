@@ -8,6 +8,7 @@
 use std::time::Duration;
 
 pub mod devices;
+pub mod start;
 
 use crate::announcements::{Announcement, Priority};
 use crate::chord::Chord;
@@ -163,6 +164,11 @@ impl AudioConfiguration {
             self.requested_frames = ENGINE_PERIODS.contains(&frames).then_some(frames);
         }
         *self != before
+    }
+
+    /// The device the guitar comes in on.
+    pub fn input(&self) -> &str {
+        self.input_device.as_deref().unwrap_or(&self.driver)
     }
 
     /// Whether F5 has a driver to open.
@@ -898,6 +904,17 @@ impl Transport {
         outcome.say = Some(Say::Configured);
         outcome
     }
+
+    /// A new configuration was applied, and the user does not want the sound with it: an open
+    /// device, or a wait for one, ends as an ordinary stop.
+    pub fn configured_unheard(&mut self) -> Outcome {
+        if matches!(self.state, State::Stopped | State::Stopping) {
+            return say(Say::Configured);
+        }
+        let mut outcome = self.work(State::Stopping, Work::Stop);
+        outcome.say = Some(Say::Configured);
+        outcome
+    }
 }
 
 fn say(say: Say) -> Outcome {
@@ -1104,6 +1121,32 @@ mod tests {
             transport.retry(10_004 + RETRY_MS + 1, false).work,
             Some(Work::Reopen { let_in: true })
         );
+    }
+
+    #[test]
+    fn a_configuration_the_user_will_not_hear_stops_the_sound_whatever_it_was_doing() {
+        let stopped = |transport: &mut Transport| {
+            let outcome = transport.configured_unheard();
+            assert_eq!(outcome.work, Some(Work::Stop));
+            assert_eq!(outcome.say, Some(Say::Configured));
+            assert_eq!(transport.stopped(outcome.generation), Some(Say::Stopped));
+        };
+        let mut transport = Transport::default();
+        started(&mut transport);
+        stopped(&mut transport);
+        // Muted, where F5 would otherwise let the sound in with no question.
+        started(&mut transport);
+        transport.request(Request::Mute, true);
+        stopped(&mut transport);
+        // The device lost no longer comes back by itself, even under the emergency mute.
+        started(&mut transport);
+        transport.device_lost("gone");
+        transport.request(Request::Mute, true);
+        stopped(&mut transport);
+        assert_eq!(transport.retry(1_000_000, true), Outcome::default());
+        // Stopped already: nothing more to stop.
+        let outcome = transport.configured_unheard();
+        assert_eq!((outcome.work, outcome.say), (None, Some(Say::Configured)));
     }
 
     #[test]

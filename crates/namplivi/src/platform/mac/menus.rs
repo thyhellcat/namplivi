@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 
+use super::{Id, application, cf_string, ns_string, send, send1};
 use crate::platform::MenuSeen;
 
 type Seen = Box<dyn FnMut(MenuSeen)>;
@@ -195,6 +196,43 @@ unsafe extern "C" fn tracking_tick(_timer: *mut c_void, info: *mut c_void) {
     // SAFETY: `info` is the `fn()` given to `answer_system_chords_in_menus`.
     let run: fn() = unsafe { std::mem::transmute::<*mut c_void, fn()>(info) };
     run();
+}
+
+/// Gives each item of the application menu and of the Window menu, and the Window menu itself, the
+/// second of the `titles` whose first it shows. wxWidgets gives no way to reach these items. What
+/// macOS adds to the two menus itself, in its own language, stays.
+pub fn retitle_system_menus(titles: &[(String, String)]) {
+    let retitle = |shown: Id| {
+        // SAFETY: an NSMenuItem or an NSMenu: both hold an NSString, `title`, which `setTitle:`
+        // copies. An NSString is a CFString.
+        unsafe {
+            let title = cf_string(send::<Id>(shown, c"title"));
+            let new = titles
+                .iter()
+                .find(|(former, _)| Some(former) == title.as_ref());
+            if let Some((_, new)) = new {
+                send1::<Id, ()>(shown, c"setTitle:", ns_string(new));
+            }
+        }
+    };
+    // SAFETY: AppKit's documented methods, on the interface thread; a null receiver answers null or
+    // zero, and an index is one of the menu's.
+    unsafe {
+        let bar: Id = send(application(), c"mainMenu");
+        if bar.is_null() || send::<isize>(bar, c"numberOfItems") == 0 {
+            return;
+        }
+        let of_the_application: Id = send(send1::<isize, Id>(bar, c"itemAtIndex:", 0), c"submenu");
+        let windows: Id = send(application(), c"windowsMenu");
+        for menu in [of_the_application, windows] {
+            for at in 0..send::<isize>(menu, c"numberOfItems") {
+                retitle(send1(menu, c"itemAtIndex:", at));
+            }
+        }
+        if !windows.is_null() {
+            retitle(windows);
+        }
+    }
 }
 
 /// No way to put the keys on an item of an open menu is known here: Down arrows posted to the

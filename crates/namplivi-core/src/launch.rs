@@ -85,6 +85,13 @@ pub const QUIT_A_DIALOG_IS_OPEN: i32 = 2;
 /// `--quit`: the running copy asked about its unsaved changes, and its user kept it open.
 pub const QUIT_KEPT: i32 = 3;
 
+/// The `Resources` folder `--bundle-texts <folder>` names: the run writes there the texts macOS shows
+/// for Namplivi, in each language, and ends. The script that assembles the Mac's bundle runs it.
+/// Absent from the menus and the help.
+pub fn command_line_bundle_texts<S: AsRef<str>>(args: &[S]) -> Option<&str> {
+    option_value(args, "--bundle-texts")
+}
+
 /// The exit code of a run refused because the processor lacks AVX2 (`lacks_avx2`): apart from
 /// every `QUIT_` code, so that whoever started the run can tell this refusal.
 pub const REFUSED_WITHOUT_AVX2: i32 = 4;
@@ -142,6 +149,13 @@ pub fn command_line_channel<S: AsRef<str>>(args: &[S]) -> Option<&str> {
 /// the help.
 pub fn command_line_fake_browser<S: AsRef<str>>(args: &[S]) -> bool {
     args.iter().any(|a| a.as_ref() == "--fake-browser")
+}
+
+/// Whether `--built-in-microphone` is in `args`: on macOS, the input device chosen is then taken for
+/// the computer's own microphone, whatever it is. A test run in a machine that has none does it
+/// this way. Absent from the menus and the help.
+pub fn command_line_built_in_microphone<S: AsRef<str>>(args: &[S]) -> bool {
+    args.iter().any(|a| a.as_ref() == "--built-in-microphone")
 }
 
 /// Whether `--no-system-shortcut` is in `args`: the emergency mute is then not registered with

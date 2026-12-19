@@ -112,7 +112,6 @@ impl MainWindow {
     /// Ctrl+Shift+T: the TONE3000 dialog. The focus comes back where it was.
     pub(super) fn browse_tone3000(&self) {
         let origin = self.origin();
-        let setting = self.page().pane.focused_address();
         let setup = self.tone3000.clone();
         let kept = setup.kept();
         let choices = Choices {
@@ -142,10 +141,7 @@ impl MainWindow {
                 },
             );
         });
-        match setting {
-            Some(address) => self.page().pane.focus_row(address),
-            None => self.restore(origin),
-        }
+        self.restore(origin);
     }
 
     /// What the dialog's sign-ins and checks came to. Said at once, even while the browser has

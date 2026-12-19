@@ -9,7 +9,13 @@ use crate::relabel::{Relabel, relabel_control};
 
 impl MainWindow {
     pub(super) fn choose_language(&self, code: &str) {
+        let former = system_menu_titles(&self.registry);
         text::switch(code);
+        let titles: Vec<_> = former
+            .into_iter()
+            .zip(system_menu_titles(&self.registry))
+            .collect();
+        crate::platform::retitle_system_menus(&titles);
         *self.language.borrow_mut() = code.to_string();
         app_log::write(LogKind::Event, &format!("language {code}"));
         self.relabel();
@@ -32,6 +38,7 @@ impl MainWindow {
             relabel_menu_bar(&bar, &self.registry);
         }
         relabel_control(&self.notebook, &tabs_label_text());
+        platform::name_by_its_label(&self.notebook, &tabs_label_text());
         relabel_control(&self.help_button, &command_label(CommandId::Help));
         for part in self.translated_parts() {
             part.relabel();
@@ -56,6 +63,42 @@ impl MainWindow {
         }
         parts
     }
+}
+
+/// On a Mac, the titles of the application menu and the Window menu in the language in use, which
+/// wxWidgets writes once, when the bar is made. Those of Namplivi's own commands come from the
+/// registry, the others from wxWidgets' catalogue. None elsewhere.
+fn system_menu_titles(registry: &Registry) -> Vec<String> {
+    if registry.platform() != Platform::Mac {
+        return Vec::new();
+    }
+    let translations = Translations::get();
+    let of_wx = |context: &str, english: &str| {
+        translations
+            .as_ref()
+            .and_then(|all| all.get_string(&format!("{context}\u{4}{english}"), ""))
+            .unwrap_or_else(|| english.to_string())
+    };
+    let name = wxdragon::app::get_app_instance()
+        .map_or_else(String::new, |app| app.get_app_display_name());
+    let mut titles: Vec<String> = [CommandId::About, CommandId::AudioSettings]
+        .map(|command| text::plain(&registry.menu_label(command)))
+        .into();
+    titles.extend(
+        [
+            "Services",
+            "Hide %s",
+            "Hide Others",
+            "Show All",
+            "Quit %s",
+            "Minimize",
+            "Zoom",
+            "Bring All to Front",
+        ]
+        .map(|english| of_wx("macOS menu item", english).replace("%s", &name)),
+    );
+    titles.push(of_wx("macOS menu name", "Window"));
+    titles
 }
 
 /// The menu bar's titles, items and helps, as [`menu_bar`] wrote them, in the language in use. The

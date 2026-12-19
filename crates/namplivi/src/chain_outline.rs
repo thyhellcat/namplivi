@@ -3,9 +3,10 @@
 //! is active. Blocks sit at the first level, lanes under their section, blocks under their lane:
 //! VoiceOver reads each row's level, expanded state and check box from AppKit itself.
 //!
-//! The outline reloads a parent's whole subtree when one of its children comes or goes, and the
-//! whole outline for a change at the first level: the selection and the open branches are put
-//! back after each change.
+//! The outline is told of each row that comes, goes or moves, and of nothing else: wxWidgets' own
+//! notice would reload the parent's whole subtree, or the whole outline for a change at the first
+//! level. The open branches are then opened again, which VoiceOver says, and it misses the row
+//! that takes the focus.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -13,6 +14,7 @@ use std::rc::Rc;
 
 use namplivi_core::chain::{Chain, Node, NodeId, NodeKind};
 use namplivi_core::chord::{Chord, Key};
+use namplivi_core::text::{fill, t};
 use wxdragon::event::MenuEvents;
 use wxdragon::prelude::*;
 use wxdragon::widgets::dataview::{
@@ -20,7 +22,7 @@ use wxdragon::widgets::dataview::{
 };
 
 use crate::check_outline::check_outline;
-use crate::platform;
+use crate::platform::{self, OutlineQuiet, RowEdit};
 
 /// What wxWidgets names a node's item by. wxWidgets keeps the pointer after the node leaves the
 /// chain and may still read it, so a handle is never freed: the handle of a node gone is given to
@@ -245,6 +247,12 @@ impl ChainTree {
         *self.shown.pressed.borrow_mut() = Some(Box::new(pressed));
     }
 
+    /// Calls `pressed` when VoiceOver presses the list as a whole, its cursor on the list and not
+    /// on a row. Called from inside the press.
+    pub fn on_list_pressed(&self, pressed: fn()) {
+        platform::outline_on_press(self.tree.get_handle(), pressed);
+    }
+
     /// Whether the tree is being brought up to date: its own events are not the user's then.
     pub fn syncing(&self) -> bool {
         self.syncing.get()
@@ -288,6 +296,13 @@ impl ChainTree {
     /// Brings the outline to `chain`, with `selection` selected.
     pub fn sync(&self, chain: &Chain, selection: Option<NodeId>) {
         self.syncing.set(true);
+        // VoiceOver may or may not read again the same row selected at another place, measured: it
+        // hears nothing of the move, then is told of it.
+        let moved = selection.filter(|id| {
+            let place = |chain: &Chain| chain.locate(*id).map(|l| (l.parent, l.index));
+            self.selected() == Some(*id) && place(&self.shown.chain.borrow()) != place(chain)
+        });
+        let handle = self.tree.get_handle();
         let old = std::mem::replace(&mut *self.shown.chain.borrow_mut(), chain.clone());
         let changes = changes(&old, chain);
         let pressed: Vec<NodeId> = self
@@ -304,24 +319,19 @@ impl ChainTree {
                     .item_value_changed(self.shown.handle(*id).cast_const(), 0)
             };
         }
-        for reload in &changes.reloads {
-            let parent = reload.parent.map(|p| self.shown.handle(p).cast_const());
-            let child = self.shown.handle(reload.child).cast_const();
-            // SAFETY: handles of this model, never freed. wxWidgets reloads the parent's
-            // children whichever notice it gets.
-            unsafe {
-                if reload.added {
-                    self.model.item_added(parent, child);
-                } else {
-                    self.model.item_deleted(parent, child);
-                }
-            }
-        }
+        let quiet = OutlineQuiet::new(handle);
+        quiet.set(moved.is_some());
+        self.apply(&changes.children);
+        // The rows opened here are not the user's doing: VoiceOver would say each.
+        quiet.set(true);
         let recorded = self.expanded.borrow().clone();
         for id in openings(chain, &recorded, selection) {
             self.expanded.borrow_mut().insert(id, true);
-            self.tree.expand(&self.item(id));
+            if !self.is_open(Some(id)) {
+                self.tree.expand(&self.item(id));
+            }
         }
+        quiet.set(moved.is_some());
         match selection {
             Some(id) if self.selected() != Some(id) => {
                 let item = self.item(id);
@@ -331,8 +341,48 @@ impl ChainTree {
             Some(_) => {}
             None => self.tree.unselect_all(),
         }
+        drop(quiet);
+        if let Some(id) = moved {
+            platform::outline_say(handle, &moved_text(&old, chain, id));
+        }
         self.shown.release_gone();
         self.syncing.set(false);
+    }
+
+    /// Brings the rows to the new children: one by one under a parent that shows them, by a
+    /// reload nobody sees under a closed one.
+    fn apply(&self, children: &[Children]) {
+        let (open, closed): (Vec<&Children>, Vec<&Children>) =
+            children.iter().partition(|c| self.is_open(c.parent));
+        let pointer = |c: &Children| {
+            c.parent
+                .map(|id| self.shown.handle(id).cast::<std::ffi::c_void>())
+        };
+        let removals = open
+            .iter()
+            .flat_map(|c| c.gone.iter().map(|at| (pointer(c), RowEdit::Remove(*at))));
+        let others = open
+            .iter()
+            .flat_map(|c| c.edits.iter().map(|edit| (pointer(c), *edit)));
+        // Every removal first: the row of a node that goes from a lane to another is never asked
+        // for under both.
+        let edits: Vec<_> = removals.chain(others).collect();
+        platform::outline_edit_rows(self.tree.get_handle(), &edits);
+        for c in closed {
+            let parent = c.parent.map(|p| self.shown.handle(p).cast_const());
+            let child = self.shown.handle(c.named).cast_const();
+            // SAFETY: handles of this model, never freed. wxWidgets wants a child named, and
+            // reloads the parent's children whichever it is.
+            unsafe { self.model.item_added(parent, child) };
+        }
+    }
+
+    /// Whether the rows of `parent`'s children are there, seen or scrolled away: the first level's
+    /// always are.
+    fn is_open(&self, parent: Option<NodeId>) -> bool {
+        parent.is_none_or(|id| {
+            platform::outline_is_open(self.tree.get_handle(), self.shown.handle(id).cast())
+        })
     }
 
     fn item(&self, id: NodeId) -> DataViewItem {
@@ -353,13 +403,18 @@ impl WxEvtHandler for Menus {
 
 impl MenuEvents for Menus {}
 
-/// A parent whose children the outline must read again; `None` is the outline itself. `child`
-/// is one of its new children if `added`, else one it lost: wxWidgets wants a child named.
+/// How the children of a parent change; `None` is the outline itself, whose children are the first
+/// level's nodes.
 #[derive(Debug, PartialEq, Eq)]
-struct Reload {
+struct Children {
     parent: Option<NodeId>,
-    child: NodeId,
-    added: bool,
+    /// One of its children, new if it has any, else old.
+    named: NodeId,
+    /// The places of the children that leave, from the last to the first.
+    gone: Vec<usize>,
+    /// Once those have left, the children that come or move, from the first place to the last:
+    /// each takes the place it has in the end.
+    edits: Vec<RowEdit>,
 }
 
 /// What the outline must be told when it goes from showing `old` to showing `new`.
@@ -367,13 +422,9 @@ struct Reload {
 struct Changes {
     /// Nodes whose name or state changed.
     values: Vec<NodeId>,
-    /// Parents whose children changed, none inside another: reading a parent again reads its
-    /// whole subtree.
-    reloads: Vec<Reload>,
-}
-
-fn ids(nodes: &[Node]) -> Vec<NodeId> {
-    nodes.iter().map(|n| n.id).collect()
+    /// Parents whose children changed, parents first. A node that comes to a parent comes with
+    /// everything under it.
+    children: Vec<Children>,
 }
 
 fn changes(old: &Chain, new: &Chain) -> Changes {
@@ -386,35 +437,63 @@ fn changes(old: &Chain, new: &Chain) -> Changes {
         })
         .map(|n| n.id)
         .collect();
-    let reload = |parent: Option<NodeId>, before: &[Node], after: &[Node]| {
-        let (child, added) = match (after.first(), before.first()) {
-            (Some(first), _) => (first.id, true),
-            (None, Some(first)) => (first.id, false),
-            (None, None) => return None,
-        };
-        Some(Reload {
-            parent,
-            child,
-            added,
-        })
-    };
-    let mut reloads = Vec::new();
-    if ids(old.roots()) != ids(new.roots()) {
-        reloads.extend(reload(None, old.roots(), new.roots()));
-    } else {
-        let mut reloaded: Vec<NodeId> = Vec::new();
-        for node in new.nodes() {
-            let Some(before) = old.node(node.id) else {
-                continue;
-            };
-            let inside_one = ancestors(new, node.id).any(|a| reloaded.contains(&a));
-            if ids(&before.children) != ids(&node.children) && !inside_one {
-                reloaded.push(node.id);
-                reloads.extend(reload(Some(node.id), &before.children, &node.children));
+    let mut children = Vec::new();
+    children_changes(None, old.roots(), new.roots(), &mut children);
+    Changes { values, children }
+}
+
+/// Adds to `found` how the children of `parent` go from `old` to `new`, then those of each child
+/// it keeps.
+fn children_changes(parent: Option<NodeId>, old: &[Node], new: &[Node], found: &mut Vec<Children>) {
+    let stays = |id: NodeId| new.iter().any(|n| n.id == id);
+    let gone: Vec<usize> = (0..old.len())
+        .rev()
+        .filter(|at| !stays(old[*at].id))
+        .collect();
+    let mut shown: Vec<NodeId> = old.iter().map(|n| n.id).filter(|id| stays(*id)).collect();
+    let mut edits = Vec::new();
+    for (at, node) in new.iter().enumerate() {
+        if shown.get(at) == Some(&node.id) {
+            continue;
+        }
+        match shown.iter().position(|id| *id == node.id) {
+            Some(from) => {
+                shown.remove(from);
+                edits.push(RowEdit::Move { from, to: at });
             }
+            None => edits.push(RowEdit::Insert(at)),
+        }
+        shown.insert(at, node.id);
+    }
+    if let Some(named) = new.first().or(old.first())
+        && !(gone.is_empty() && edits.is_empty())
+    {
+        found.push(Children {
+            parent,
+            named: named.id,
+            gone,
+            edits,
+        });
+    }
+    for node in new {
+        if let Some(before) = old.iter().find(|o| o.id == node.id) {
+            children_changes(Some(node.id), &before.children, &node.children, found);
         }
     }
-    Changes { values, reloads }
+}
+
+/// What is said of the node `id` moved between `old` and `new`: its name, then the lane it arrives
+/// in when it comes from elsewhere, in the words of their rows.
+fn moved_text(old: &Chain, new: &Chain, id: NodeId) -> String {
+    let parent = |chain: &Chain| chain.locate(id).and_then(|l| l.parent);
+    let name = new.node(id).map_or("", |n| &n.name);
+    let lane = parent(new)
+        .filter(|lane| parent(old) != Some(*lane))
+        .and_then(|lane| new.node(lane));
+    match lane {
+        Some(lane) => fill(&t("{0}, {1}"), &[name, &lane.name]),
+        None => name.to_string(),
+    }
 }
 
 /// The parents of `id` in `chain`, nearest first.
@@ -455,6 +534,7 @@ fn openings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use namplivi_core::text::with_locale;
 
     fn block(name: &str) -> Node {
         Node::block(name)
@@ -550,83 +630,122 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_block_added_at_the_first_level_reloads_the_whole_outline() {
-        let old = chain();
-        let new = edited(&old, |roots| roots.insert(1, block("gate")));
-        assert_eq!(
-            changes(&old, &new).reloads,
-            vec![Reload {
-                parent: None,
-                child: id(&old, "amp"),
-                added: true
-            }]
-        );
+    /// The edits of `parent`'s children, asserted to be the only ones.
+    fn only_edits(old: &Chain, new: &Chain, parent: Option<&str>) -> (Vec<usize>, Vec<RowEdit>) {
+        let mut children = changes(old, new).children;
+        assert_eq!(children.len(), 1, "{children:#?}");
+        let only = children.remove(0);
+        assert_eq!(only.parent, parent.map(|name| id(old, name)));
+        (only.gone, only.edits)
     }
 
     #[test]
-    fn a_block_added_in_a_lane_reloads_that_lane_only() {
+    fn a_block_added_is_one_row_that_comes() {
         let old = chain();
-        let new = edited(&old, |roots| {
+        let first_level = edited(&old, |roots| roots.insert(1, block("gate")));
+        assert_eq!(
+            only_edits(&old, &first_level, None),
+            (vec![], vec![RowEdit::Insert(1)])
+        );
+        let in_a_lane = edited(&old, |roots| {
             roots[1].children[0].children.push(block("fuzz"))
         });
         assert_eq!(
-            changes(&old, &new).reloads,
-            vec![Reload {
-                parent: Some(id(&old, "a")),
-                child: id(&old, "drive"),
-                added: true
-            }]
+            only_edits(&old, &in_a_lane, Some("a")),
+            (vec![], vec![RowEdit::Insert(1)])
         );
     }
 
     #[test]
-    fn a_block_moved_between_lanes_reloads_both_lanes() {
+    fn a_node_moved_among_its_siblings_is_one_row_that_moves() {
+        let old = chain();
+        let moved = edited(&old, |roots| roots.swap(1, 2));
+        assert_eq!(
+            only_edits(&old, &moved, None),
+            (vec![], vec![RowEdit::Move { from: 2, to: 1 }])
+        );
+    }
+
+    #[test]
+    fn a_block_moved_is_said_with_its_lane_only_when_it_arrives_there_from_elsewhere() {
+        let old = chain();
+        let drive = id(&old, "drive");
+        let said = |from: &Chain, to: &Chain| with_locale("en", || moved_text(from, to, drive));
+        let other_lane = edited(&old, |roots| {
+            let drive = roots[1].children[0].children.remove(0);
+            roots[1].children[1].children.push(drive);
+        });
+        assert_eq!(said(&old, &other_lane), "drive, b");
+        assert_eq!(said(&other_lane, &old), "drive, a");
+        let up = edited(&other_lane, |roots| {
+            roots[1].children[1].children.swap(0, 1)
+        });
+        assert_eq!(said(&other_lane, &up), "drive");
+        let first_level = edited(&old, |roots| {
+            let drive = roots[1].children[0].children.remove(0);
+            roots.push(drive);
+        });
+        assert_eq!(said(&old, &first_level), "drive");
+    }
+
+    #[test]
+    fn rows_that_leave_go_from_the_last_before_the_others_take_their_place() {
+        let old = chain();
+        let new = edited(&old, |roots| {
+            roots.remove(2);
+            roots.remove(0);
+            roots.insert(0, block("gate"));
+            roots.push(block("room"));
+        });
+        assert_eq!(
+            only_edits(&old, &new, None),
+            (vec![2, 0], vec![RowEdit::Insert(0), RowEdit::Insert(2)])
+        );
+    }
+
+    #[test]
+    fn a_block_moved_between_lanes_leaves_one_and_comes_to_the_other() {
         let old = chain();
         let new = edited(&old, |roots| {
             let drive = roots[1].children[0].children.remove(0);
             roots[1].children[1].children.push(drive);
         });
-        let changes = changes(&old, &new);
         // Lane a is emptied: it names the child it lost.
         assert_eq!(
-            changes.reloads,
+            changes(&old, &new).children,
             vec![
-                Reload {
+                Children {
                     parent: Some(id(&old, "a")),
-                    child: id(&old, "drive"),
-                    added: false
+                    named: id(&old, "drive"),
+                    gone: vec![0],
+                    edits: vec![],
                 },
-                Reload {
+                Children {
                     parent: Some(id(&old, "b")),
-                    child: id(&old, "delay"),
-                    added: true
+                    named: id(&old, "delay"),
+                    gone: vec![],
+                    edits: vec![RowEdit::Insert(1)],
                 },
             ]
         );
     }
 
     #[test]
-    fn a_lane_added_reloads_its_section_and_not_the_lanes_inside_it() {
+    fn a_lane_added_comes_with_its_blocks() {
         let old = chain();
         let new = edited(&old, |roots| {
-            roots[1].children[0].children.push(block("fuzz"));
             roots[1]
                 .children
                 .push(Node::lane("c", vec![block("chorus")]));
         });
         assert_eq!(
-            changes(&old, &new).reloads,
-            vec![Reload {
-                parent: Some(id(&old, "split")),
-                child: id(&old, "a"),
-                added: true
-            }]
+            only_edits(&old, &new, Some("split")),
+            (vec![], vec![RowEdit::Insert(2)])
         );
     }
 
     #[test]
-    fn a_rename_or_a_bypass_changes_a_value_and_reloads_nothing() {
+    fn a_rename_or_a_bypass_changes_a_value_and_no_row() {
         let old = chain();
         let new = edited(&old, |roots| {
             roots[0].name = "amplifier".to_string();
@@ -634,7 +753,7 @@ mod tests {
         });
         let changes = changes(&old, &new);
         assert_eq!(changes.values, vec![id(&old, "amp"), id(&old, "delay")]);
-        assert_eq!(changes.reloads, vec![]);
+        assert_eq!(changes.children, vec![]);
     }
 
     #[test]

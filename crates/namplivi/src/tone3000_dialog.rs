@@ -45,6 +45,7 @@ use wxdragon::timer::Timer;
 use crate::app_log;
 use crate::engine::Loudness;
 use crate::platform;
+use crate::read_only_field::read_only_field;
 use crate::window::answer_emergency_mute;
 use check_list::CheckList;
 
@@ -532,12 +533,7 @@ pub fn show(parent: &dyn WxWidget, start: Start, on: impl Fn(&Outcome) + 'static
         .with_label(&labels.with_code)
         .build();
     let code_caption = StaticText::builder(&panel).with_label(&labels.code).build();
-    let code = TextCtrl::builder(&panel)
-        .with_style(TextCtrlStyle::ReadOnly)
-        .build();
-    // wxWidgets leaves a single-line read-only field out of Tab's round.
-    code.enable_focus_from_keyboard();
-    crate::platform::mark_tab_stop(code.get_handle());
+    let code = read_only_field(&panel, &labels.code);
     let copy_code = Button::builder(&panel)
         .with_label(&labels.copy_code)
         .build();

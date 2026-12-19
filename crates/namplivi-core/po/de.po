@@ -139,6 +139,18 @@ msgstr "Dieser Treiber wurde nicht geladen: {0}"
 msgid "This device did not load: {0}"
 msgstr "Dieses Gerät wurde nicht geladen: {0}"
 
+msgid "macOS does not let Namplivi use the audio input: your guitar cannot be heard. Allow Namplivi in the privacy settings, then start the sound again."
+msgstr "macOS verweigert Namplivi den Zugriff auf den Audioeingang: Ihre Gitarre ist nicht zu hören. Erlauben Sie Namplivi den Zugriff in den Datenschutzeinstellungen und starten Sie dann den Ton erneut."
+
+msgid "Open settings"
+msgstr "Einstellungen öffnen"
+
+msgid "The computer's microphone and speakers are chosen together: a loud feedback is likely. Start anyway?"
+msgstr "Das Mikrofon und die Lautsprecher des Computers sind zusammen ausgewählt: eine laute Rückkopplung ist wahrscheinlich. Trotzdem starten?"
+
+msgid "Do not ask again for these two devices"
+msgstr "Für diese beiden Geräte nicht mehr fragen"
+
 msgid "Configured ASIO driver absent: {0}. Choose another one in Audio configuration."
 msgstr "Konfigurierter ASIO-Treiber fehlt: {0}. Wählen Sie in der Audiokonfiguration einen anderen aus."
 
@@ -439,6 +451,9 @@ msgstr "{0} oder {1}"
 
 msgid "{0} opens the list."
 msgstr "{0} öffnet die Liste."
+
+msgid "{0} closes this window, as Escape does."
+msgstr "{0} schließt dieses Fenster, wie Esc."
 
 msgid "The folder {0} did not open."
 msgstr "Der Ordner {0} wurde nicht geöffnet."
@@ -2694,6 +2709,12 @@ msgstr "Der Pfad der laufenden ausführbaren Datei konnte nicht ermittelt werden
 
 msgid "Failed to launch update script"
 msgstr "Das Update-Skript konnte nicht gestartet werden"
+
+msgid "Namplivi uses VoiceOver to tell you its announcements, even when another application is in front."
+msgstr "Namplivi verwendet VoiceOver, um Ihnen seine Ansagen mitzuteilen, auch wenn eine andere Anwendung im Vordergrund ist."
+
+msgid "Namplivi plays your guitar through its chain: it needs the audio input."
+msgstr "Namplivi spielt Ihre Gitarre durch seine Kette: Es braucht den Audioeingang."
 
 msgid "&Type"
 msgstr "&Typ"

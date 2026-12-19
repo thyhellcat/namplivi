@@ -11,6 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use crate::chain::{Chain, Node, NodeId, NodeKind, Processor};
+use crate::flush;
 use crate::impulse::ImpulseResponseAsset;
 use crate::model::ModelAsset;
 use crate::parameters::{self, Parameters};
@@ -282,7 +283,7 @@ pub(crate) fn write_through(
             .create_new(true)
             .open(temporary)?;
         file.write_all(bytes)?;
-        file.sync_all()?;
+        flush::to_disk(&file)?;
         drop(file);
         place(temporary)
     })();

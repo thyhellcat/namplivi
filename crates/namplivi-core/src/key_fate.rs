@@ -19,8 +19,8 @@ pub enum Place {
 /// What has the focus in the main window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focus {
-    /// A setting of the settings pane; `drafting` while text typed there waits to be accepted.
-    Setting { drafting: bool },
+    /// A setting of the settings pane; `typed` while text typed there waits to be accepted.
+    Setting { typed: bool },
     /// Anything else: the chain, the tabs, a button.
     Elsewhere,
 }
@@ -54,8 +54,9 @@ pub const EDITING_KEYS: [Key; 8] = [
 ///
 /// On Windows, the menu bar's accelerators belong to the main window, a text field keeps its
 /// editing chords from them, and a chain command's chord pressed in a setting does nothing (its
-/// menu event is ignored while the chord is held): only the keys a field moves with need sending
-/// past the accelerators, and only the chords outside the menu bar need answering here.
+/// menu event is ignored while the chord is held): only the keys a field moves with, and the undo of
+/// a typed text, need sending past the accelerators, and only the chords outside the menu bar need
+/// answering here.
 ///
 /// On a Mac, the menu bar answers its shortcuts in every window, from a text field too, and
 /// never one without a modifier: every chord of a command is answered here, and a key that
@@ -83,7 +84,8 @@ fn windows_fate(registry: &Registry, chord: Chord, place: Place) -> Fate {
     };
     if let Some(command) = registry.find_chord(chord)
         && command.menu.is_some()
-        && EDITING_KEYS.contains(&chord.key)
+        && (EDITING_KEYS.contains(&chord.key)
+            || matches!(command.id, CommandId::Undo | CommandId::Redo))
         && typing_takes(registry, command.id, focus)
     {
         return Fate::ToControl;
@@ -124,13 +126,13 @@ fn mac_fate(registry: &Registry, chord: Chord, place: Place) -> Fate {
 /// nothing from there, except Undo and Redo, which undo a parameter's step while no text waits
 /// to be accepted.
 pub fn typing_takes(registry: &Registry, id: CommandId, focus: Focus) -> bool {
-    let Focus::Setting { drafting } = focus else {
+    let Focus::Setting { typed } = focus else {
         return false;
     };
     if registry.get(id).scope == Scope::Everywhere {
         return false;
     }
-    let parameter_step = matches!(id, CommandId::Undo | CommandId::Redo) && !drafting;
+    let parameter_step = matches!(id, CommandId::Undo | CommandId::Redo) && !typed;
     !parameter_step
 }
 
@@ -171,7 +173,7 @@ mod tests {
         Chord::parse(written).unwrap()
     }
 
-    const FIELD: Place = Place::Main(Focus::Setting { drafting: false });
+    const FIELD: Place = Place::Main(Focus::Setting { typed: false });
     const CHAIN: Place = Place::Main(Focus::Elsewhere);
 
     #[test]
@@ -245,12 +247,12 @@ mod tests {
         assert!(typing_takes(
             &windows,
             CommandId::Rename,
-            Focus::Setting { drafting: false }
+            Focus::Setting { typed: false }
         ));
         assert!(!typing_takes(
             &windows,
             CommandId::AudioToggle,
-            Focus::Setting { drafting: false }
+            Focus::Setting { typed: false }
         ));
     }
 
@@ -307,9 +309,19 @@ mod tests {
             fate(&mac, chord("Ctrl+Shift+Z"), FIELD),
             Fate::Run(CommandId::Redo)
         );
-        let drafting = Place::Main(Focus::Setting { drafting: true });
-        assert_eq!(fate(&mac, chord("Ctrl+Z"), drafting), Fate::ToControl);
-        assert_eq!(fate(&mac, chord("Ctrl+Shift+Z"), drafting), Fate::ToControl);
+        let typed = Place::Main(Focus::Setting { typed: true });
+        assert_eq!(fate(&mac, chord("Ctrl+Z"), typed), Fate::ToControl);
+        assert_eq!(fate(&mac, chord("Ctrl+Shift+Z"), typed), Fate::ToControl);
+    }
+
+    #[test]
+    fn on_windows_undo_in_a_setting_is_the_fields_while_text_is_typed() {
+        let windows = Registry::standard(2, Platform::Windows);
+        let typed = Place::Main(Focus::Setting { typed: true });
+        for written in ["Ctrl+Z", "Ctrl+Y"] {
+            assert_eq!(fate(&windows, chord(written), FIELD), Fate::Pass);
+            assert_eq!(fate(&windows, chord(written), typed), Fate::ToControl);
+        }
     }
 
     #[test]

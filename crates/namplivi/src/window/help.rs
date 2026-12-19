@@ -65,16 +65,8 @@ impl MainWindow {
     fn open_help(&self, help: &str) {
         let body = self.help_with_commands(help);
         let origin = self.origin();
-        let setting = self.page().settings().focused_setting();
-        let on_tabs = self.notebook.has_focus();
         self.modal(|| show_help_text(&self.frame, &body));
-        if on_tabs {
-            self.notebook.set_focus();
-        } else if let Some(address) = setting {
-            self.page().settings().focus_setting(address);
-        } else {
-            self.restore(origin);
-        }
+        self.restore(origin);
     }
 
     fn help_with_commands(&self, help: &str) -> String {
@@ -102,7 +94,7 @@ impl MainWindow {
         if page.compact.has_focus()
             && let Some(descriptor) = page.compact.current_descriptor()
         {
-            return if page.compact.typing() {
+            return if page.compact.field_has_focus() {
                 parameters::setting_help(descriptor, self.registry.platform())
             } else {
                 parameters::compact_help(descriptor, self.registry.platform())

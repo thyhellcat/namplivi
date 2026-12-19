@@ -42,9 +42,19 @@ fn package_name<'a>(given: &'a str, tab: &'a str) -> &'a str {
 }
 
 impl MainWindow {
+    /// Where the focus is, as the tab in front keeps it until it comes back. On the strip, which is
+    /// every tab's, it is left on the chain: a tab gone through on the strip would otherwise send
+    /// the focus there whenever its chord brings it back.
+    fn origin_in_tab(&self) -> Origin {
+        match self.origin() {
+            Origin::Tabs => Origin::Chain,
+            origin => origin,
+        }
+    }
+
     /// Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+digit and Ctrl+F4.
     pub(super) fn tab_command(&self, id: CommandId) {
-        let origin = Some(self.origin());
+        let origin = Some(self.origin_in_tab());
         let result = {
             let mut tabs = self.session.tabs().borrow_mut();
             match id {
@@ -109,12 +119,15 @@ impl MainWindow {
     /// A tab chosen on the strip: the session follows, the focus stays on the strip, and nothing is
     /// said, as the strip says the tab's name.
     pub(super) fn tab_chosen_on_strip(&self, index: usize) {
-        let origin = Some(self.origin());
+        let origin = Some(self.origin_in_tab());
         let switched = self.session.tabs().borrow_mut().show(index, origin);
         if switched.is_some_and(|s| s.moved()) {
             self.show_chain();
             self.show_title();
         }
+        // On a Mac, wxWidgets has given the focus to the page it shows.
+        #[cfg(target_os = "macos")]
+        self.focus_tab_strip();
     }
 
     /// The instance of the tab in front, when it is a remote tab.
@@ -454,7 +467,7 @@ impl MainWindow {
     /// Goes to the tab of `instance`, the window brought to the front.
     fn show_instance(&self, instance: &InstanceId) {
         self.come_to_front();
-        let origin = Some(self.origin());
+        let origin = Some(self.origin_in_tab());
         let switched = {
             let mut tabs = self.session.tabs().borrow_mut();
             tabs.find_remote(instance)

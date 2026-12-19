@@ -583,7 +583,16 @@ pub struct JournalEntry {
 pub struct Utterance {
     pub text: String,
     pub priority: Priority,
+    pub key: EventKey,
     pub occurrences: usize,
+}
+
+impl Utterance {
+    /// Whether it says that the emergency mute cut the sound, or that the sound is back: a user away
+    /// from the window must hear it whatever their screen reader takes from there.
+    pub fn is_of_the_emergency_mute(&self) -> bool {
+        matches!(self.key, EventKey::AUDIO_MUTE | EventKey::AUDIO_RESTORE)
+    }
 }
 
 /// Why an announcement left the queue without being said.
@@ -600,6 +609,8 @@ pub enum DropReason {
     Withdrawn,
     /// Taken from the queue, but no voice said it: none was there, or it failed.
     Unspoken,
+    /// Given to a screen reader that did not answer: it may have said it.
+    Unanswered,
 }
 
 /// A moment of an announcement's life: its entry into the queue, its delivery to a voice, or its
@@ -648,6 +659,7 @@ impl Trace {
                     DropReason::Full => "full",
                     DropReason::Withdrawn => "withdrawn",
                     DropReason::Unspoken => "unspoken",
+                    DropReason::Unanswered => "unanswered",
                 };
                 (LogKind::Dropped, format!("[{reason}] {text}"))
             }
@@ -734,12 +746,12 @@ impl AnnouncementPolicy {
         });
     }
 
-    /// Records that `utterance`, taken from the queue, was said by no voice: none was there, or it
-    /// failed.
-    pub fn unspoken(&mut self, utterance: &Utterance) {
+    /// Records that `utterance`, taken from the queue, was not said, as far as is known, for
+    /// `reason`.
+    pub fn unspoken(&mut self, utterance: &Utterance, reason: DropReason) {
         self.traces.push(Trace::Dropped {
             text: utterance.text.clone(),
-            reason: DropReason::Unspoken,
+            reason,
         });
     }
 
@@ -960,6 +972,7 @@ impl AnnouncementPolicy {
         Some(Utterance {
             text,
             priority: ready.event.priority,
+            key: ready.event.key,
             occurrences: ready.count,
         })
     }
@@ -989,7 +1002,7 @@ impl AnnouncementPolicy {
 /// How a check box of the chain or of a TONE3000 list was toggled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckToggle {
-    /// Space, which the application handles itself.
+    /// Space, which the application handles itself, or VoiceOver's press on the chain as a whole.
     Space,
     /// A click on the box, or the screen reader's own press.
     Press,
@@ -1138,6 +1151,24 @@ mod tests {
     }
 
     #[test]
+    fn the_cut_and_the_sound_back_alone_are_of_the_emergency_mute() {
+        let mut policy = AnnouncementPolicy::default();
+        let mut taken = |announcement, now| {
+            policy.publish(
+                Event::spoken(announcement, "Said", Priority::Urgent),
+                now,
+                T0,
+            );
+            let said = policy.take(now + 500, aggregate).unwrap();
+            said.is_of_the_emergency_mute()
+        };
+        assert!(taken(Announcement::EmergencyMute, 0));
+        assert!(taken(Announcement::SoundRestored, 1000));
+        assert!(!taken(Announcement::AudioFault, 2000));
+        assert!(!taken(Announcement::TunerNote, 3000));
+    }
+
+    #[test]
     fn taking_from_what_due_decided_hands_urgent_first_then_ordinary_or_leaves_them_waiting() {
         let mut policy = AnnouncementPolicy::default();
         policy.publish(ordinary("result", "Undone."), 0, T0);
@@ -1196,6 +1227,7 @@ mod tests {
             Utterance {
                 text: "Saved again x2".into(),
                 priority: Priority::Ordinary,
+                key: EventKey("saved"),
                 occurrences: 2
             }
         );
@@ -1531,6 +1563,7 @@ mod tests {
             (DropReason::Full, "full"),
             (DropReason::Withdrawn, "withdrawn"),
             (DropReason::Unspoken, "unspoken"),
+            (DropReason::Unanswered, "unanswered"),
         ] {
             assert_eq!(
                 dropped("Annulé.", reason).log_entry(),
@@ -1540,17 +1573,19 @@ mod tests {
         let undone = Utterance {
             text: "Annulé.".into(),
             priority: Priority::Ordinary,
+            key: EventKey::RESULT,
             occurrences: 1,
         };
         let cut = Utterance {
             text: "Sortie coupée.".into(),
             priority: Priority::Urgent,
+            key: EventKey::AUDIO_MUTE,
             occurrences: 1,
         };
         let mut policy = AnnouncementPolicy::default();
         policy.delivered(&undone, "JAWS");
         policy.delivered(&cut, "fake voice");
-        policy.unspoken(&undone);
+        policy.unspoken(&undone, DropReason::Unspoken);
         let entries: Vec<_> = policy.take_traces().iter().map(Trace::log_entry).collect();
         assert_eq!(
             entries,

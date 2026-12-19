@@ -33,6 +33,11 @@ wxdragon-sys = { workspace = true, optional = true }
 # at zero), which the standard library does not offer.
 socket2 = { version = "=0.6.5", optional = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The ordinary `fsync`, which the standard library does not offer on macOS (`flush`). Already in the
+# Mac's build, for tempfile.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
+
 [dev-dependencies]
 # The catalogues' tests.
 patois-build.workspace = true

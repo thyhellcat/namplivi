@@ -14,6 +14,9 @@ use namplivi_core::tuner::{Reading, TunerSettings, reading_text, setting_help};
 use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
 
+use crate::read_only_field::read_only_field;
+use crate::value_field::ValueField;
+
 /// How often the dialog reads the tuner, in milliseconds.
 const POLL_MS: i32 = 50;
 
@@ -105,9 +108,7 @@ fn lettered() -> Vec<String> {
 /// A number of the tuner and its field.
 struct Number {
     descriptor: &'static Descriptor,
-    field: TextCtrl,
-    /// Text was typed since the value was last shown.
-    draft: Cell<bool>,
+    field: ValueField,
 }
 
 /// The dialog's state, shared by its handlers.
@@ -119,8 +120,6 @@ struct State {
     numbers: Vec<Number>,
     /// The count of notes locked last seen: a new count is a note to say.
     locks: Cell<u64>,
-    /// A field's value is being shown: its text change is not typing.
-    assigning: Cell<bool>,
 }
 
 impl State {
@@ -132,19 +131,16 @@ impl State {
 
     fn show_value(&self, number: &Number) {
         let value = self.settings.borrow().value(number.descriptor);
-        self.assigning.set(true);
-        number.field.change_value(&number.descriptor.format(value));
-        self.assigning.set(false);
-        number.draft.set(false);
+        number.field.show(&number.descriptor.format(value));
     }
 
     /// The text typed in `number`'s field, accepted, or refused with its limits said; `false`
     /// when refused.
     fn commit(&self, number: &Number) -> bool {
-        if !number.draft.get() {
+        if !number.field.has_typed() {
             return true;
         }
-        let text = number.field.get_value();
+        let text = number.field.text();
         match number.descriptor.parse(&text) {
             Ok(value) => {
                 self.change(|s| s.set(number.descriptor, value));
@@ -153,8 +149,8 @@ impl State {
             }
             Err(_) => {
                 crate::window::refuse_typed_value(&self.dialog, number.descriptor, &text);
-                number.field.set_focus();
-                number.field.select_all();
+                number.field.control.set_focus();
+                number.field.control.select_all();
                 false
             }
         }
@@ -170,7 +166,7 @@ impl State {
             self.change(|s| s.set(number.descriptor, next));
             self.show_value(number);
         }
-        number.field.select_all();
+        number.field.control.select_all();
     }
 
     /// What the button says: the last reading, its deviation unless Say the deviation is
@@ -221,12 +217,7 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
     let note_caption = StaticText::builder(&panel)
         .with_label(&note_label())
         .build();
-    let note = TextCtrl::builder(&panel)
-        .with_style(TextCtrlStyle::ReadOnly)
-        .build();
-    // wxWidgets leaves a single-line read-only field out of Tab's round.
-    note.enable_focus_from_keyboard();
-    crate::platform::mark_tab_stop(note.get_handle());
+    let note = read_only_field(&panel, &note_label());
     sizer.add(&note_caption, 0, SizerFlag::All, 8);
     sizer.add(&note, 0, stretched, 8);
     let say_note = Button::builder(&panel)
@@ -268,17 +259,10 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
             sizer.add(&list, 0, stretched, 8);
             wave = Some((descriptor, list));
         } else {
-            let field = TextCtrl::builder(&panel)
-                .with_style(TextCtrlStyle::ProcessEnter | TextCtrlStyle::ProcessTab)
-                .build();
-            field.set_max_length(64);
-            field.change_value(&descriptor.format(settings.value(descriptor)));
-            sizer.add(&field, 0, stretched, 8);
-            numbers.push(Number {
-                descriptor,
-                field,
-                draft: Cell::new(false),
-            });
+            let field = ValueField::new(&panel);
+            field.show(&descriptor.format(settings.value(descriptor)));
+            sizer.add(&field.control, 0, stretched, 8);
+            numbers.push(Number { descriptor, field });
         }
     }
     let (wave_descriptor, wave) = wave.expect("the tuner has a waveform");
@@ -302,7 +286,6 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
         note,
         numbers,
         locks: Cell::new(0),
-        assigning: Cell::new(false),
     });
 
     {
@@ -339,7 +322,7 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
     let _help = {
         let state = state.clone();
         crate::help_keys::register(dialog, move || {
-            if let Some(number) = state.numbers.iter().find(|n| n.field.has_focus()) {
+            if let Some(number) = state.numbers.iter().find(|n| n.field.control.has_focus()) {
                 return setting_help(number.descriptor);
             }
             if wave.has_focus() {
@@ -370,7 +353,7 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
 }
 
 fn bind_number(state: &Rc<State>, index: usize) {
-    let field = state.numbers[index].field;
+    let field = state.numbers[index].field.control;
     let me = Rc::downgrade(state);
     field.on_key_down(move |event| {
         let WindowEventData::Keyboard(key) = &event else {
@@ -391,7 +374,7 @@ fn bind_number(state: &Rc<State>, index: usize) {
         } else if code == WXK_TAB && !raw.control_down() && !raw.alt_down() {
             event.skip(false);
             if state.commit(number) {
-                number.field.navigate(!raw.shift_down());
+                number.field.control.navigate(!raw.shift_down());
             }
         } else {
             event.skip(true);
@@ -403,16 +386,8 @@ fn bind_number(state: &Rc<State>, index: usize) {
         if let Some(state) = me.upgrade() {
             let number = &state.numbers[index];
             if state.commit(number) {
-                number.field.select_all();
+                number.field.control.select_all();
             }
-        }
-    });
-    let me = Rc::downgrade(state);
-    field.on_text_changed(move |_| {
-        if let Some(state) = me.upgrade()
-            && !state.assigning.get()
-        {
-            state.numbers[index].draft.set(true);
         }
     });
     let me = Rc::downgrade(state);
@@ -420,8 +395,8 @@ fn bind_number(state: &Rc<State>, index: usize) {
     field.on_kill_focus(move |event| {
         if let Some(state) = me.upgrade() {
             let number = &state.numbers[index];
-            if number.draft.get() {
-                if let Ok(value) = number.descriptor.parse(&number.field.get_value()) {
+            if number.field.has_typed() {
+                if let Ok(value) = number.descriptor.parse(&number.field.text()) {
                     state.change(|s| s.set(number.descriptor, value));
                 }
                 state.show_value(number);

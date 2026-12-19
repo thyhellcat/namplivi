@@ -102,7 +102,7 @@ impl MainWindow {
     /// project file. The first one asks where; the next ones rewrite the same file.
     fn save_instance_copy(&self, choose: bool) {
         // Text typed in a setting is part of the chain to save; a refused one keeps the focus.
-        if self.page().pane.has_focus() && !self.accept_draft() {
+        if !self.accept_typed() {
             return;
         }
         let target = self.session.tabs().borrow().current().copy_target(choose);

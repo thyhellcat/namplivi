@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: namplivi-core 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 18:39+0100\n"
+"POT-Creation-Date: 2026-12-19 23:13+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -148,6 +148,18 @@ msgid "This driver did not load: {0}"
 msgstr ""
 
 msgid "This device did not load: {0}"
+msgstr ""
+
+msgid "macOS does not let Namplivi use the audio input: your guitar cannot be heard. Allow Namplivi in the privacy settings, then start the sound again."
+msgstr ""
+
+msgid "Open settings"
+msgstr ""
+
+msgid "The computer's microphone and speakers are chosen together: a loud feedback is likely. Start anyway?"
+msgstr ""
+
+msgid "Do not ask again for these two devices"
 msgstr ""
 
 msgid "Configured ASIO driver absent: {0}. Choose another one in Audio configuration."
@@ -449,6 +461,9 @@ msgid "{0} or {1}"
 msgstr ""
 
 msgid "{0} opens the list."
+msgstr ""
+
+msgid "{0} closes this window, as Escape does."
 msgstr ""
 
 msgid "The folder {0} did not open."
@@ -2727,6 +2742,12 @@ msgid "Failed to get current exe path"
 msgstr ""
 
 msgid "Failed to launch update script"
+msgstr ""
+
+msgid "Namplivi uses VoiceOver to tell you its announcements, even when another application is in front."
+msgstr ""
+
+msgid "Namplivi plays your guitar through its chain: it needs the audio input."
 msgstr ""
 
 msgid "&Type"

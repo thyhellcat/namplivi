@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use namplivi_core::announcements::JournalEntry;
 use namplivi_core::chord::Chord;
+use namplivi_core::dialog_keys::{closes_window, with_close_window};
 use namplivi_core::journal::{Change, JournalView, entry_text};
 use namplivi_core::text::t;
 use wxdragon::prelude::*;
@@ -16,7 +17,7 @@ use wxdragon::prelude::*;
 /// What the user asked the Journal's window for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    /// Escape, Alt+F4 or the title bar's button.
+    /// Escape, Command-W on a Mac, Alt+F4 or the title bar's button.
     Close,
     /// Enter on an event: its full text.
     ShowEntry,
@@ -41,9 +42,10 @@ pub struct JournalWindow {
 
 /// What F1 says in the Journal.
 fn help() -> String {
-    t(
+    let help = t(
         "Arrows, Home and End: browse the events. Enter opens the full text, to select and copy; Escape closes it and comes back to the journal. Escape in the journal closes its window and comes back where you were. The last 500 events are kept while Namplivi runs; nothing of them is kept after closing.",
-    )
+    );
+    with_close_window(help, crate::platform::current())
 }
 
 impl JournalWindow {
@@ -100,13 +102,11 @@ impl JournalWindow {
                     event.skip(false);
                     return;
                 }
-                match raw.get_key_code() {
-                    Some(WXK_ESCAPE) if plain => {
-                        event.skip(false);
-                        a(Action::Close);
-                        return;
-                    }
-                    _ => {}
+                let closing = closes_window(chord, crate::platform::current());
+                if closing || (plain && raw.get_key_code() == Some(WXK_ESCAPE)) {
+                    event.skip(false);
+                    a(Action::Close);
+                    return;
                 }
             }
             event.skip(true);

@@ -8,7 +8,7 @@
 
 use crate::audio::{AudioConfiguration, State};
 use crate::chain::NodeId;
-use crate::dialog_keys::DialogKey;
+use crate::dialog_keys::{DialogKey, with_close_window};
 use crate::model::ModelAsset;
 use crate::platform::Platform;
 use crate::text::{fill, t};
@@ -301,12 +301,13 @@ pub fn result_help() -> String {
 
 /// The window's keys and what it does, the chords those of `platform`.
 pub fn window_help(platform: Platform) -> String {
-    fill(
+    let help = fill(
         &t(
             "With the engine already open, Measure requests two seconds of measurement on the selected block. If the chain is still being sent to the engine, wait and choose Measure again. Cancel stops the request and leaves its state available for review. Close or Escape closes this window and cancels its request. Tab and {0} move through controls. F1 explains the values. The measurement never adjusts gain automatically.",
         ),
         &[&DialogKey::PreviousControl.written(platform)],
-    )
+    );
+    with_close_window(help, platform)
 }
 
 /// The engine's report, as the meter window reads it.

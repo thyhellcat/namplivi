@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use namplivi_core::chord::Chord;
+use namplivi_core::dialog_keys::closes_window;
 use namplivi_core::text::t;
 use wxdragon::prelude::*;
 
@@ -160,8 +161,8 @@ impl MeterWindow {
         // Alt+F4 and the title bar's button: the same as Close, never a bare hide.
         dialog.on_close(move |_| a(Action::Close));
         crate::window::answer_emergency_mute(&dialog);
-        // Escape wherever the focus is in the window. On each control, not by a char
-        // hook: wxWidgets makes that hook from the physical keyboard only.
+        // Escape, and Command-W on a Mac, wherever the focus is in the window. On each control, not
+        // by a char hook: wxWidgets makes that hook from the physical keyboard only.
         let keys = |act: Rc<dyn Fn(Action)>| {
             move |event: WindowEventData| {
                 if let WindowEventData::Keyboard(key) = &event {
@@ -173,13 +174,11 @@ impl MeterWindow {
                         act(Action::MainWindow);
                         return;
                     }
-                    match raw.get_key_code() {
-                        Some(WXK_ESCAPE) if plain => {
-                            event.skip(false);
-                            act(Action::Close);
-                            return;
-                        }
-                        _ => {}
+                    let closing = closes_window(chord, crate::platform::current());
+                    if closing || (plain && raw.get_key_code() == Some(WXK_ESCAPE)) {
+                        event.skip(false);
+                        act(Action::Close);
+                        return;
                     }
                 }
                 event.skip(true);

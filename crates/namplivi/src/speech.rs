@@ -10,9 +10,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use namplivi_core::log::LogKind;
+use namplivi_core::voiceover::Unsaid;
 use prismer::{Backend, Prism};
 
-use crate::app_log;
+use crate::{app_log, platform};
 
 /// The name the fake voice gives in the log and the journal.
 pub const FAKE_VOICE: &str = "fake voice";
@@ -47,9 +48,7 @@ impl Voice {
     /// is saying.
     pub fn waits_its_turn_in_background(&self) -> bool {
         match self {
-            Voice::Prism(speech) => speech
-                .name()
-                .is_some_and(|name| !name.starts_with("VoiceOver")),
+            Voice::Prism(speech) => speech.name().is_some() && !speech.is_voiceover(),
             Voice::Fake => true,
         }
     }
@@ -62,6 +61,20 @@ impl Voice {
                 Ok(())
             }
         }
+    }
+
+    /// Has VoiceOver, or else a system voice, say `text`, a sentence in `language` that must be heard
+    /// from behind another application, where VoiceOver takes none of Prism's announcements; `tell`
+    /// then gets the voice that said it, or why none did. `false` with a voice that is heard from
+    /// there: nothing is said then, and `say` is to say it.
+    pub fn say_behind_another_application(
+        &self,
+        text: &str,
+        language: &str,
+        tell: impl FnOnce(Result<String, Unsaid>) + Send + 'static,
+    ) -> bool {
+        matches!(self, Voice::Prism(speech) if speech.is_voiceover())
+            && platform::say_behind_another_application(text, language, tell)
     }
 }
 
@@ -93,6 +106,11 @@ impl Speech {
         self.backend.as_ref().map(Backend::name)
     }
 
+    fn is_voiceover(&self) -> bool {
+        self.name()
+            .is_some_and(|name| name.starts_with("VoiceOver"))
+    }
+
     /// Chooses the best backend again if a reader appeared or quit since the last call. Returns
     /// the new backend's name (`None`: no backend) when it changed.
     pub fn refresh(&mut self) -> Option<Option<String>> {
@@ -106,6 +124,9 @@ impl Speech {
             Err(_) => self.backend = None,
         }
         let after = self.name();
+        if after != before && self.is_voiceover() {
+            platform::log_voiceover_permission();
+        }
         (after != before).then_some(after)
     }
 

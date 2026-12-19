@@ -1,15 +1,43 @@
 //! What the application asks of the operating system directly. Code above the engine assumes
 //! Windows only here, which keeps a macOS version possible.
 
+#[cfg(not(target_os = "macos"))]
+use namplivi_core::audio::start::InputAccess;
+use namplivi_core::audio::start::{DeviceFacts, INTERNAL_MICROPHONE};
+
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::{
-    SystemChords, activate, another_application_in_front, bring_to_front, device_arrivals,
-    double_click_time, focus_within, in_menu_mode, outline_beside_selected_row,
-    outline_item_under_pointer, outline_set_label, outline_two_state_boxes, register_system_chords,
-    show_refusal, wait_for_process_end,
+    OutlineQuiet, RowEdit, SystemChords, activate, alert, another_application_in_front,
+    ask_for_the_input, bring_to_front, device_arrivals, double_click_time, focus_tab_strip,
+    focus_within, forget_typing, in_menu_mode, input_access, keep_the_focus_in_read_only_texts,
+    log_voiceover_permission, outline_beside_selected_row, outline_edit_rows, outline_is_open,
+    outline_item_under_pointer, outline_on_press, outline_say, outline_set_label,
+    outline_two_state_boxes, register_system_chords, say_behind_another_application,
+    say_value_left_unsaid, show_refusal, tab_strip_takes_the_focus, wait_for_process_end,
+    withdraw_what_is_behind,
 };
+
+/// Writes to the log whether macOS lets Namplivi control VoiceOver.
+#[cfg(not(target_os = "macos"))]
+pub fn log_voiceover_permission() {}
+
+/// Has VoiceOver, or else a system voice, say a text while another application is in front, then tells
+/// how. `false` where Prism's voice is heard from there: nothing is said then.
+#[cfg(not(target_os = "macos"))]
+pub fn say_behind_another_application(
+    _text: &str,
+    _language: &str,
+    _tell: impl FnOnce(Result<String, namplivi_core::voiceover::Unsaid>) + Send + 'static,
+) -> bool {
+    false
+}
+
+/// Takes back what `say_behind_another_application` has not had said yet.
+#[cfg(not(target_os = "macos"))]
+pub fn withdraw_what_is_behind() {}
+
 pub mod plugins;
 mod updates;
 pub use updates::update_port;
@@ -56,6 +84,93 @@ pub fn current() -> namplivi_core::platform::Platform {
     } else {
         namplivi_core::platform::Platform::Windows
     }
+}
+
+/// Whether the user let Namplivi use the audio input: macOS alone asks.
+#[cfg(not(target_os = "macos"))]
+pub fn input_access() -> InputAccess {
+    InputAccess::Allowed
+}
+
+/// Has the system ask the user for the access to the input: only macOS does.
+#[cfg(not(target_os = "macos"))]
+pub fn ask_for_the_input(answered: impl FnOnce() + Send + 'static) {
+    answered();
+}
+
+/// One of the two buttons of an [`alert`], in the order they are given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlertButton {
+    First,
+    Second,
+}
+
+/// What the user answered an [`alert`].
+#[derive(Clone, Copy, Debug)]
+pub struct AlertAnswer {
+    pub pressed: AlertButton,
+    /// Whether the check box is ticked.
+    pub ticked: bool,
+}
+
+/// An alert of two `buttons`: macOS alone has one to show. Elsewhere, the `safe` one.
+#[cfg(not(target_os = "macos"))]
+pub fn alert(
+    _text: &str,
+    _buttons: [&str; 2],
+    safe: AlertButton,
+    _check_box: Option<&str>,
+) -> AlertAnswer {
+    AlertAnswer {
+        pressed: safe,
+        ticked: false,
+    }
+}
+
+static BUILT_IN_MICROPHONE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// From now on, `input_facts` gives the facts of a MacBook's microphone, measured on one, for any
+/// device (`--built-in-microphone`).
+pub fn use_built_in_microphone() {
+    BUILT_IN_MICROPHONE.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// What is known of the input device `name`, as [`recording_devices`] names it.
+pub fn input_facts(name: &str) -> DeviceFacts {
+    if BUILT_IN_MICROPHONE.load(std::sync::atomic::Ordering::SeqCst) {
+        return DeviceFacts {
+            built_in: true,
+            source: Some(INTERNAL_MICROPHONE),
+        };
+    }
+    #[cfg(target_os = "macos")]
+    return device_facts(name, core_audio::SCOPE_INPUT);
+    #[cfg(not(target_os = "macos"))]
+    no_facts(name)
+}
+
+/// What is known of the output device `name`, as [`asio_drivers`] names it.
+pub fn output_facts(name: &str) -> DeviceFacts {
+    #[cfg(target_os = "macos")]
+    return device_facts(name, core_audio::SCOPE_OUTPUT);
+    #[cfg(not(target_os = "macos"))]
+    no_facts(name)
+}
+
+/// The name of an ASIO driver does not say what is behind it.
+#[cfg(not(target_os = "macos"))]
+fn no_facts(_name: &str) -> DeviceFacts {
+    DeviceFacts::default()
+}
+
+#[cfg(target_os = "macos")]
+fn device_facts(name: &str, scope: u32) -> DeviceFacts {
+    core_audio_devices(scope)
+        .into_iter()
+        .find(|(_, device)| device == name)
+        .map(|(device, _)| core_audio::facts(device, scope))
+        .unwrap_or_default()
 }
 
 /// The languages of the system's interface, most preferred first, as locale names such as
@@ -268,12 +383,21 @@ pub fn recording_devices() -> Vec<String> {
 
 #[cfg(target_os = "macos")]
 fn core_audio_names(scope: u32) -> Vec<String> {
-    let mut names: Vec<String> = core_audio::devices()
+    core_audio_devices(scope)
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect()
+}
+
+/// The devices with a channel in `scope`, by their Core Audio number and their name here.
+#[cfg(target_os = "macos")]
+fn core_audio_devices(scope: u32) -> Vec<(u32, String)> {
+    let (devices, mut names): (Vec<u32>, Vec<String>) = core_audio::devices()
         .into_iter()
         .filter(|&device| core_audio::channels(device, scope) > 0)
-        .filter_map(core_audio::name)
-        .filter(|name| !name.starts_with("_JucePrivateAggregateDevice_"))
-        .collect();
+        .filter_map(|device| Some((device, core_audio::name(device)?)))
+        .filter(|(_, name)| !name.starts_with("_JucePrivateAggregateDevice_"))
+        .unzip();
     // As JUCE's StringArray::appendNumbersToDuplicates(false, true).
     for i in 0..names.len() {
         let original = names[i].clone();
@@ -289,7 +413,7 @@ fn core_audio_names(scope: u32) -> Vec<String> {
             }
         }
     }
-    names
+    devices.into_iter().zip(names).collect()
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -309,6 +433,9 @@ mod core_audio {
     const DEVICES: u32 = four(b"dev#");
     const DEVICE_NAME: u32 = four(b"lnam");
     const STREAM_CONFIGURATION: u32 = four(b"slay");
+    const TRANSPORT: u32 = four(b"tran");
+    const BUILT_IN: u32 = four(b"bltn");
+    const DATA_SOURCE: u32 = four(b"ssrc");
     const SCOPE_GLOBAL: u32 = four(b"glob");
     pub const SCOPE_OUTPUT: u32 = four(b"outp");
     pub const SCOPE_INPUT: u32 = four(b"inpt");
@@ -418,6 +545,21 @@ mod core_audio {
         };
         let count = word(0) as usize;
         (0..count).map(|b| word(8 + 16 * b)).sum()
+    }
+
+    /// Where the device is and which of its ports is in use in `scope`. A device with no port to
+    /// choose, an interface for one, has no data source.
+    pub fn facts(device: u32, scope: u32) -> namplivi_core::audio::start::DeviceFacts {
+        let word = |selector, scope| {
+            // The property is one u32, in the first bytes of the buffer.
+            let data = property(device, selector, scope)?;
+            let [a, b, c, d, ..] = data[0].to_ne_bytes();
+            Some(u32::from_ne_bytes([a, b, c, d]))
+        };
+        namplivi_core::audio::start::DeviceFacts {
+            built_in: word(TRANSPORT, SCOPE_GLOBAL) == Some(BUILT_IN),
+            source: word(DATA_SOURCE, scope).map(u32::to_be_bytes),
+        }
     }
 
     pub fn name(device: u32) -> Option<String> {
@@ -894,11 +1036,53 @@ pub fn focus_within(_window: *mut std::ffi::c_void) -> bool {
     false
 }
 
+/// A read-only field of one line in `parent`, which Tab stops on.
+#[cfg(not(target_os = "macos"))]
+pub fn read_only_field(parent: &wxdragon::prelude::Panel) -> wxdragon::prelude::TextCtrl {
+    use wxdragon::prelude::*;
+    let field = TextCtrl::builder(parent)
+        .with_style(TextCtrlStyle::ReadOnly)
+        .build();
+    // wxWidgets leaves a single-line read-only field out of Tab's round.
+    field.enable_focus_from_keyboard();
+    mark_tab_stop(field.get_handle());
+    field
+}
+
+/// The same on a Mac, where a read-only field made for one line is a static text, which never has
+/// the focus: a text view, the field made for several lines, can have it.
+#[cfg(target_os = "macos")]
+pub fn read_only_field(parent: &wxdragon::prelude::Panel) -> wxdragon::prelude::TextCtrl {
+    use wxdragon::prelude::*;
+    /// The height wxWidgets gives a field of one line; it makes this one five lines high.
+    const ONE_LINE: i32 = 24;
+    TextCtrl::builder(parent)
+        .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly | TextCtrlStyle::NoVScroll)
+        .with_size(Size::new(-1, ONE_LINE))
+        .build()
+}
+
+/// Gives `control` the accessible name `label` on a Mac, where the label wxWidgets sets on it names
+/// nothing, and the one beside it names it through another object. On Windows either names it.
+pub fn name_by_its_label(control: &impl wxdragon::prelude::WxWidget, label: &str) {
+    if cfg!(target_os = "macos") {
+        control.set_accessibility_label(label);
+    }
+}
+
+/// Keeps Tab off the scroll bars of `window`: only a Mac's are controls.
+pub fn keep_tab_off_the_scroll_bars(window: &wxdragon::prelude::ScrolledWindow) {
+    #[cfg(target_os = "macos")]
+    mac::keep_tab_off_the_scroll_bars(wxdragon::prelude::WxWidget::get_handle(window));
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 /// Marks the control `window` as a tab stop in its native style. wxWidgets sets that style as it
 /// creates a control, from whether Tab reaches it then: a read-only field that Tab is allowed to
 /// reach afterwards keeps a style that says the opposite.
 #[cfg(windows)]
-pub fn mark_tab_stop(window: *mut std::ffi::c_void) {
+fn mark_tab_stop(window: *mut std::ffi::c_void) {
     const GWL_STYLE: i32 = -16;
     const WS_TABSTOP: i32 = 0x0001_0000;
     #[link(name = "user32")]
@@ -913,8 +1097,16 @@ pub fn mark_tab_stop(window: *mut std::ffi::c_void) {
     }
 }
 
-#[cfg(not(windows))]
-pub fn mark_tab_stop(_window: *mut std::ffi::c_void) {}
+#[cfg(not(any(windows, target_os = "macos")))]
+fn mark_tab_stop(_window: *mut std::ffi::c_void) {}
+
+/// Windows empties a text field's undo as a program writes in it.
+#[cfg(not(target_os = "macos"))]
+pub fn forget_typing(_field: *mut std::ffi::c_void) {}
+
+/// The Windows readers say every value written in the field they are on.
+#[cfg(not(target_os = "macos"))]
+pub fn say_value_left_unsaid(_field: *mut std::ffi::c_void) {}
 
 /// Keeps the drop-down list of the native combo box `window` from choosing the item under a
 /// pointer that did not move. Windows sends a list that opens under a still pointer a mouse move,
@@ -2102,12 +2294,16 @@ mod menu_watch {
 pub use menu_watch::select_menu_item;
 
 #[cfg(target_os = "macos")]
-pub use mac::{MenuWatch, answer_system_chords_in_menus, select_menu_item};
+pub use mac::{MenuWatch, answer_system_chords_in_menus, retitle_system_menus, select_menu_item};
 
 /// Nothing is set up outside the Mac: on Windows a list's menu answers them through its
 /// [`MenuWatch`].
 #[cfg(not(target_os = "macos"))]
 pub fn answer_system_chords_in_menus(_run: fn()) {}
+
+/// Every menu of the bar is Namplivi's own outside the Mac.
+#[cfg(not(target_os = "macos"))]
+pub fn retitle_system_menus(_titles: &[(String, String)]) {}
 
 /// No menu is watched on this system.
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -2446,6 +2642,7 @@ impl AccessibilityTree {
     pub fn new(
         window: *mut std::ffi::c_void,
         initial: impl FnMut() -> accesskit::TreeUpdate + 'static,
+        _asked: fn(accesskit::ActionRequest),
     ) -> AccessibilityTree {
         struct Activation<F>(F);
         impl<F: FnMut() -> accesskit::TreeUpdate> accesskit::ActivationHandler for Activation<F> {
@@ -2453,7 +2650,7 @@ impl AccessibilityTree {
                 Some((self.0)())
             }
         }
-        /// The control answers its keys only: a reader's actions do nothing.
+        /// The control answers its keys only: its tree offers the reader no action.
         struct NoAction;
         impl accesskit::ActionHandler for NoAction {
             fn do_action(&mut self, _request: accesskit::ActionRequest) {}
@@ -2477,6 +2674,11 @@ impl AccessibilityTree {
         }
     }
 
+    /// Applies `update` without its events: the reader finds it as it next reads the tree.
+    pub fn update_unsaid(&self, update: accesskit::TreeUpdate) {
+        drop(self.adapter.borrow_mut().update_if_active(|| update));
+    }
+
     /// The adapter follows the window's focus itself.
     pub fn focus_changed(&self, _focused: bool) {}
 }
@@ -2491,10 +2693,12 @@ pub struct AccessibilityTree {
 #[cfg(target_os = "macos")]
 impl AccessibilityTree {
     /// Answers VoiceOver for `window`, an `NSView` never shown nor focused yet, with the tree
-    /// `initial` gives when VoiceOver first asks.
+    /// `initial` gives when VoiceOver first asks. An action of the tree that VoiceOver asks for goes
+    /// to `asked` once its call is over: it waits for the answer meanwhile.
     pub fn new(
         window: *mut std::ffi::c_void,
         initial: impl FnMut() -> accesskit::TreeUpdate + 'static,
+        asked: fn(accesskit::ActionRequest),
     ) -> AccessibilityTree {
         struct Activation<F>(F);
         impl<F: FnMut() -> accesskit::TreeUpdate> accesskit::ActivationHandler for Activation<F> {
@@ -2502,15 +2706,17 @@ impl AccessibilityTree {
                 Some((self.0)())
             }
         }
-        /// The control answers its keys only: a reader's actions do nothing.
-        struct NoAction;
-        impl accesskit::ActionHandler for NoAction {
-            fn do_action(&mut self, _request: accesskit::ActionRequest) {}
+        struct Asked(fn(accesskit::ActionRequest));
+        impl accesskit::ActionHandler for Asked {
+            fn do_action(&mut self, request: accesskit::ActionRequest) {
+                let asked = self.0;
+                wxdragon::call_after(Box::new(move || asked(request)));
+            }
         }
         // SAFETY: wxWidgets' handle of a window on macOS is its `NSView`, alive as long as the
         // window, which owns this tree.
         let adapter = unsafe {
-            accesskit_macos::SubclassingAdapter::new(window, Activation(initial), NoAction)
+            accesskit_macos::SubclassingAdapter::new(window, Activation(initial), Asked(asked))
         };
         AccessibilityTree {
             adapter: std::cell::RefCell::new(adapter),
@@ -2524,6 +2730,11 @@ impl AccessibilityTree {
         if let Some(events) = events {
             events.raise();
         }
+    }
+
+    /// Applies `update` without its notifications: VoiceOver finds it as it next reads the tree.
+    pub fn update_unsaid(&self, update: accesskit::TreeUpdate) {
+        drop(self.adapter.borrow_mut().update_if_active(|| update));
     }
 
     /// The control took or lost the keyboard focus. Unlike UI Automation's adapter, which follows
@@ -2545,11 +2756,14 @@ impl AccessibilityTree {
     pub fn new(
         _window: *mut std::ffi::c_void,
         _initial: impl FnMut() -> accesskit::TreeUpdate + 'static,
+        _asked: fn(accesskit::ActionRequest),
     ) -> AccessibilityTree {
         AccessibilityTree
     }
 
     pub fn update(&self, _update: accesskit::TreeUpdate) {}
+
+    pub fn update_unsaid(&self, _update: accesskit::TreeUpdate) {}
 
     pub fn focus_changed(&self, _focused: bool) {}
 }

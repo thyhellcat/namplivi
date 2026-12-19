@@ -9,6 +9,7 @@ use namplivi_core::folders::UserFolders;
 use namplivi_core::text::{plain, t};
 use wxdragon::prelude::*;
 
+use crate::read_only_field::read_only_field;
 use crate::window::answer_emergency_mute;
 
 pub fn title() -> String {
@@ -70,13 +71,8 @@ struct Row {
 impl Row {
     fn new(panel: &Panel, sizer: &BoxSizer, label: &str, folder: &std::path::Path) -> Row {
         let caption = StaticText::builder(panel).with_label(label).build();
-        let field = TextCtrl::builder(panel)
-            .with_value(&folder.display().to_string())
-            .with_style(TextCtrlStyle::ReadOnly)
-            .build();
-        // wxWidgets leaves a single-line read-only field out of Tab's round.
-        field.enable_focus_from_keyboard();
-        crate::platform::mark_tab_stop(field.get_handle());
+        let field = read_only_field(panel, label);
+        field.change_value(&folder.display().to_string());
         // TRANSLATORS: The button that chooses another folder, after the field that shows one.
         let browse = Button::builder(panel).with_label(&t("Browse")).build();
         sizer.add(

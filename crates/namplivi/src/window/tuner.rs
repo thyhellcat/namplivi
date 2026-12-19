@@ -59,7 +59,32 @@ impl MainWindow {
     /// Ctrl+T: the tuner's dialog, the tuner running until it closes. In the local tab the sound
     /// starts if it was stopped: the tuner hears the input only while the device runs. In a
     /// remote tab the host holds the sound.
+    ///
+    /// Nothing opens when the user does not let the sound start. macOS asks for the input as it
+    /// opens, the dialog then already there: where it never has, it asks first.
     pub(super) fn open_tuner(&self) {
+        if self.tuner_starts_the_sound() {
+            self.once_input_access_is_known(|w| {
+                // Another dialog opened while macOS asked: Ctrl+T was not meant for it.
+                if w.modal_depth.get() == 0 {
+                    w.open_tuner_once_asked();
+                }
+            });
+        } else {
+            self.open_tuner_once_asked();
+        }
+    }
+
+    /// Whether the tuner opened now starts the sound: not in a remote tab, nor with no device.
+    fn tuner_starts_the_sound(&self) -> bool {
+        self.current_instance().is_none() && self.f5_opens_the_device()
+    }
+
+    fn open_tuner_once_asked(&self) {
+        let configuration = self.audio.borrow().clone();
+        if self.tuner_starts_the_sound() && !self.may_start(&configuration) {
+            return;
+        }
         let remote = self.current_instance().is_some();
         let engine: Arc<dyn Contract> = if remote {
             match self.connection() {
@@ -91,7 +116,7 @@ impl MainWindow {
             },
         );
         if !remote && self.transport.borrow().state() == State::Stopped {
-            self.audio_toggle();
+            self.toggle_sound();
         }
         let origin = self.origin();
         let host = Rc::new(WindowTuner {

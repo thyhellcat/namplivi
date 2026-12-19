@@ -403,7 +403,9 @@ Elsewhere in this manual, the keys are those of Windows. On a Mac, Command repla
 
 An output device other than the input one adds latency; Namplivi keeps the two in step. A single interface for input and output gives the shortest latency.
 
-The first time Namplivi opens an input device, macOS asks for access to the microphone. Allow it: without this access, the guitar's sound does not come in.
+The first time Namplivi opens an input device, macOS asks for access to the microphone. Allow it: without this access, the guitar's sound does not come in. If you refused it, the sound does not start: Namplivi says why and “Open settings” opens the privacy page of System Settings. Allow Namplivi there; macOS may then offer to quit Namplivi, which is not needed. Then start the sound again.
+
+If the input is the Mac's own microphone and the output its own speakers, Namplivi asks before starting the sound, since a loud feedback is likely. With headphones in the Mac's socket, or an audio interface, it asks nothing.
 
 ### Function keys
 

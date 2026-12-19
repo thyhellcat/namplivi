@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use super::tones::{Architecture, PAGE_SIZE, Tone};
 use super::{Error, Service, Session};
+use crate::flush;
 use crate::text::{fill, t};
 
 /// The record of a tone folder.
@@ -755,7 +756,7 @@ impl Service {
                 return Err(Error::Cancelled);
             }
         }
-        file.sync_all().map_err(|e| Error::Folder(e.to_string()))
+        flush::to_disk(&file).map_err(|e| Error::Folder(e.to_string()))
     }
 }
 

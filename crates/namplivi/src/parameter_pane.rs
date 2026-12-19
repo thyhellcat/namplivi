@@ -20,6 +20,8 @@ use wxdragon::prelude::*;
 use wxdragon::sizers::Sizer;
 use wxdragon::widgets::scrolled_window::ScrollBarConfig;
 
+use crate::value_field::ValueField;
+
 /// Where the focus goes once a typed value is accepted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Then {
@@ -55,7 +57,7 @@ pub enum PaneEvent {
 }
 
 enum Control {
-    Field { field: TextCtrl },
+    Field { field: ValueField },
     Toggle(CheckBox),
     List { list: Choice },
 }
@@ -70,7 +72,7 @@ struct Row {
 impl Row {
     fn destroy(self) {
         match self.control {
-            Control::Field { field } => field.destroy(),
+            Control::Field { field } => field.control.destroy(),
             Control::Toggle(toggle) => toggle.destroy(),
             Control::List { list } => list.destroy(),
         }
@@ -93,7 +95,7 @@ impl Row {
 
     fn window(&self) -> &dyn WxWidget {
         match &self.control {
-            Control::Field { field } => field,
+            Control::Field { field } => &field.control,
             Control::Toggle(toggle) => toggle,
             Control::List { list } => list,
         }
@@ -106,8 +108,8 @@ impl Row {
     fn focus(&self) {
         match &self.control {
             Control::Field { field } => {
-                field.set_focus();
-                field.select_all();
+                field.control.set_focus();
+                field.control.select_all();
             }
             Control::Toggle(toggle) => toggle.set_focus(),
             Control::List { list } => list.set_focus(),
@@ -137,8 +139,6 @@ pub struct ParameterPane {
     left: Cell<Option<usize>>,
     /// The row last used on each node: Enter on the block goes back to it.
     current: RefCell<HashMap<NodeId, &'static str>>,
-    /// Text was typed in the focused field and not yet accepted.
-    draft: Cell<bool>,
     /// Values are being shown: the controls' events are not the user's.
     assigning: Cell<bool>,
     events: RefCell<Option<Handler>>,
@@ -157,6 +157,7 @@ impl ParameterPane {
             .with_style(ScrolledWindowStyle::VScroll)
             .build();
         scroller.set_label("");
+        crate::platform::keep_tab_off_the_scroll_bars(&scroller);
         scroller.set_sizer(BoxSizer::builder(Orientation::Vertical).build(), true);
         // Shown with rows only: see `fit_scroller`.
         scroller.hide();
@@ -174,7 +175,6 @@ impl ParameterPane {
             focused: Cell::new(None),
             left: Cell::new(None),
             current: RefCell::new(HashMap::new()),
-            draft: Cell::new(false),
             assigning: Cell::new(false),
             events: RefCell::new(None),
             me: me.clone(),
@@ -219,8 +219,15 @@ impl ParameterPane {
     }
 
     /// Whether text typed in the focused field waits to be accepted.
-    pub fn drafting(&self) -> bool {
-        self.draft.get() && self.has_focus()
+    pub fn has_typed(&self) -> bool {
+        self.focused_field().is_some_and(|field| field.has_typed())
+    }
+
+    fn focused_field(&self) -> Option<ValueField> {
+        match &self.rows.borrow().get(self.focused.get()?)?.control {
+            Control::Field { field } => Some(field.clone()),
+            _ => None,
+        }
     }
 
     /// The focused row's setting, if any.
@@ -230,16 +237,9 @@ impl ParameterPane {
     }
 
     /// The focused field's text, while it waits to be accepted.
-    pub fn draft(&self) -> Option<(ParameterAddress, String)> {
-        if !self.drafting() {
-            return None;
-        }
-        let index = self.focused.get()?;
-        let rows = self.rows.borrow();
-        match &rows.get(index)?.control {
-            Control::Field { field } => Some((self.address(index)?, field.get_value())),
-            _ => None,
-        }
+    pub fn typed(&self) -> Option<(ParameterAddress, String)> {
+        let field = self.focused_field().filter(ValueField::has_typed)?;
+        Some((self.focused_address()?, field.text()))
     }
 
     fn address(&self, index: usize) -> Option<ParameterAddress> {
@@ -273,15 +273,20 @@ impl ParameterPane {
         true
     }
 
-    /// Gives the focus to the row of `address`, its text selected.
-    pub fn focus_row(&self, address: ParameterAddress) {
+    /// Gives the focus to the row of `address`, its text selected: `false` when it is not there or
+    /// greyed.
+    pub fn focus_row(&self, address: ParameterAddress) -> bool {
         if self.node.get() != Some(address.node) {
-            return;
+            return false;
         }
         let rows = self.rows.borrow();
-        if let Some(row) = rows.iter().find(|r| r.descriptor.id == address.id) {
+        let row = rows
+            .iter()
+            .find(|r| r.descriptor.id == address.id && r.is_active());
+        if let Some(row) = row {
             row.focus();
         }
+        row.is_some()
     }
 
     /// Moves to the next or the previous control from the focused field, as Tab does;
@@ -293,20 +298,24 @@ impl ParameterPane {
         let rows = self.rows.borrow();
         if let Some(Control::Field { field }) = rows.get(index).map(|r| &r.control) {
             match then {
-                Then::Stay => field.select_all(),
+                Then::Stay => field.control.select_all(),
                 Then::Next => {
-                    field.navigate(true);
+                    field.control.navigate(true);
                 }
                 Then::Previous => {
-                    field.navigate(false);
+                    field.control.navigate(false);
                 }
             }
         }
     }
 
     /// Gives up the text typed: the next [`ParameterPane::sync`] shows the value again.
-    pub fn forget_draft(&self) {
-        self.draft.set(false);
+    pub fn give_up_typed(&self) {
+        for row in self.rows.borrow().iter() {
+            if let Control::Field { field } = &row.control {
+                field.give_up_typed();
+            }
+        }
     }
 
     /// Shows the settings of the selection in `chain`. The rows are recreated only when the node
@@ -320,7 +329,7 @@ impl ParameterPane {
         let node = selection.and_then(|id| chain.node(id));
         let descriptors = node.map_or(&[][..], parameters::for_node);
         if self.node.get() != node.map(|n| n.id) {
-            self.draft.set(false);
+            self.give_up_typed();
         }
         self.node.set(node.map(|n| n.id));
         let heading = heading(node);
@@ -355,7 +364,7 @@ impl ParameterPane {
             });
             if greyed.is_some() {
                 self.focused.set(None);
-                self.draft.set(false);
+                self.give_up_typed();
             }
             self.show_values(node);
             if let Some(index) = greyed {
@@ -396,6 +405,28 @@ impl ParameterPane {
         self.scroller.layout();
     }
 
+    /// Scrolls the row `index` into view. wxWidgets does it only for the controls right in the
+    /// scroller, not for those in a panel of it.
+    #[cfg(target_os = "macos")]
+    fn bring_into_view(&self, index: usize) {
+        let rows = self.rows.borrow();
+        let Some(row) = rows.get(index) else {
+            return;
+        };
+        let control = row.window();
+        let corner = control.client_to_screen(Point { x: 0, y: 0 });
+        let top = self.scroller.screen_to_client(corner).y;
+        let below = top + control.get_size().height - self.scroller.get_client_size().height;
+        let (_, at) = self.scroller.get_view_start();
+        if top < 0 {
+            self.scroller
+                .scroll_coords(-1, at + top.div_euclid(SCROLL_STEP));
+        } else if below > 0 {
+            let steps = (below + SCROLL_STEP - 1) / SCROLL_STEP;
+            self.scroller.scroll_coords(-1, at + steps);
+        }
+    }
+
     /// Gives the focus to the first active row after `index`, else to the last active one before
     /// it: `false` when no row of `node` acts.
     fn focus_beside(&self, node: &Node, index: usize) -> bool {
@@ -415,7 +446,6 @@ impl ParameterPane {
     fn rebuild(&self, descriptors: &'static [Descriptor]) {
         self.focused.set(None);
         self.forget_left(0);
-        self.draft.set(false);
         self.rows.borrow_mut().clear();
         if let Some(old) = self.rows_panel.borrow_mut().take() {
             old.destroy();
@@ -443,7 +473,6 @@ impl ParameterPane {
         self.forget_left(common);
         if self.focused.get().is_some_and(|index| index >= common) {
             self.focused.set(None);
-            self.draft.set(false);
         }
         let gone: Vec<Row> = self.rows.borrow_mut().drain(common..).collect();
         for row in gone {
@@ -486,17 +515,14 @@ impl ParameterPane {
                 }
                 Kind::Continuous | Kind::Whole => {
                     let (line, label) = labelled(rows_panel, descriptor);
-                    let field = TextCtrl::builder(rows_panel)
-                        .with_style(TextCtrlStyle::ProcessEnter | TextCtrlStyle::ProcessTab)
-                        .build();
-                    field.set_max_length(64);
+                    let field = ValueField::new(rows_panel);
                     line.add(
                         &label,
                         0,
                         SizerFlag::AlignCenterVertical | SizerFlag::All,
                         4,
                     );
-                    line.add(&field, 1, SizerFlag::All, 4);
+                    line.add(&field.control, 1, SizerFlag::All, 4);
                     sizer.add_sizer(&line, 0, SizerFlag::Expand, 0);
                     (Control::Field { field }, Some(label))
                 }
@@ -537,13 +563,9 @@ impl ParameterPane {
             let value = node.parameters.value(row.descriptor);
             match &row.control {
                 Control::Field { field } => {
-                    let keep = self.draft.get() && self.focused.get() == Some(index);
-                    let text = row.descriptor.format(value);
-                    if !keep && field.get_value() != text {
-                        field.change_value(&text);
-                        if self.focused.get() == Some(index) {
-                            field.select_all();
-                        }
+                    let focused = self.focused.get() == Some(index);
+                    if !(focused && field.has_typed()) {
+                        field.show_selected(&row.descriptor.format(value), focused);
                     }
                 }
                 Control::Toggle(toggle) => {
@@ -572,6 +594,8 @@ impl ParameterPane {
                 if let Some(address) = pane.address(index) {
                     pane.current.borrow_mut().insert(address.node, address.id);
                 }
+                #[cfg(target_os = "macos")]
+                pane.bring_into_view(index);
             }
             event.skip(true);
         };
@@ -597,10 +621,10 @@ impl ParameterPane {
         };
         match &row.control {
             Control::Field { field } => {
-                field.on_set_focus(focus_gained);
-                field.on_kill_focus(focus_lost);
+                field.control.on_set_focus(focus_gained);
+                field.control.on_kill_focus(focus_lost);
                 let me = self.me.clone();
-                field.on_key_down(move |event| {
+                field.control.on_key_down(move |event| {
                     let WindowEventData::Keyboard(key) = &event else {
                         return;
                     };
@@ -640,7 +664,7 @@ impl ParameterPane {
                     pane.emit(message);
                 });
                 let me = self.me.clone();
-                field.on_key_up(move |event| {
+                field.control.on_key_up(move |event| {
                     if let WindowEventData::Keyboard(key) = &event
                         && key.get_key_code().and_then(step_key).is_some()
                         && let Some(pane) = me.upgrade()
@@ -650,7 +674,7 @@ impl ParameterPane {
                     event.skip(true);
                 });
                 let me = self.me.clone();
-                field.on_text_enter(move |event| {
+                field.control.on_text_enter(move |event| {
                     event.skip(false);
                     if let Some(pane) = me.upgrade()
                         && let Some(address) = pane.address(index)
@@ -661,14 +685,6 @@ impl ParameterPane {
                             text,
                             then: Then::Stay,
                         });
-                    }
-                });
-                let me = self.me.clone();
-                field.on_text_changed(move |_| {
-                    if let Some(pane) = me.upgrade()
-                        && !pane.assigning.get()
-                    {
-                        pane.draft.set(true);
                     }
                 });
             }
@@ -716,7 +732,7 @@ impl ParameterPane {
 
     fn field_text(&self, index: usize) -> String {
         match self.rows.borrow().get(index).map(|r| &r.control) {
-            Some(Control::Field { field }) => field.get_value(),
+            Some(Control::Field { field }) => field.text(),
             _ => String::new(),
         }
     }

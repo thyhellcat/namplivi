@@ -1,19 +1,35 @@
 //! What the application asks of macOS: CoreFoundation, Core Audio and AppKit, the last reached
 //! through the Objective-C runtime's C functions.
 
+use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 
+use namplivi_core::audio::start::InputAccess;
+
+use super::{AlertAnswer, AlertButton};
+
+mod block;
 mod keys;
 mod menus;
 mod outline;
+mod runtime;
+mod stops;
+mod voiceover;
+use block::Block;
 pub use keys::{KeyWatch, chord_held};
-pub use menus::{MenuWatch, answer_system_chords_in_menus, select_menu_item};
+pub use menus::{MenuWatch, answer_system_chords_in_menus, retitle_system_menus, select_menu_item};
 pub use outline::{
-    outline_beside_selected_row, outline_item_under_pointer, outline_set_label,
+    OutlineQuiet, RowEdit, outline_beside_selected_row, outline_edit_rows, outline_is_open,
+    outline_item_under_pointer, outline_on_press, outline_say, outline_set_label,
     outline_two_state_boxes,
+};
+pub(super) use stops::keep_tab_off_the_scroll_bars;
+pub use stops::{focus_tab_strip, keep_the_focus_in_read_only_texts, tab_strip_takes_the_focus};
+pub use voiceover::{
+    log_voiceover_permission, say_behind_another_application, withdraw_what_is_behind,
 };
 
 type Id = *mut c_void;
@@ -155,6 +171,120 @@ pub fn show_refusal(text: &str) {
         send1::<Id, ()>(alert, c"setMessageText:", ns_string(text));
         send::<isize>(alert, c"runModal");
         send::<()>(alert, c"release");
+    }
+}
+
+#[link(name = "AVFoundation", kind = "framework")]
+unsafe extern "C" {
+    static AVMediaTypeAudio: Id;
+}
+
+/// Shows `text` in an alert with two `buttons`, the first answering Return, and a check box if
+/// `check_box` names one. The `safe` button has the focus and answers Escape, which wxWidgets' message dialog, with no
+/// check box either, leaves unanswered unless the button reads "Cancel" in English.
+pub fn alert(
+    text: &str,
+    buttons: [&str; 2],
+    safe: AlertButton,
+    check_box: Option<&str>,
+) -> AlertAnswer {
+    const WARNING: usize = 0;
+    const FIRST_BUTTON: isize = 1000;
+    const SECOND_BUTTON: isize = 1001;
+    const ON: isize = 1;
+    // SAFETY: AppKit's documented methods, with their argument and return types, on the UI thread;
+    // the alert owns its window and its buttons, released after the last use of them.
+    unsafe {
+        let alert: Id = send(send(class(c"NSAlert"), c"alloc"), c"init");
+        send1::<usize, ()>(alert, c"setAlertStyle:", WARNING);
+        send1::<Id, ()>(alert, c"setMessageText:", ns_string("Namplivi"));
+        send1::<Id, ()>(alert, c"setInformativeText:", ns_string(text));
+        let [first, second] =
+            buttons.map(|title| send1::<Id, Id>(alert, c"addButtonWithTitle:", ns_string(title)));
+        let safe_button = match safe {
+            AlertButton::First => first,
+            AlertButton::Second => second,
+        };
+        let ticked: Option<Id> = check_box.map(|label| {
+            send1::<bool, ()>(alert, c"setShowsSuppressionButton:", true);
+            let ticked = send(alert, c"suppressionButton");
+            send1::<Id, ()>(ticked, c"setTitle:", ns_string(label));
+            ticked
+        });
+        send::<()>(alert, c"layout");
+        let window: Id = send(alert, c"window");
+        send1::<Id, ()>(window, c"setInitialFirstResponder:", safe_button);
+        let pressed = {
+            let _escape = keys::EscapePresses::new(safe_button);
+            send::<isize>(alert, c"runModal")
+        };
+        let ticked = ticked.is_some_and(|box_| send::<isize>(box_, c"state") == ON);
+        send::<()>(alert, c"release");
+        let pressed = match pressed {
+            FIRST_BUTTON => AlertButton::First,
+            SECOND_BUTTON => AlertButton::Second,
+            _ => safe,
+        };
+        AlertAnswer { pressed, ticked }
+    }
+}
+
+/// What the user answered macOS about the audio input, which it calls the microphone whatever the
+/// device. Asks nothing. A refusal given since the launch is seen when [`ask_for_the_input`]
+/// asked, not when the opening of an input did.
+pub fn input_access() -> InputAccess {
+    const NOT_DETERMINED: isize = 0;
+    const AUTHORIZED: isize = 3;
+    const GRANTED: isize = u32::from_be_bytes(*b"grnt") as isize;
+    // SAFETY: AVFoundation's documented methods; the first class is not there before macOS 14,
+    // and a message to null answers null.
+    let (since_the_launch, at_the_launch) = unsafe {
+        let application: Id = send(class(c"AVAudioApplication"), c"sharedInstance");
+        (
+            send::<isize>(application, c"recordPermission"),
+            send1::<Id, isize>(
+                class(c"AVCaptureDevice"),
+                c"authorizationStatusForMediaType:",
+                AVMediaTypeAudio,
+            ),
+        )
+    };
+    // Measured: once the user allows in the settings what he refused, the sound comes in without a
+    // relaunch, the first answer follows, and the second stays a refusal until the next launch.
+    match at_the_launch {
+        _ if since_the_launch == GRANTED => InputAccess::Allowed,
+        NOT_DETERMINED => InputAccess::NotAsked,
+        AUTHORIZED => InputAccess::Allowed,
+        // Refused by the user, or by whoever manages the Mac.
+        _ => InputAccess::Refused,
+    }
+}
+
+/// Has macOS ask the user for the access to the input, if it never did. `answered` is called once he
+/// has answered, on a thread of the system's; asked again before that, the last `answered` alone is.
+pub fn ask_for_the_input(answered: impl FnOnce() + Send + 'static) {
+    type Waiting = Box<dyn FnOnce() + Send>;
+    static WAITING: Mutex<Option<Waiting>> = Mutex::new(None);
+    unsafe extern "C" fn completed(_block: *const Block, _allowed: bool) {
+        let waiting = WAITING.lock().unwrap_or_else(|p| p.into_inner()).take();
+        if let Some(waiting) = waiting {
+            waiting();
+        }
+    }
+    // SAFETY: the completion handler takes a BOOL and returns nothing, as `completed` does.
+    static COMPLETED: Block = unsafe { Block::global(completed as *const c_void) };
+    *WAITING.lock().unwrap_or_else(|p| p.into_inner()) = Some(Box::new(answered));
+    // SAFETY: AVFoundation's documented class method, with a media type and a block that takes a
+    // BOOL and lives as long as the process.
+    unsafe {
+        let request: unsafe extern "C" fn(Id, Sel, Id, *const Block) =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        request(
+            class(c"AVCaptureDevice"),
+            selector(c"requestAccessForMediaType:completionHandler:"),
+            AVMediaTypeAudio,
+            &raw const COMPLETED,
+        );
     }
 }
 
@@ -345,6 +475,141 @@ pub fn focus_within(handle: *mut c_void) -> bool {
         is_kind_of(responder, c"NSView")
             && !content.is_null()
             && send1::<Id, bool>(responder, c"isDescendantOf:", content)
+    }
+}
+
+#[repr(C)]
+struct Range {
+    location: usize,
+    length: usize,
+}
+
+/// A text field as VoiceOver last read it, before a value is written in it.
+struct Written {
+    /// The field's NSTextField, retained.
+    field: Id,
+    /// The length of its text, all of it selected.
+    length: usize,
+}
+
+thread_local! {
+    /// The field written since the last turn of the event loop; `None` in it when VoiceOver says
+    /// the new value by itself.
+    static WRITTEN: RefCell<Option<Option<Written>>> = const { RefCell::new(None) };
+}
+
+/// Called before a value is written in the text field `field`: has VoiceOver say the value once
+/// the event loop turns, if it leaves it unsaid. Measured: where all the text was selected and is
+/// again, with another length, VoiceOver is silent, whichever way AppKit is asked to write and to
+/// select; in every other case it says the new text once. It reads the field after the event, so
+/// a value written twice in one is judged from the text before the first.
+pub fn say_value_left_unsaid(field: *mut c_void) {
+    let Some(editor) = editor_of(field) else {
+        return;
+    };
+    WRITTEN.with_borrow_mut(|written| {
+        if written.is_some() {
+            return;
+        }
+        *written = Some(selected_whole(editor).map(|length| Written {
+            // SAFETY: a live view of this process, released once the event loop turns.
+            field: unsafe { send(field, c"retain") },
+            length,
+        }));
+        wxdragon::call_after(Box::new(say_the_value_written));
+    });
+}
+
+fn say_the_value_written() {
+    let Some(written) = WRITTEN.take().flatten() else {
+        return;
+    };
+    if let Some(editor) = editor_of(written.field)
+        && selected_whole(editor).is_some_and(|length| length != written.length)
+    {
+        // SAFETY: an NSTextView and an NSTextField answer these, on the UI thread.
+        unsafe { announce(send(written.field, c"window"), send(editor, c"string")) };
+    }
+    // SAFETY: retained by `say_value_left_unsaid`.
+    unsafe { send::<()>(written.field, c"release") };
+}
+
+/// The length of the text of the NSTextView `editor` if all of it is selected, and it has some.
+fn selected_whole(editor: Id) -> Option<usize> {
+    // SAFETY: an NSTextView answers these, on the UI thread; the string is read at once.
+    let (selected, length) = unsafe {
+        (
+            send::<Range>(editor, c"selectedRange"),
+            send::<usize>(send::<Id>(editor, c"string"), c"length"),
+        )
+    };
+    (length > 0 && selected.location == 0 && selected.length == length).then_some(length)
+}
+
+#[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {
+    static NSAccessibilityAnnouncementRequestedNotification: Id;
+    static NSAccessibilityAnnouncementKey: Id;
+    static NSAccessibilityPriorityKey: Id;
+    fn NSAccessibilityPostNotificationWithUserInfo(element: Id, notification: Id, info: Id);
+}
+
+/// Has VoiceOver say the NSString `text` for `window`, over what it is saying, as it says by itself
+/// the values it reads.
+///
+/// # Safety
+///
+/// On the UI thread, with a window of this process and a string.
+unsafe fn announce(window: Id, text: Id) {
+    /// `NSAccessibilityPriorityHigh`: the speech under way is cut.
+    const HIGH: isize = 90;
+    // SAFETY: AppKit's documented announcement, its dictionary autoreleased. A text view's string
+    // changes with the view: the dictionary gets a copy.
+    unsafe {
+        let put: unsafe extern "C" fn(Id, Sel, Id, Id) =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let info: Id = send(class(c"NSMutableDictionary"), c"dictionary");
+        let put = |key: Id, value: Id| put(info, selector(c"setObject:forKey:"), value, key);
+        put(
+            NSAccessibilityAnnouncementKey,
+            send1::<Id, Id>(class(c"NSString"), c"stringWithString:", text),
+        );
+        put(
+            NSAccessibilityPriorityKey,
+            send1::<isize, Id>(class(c"NSNumber"), c"numberWithInteger:", HIGH),
+        );
+        NSAccessibilityPostNotificationWithUserInfo(
+            window,
+            NSAccessibilityAnnouncementRequestedNotification,
+            info,
+        );
+    }
+}
+
+/// The editor of the text field `field`, while it is edited.
+fn editor_of(field: *mut c_void) -> Option<Id> {
+    if !is_kind_of(field, c"NSTextField") {
+        return None;
+    }
+    // SAFETY: a text field answers `currentEditor`, null unless it is being edited.
+    let editor: Id = unsafe { send(field, c"currentEditor") };
+    is_kind_of(editor, c"NSTextView").then_some(editor)
+}
+
+/// Empties the undo of the text field `field` while it is edited. AppKit keeps what was typed
+/// before a program wrote in the field, and undoing it then puts pieces of old texts together.
+pub fn forget_typing(field: *mut c_void) {
+    let Some(editor) = editor_of(field) else {
+        return;
+    };
+    // SAFETY: AppKit's documented methods of an NSTextView, on the UI thread.
+    unsafe {
+        // What is typed next starts an action of its own, not the end of one removed here.
+        send::<()>(editor, c"breakUndoCoalescing");
+        let history: Id = send(editor, c"undoManager");
+        if !history.is_null() {
+            send::<()>(history, c"removeAllActions");
+        }
     }
 }
 
