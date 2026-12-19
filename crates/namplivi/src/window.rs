@@ -648,9 +648,10 @@ impl MainWindow {
         });
         let w = window.clone();
         frame.on_menu_opened(move |_| {
-            w.menu_open.set(true);
-            // An accelerator sends this opening outside the loop, with no closing to match.
+            // An accelerator sends this opening outside the loop, with no closing to match: no menu
+            // is open then, and announcements must not wait for one to close.
             if platform::in_menu_mode() {
+                w.menu_open.set(true);
                 w.menus_open.set(w.menus_open.get() + 1);
             }
             w.refresh_menu();
