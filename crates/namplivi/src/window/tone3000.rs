@@ -3,13 +3,20 @@
 //! dialog's choices of type, architecture and order of the search, in the settings, and its list
 //! in the window while the application runs.
 
+use std::collections::HashSet;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use namplivi_core::block_types::name_from_file;
+use namplivi_core::chain::NodeId;
+use namplivi_core::tone3000::deletion::{Players, deleted_text, files_played};
+use namplivi_core::tone3000::download::Files;
 use namplivi_core::tone3000::tones::Choices;
 use namplivi_core::tone3000::{Error, Kept, Tokens};
 
 use super::*;
-use crate::tone3000_dialog::{self, Outcome};
+use crate::file_browser::{FileKind, Previewer};
+use crate::tone3000_dialog::{self, ChainSide, Chosen, Outcome, Place};
 
 /// Where TONE3000 is reached, and the name its session is kept under.
 #[derive(Clone, Debug)]
@@ -108,10 +115,114 @@ impl Setup {
     }
 }
 
+/// Erases `folder`, the files listened to, off the interface thread: the engine may still be reading
+/// one, which Windows then keeps. What is left after the last try goes at the next start.
+pub(super) fn erase(folder: PathBuf) {
+    if !folder.exists() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for _ in 0..ERASE_TRIES {
+            if std::fs::remove_dir_all(&folder).is_ok() {
+                break;
+            }
+            std::thread::sleep(ERASE_PAUSE);
+        }
+        // Their common folder, unless another window listens meanwhile.
+        if let Some(common) = folder.parent() {
+            let _ = std::fs::remove_dir(common);
+        }
+    });
+}
+
+const ERASE_TRIES: usize = 50;
+const ERASE_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// The chain of the tab in front, as the dialog asks about it.
+struct FrontTab;
+
+impl ChainSide for FrontTab {
+    fn hindrance(&self, files: Files, place: Place) -> Option<String> {
+        let command = match (place, files) {
+            (Place::SelectedBlock, Files::Models) => CommandId::LoadModel,
+            (Place::SelectedBlock, Files::ImpulseResponses) => CommandId::ImpulseResponse,
+            (Place::NewBlock, Files::Models) => CommandId::Add,
+            (Place::NewBlock, Files::ImpulseResponses) => CommandId::AddConvolution,
+        };
+        crate::with_window(|w| w.hindrance(command))
+            .flatten()
+            .map(|hindrance| hindrance.refusal().unwrap_or_default())
+    }
+
+    fn previewer(&self, files: Files) -> Option<Rc<dyn Previewer>> {
+        let in_chain = self.hindrance(files, Place::SelectedBlock).is_none();
+        let (kind, processor) = match files {
+            Files::Models => (FileKind::Model, Processor::Nam),
+            Files::ImpulseResponses => (FileKind::ImpulseResponse, Processor::Convolution),
+        };
+        crate::with_window(|w| {
+            let session = w.session.borrow();
+            let target = match session.selection().filter(|_| in_chain) {
+                Some(block) => BrowsedBlock::InChain(block),
+                None => BrowsedBlock::BeingAdded(preview::Added::of(
+                    &session,
+                    processor,
+                    add_in_series,
+                )?),
+            };
+            let tab = w.current_instance();
+            Some(Rc::new(preview::WindowPreview { tab, target, kind }) as Rc<dyn Previewer>)
+        })
+        .flatten()
+    }
+
+    fn files_played(&self, folder: &Path) -> HashSet<String> {
+        crate::with_window(|w| {
+            let tabs = w.session.tabs().borrow();
+            files_played(folder, tabs.tabs().map(|tab| tab.session().chain()))
+        })
+        .unwrap_or_default()
+    }
+
+    fn question_before_deleting(&self, files: &HashSet<String>) -> Option<String> {
+        crate::with_window(|w| {
+            let tabs = w.session.tabs().borrow();
+            let gone = |file: &str| files.contains(file);
+            let mut players = Players::of(tabs.current().session().chain(), gone);
+            for (index, tab) in tabs.tabs().enumerate() {
+                if index != tabs.current_index() {
+                    players.add_from(Players::of(tab.session().chain(), gone), tab.name());
+                }
+            }
+            players.question()
+        })
+        .flatten()
+    }
+
+    fn take_out(&self, files: &HashSet<String>) {
+        crate::with_window(|w| w.take_out_files(files));
+    }
+}
+
 impl MainWindow {
-    /// Ctrl+Shift+T: the TONE3000 dialog. The focus comes back where it was.
+    /// Ctrl+Shift+T: the TONE3000 dialog, then the tone it loads into the chain, if any. The focus
+    /// then goes to its block, otherwise back where it was.
     pub(super) fn browse_tone3000(&self) {
         let origin = self.origin();
+        let tab = self.current_instance();
+        let listening = self.listened_tones.join(NodeId::new().to_string());
+        let loaded = self.browsing(|| {
+            self.choose_tone(listening.clone())
+                .is_some_and(|chosen| self.load_tone(chosen))
+        });
+        // Loaded while it still plays, the chain loads again only where it differs from what was
+        // heard.
+        self.end_preview(&tab);
+        erase(listening);
+        self.restore(if loaded { Origin::Chain } else { origin });
+    }
+
+    fn choose_tone(&self, listening: PathBuf) -> Option<Chosen> {
         let setup = self.tone3000.clone();
         let kept = setup.kept();
         let choices = Choices {
@@ -135,13 +246,98 @@ impl MainWindow {
                     folders,
                     loudness: self.loudness.clone(),
                     keeper,
+                    chain: Rc::new(FrontTab),
+                    listening,
                 },
                 move |outcome| {
                     crate::with_window(|w| w.follow_tone3000(&setup, outcome));
                 },
-            );
-        });
-        self.restore(origin);
+            )
+        })
+    }
+
+    /// Puts the file the dialog was closed on where it was asked for, as one undo step, by the
+    /// agreement and the refusals of a file chosen in a browser: whether it went there.
+    fn load_tone(&self, Chosen { place, file }: Chosen) -> bool {
+        let selected = self.session.borrow().selection();
+        match (place, selected, file) {
+            (Place::SelectedBlock, Some(id), Facts::Model(info)) => {
+                self.admit_model(id, info, Said::Chosen)
+            }
+            (Place::SelectedBlock, Some(id), Facts::Response(asset)) => {
+                self.set_response(id, asset)
+            }
+            (Place::SelectedBlock, None, _) => false,
+            (_, _, Facts::Chain(_)) => unreachable!("a tone holds no chain"),
+            (Place::NewBlock, _, Facts::Model(info)) => self.admitted(&info).is_some_and(|asset| {
+                let name = name_from_file(&asset.path, Processor::Nam);
+                self.add_loaded(|session| {
+                    session
+                        .add_model(&name, asset, info.gear_type.as_deref())
+                        .is_ok()
+                })
+            }),
+            (Place::NewBlock, _, Facts::Response(asset)) => {
+                app_log::write(
+                    LogKind::Event,
+                    &format!("impulse response {} ({})", asset.path, asset.sha256),
+                );
+                let name = impulse::block_name(&asset.path);
+                self.add_loaded(|session| session.add_convolution(&name, asset).is_ok())
+            }
+        }
+    }
+
+    /// Takes `files` out of the chain of every tab: one undo step in each chain that plays one, which is
+    /// then heard without it.
+    fn take_out_files(&self, files: &HashSet<String>) {
+        let gone = |file: &str| files.contains(file);
+        let front = self.session.tabs().borrow().current_index();
+        let plan = engine::snapshot(&self.session.borrow().heard());
+        if self.session.borrow_mut().take_out_files(gone) {
+            self.show_chain();
+            self.reload_if_changed(&plan);
+        }
+        let mut tabs = self.session.tabs().borrow_mut();
+        let mut local_changed = false;
+        for index in (0..tabs.len()).filter(|index| *index != front) {
+            let Some(tab) = tabs.get_mut(index) else {
+                continue;
+            };
+            if !tab.session_mut().take_out_files(gone) {
+                continue;
+            }
+            match tab.kind() {
+                TabKind::Local => local_changed = true,
+                TabKind::Remote(instance) => {
+                    let chain = tab.session().chain().clone();
+                    if let Some(worker) = self.remotes.borrow().get(instance) {
+                        worker.publish(chain.clone(), &chain);
+                    }
+                }
+            }
+        }
+        drop(tabs);
+        if local_changed {
+            let outcome = self.transport.borrow_mut().chain_changed();
+            self.follow(outcome);
+        }
+    }
+
+    /// The block `add` adds, shown and heard; the screen reader says it as the focus comes to it.
+    fn add_loaded(&self, add: impl FnOnce(&mut Session) -> bool) -> bool {
+        let plan = engine::snapshot(&self.session.borrow().heard());
+        if !add(&mut self.session.borrow_mut()) {
+            return false;
+        }
+        self.show_chain();
+        self.reload_if_changed(&plan);
+        let name = self.session.borrow().selected().map(|n| n.name.clone());
+        self.journal(&fill(
+            &t("{0}: {1}."),
+            &[&tone3000_dialog::add_text(), &name.unwrap_or_default()],
+        ));
+        true
     }
 
     /// What the dialog's sign-ins and checks came to. Said at once, even while the browser has
@@ -163,6 +359,9 @@ impl MainWindow {
                 choices.write_to(&mut self.settings.borrow_mut());
                 self.save_tone3000_settings();
             }
+            // Urgent, as an ordinary one waits for the dialog to close; the focus, which stays
+            // where it was, has the reader say nothing that this would cut.
+            Outcome::Tab(name) => self.announce(Announcement::TabShown, name, Priority::Urgent),
             Outcome::Searched => {
                 self.tone3000_search
                     .borrow()
@@ -202,6 +401,9 @@ impl MainWindow {
                 self.tone3000_failed(error);
             }
             Outcome::Failed(error) => self.tone3000_failed(error),
+            Outcome::Refused(text) => {
+                self.announce(Announcement::Tone3000Failed, text, Priority::Urgent);
+            }
             Outcome::CodeCopied(copied) => {
                 let text = if *copied {
                     tone3000_dialog::code_copied_text()
@@ -210,6 +412,11 @@ impl MainWindow {
                 };
                 self.announce(Announcement::CodeCopied, &text, Priority::Urgent);
             }
+            Outcome::Deleted => self.announce(
+                Announcement::DownloadEnded,
+                &deleted_text(),
+                Priority::Urgent,
+            ),
             Outcome::Favorite(favorite) => {
                 app_log::write(
                     LogKind::Event,

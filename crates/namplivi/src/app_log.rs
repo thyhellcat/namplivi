@@ -132,3 +132,18 @@ pub fn local_now() -> LocalTime {
         second: u32::try_from(now.second()).unwrap_or_default(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_s_time_is_given_at_this_computer_s_clock_as_the_log_s_is() {
+        let written = |now: LocalTime| (now.year, now.month, now.day, now.hour, now.minute);
+        // Read between two looks at the clock, one of which is in the same minute.
+        let before = written(local_now());
+        let given = crate::platform::local_time(std::time::SystemTime::now()).expect("a date");
+        let after = written(local_now());
+        assert!([before, after].contains(&written(given)), "{given:?}");
+    }
+}

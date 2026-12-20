@@ -16,6 +16,7 @@ use crate::parameters::{self, Parameters};
 use crate::presets::Checked;
 use crate::preview::Preview;
 use crate::state_package::InputMode;
+use crate::tone3000::deletion::{Without, without};
 
 /// The most lanes a section holds: the engine plays eight.
 pub const MAX_LANES: usize = 8;
@@ -74,6 +75,14 @@ pub struct PanChange {
 pub struct ParameterAddress {
     pub node: NodeId,
     pub id: &'static str,
+}
+
+impl ParameterAddress {
+    /// The volume of the whole chain.
+    pub const VOLUME: ParameterAddress = ParameterAddress {
+        node: NodeId::CHAIN,
+        id: parameters::CHAIN_VOLUME,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,7 +200,10 @@ impl Session {
             | CommandId::AddModulation
             | CommandId::AddCompressor
             | CommandId::AddNoiseGate
-            | CommandId::AddConvolution => true,
+            | CommandId::AddConvolution
+            | CommandId::AddEqualizer
+            | CommandId::AddStereoWidener
+            | CommandId::AddPitch => true,
             CommandId::Rename | CommandId::Bypass => selected.is_some(),
             CommandId::Delete | CommandId::Copy | CommandId::Cut => selected.is_some(),
             CommandId::MoveUp => self.neighbour(-1).is_some(),
@@ -238,6 +250,9 @@ impl Session {
             | CommandId::CompactSettings
             | CommandId::NewChain
             | CommandId::OpenProject
+            | CommandId::RecentProject(_)
+            | CommandId::NextProject
+            | CommandId::PreviousProject
             | CommandId::SaveProject
             | CommandId::SaveAs
             | CommandId::BrowseTone3000
@@ -249,6 +264,8 @@ impl Session {
             | CommandId::AudioSettings
             | CommandId::AudioToggle
             | CommandId::Tuner
+            | CommandId::CheckInputLevel
+            | CommandId::MatchLanes
             | CommandId::EmergencyMute
             | CommandId::AudioStatus
             | CommandId::Language(_)
@@ -262,6 +279,8 @@ impl Session {
             | CommandId::Manual
             | CommandId::NextTab
             | CommandId::PreviousTab
+            | CommandId::LowerVolume
+            | CommandId::RaiseVolume
             | CommandId::GoToTab(_)
             | CommandId::CloseTab
             | CommandId::Verbosity(_)
@@ -279,7 +298,18 @@ impl Session {
     /// What was under way on the former chain, a held key or a file tried, is dropped. The
     /// selection stays on its node; gone, it goes where a deletion would put it.
     pub fn take_host_chain(&mut self, chain: Chain, input_mode: InputMode) {
-        let selection = match self.selection {
+        let selection = self.selection_in(&chain);
+        let clipboard = self.take_clipboard();
+        *self = Session::new(chain).with_input_mode(input_mode);
+        self.set_clipboard(clipboard);
+        // With nothing of the former chain left, the first node, as a new session selects it.
+        self.selection = selection.or(self.selection);
+    }
+
+    /// The selection once `chain` is in place of this one: on its node, or, gone, where a deletion
+    /// would put it.
+    fn selection_in(&self, chain: &Chain) -> Option<NodeId> {
+        match self.selection {
             Some(id) if chain.node(id).is_none() => {
                 let location = self.chain.locate(id).expect("the selection exists");
                 let (before, after) = self
@@ -291,15 +321,37 @@ impl Session {
                     .chain(before.iter().rev())
                     .map(|n| n.id)
                     .find(|id| chain.node(*id).is_some());
-                focus_after_removal(&self.chain, &chain, id, sibling)
+                focus_after_removal(&self.chain, chain, id, sibling)
             }
             selection => selection,
-        };
-        let clipboard = self.take_clipboard();
-        *self = Session::new(chain).with_input_mode(input_mode);
-        self.set_clipboard(clipboard);
-        // With nothing of the former chain left, the first node, as a new session selects it.
-        self.selection = selection.or(self.selection);
+        }
+    }
+
+    /// Takes off every block the model and the impulse response whose path `taken` says: one undo
+    /// step. A block keeps its place and its settings; a convolution block, which cannot be without
+    /// a response, is deleted as [`Session::delete`] deletes it. `false` when no block has one.
+    pub fn take_out_files(&mut self, taken: impl Fn(&str) -> bool) -> bool {
+        let mut next = self.chain.clone();
+        let blocks: Vec<NodeId> = next
+            .nodes()
+            .iter()
+            .filter(|n| n.kind == NodeKind::Block)
+            .map(|n| n.id)
+            .collect();
+        for id in blocks {
+            let block = next.node_mut(id).expect("a block of the chain");
+            match without(block, &taken) {
+                None => {}
+                Some(Without::Emptied(left)) => *block = *left,
+                Some(Without::Deleted) => next = removed(next, id),
+            }
+        }
+        if next == self.chain {
+            return false;
+        }
+        let selection = self.selection_in(&next);
+        self.commit(next, selection);
+        true
     }
 
     /// Replaces the whole chain by `chain`, its first node selected, as one undo step: undo gives
@@ -331,6 +383,19 @@ impl Session {
     ) -> Result<NodeId, NameError> {
         let name = checked_name(name)?;
         Ok(self.insert(Node::convolution(&name, asset)))
+    }
+
+    /// Adds a NAM block playing `asset`, whose file declares the gear type `gear_type`, as
+    /// [`Session::add`] adds an empty one: the block and its model are one undo step.
+    pub fn add_model(
+        &mut self,
+        name: &str,
+        asset: ModelAsset,
+        gear_type: Option<&str>,
+    ) -> Result<NodeId, NameError> {
+        let mut block = Node::block_of(Processor::Nam, &checked_name(name)?);
+        give_model(&mut block, asset, gear_type);
+        Ok(self.insert(block))
     }
 
     /// Adds a block of the kind `processor` named `name` in a new lane, and selects it, as one
@@ -753,27 +818,26 @@ impl Session {
         address: ParameterAddress,
         value: f64,
     ) -> Result<bool, ParameterError> {
-        let node = self
-            .chain
-            .node(address.node)
-            .ok_or(ParameterError::Unknown)?;
-        let descriptor = parameters::find(node, address.id).ok_or(ParameterError::Unknown)?;
+        let (descriptor, current) = self.chain.setting(address).ok_or(ParameterError::Unknown)?;
         if !descriptor.is_valid(value) {
             return Err(ParameterError::Invalid);
         }
         if self.gesture.as_ref().is_some_and(|(a, _)| *a != address) {
             self.end_gesture(true);
         }
-        let node = self.chain.node(address.node).expect("checked above");
-        if node.parameters.value(descriptor) == value {
+        if current == value {
             return Ok(false);
         }
         let mut next = self.chain.clone();
-        let target = next.node_mut(address.node).expect("checked above");
-        target.parameters.set(descriptor, value);
-        parameters::follow(target, address.id, value);
-        if address.id == parameters::OUTPUT_MODE {
-            target.output_mode_chosen = true;
+        match next.node_mut(address.node) {
+            Some(target) => {
+                target.parameters.set(descriptor, value);
+                parameters::follow(target, address.id, value);
+                if address.id == parameters::OUTPUT_MODE {
+                    target.output_mode_chosen = true;
+                }
+            }
+            None => next = next.with_volume(value),
         }
         if self.gesture.is_some() {
             next.validate().expect("a parameter keeps the chain valid");
@@ -784,14 +848,30 @@ impl Session {
         Ok(true)
     }
 
+    /// Sets the volume of each lane of `volumes`, all in one undo step, the selection kept. `false`
+    /// when none changes: nothing is recorded then.
+    pub fn set_lane_volumes(&mut self, volumes: &[(NodeId, f64)]) -> bool {
+        let mut next = self.chain.clone();
+        for (id, value) in volumes {
+            let Some(lane) = next.node_mut(*id).filter(|n| n.kind == NodeKind::Lane) else {
+                continue;
+            };
+            let volume = parameters::find(lane, parameters::GAIN).expect("a lane has a volume");
+            if volume.is_valid(*value) {
+                lane.parameters.set(volume, *value);
+            }
+        }
+        if next == self.chain {
+            return false;
+        }
+        self.commit(next, self.selection);
+        true
+    }
+
     /// A key starts changing the parameter at `address`, and will repeat while held: its
     /// changes until [`Session::end_gesture`] make one undo step. Ends any other gesture first.
     pub fn begin_gesture(&mut self, address: ParameterAddress) -> bool {
-        let known = self
-            .chain
-            .node(address.node)
-            .is_some_and(|node| parameters::find(node, address.id).is_some());
-        if !known {
+        if self.chain.setting(address).is_none() {
             return false;
         }
         self.end_gesture(true);
@@ -1287,6 +1367,74 @@ mod tests {
 
     fn response_of(session: &Session, id: NodeId) -> Option<ImpulseResponseAsset> {
         session.chain().node(id).unwrap().impulse_response.clone()
+    }
+
+    #[test]
+    fn the_files_taken_out_leave_their_blocks_but_the_convolutions_in_one_undo_step() {
+        let mut session = Session::new(Chain::empty());
+        let amp = session.add_model("amp", asset("tone/a.nam"), None).unwrap();
+        session.set_impulse_response(amp, Some(response("other/b.wav")));
+        let echo = session.add_block(Processor::Delay, "echo").unwrap();
+        session.set_model(echo, asset("tone/a.nam"), None);
+        let cab = session
+            .add_convolution("cab", response("tone/b.wav"))
+            .unwrap();
+        let room = session
+            .add_convolution("room", response("other/b.wav"))
+            .unwrap();
+        session.select(Some(cab));
+        let before = session.chain().clone();
+
+        assert!(session.take_out_files(|path| path.contains("tone/")));
+        let chain = session.chain();
+        assert_eq!(chain.node(amp).unwrap().model, None);
+        assert_eq!(response_of(&session, amp), Some(response("other/b.wav")));
+        assert_eq!(chain.node(echo).unwrap().model, None);
+        assert_eq!(chain.node(echo).unwrap().processor, Processor::Delay);
+        assert!(chain.node(cab).is_none());
+        assert_eq!(session.selection(), Some(room), "the next sibling");
+        assert!(!session.take_out_files(|path| path.contains("tone/")));
+        assert!(session.undo());
+        assert_eq!(*session.chain(), before);
+        assert_eq!(session.selection(), Some(cab));
+    }
+
+    #[test]
+    fn a_file_gone_is_named_only_as_an_undo_brings_it_back() {
+        use crate::chain_details::brought_back_missing;
+        let mut session = Session::new(Chain::empty());
+        session.add_model("amp", asset("gone.nam"), None).unwrap();
+        let playing = session.chain().clone();
+        assert!(session.take_out_files(|path| path.contains("gone.nam")));
+        let without = session.chain().clone();
+        crate::text::with_locale("en", || {
+            let said = brought_back_missing(&without, &playing).unwrap();
+            assert!(said.contains("gone.nam, in amp"), "{said}");
+        });
+        // Already missing before the change, it was told then.
+        assert_eq!(brought_back_missing(&playing, &playing), None);
+        assert_eq!(brought_back_missing(&playing, &without), None);
+    }
+
+    #[test]
+    fn a_nam_block_comes_with_its_model_in_one_undo_step() {
+        let mut session = Session::new(Chain::new(vec![Node::block("amp")]).unwrap());
+        let amp = session.chain().roots()[0].id;
+        session.select(Some(amp));
+        let drive = session
+            .add_model("Drive", asset("drive.nam"), Some("pedal"))
+            .unwrap();
+        let added = session.chain().node(drive).unwrap();
+        assert_eq!(added.processor, Processor::Nam);
+        assert_eq!(added.model, Some(asset("drive.nam")));
+        // A pedal starts with its output as it was captured.
+        let mode = parameters::find(added, parameters::OUTPUT_MODE).unwrap();
+        assert_eq!(added.parameters.value(mode), parameters::RAW);
+        assert_eq!(session.chain().roots()[1].id, drive, "after the selection");
+        assert_eq!(session.selection(), Some(drive));
+        assert!(session.undo());
+        assert_eq!(session.chain().roots().len(), 1, "one step takes it away");
+        assert_eq!(session.selection(), Some(amp));
     }
 
     #[test]
@@ -2945,6 +3093,39 @@ mod tests {
         assert!(session.undo());
         assert_eq!(gain_of(&session, amp), 0.0);
         assert!(!session.undo());
+    }
+
+    #[test]
+    fn the_general_volume_is_set_in_undo_steps_of_its_own_and_survives_the_other_edits() {
+        let volume = ParameterAddress::VOLUME;
+        let mut session = session_of(&["amp"]);
+        assert_eq!(session.set_parameter(volume, -3.0), Ok(true));
+        assert_eq!(session.set_parameter(volume, -3.0), Ok(false));
+        assert_eq!(
+            session.set_parameter(volume, 24.1),
+            Err(ParameterError::Invalid)
+        );
+        // Held: one step.
+        assert!(session.begin_gesture(volume));
+        for value in [-4.0, -5.0, -6.0] {
+            session.set_parameter(volume, value).unwrap();
+        }
+        session.end_gesture(true);
+        session.add("drive").unwrap();
+        assert!(session.delete());
+        assert_eq!(session.chain().volume(), -6.0);
+        for expected in [-6.0, -6.0, -3.0, 0.0] {
+            assert!(session.undo());
+            assert_eq!(session.chain().volume(), expected);
+        }
+        assert!(!session.undo());
+        assert!(session.redo());
+        assert_eq!(session.chain().volume(), -3.0);
+        // With no block at all, too.
+        let mut empty = Session::default();
+        assert_eq!(empty.set_parameter(volume, 6.0), Ok(true));
+        assert!(empty.undo());
+        assert_eq!(empty.chain().volume(), 0.0);
     }
 
     #[test]

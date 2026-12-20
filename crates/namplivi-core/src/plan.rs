@@ -19,11 +19,14 @@ enum EngineProcessor {
     PedalCompressor = 6,
     Convolution = 7,
     Modulation = 8,
+    Equalizer = 9,
+    StereoWidener = 10,
+    Pitch = 11,
 }
 
 /// The chain as the engine's plan. Kinds: block 0, section 1, lane 2; processors NAM 0, gain 1,
-/// delay 2, reverb 3, compressor 4, noise gate 5, pedal compressor 6, convolution 7, modulation 8: a compressor
-/// block plays as the engine's compressor or its pedal compressor, by its type. A NAM block
+/// delay 2, reverb 3, compressor 4, noise gate 5, pedal compressor 6, convolution 7, modulation 8,
+/// equalizer 9, stereo widener 10, pitch 11: a compressor block plays as the engine's compressor or its pedal compressor, by its type. A NAM block
 /// without a model is bypassed in the plan: it has nothing to play, and the engine refuses an
 /// active NAM block without a model. The effects need none; a convolution block always has its
 /// impulse response.
@@ -31,7 +34,16 @@ pub fn plan_json(chain: &Chain) -> String {
     plan(chain, true, &|_| None)
 }
 
-/// The same plan, each NAM block's model with what `measured` knows of its loudness: the engine
+/// `nodes`, the plan or the values of the nodes of `chain`, as the engine takes them: with the
+/// chain's volume, which is of no node.
+pub fn with_volume(chain: &Chain, nodes: &str) -> String {
+    format!(
+        r#"{{"volumeDb":{},"nodes":{nodes}}}"#,
+        json!(chain.volume())
+    )
+}
+
+/// The same plan, each NAM block's model with what `measured` knows of it: the engine
 /// measures only the models it is given none for.
 pub fn measured_plan_json(chain: &Chain, measured: &Known) -> String {
     plan(chain, true, measured)
@@ -39,7 +51,8 @@ pub fn measured_plan_json(chain: &Chain, measured: &Known) -> String {
 
 /// What the engine must load again when it changes: the plan without the parameter values,
 /// which the engine's parameter update sends in place, except a delay's mode and a modulation's
-/// type, which can change the number of channels they render. Names do not count either.
+/// type, which can change the number of channels they render, and a pitch block's window, which
+/// sets its delay. Names do not count either.
 pub fn structure_json(chain: &Chain) -> String {
     plan(chain, false, &|_| None)
 }
@@ -55,7 +68,7 @@ pub struct PlanSnapshot {
 pub fn snapshot(chain: &Chain) -> PlanSnapshot {
     PlanSnapshot {
         structure: structure_json(chain),
-        parameters: parameters_json(chain),
+        parameters: with_volume(chain, &parameters_json(chain)),
     }
 }
 
@@ -87,7 +100,11 @@ fn node_parameters(node: &Node) -> Value {
 
 /// The values of `node` that only a new plan can change.
 fn structural_parameters(node: &Node) -> Value {
-    for id in [parameters::DELAY_MODE, parameters::MODULATION_TYPE] {
+    for id in [
+        parameters::DELAY_MODE,
+        parameters::MODULATION_TYPE,
+        parameters::PITCH_WINDOW,
+    ] {
         if let Some(descriptor) = parameters::find(node, id) {
             return json!({ id: node.parameters.value(descriptor) });
         }
@@ -98,10 +115,24 @@ fn structural_parameters(node: &Node) -> Value {
 /// A measurement as the engine's plan holds it.
 fn measurement_json(measurement: &Measurement) -> Value {
     let (failure, loudness) = measurement.outcome.codes();
-    json!({ "reference": measurement.reference, "failure": failure, "loudnessDb": loudness })
+    let mut measured = json!({
+        "reference": measurement.reference,
+        "failure": failure,
+        "loudnessDb": loudness,
+    });
+    if let Some(alignment) = measurement.alignment {
+        let (verdict, delay, inverted) = alignment.response.codes();
+        measured["alignment"] = json!({
+            "method": alignment.method,
+            "verdict": verdict,
+            "delayFrames": delay,
+            "inverted": inverted,
+        });
+    }
+    measured
 }
 
-/// What `measured` knows of the loudness of the models of `chain`, apart from its plan: a list, each
+/// What `measured` knows of the models of `chain`, apart from its plan: a list, each
 /// measurement as the plan holds it with the fingerprint and the size it belongs to.
 pub fn measurements_json(chain: &Chain, measured: &Known) -> Value {
     chain
@@ -162,6 +193,9 @@ fn plan(chain: &Chain, with_parameters: bool, measured: &Known) -> String {
             Processor::Compressor => EngineProcessor::PedalCompressor,
             Processor::NoiseGate => EngineProcessor::NoiseGate,
             Processor::Convolution => EngineProcessor::Convolution,
+            Processor::Equalizer => EngineProcessor::Equalizer,
+            Processor::StereoWidener => EngineProcessor::StereoWidener,
+            Processor::Pitch => EngineProcessor::Pitch,
         };
         let silent =
             node.kind == NodeKind::Block && node.processor == Processor::Nam && model.is_none();

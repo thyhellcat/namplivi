@@ -14,6 +14,7 @@
 #include <future>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -419,14 +420,23 @@ void deviceTest(const char* configPath,const char* planPath) {
 #include "drift_tests.h"
 #include "delay_stereo_tests.h"
 #include "modulation_tests.h"
+#include "equalizer_tests.h"
+#include "stereo_widener_tests.h"
+#include "pitch_tests.h"
 #include "convolution_tests.h"
 #include "room_level_tests.h"
 #include "normalization_tests.h"
+#include "alignment_tests.h"
 #include "a2_reference_tests.h"
 #include "tuner_contract_tests.h"
 #include "tail_tests.h"
 #include "levels_tests.h"
+#include "volume_tests.h"
+#include "test_sound_tests.h"
+#include "block_costs_tests.h"
 #include "transition_tests.h"
+#include "nam_mix_tests.h"
+#include "oversampling_tests.h"
 #ifdef __APPLE__
 #include "core_audio_tests.h"
 #endif
@@ -595,7 +605,7 @@ int main(int argc,char** argv) {
     }
     const auto manifest=fixtures();
     const std::string suite=argc==3 && std::string(argv[1])=="--suite" ? argv[2] : "";
-    check(suite.empty() || suite=="contracts" || suite=="models" || suite=="container" || suite=="a2-reference" || suite=="lifetime" || suite=="preflight" || suite=="suspension" || suite=="gain" || suite=="parallel" || suite=="nam-output" || suite=="normalization" || suite=="nam-meter" || suite=="delay-contract" || suite=="reverb-contract" || suite=="compressor-contract" || suite=="mix-level" || suite=="reverb-types" || suite=="noise-gate" || suite=="pedal-compressor" || suite=="boost" || suite=="resampling" || suite=="dc-blocker" || suite=="drivers" || suite=="block-size" || suite=="device-events" || suite=="drift" || suite=="driver-rate" || suite=="delay-stereo" || suite=="ir-length" || suite=="convolution" || suite=="room-level" || suite=="tuner" || suite=="modulation" || suite=="levels" || suite=="tail" || suite=="transition","unknown test suite");
+    check(suite.empty() || suite=="contracts" || suite=="models" || suite=="container" || suite=="a2-reference" || suite=="lifetime" || suite=="preflight" || suite=="suspension" || suite=="gain" || suite=="parallel" || suite=="nam-output" || suite=="oversampling" || suite=="normalization" || suite=="alignment" || suite=="nam-meter" || suite=="delay-contract" || suite=="reverb-contract" || suite=="compressor-contract" || suite=="mix-level" || suite=="reverb-types" || suite=="noise-gate" || suite=="pedal-compressor" || suite=="boost" || suite=="resampling" || suite=="dc-blocker" || suite=="drivers" || suite=="block-size" || suite=="device-events" || suite=="drift" || suite=="driver-rate" || suite=="delay-stereo" || suite=="ir-length" || suite=="convolution" || suite=="room-level" || suite=="tuner" || suite=="modulation" || suite=="stereo-widener" || suite=="pitch" || suite=="equalizer" || suite=="levels" || suite=="test-sound" || suite=="block-costs" || suite=="tail" || suite=="transition","unknown test suite");
     if(suite=="ir-length")irtest::longest(manifest);
     if(suite.empty() || suite=="drivers")driverTests();
     if(suite.empty() || suite=="drivers")concurrentListingTests();
@@ -618,19 +628,26 @@ int main(int argc,char** argv) {
     if(suite.empty() || suite=="delay-contract")delayContractTests(manifest);
     if(suite.empty() || suite=="delay-stereo")delayStereoTests(manifest);
     if(suite.empty() || suite=="modulation")modulationTests();
+    if(suite.empty() || suite=="equalizer")equalizerTests();
+    if(suite.empty() || suite=="stereo-widener")stereoWidenerTests();
+    if(suite.empty() || suite=="pitch")pitchTests(manifest);
     if(suite.empty() || suite=="delay-stereo")hostTempoTests();
     if(suite.empty() || suite=="transition")transitionTests(manifest);
     if(suite.empty() || suite=="convolution")convolutionTests(manifest);
     if(suite.empty() || suite=="room-level")roomLevelTests();
     if(suite.empty() || suite=="tail")tailTests();
     if(suite.empty() || suite=="tuner")tunertest::tunerTests();
-    if(suite.empty() || suite=="levels")levelsTests(manifest);
+    if(suite.empty() || suite=="levels") {levelsTests(manifest);volumeTests();}
+    if(suite.empty() || suite=="test-sound")testSoundTests();
+    if(suite.empty() || suite=="block-costs")blockCostsTests(manifest);
     if(suite.empty() || suite=="nam-meter")namMeterTests(manifest);
     if(suite.empty() || suite=="container")containerTests(manifest);
     if(suite.empty() || suite=="a2-reference")a2ReferenceTests(manifest);
-    if(suite.empty() || suite=="nam-output")namOutputTests(manifest);
+    if(suite.empty() || suite=="nam-output") {namOutputTests(manifest);namMixTests(manifest);}
+    if(suite.empty() || suite=="oversampling")oversamplingTests(manifest);
     if(suite.empty() || suite=="normalization")normalizationTests();
-    if(suite.empty() || suite=="parallel") {parallelTests(manifest);parallelTransitionTests();parallelDelayTests();}
+    if(suite.empty() || suite=="alignment")alignmentTests(manifest);
+    if(suite.empty() || suite=="parallel") {parallelTests(manifest);parallelAlignmentTests(manifest);parallelTransitionTests();parallelDelayTests();}
     if(suite.empty() || suite=="gain") { gainTests(manifest);scheduledGainTests(manifest);processingContractTests(manifest);toneContractTests(manifest);irContractTests(manifest); }
     if(suite.empty() || suite=="contracts")contractTests(manifest);
     if(suite.empty() || suite=="models")modelTests(manifest);

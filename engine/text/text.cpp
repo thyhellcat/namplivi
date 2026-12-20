@@ -74,19 +74,23 @@ std::string choose(const std::vector<std::string>& wanted) {
 
 // The plugin cannot call the application's Rust code: it reads the application's settings file
 // itself, in the format settings.rs writes (FILE_NAME in the data folder, `key=value` lines,
-// trimmed, the language under `language`). A Rust test pins that file name and that line.
-std::string applicationLanguage(const juce::File& dataFolder,const std::string& system) {
-    std::string chosen;
+// trimmed). Rust tests pin that file name and the lines read here.
+std::string applicationSetting(const juce::File& dataFolder,const std::string& key) {
+    std::string value;
     if(dataFolder!=juce::File()) {
         juce::StringArray lines;
         lines.addLines(dataFolder.getChildFile("settings.txt").loadFileAsString());
         for(const auto& line:lines) {
             const int equals=line.indexOfChar('=');
-            if(equals<0 || line.substring(0,equals).trim()!="language")continue;
-            chosen=line.substring(equals+1).trim().toStdString();
+            if(equals<0 || line.substring(0,equals).trim().toStdString()!=key)continue;
+            value=line.substring(equals+1).trim().toStdString();
         }
     }
-    return choose({chosen,system});
+    return value;
+}
+
+std::string applicationLanguage(const juce::File& dataFolder,const std::string& system) {
+    return choose({applicationSetting(dataFolder,"language"),system});
 }
 
 std::string systemLanguage() { return juce::SystemStats::getDisplayLanguage().toStdString(); }

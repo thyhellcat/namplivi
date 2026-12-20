@@ -18,8 +18,8 @@ msgstr "Lizenz: GNU Affero General Public License, Version 3 oder neuer."
 msgid "Source code: {0}"
 msgstr "Quellcode: {0}"
 
-msgid "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate is a port of the TONE3000 plugin's."
-msgstr "TONE3000 ist der Dienst, in dem Namplivi Sounds findet und herunterlädt; das Noise Gate ist eine Portierung des Noise Gates des TONE3000-Plugins."
+msgid "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate, the equalizer, the stereo widener, the pitch block, the alignment of parallel lanes and the NAM model oversampling are built on those of the TONE3000 plugin."
+msgstr "TONE3000 ist der Dienst, in dem Namplivi Sounds findet und herunterlädt; das Noise Gate, der Equalizer, der Stereo-Verbreiterer, der Tonhöhen-Block, der Ausgleich paralleler Pfade und das Oversampling der NAM-Modelle beruhen auf denen des TONE3000-Plugins."
 
 msgid "Contributed by {0} ({1}): the Mac build; the tuner, from Chooner, a project of the same author ({2}); the delay's tempo sync, repeat equaliser and loop model; the modulation block."
 msgstr "Beiträge von {0} ({1}): die Mac-Version; das Stimmgerät, aus Chooner, einem Projekt desselben Autors ({2}); die Tempo-Synchronisation, der Equalizer der Echos und das Loop-Modell des Delays; der Modulationsblock."
@@ -49,6 +49,9 @@ msgstr "Treiber-Bedie&nfeld…"
 msgid "&Input device"
 msgstr "&Eingangsgerät"
 
+msgid "&Maximum input level in dBu"
+msgstr "&Maximaler Eingangspegel in dBu"
+
 msgid "&Output device"
 msgstr "&Ausgangsgerät"
 
@@ -67,6 +70,12 @@ msgstr "&Linker Ausgangskanal"
 msgid "Ri&ght output channel"
 msgstr "&Rechter Ausgangskanal"
 
+msgid "&Test sound"
+msgstr "&Testton"
+
+msgid "NAM model over&sampling"
+msgstr "&Oversampling der NAM-Modelle"
+
 msgid "The ASIO driver of the audio interface Namplivi plays through: its input, and its outputs unless the output device is a Windows one. The lists after it show what this driver offers."
 msgstr "Der ASIO-Treiber des Audio-Interface, über das Namplivi spielt: sein Eingang und, außer wenn das Ausgangsgerät ein Windows-Gerät ist, seine Ausgänge. Die Listen danach zeigen, was dieser Treiber anbietet."
 
@@ -75,6 +84,9 @@ msgstr "Öffnet das eigene Bedienfeld des Treibers, das den Treiber selbst einst
 
 msgid "The device the guitar comes in on, such as an audio interface. Choosing it sets the output device to the same one when that device plays."
 msgstr "Das Gerät, über das die Gitarre hereinkommt, etwa ein Audio-Interface. Wird es gewählt, wird das Ausgangsgerät auf dasselbe gesetzt, wenn dieses Gerät wiedergibt."
+
+msgid "The level, in dBu, that reaches the maximum of your interface's input. Its data sheet gives it for the instrument input, usually with the gain at its minimum, and it holds for that position of the gain knob only. With it, a model that declares its own input level receives the guitar at the level it was captured for. Empty, nothing is corrected: set your level with the interface's gain knob. From {0} to {1}. It also applies to the instances of the plugin, and is remembered for each interface."
+msgstr "Der Pegel in dBu, der das Maximum des Eingangs Ihres Interfaces erreicht. Das Datenblatt gibt ihn für den Instrumenteneingang an, meist mit dem Gain auf Minimum, und er gilt nur für diese Stellung des Gain-Reglers. Damit erhält ein Modell, das seinen eigenen Eingangspegel angibt, die Gitarre mit dem Pegel, für den es aufgenommen wurde. Leer wird nichts korrigiert: Stellen Sie Ihren Pegel mit dem Gain-Regler des Interfaces ein. Von {0} bis {1}. Er gilt auch für die Instanzen des Plugins und wird für jedes Interface gemerkt."
 
 msgid "The device the sound goes to. A device other than the input one adds latency; Namplivi keeps the two devices in step."
 msgstr "Das Gerät, zu dem der Klang geht. Ein anderes Gerät als das Eingangsgerät erhöht die Latenz; Namplivi hält beide Geräte im Gleichschritt."
@@ -112,6 +124,12 @@ msgstr "Der Kanal des Ausgangsgeräts, der die rechte Seite des Klangs wiedergib
 msgid "The driver's channel that plays the right side of the sound."
 msgstr "Der Kanal des Treibers, der die rechte Seite des Klangs wiedergibt."
 
+msgid "Plays a short sound on the left output, then on the right one. The sound must be started, with the choices shown here applied."
+msgstr "Spielt einen kurzen Ton auf dem linken Ausgang, dann auf dem rechten. Der Ton muss gestartet und die hier gezeigte Auswahl übernommen sein."
+
+msgid "Computes the NAM models at 2, 4 or 8 times the chain's rate. A strong distortion makes frequencies that the normal rate cannot hold and that come back as wrong notes: the higher the number, the fewer remain. The processor works about as many times more for each model. Models of the LSTM type stay at the normal rate. It also applies to the instances of the plugin."
+msgstr "Berechnet die NAM-Modelle mit der 2-, 4- oder 8-fachen Abtastrate der Kette. Eine starke Verzerrung erzeugt Frequenzen, die die normale Rate nicht fassen kann und die als falsche Töne zurückkommen: Je höher die Zahl, desto weniger bleiben davon. Der Prozessor arbeitet für jedes Modell etwa um dieses Vielfache mehr. Modelle vom Typ LSTM bleiben bei der normalen Rate. Die Einstellung gilt auch für die Instanzen des Plugins."
+
 msgid "The ASIO driver, then its sample rate, the requested period, the input channel, the output device and the output channels."
 msgstr "Der ASIO-Treiber, dann seine Abtastrate, die angeforderte Periode, der Eingangskanal, das Ausgangsgerät und die Ausgangskanäle."
 
@@ -126,6 +144,24 @@ msgstr "Listet die ASIO-Treiber erneut auf, für ein Interface, das seit dem Öf
 
 msgid "Lists the audio devices again, for an interface plugged in since the window opened."
 msgstr "Listet die Audiogeräte erneut auf, für ein Interface, das seit dem Öffnen des Fensters angeschlossen wurde."
+
+msgid "Maximum input level: your interface's data sheet gives it for the instrument input, usually with the gain at its minimum. If you do not know it, leave the field empty."
+msgstr "Maximaler Eingangspegel: Das Datenblatt Ihres Interfaces gibt ihn für den Instrumenteneingang an, meist mit dem Gain auf Minimum. Wenn Sie ihn nicht kennen, lassen Sie das Feld leer."
+
+msgid "Audio configuration (the interface's settings are for the local tab only)"
+msgstr "Audiokonfiguration (die Einstellungen des Interfaces gelten nur für den lokalen Tab)"
+
+msgid "The interface and its channels are unavailable here: they belong to the local tab, and your music software holds this instance's sound."
+msgstr "Das Interface und seine Kanäle sind hier nicht verfügbar: Sie gehören zum lokalen Tab, und Ihre Musiksoftware hält den Ton dieser Instanz."
+
+msgid "Apply uses them; Cancel closes the window."
+msgstr "Übernehmen verwendet sie; Abbrechen schließt das Fenster."
+
+msgid "For an instance of the plugin, only the maximum input level and the NAM model oversampling can be set: Namplivi and every instance share them."
+msgstr "Für eine Instanz des Plugins lassen sich nur der maximale Eingangspegel und das Oversampling der NAM-Modelle einstellen: Namplivi und alle Instanzen teilen sie."
+
+msgid "No audio device records on this Mac. Connect your audio interface, then choose it in Audio configuration."
+msgstr "Auf diesem Mac nimmt kein Audiogerät auf. Schließen Sie Ihr Audio-Interface an und wählen Sie es dann in der Audiokonfiguration aus."
 
 msgid "The ASIO driver is the input and names its channels; the sound goes to its outputs or to a Windows output device. Capabilities are checked again when starting."
 msgstr "Der ASIO-Treiber ist der Eingang und gibt seinen Kanälen Namen; der Klang geht zu seinen Ausgängen oder zu einem Windows-Ausgangsgerät. Die Fähigkeiten werden beim Starten erneut geprüft."
@@ -150,6 +186,18 @@ msgstr "Das Mikrofon und die Lautsprecher des Computers sind zusammen ausgewähl
 
 msgid "Do not ask again for these two devices"
 msgstr "Für diese beiden Geräte nicht mehr fragen"
+
+msgid "These choices are not applied yet. Apply them, then open this window again to play the test sound."
+msgstr "Diese Auswahl ist noch nicht übernommen. Übernehmen Sie sie und öffnen Sie dieses Fenster erneut, um den Testton zu spielen."
+
+msgid "The sound is stopped. Start it with F5, then try again."
+msgstr "Der Ton ist gestoppt. Starten Sie ihn mit F5 und versuchen Sie es erneut."
+
+msgid "The output is muted. Bring the sound back with F5, then try again."
+msgstr "Der Ausgang ist stummgeschaltet. Bringen Sie den Ton mit F5 zurück und versuchen Sie es erneut."
+
+msgid "The sound is not there yet. Wait for it to start, then try again."
+msgstr "Der Ton ist noch nicht da. Warten Sie, bis er startet, und versuchen Sie es dann erneut."
 
 msgid "Configured ASIO driver absent: {0}. Choose another one in Audio configuration."
 msgstr "Konfigurierter ASIO-Treiber fehlt: {0}. Wählen Sie in der Audiokonfiguration einen anderen aus."
@@ -198,6 +246,9 @@ msgstr "Audio-Engine nicht verfügbar: {0}"
 
 msgid "Audio devices unavailable: {0}"
 msgstr "Audiogeräte nicht verfügbar: {0}"
+
+msgid "Audio interface not found: sound not started."
+msgstr "Audio-Interface nicht gefunden: Ton nicht gestartet."
 
 msgid "Audio device interrupted: {0} The sound will come back by itself."
 msgstr "Audiogerät unterbrochen: {0} Der Ton kommt von selbst zurück."
@@ -256,6 +307,15 @@ msgstr "Dieses Delay hat kein Loop-Modell."
 msgid "Select a lane of a parallel section."
 msgstr "Wählen Sie einen Pfad eines parallelen Abschnitts."
 
+msgid "Select a parallel section, one of its lanes or a block of a lane."
+msgstr "Wählen Sie einen parallelen Abschnitt, einen seiner Pfade oder einen Block eines Pfads."
+
+msgid "This parallel section is bypassed."
+msgstr "Dieser parallele Abschnitt ist im Bypass."
+
+msgid "This section has fewer than two lanes active and not muted: there is nothing to match."
+msgstr "Dieser Abschnitt hat weniger als zwei aktive, nicht stummgeschaltete Pfade: Es gibt nichts anzugleichen."
+
 msgid "Select a lane to paste the copied lane after it."
 msgstr "Wählen Sie einen Pfad, um den kopierten Pfad dahinter einzufügen."
 
@@ -283,6 +343,15 @@ msgstr "Abschnitt ganz unten."
 msgid "Lane at the bottom."
 msgstr "Pfad ganz unten."
 
+msgid "This chain does not come from a file: no project follows or precedes it."
+msgstr "Diese Kette stammt nicht aus einer Datei: Kein Projekt folgt ihr oder geht ihr voraus."
+
+msgid "First project of the folder."
+msgstr "Erstes Projekt des Ordners."
+
+msgid "Last project of the folder."
+msgstr "Letztes Projekt des Ordners."
+
 msgid "Not signed in to TONE3000."
 msgstr "Nicht bei TONE3000 angemeldet."
 
@@ -300,6 +369,12 @@ msgstr "Für diesen Blocktyp gibt es keine Voreinstellung."
 
 msgid "There is no preset to add."
 msgstr "Es gibt keine Voreinstellung zum Hinzufügen."
+
+msgid "Audio is stopped. Start it with F5, then try again."
+msgstr "Audio ist beendet. Starten Sie es mit F5 und versuchen Sie es dann erneut."
+
+msgid "The DAW is not playing this instance. Start playback in the DAW, then try again."
+msgstr "Die DAW spielt diese Instanz nicht ab. Starten Sie die Wiedergabe in der DAW und versuchen Sie es dann erneut."
 
 msgid "NAM"
 msgstr "NAM"
@@ -324,6 +399,47 @@ msgstr "Noise-Gate"
 
 msgid "Convolution"
 msgstr "Faltung"
+
+msgid "Equalizer"
+msgstr "Equalizer"
+
+msgid "Stereo widener"
+msgstr "Stereo-Verbreiterer"
+
+#. TRANSLATORS: A block that transposes the sound.
+msgid "Pitch"
+msgstr "Tonhöhe"
+
+msgid "Empty chain."
+msgstr "Leere Kette."
+
+msgid "Blocks: {0}"
+msgstr "Blöcke: {0}"
+
+msgid "Models: {0}"
+msgstr "Modelle: {0}"
+
+msgid "Impulse responses: {0}"
+msgstr "Impulsantworten: {0}"
+
+#. TRANSLATORS: When a file was last changed: {0} is a date and a time, or "Unknown".
+msgid "Modified: {0}"
+msgstr "Geändert: {0}"
+
+msgid "Unknown"
+msgstr "Unbekannt"
+
+msgid "empty"
+msgstr "leer"
+
+#. TRANSLATORS: A lane of a parallel section: its name, then its blocks.
+msgid "{0}: {1}"
+msgstr "{0}: {1}"
+
+#. TRANSLATORS: {0} is the name of a block, {1} its type; or the name of a parallel section, and
+#. its lanes.
+msgid "{0} ({1})"
+msgstr "{0} ({1})"
 
 #. TRANSLATORS: {0} is the name of the instance's tab.
 msgid "{0}: the DAW changed this instance's chain; its tab now shows the new one."
@@ -452,6 +568,15 @@ msgstr "Feststelltaste"
 msgid "numeric keypad"
 msgstr "Ziffernblock"
 
+#. TRANSLATORS: A key named by its place: the key P's neighbour, whatever it types. The text
+#. may stand in a sentence: "the first key to the right of P lowers it".
+msgid "the first key to the right of P"
+msgstr "die erste Taste rechts vom P"
+
+#. TRANSLATORS: A key named by its place: the second one after the key P.
+msgid "the key two places to the right of P"
+msgstr "die zweite Taste rechts vom P"
+
 msgid "Clipping at the input, tab {0}"
 msgstr "Übersteuerung am Eingang, Tab {0}"
 
@@ -463,6 +588,9 @@ msgstr "Ansagen der Übersteuerungen eingeschaltet."
 
 msgid "Clipping announcements off."
 msgstr "Ansagen der Übersteuerungen ausgeschaltet."
+
+msgid "Recent project: {0}"
+msgstr "Zuletzt geöffnetes Projekt: {0}"
 
 msgid "Settings…"
 msgstr "Einstellungen…"
@@ -521,8 +649,62 @@ msgstr "Detailliertes Protokoll ausgeschaltet."
 msgid "Priority"
 msgstr "Vorrangig"
 
+msgid "The lanes are already at the same level."
+msgstr "Die Pfade haben bereits den gleichen Pegel."
+
+msgid "{0} not heard"
+msgstr "{0} nicht gehört"
+
+#. TRANSLATORS: A lane's name, then its volume, which cannot go further.
+msgid "{0} at {1}, its limit"
+msgstr "{0} bei {1}, der Grenze"
+
+#. TRANSLATORS: A lane's name, then its volume.
+msgid "{0} at {1}"
+msgstr "{0} bei {1}"
+
+#. TRANSLATORS: {0} lists the lanes, each with its new volume.
+msgid "Lane volumes set: {0}."
+msgstr "Lautstärken der Pfade eingestellt: {0}."
+
+msgid "Match the lanes"
+msgstr "Pfade angleichen"
+
+msgid "Play."
+msgstr "Spielen Sie."
+
+msgid "Chain restored after an unexpected stop."
+msgstr "Kette nach einem unerwarteten Ende wiederhergestellt."
+
+msgid "The chain could not be restored after an unexpected stop: {0}"
+msgstr "Die Kette konnte nach einem unerwarteten Ende nicht wiederhergestellt werden: {0}"
+
+msgid "The last project, {0}, was not opened: {1}"
+msgstr "Das letzte Projekt, {0}, wurde nicht geöffnet: {1}"
+
 msgid "This processor does not support the AVX2 instructions Namplivi needs. Namplivi cannot run on this computer."
 msgstr "Dieser Prozessor unterstützt die AVX2-Befehle nicht, die Namplivi benötigt. Namplivi kann auf diesem Computer nicht ausgeführt werden."
+
+msgid "The input clips before it reaches Namplivi. Turn down the gain of the audio interface."
+msgstr "Der Eingang übersteuert, bevor er Namplivi erreicht. Verringern Sie den Gain des Audiointerface."
+
+msgid "Input too loud: its peak is {0} dB below clipping. Turn down the gain of the audio interface."
+msgstr "Eingang zu laut: Seine Spitze liegt {0} dB unter der Übersteuerung. Verringern Sie den Gain des Audiointerface."
+
+msgid "Input level right: its peak is {0} dB below clipping."
+msgstr "Eingangspegel richtig: Seine Spitze liegt {0} dB unter der Übersteuerung."
+
+msgid "Input too quiet: its peak is {0} dB below clipping. Turn up the gain of the audio interface."
+msgstr "Eingang zu leise: Seine Spitze liegt {0} dB unter der Übersteuerung. Erhöhen Sie den Gain des Audiointerface."
+
+msgid "Play hard."
+msgstr "Spielen Sie kräftig."
+
+msgid "Listening stopped."
+msgstr "Zuhören beendet."
+
+msgid "Not enough playing heard: nothing was measured."
+msgstr "Nicht genug Spiel gehört: Es wurde nichts gemessen."
 
 msgid "Outside the menus"
 msgstr "Außerhalb der Menüs"
@@ -595,9 +777,6 @@ msgstr "Die Eingangsquelle ist nicht verfügbar."
 msgid "The sample counter limit was reached."
 msgstr "Die Grenze des Sample-Zählers wurde erreicht."
 
-msgid "Unknown"
-msgstr "Unbekannt"
-
 msgid "Offline rendering"
 msgstr "Offline-Rendering"
 
@@ -610,8 +789,8 @@ msgstr "Engine-Eingang: ursprüngliche Quelle"
 msgid "NAM input after input gain"
 msgstr "NAM-Eingang nach dem Eingangs-Gain"
 
-msgid "Block output after IR and output volume, before mixing and protection"
-msgstr "Blockausgang nach IR und Ausgangslautstärke, vor Mischung und Schutz"
+msgid "Block output after IR, output volume and input / model mix, before the lanes are mixed and the protection"
+msgstr "Blockausgang nach IR, Ausgangslautstärke und Mischung Eingang / Modell, vor der Mischung der Pfade und dem Schutz"
 
 msgid "Point available."
 msgstr "Messpunkt verfügbar."
@@ -709,6 +888,13 @@ msgstr "Numerische Messung für {0} abgeschlossen. Das Ergebnis kann im Fenster 
 msgid "Historical result. It does not describe the current context: {0}"
 msgstr "Früheres Ergebnis. Es beschreibt nicht den aktuellen Kontext: {0}"
 
+#. TRANSLATORS: A model of a tone: {0} is its name, {1} its NAM size, such as
+#. "standard" or "lite", as TONE3000 gives it.
+#. TRANSLATORS: A row of the list of tones for a tone on the disk: {0} is its row, {1}
+#. how much of it was downloaded.
+msgid "{0}, {1}"
+msgstr "{0}, {1}"
+
 msgid "State: {0}."
 msgstr "Zustand: {0}."
 
@@ -744,6 +930,9 @@ msgstr "Spitzenwert Eingang: {0}; Ausgang: {1}."
 
 msgid "Last callback load: {0}; maximum: {1}. Overruns: {2}."
 msgstr "Letzte Callback-Last: {0}; Maximum: {1}. Überläufe: {2}."
+
+msgid "Load of the block {0}: {1}."
+msgstr "Last des Blocks {0}: {1}."
 
 msgid "Faults: {0}. Allocations or deallocations observed during rendering: {1}."
 msgstr "Störungen: {0}. Während des Renderings beobachtete Speicherzuweisungen oder -freigaben: {1}."
@@ -841,6 +1030,9 @@ msgstr "Größe {0} von {1}."
 msgid "This model does not declare its sample rate. Try it at {0} Hz? This agreement is remembered only for this content and this sample rate."
 msgstr "Dieses Modell gibt seine Abtastrate nicht an. Mit {0} Hz ausprobieren? Diese Zustimmung wird nur für diesen Inhalt und diese Abtastrate gespeichert."
 
+msgid "This chain plays the model {0}, which does not declare its sample rate. Try it at {1} Hz? This agreement is remembered only for this content and this sample rate. Without it, the chain is not opened."
+msgstr "Diese Kette spielt das Modell {0}, das seine Abtastrate nicht angibt. Mit {1} Hz ausprobieren? Diese Zustimmung wird nur für diesen Inhalt und diese Abtastrate gespeichert. Ohne sie wird die Kette nicht geöffnet."
+
 msgid "This model declares {0} Hz. It is not loaded: the chain runs at {1} Hz and a model never plays at another sample rate than its own."
 msgstr "Dieses Modell gibt {0} Hz an. Es wird nicht geladen: Die Kette läuft mit {1} Hz, und ein Modell läuft nie mit einer anderen Abtastrate als seiner eigenen."
 
@@ -855,6 +1047,9 @@ msgstr "Modelle: {0} Ergebnisse"
 
 msgid "Impulse responses: {0} results"
 msgstr "Impulsantworten: {0} Ergebnisse"
+
+msgid "Chains: {0} results"
+msgstr "Ketten: {0} Ergebnisse"
 
 msgid "No results. Change the search."
 msgstr "Keine Ergebnisse. Ändern Sie die Suche."
@@ -904,6 +1099,13 @@ msgstr "Prozent"
 msgid "cents"
 msgstr "Cent"
 
+msgid "semitones"
+msgstr "Halbtöne"
+
+#. TRANSLATORS: {0} and {1} are the keys that lower and raise it, {2} the change one press makes, as in "1 dB".
+msgid "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, {0} lowers it and {1} raises it, by {2}."
+msgstr "Legt die Lautstärke der ganzen Kette fest, zusätzlich zu den Lautstärken ihrer Blöcke und Pfade. Verringert man sie, hört das Übersteuern des Ausgangs auf. Von überall im Fenster aus senkt {0} sie und hebt {1} sie an, um {2}."
+
 msgid "Sets the lane's level in the mix of its parallel section."
 msgstr "Stellt den Pegel des Pfads in der Mischung seines parallelen Abschnitts ein."
 
@@ -916,6 +1118,9 @@ msgstr "Stellt ein, wie stark das Signal das Modell antreibt: je mehr Gain, dest
 msgid "Sets the block's level after the model and its impulse response, to match it with the other blocks."
 msgstr "Stellt den Pegel des Blocks nach dem Modell und seiner Impulsantwort ein, um ihn an die anderen Blöcke anzupassen."
 
+msgid "Chooses the model among those of the same folder, in alphabetical order: each choice loads it."
+msgstr "Wählt das Modell unter denen desselben Ordners, in alphabetischer Reihenfolge: Jede Auswahl lädt es."
+
 msgid "Raises or lowers the low frequencies of the model's sound."
 msgstr "Hebt oder senkt die Bässe im Klang des Modells."
 
@@ -927,6 +1132,9 @@ msgstr "Hebt oder senkt die Höhen im Klang des Modells."
 
 msgid "Raw plays the model at the level it was recorded at; Normalized brings its loudness to a common level, so that models can be compared."
 msgstr "Roh spielt das Modell mit dem Pegel, mit dem es aufgenommen wurde; Normalisiert bringt seine Lautheit auf einen gemeinsamen Pegel, damit sich Modelle vergleichen lassen."
+
+msgid "Sets the balance between the sound that enters the block, before its input gain, and the model's sound: at 0 % the input alone, at 100 % the model alone."
+msgstr "Stellt das Verhältnis zwischen dem Klang, der in den Block eintritt, vor dessen Eingangs-Gain, und dem Klang des Modells ein: bei 0 % nur der Eingang, bei 100 % nur das Modell."
 
 msgid "Sets the boost's character: Clean only raises the level; Treble cuts the bass and Middle stresses the middle frequencies, both saturating softly."
 msgstr "Stellt den Charakter des Boosts ein: Clean hebt nur den Pegel an; Höhen beschneidet die Bässe und Mitten betont die Mitten, beide mit sanfter Sättigung."
@@ -1099,6 +1307,36 @@ msgstr "Hebt oder senkt nur den Pegel der Impulsantwort; der Originalklang ände
 msgid "Sets the balance between the original sound and the impulse response: at the minimum the original alone, at the maximum the response alone."
 msgstr "Stellt das Verhältnis zwischen dem Originalklang und der Impulsantwort ein: beim Minimum nur das Original, beim Maximum nur die Impulsantwort."
 
+msgid "Sets the frequency of the first band, which raises or lowers everything under it."
+msgstr "Legt die Frequenz des ersten Bands fest, das alles darunter anhebt oder absenkt."
+
+msgid "Sets the frequency of the last band, which raises or lowers everything above it."
+msgstr "Legt die Frequenz des letzten Bands fest, das alles darüber anhebt oder absenkt."
+
+msgid "Sets the frequency this band raises or lowers the sound around."
+msgstr "Legt die Frequenz fest, um die herum dieses Band den Klang anhebt oder absenkt."
+
+msgid "Raises or lowers the band; at 0 dB it is off."
+msgstr "Hebt das Band an oder senkt es ab; bei 0 dB ist es aus."
+
+msgid "Sets how narrow the band is: low is wide and gentle, high is narrow."
+msgstr "Legt fest, wie schmal das Band ist: niedrig ist es breit und sanft, hoch schmal."
+
+msgid "Sets how far the sound spreads between left and right: at 0% it passes as it came."
+msgstr "Legt fest, wie weit sich der Klang zwischen links und rechts ausbreitet: bei 0 % geht er unverändert durch."
+
+msgid "Sets the frequency under which the sound stays in the centre; what is above it spreads."
+msgstr "Legt die Frequenz fest, unter der der Klang in der Mitte bleibt; was darüber liegt, breitet sich aus."
+
+msgid "Sets how far the sound is transposed, down or up: 12 semitones make an octave. Part of a semitone can be typed."
+msgstr "Legt fest, wie weit der Klang nach unten oder oben transponiert wird: 12 Halbtöne sind eine Oktave. Ein Bruchteil eines Halbtons kann eingetippt werden."
+
+msgid "Sets how much of the sound the block looks at to transpose it: a longer window follows low notes better and delays the sound more."
+msgstr "Legt fest, wie viel vom Klang der Block betrachtet, um ihn zu transponieren: Ein längeres Fenster folgt tiefen Noten besser und verzögert den Klang mehr."
+
+msgid "Sets the balance between the original sound and the transposed one: at the minimum the original alone, at the maximum the transposed one alone."
+msgstr "Legt das Verhältnis zwischen dem Originalklang und dem transponierten fest: ganz unten nur das Original, ganz oben nur der transponierte."
+
 msgid "At the centre, both sides play at full volume. Towards one side, the other side gets quieter, down to silence at 100%. The lane's stereo sound is kept. {0} and {1} move it from the chain, {2} brings it back to the centre."
 msgstr "In der Mitte spielen beide Seiten mit voller Lautstärke. Zu einer Seite hin wird die andere Seite leiser, bis zur Stille bei 100 %. Der Stereoklang des Pfads bleibt erhalten. {0} und {1} verschieben es aus der Kette, {2} setzt es in die Mitte zurück."
 
@@ -1114,8 +1352,8 @@ msgstr "Schaltet die Pfade des Abschnitts stumm, die nicht auf Solo stehen."
 msgid "Delays the lane's sound, to shift it against the other lanes."
 msgstr "Verzögert den Klang des Pfads, um ihn gegenüber den anderen Pfaden zu verschieben."
 
-msgid "Delays the faster lanes so that all the lanes of the section stay in time with each other."
-msgstr "Verzögert die schnelleren Pfade, damit alle Pfade des Abschnitts zeitlich zueinander passen."
+msgid "Delays the faster lanes and turns the inverted ones the right way up, as measured on their models, so that the lanes of the section do not cancel each other out. A model whose delay or polarity is not clear is left as it is."
+msgstr "Verzögert die schnelleren Pfade und dreht die invertierten zurück, nach der Messung ihrer Modelle, damit sich die Pfade des Abschnitts nicht gegenseitig auslöschen. Ein Modell, dessen Verzögerung oder Polarität nicht eindeutig ist, bleibt, wie es ist."
 
 msgid "Chooses what you hear while the tuner runs: the reference tone alone, or with the dry guitar or the chain under it. The tuner always hears the guitar before the chain."
 msgstr "Wählt, was Sie hören, während das Stimmgerät läuft: den Referenzton allein oder darunter die trockene Gitarre oder die Kette. Das Stimmgerät hört die Gitarre immer vor der Kette."
@@ -1144,15 +1382,23 @@ msgstr "Legt den Pegel der Oktave über der Note fest, die einsetzt, je näher d
 msgid "Sets the level of the note two octaves above, which comes in once the guitar is nearly in tune."
 msgstr "Legt den Pegel der zweiten Oktave über der Note fest, die einsetzt, sobald die Gitarre fast gestimmt ist."
 
-#. TRANSLATORS: A model of a tone: {0} is its name, {1} its NAM size, such as
-#. "standard" or "lite", as TONE3000 gives it.
-#. TRANSLATORS: A row of the list of tones for a tone on the disk: {0} is its row, {1}
-#. how much of it was downloaded.
-msgid "{0}, {1}"
-msgstr "{0}, {1}"
+#. TRANSLATORS: The gain of an equalizer's band, {0} its frequency, as in "850 Hz".
+msgid "Gain, band {0}"
+msgstr "Gain, Band {0}"
+
+#. TRANSLATORS: The width of an equalizer's band, {0} its frequency, as in "850 Hz".
+msgid "Width, band {0}"
+msgstr "Breite, Band {0}"
+
+#. TRANSLATORS: The frequency of an equalizer's band, {0} its number, from 1 to 6.
+msgid "Frequency, band {0}"
+msgstr "Frequenz, Band {0}"
 
 msgid "Lane volume"
 msgstr "Lautstärke des Pfads"
+
+msgid "General volume"
+msgstr "Gesamtlautstärke"
 
 msgid "Input gain"
 msgstr "Eingangs-Gain"
@@ -1166,11 +1412,19 @@ msgstr "Mitten"
 msgid "Treble"
 msgstr "Höhen"
 
+#. TRANSLATORS: The list of the NAM models in the folder of the block's own.
+msgid "Model"
+msgstr "Modell"
+
 msgid "NAM output mode"
 msgstr "NAM-Ausgangsmodus"
 
 msgid "Output volume"
 msgstr "Ausgangslautstärke"
+
+#. TRANSLATORS: A NAM block's balance between the sound that enters it and its model's.
+msgid "Input / model mix"
+msgstr "Mischung Eingang / Modell"
 
 msgid "Time"
 msgstr "Zeit"
@@ -1251,6 +1505,18 @@ msgstr "Höhendämpfung"
 #. sit between left and right, in percent.
 msgid "Width"
 msgstr "Breite"
+
+#. TRANSLATORS: The frequency under which a stereo widener keeps the sound in the centre.
+msgid "Split frequency"
+msgstr "Trennfrequenz"
+
+#. TRANSLATORS: By how many semitones a pitch block moves the sound.
+msgid "Transposition"
+msgstr "Transposition"
+
+#. TRANSLATORS: How much of the sound a pitch block looks at, a list from 20 to 60 ms.
+msgid "Analysis window"
+msgstr "Analysefenster"
 
 #. TRANSLATORS: The kind of a reverb block (Digital, Room, Plate or Spring), of a boost
 #. (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
@@ -1337,8 +1603,8 @@ msgstr "Diesen Pfad solo schalten"
 msgid "Lane delay"
 msgstr "Verzögerung des Pfads"
 
-msgid "Compensate latency differences"
-msgstr "Latenzunterschiede ausgleichen"
+msgid "Compensate delay and polarity differences"
+msgstr "Verzögerungs- und Polaritätsunterschiede ausgleichen"
 
 #. TRANSLATORS: The tuner's list of what is heard while it runs.
 msgid "What you hear"
@@ -1560,6 +1826,13 @@ msgstr "Dreieck"
 msgid "Enter a value between {0} and {1}. The unit is optional."
 msgstr "Geben Sie einen Wert zwischen {0} und {1} ein. Die Einheit ist optional."
 
+#. TRANSLATORS: A transposition, {0} a number other than 1 and -1, such as 0, -12 or 2.5.
+msgid "{0} semitone"
+msgstr "{0} Halbton"
+
+msgid "{0} semitones"
+msgstr "{0} Halbtöne"
+
 msgid "{0}% left"
 msgstr "{0} % links"
 
@@ -1582,7 +1855,8 @@ msgstr "r"
 msgid "{0}: {1}."
 msgstr "{0}: {1}."
 
-#. TRANSLATORS: A lane's name, then its pan, which a pan command left where it was.
+#. TRANSLATORS: A lane's name, then its pan, which a pan command left where it was; or the
+#. general volume's name and its value.
 msgid "{0}: {1}, no change."
 msgstr "{0}: {1}, keine Änderung."
 
@@ -1594,6 +1868,9 @@ msgstr "Die Leertaste schaltet diese Einstellung ein oder aus."
 
 msgid "Up and Down choose a value."
 msgstr "Nach-oben und Nach-unten wählen einen Wert."
+
+msgid "Each change can be undone: {0} and {1} undo and redo it when no typed text waits. Escape goes to the chain."
+msgstr "Jede Änderung lässt sich rückgängig machen: {0} und {1} machen sie rückgängig und stellen sie wieder her, wenn kein eingegebener Text wartet. Esc führt zur Kette."
 
 msgid "Each change can be undone: {0} and {1} undo and redo it when no typed text waits. Tab and {2}: the other settings, then the journal or the chain. Escape goes back to the block."
 msgstr "Jede Änderung lässt sich rückgängig machen: {0} und {1} machen sie rückgängig und stellen sie wieder her, wenn kein eingegebener Text wartet. Tab und {2}: die anderen Einstellungen, dann das Protokoll oder die Kette. Esc kehrt zum Block zurück."
@@ -1616,6 +1893,81 @@ msgstr "„Normalisiert“ ist nicht verfügbar: {0}"
 msgid "No NAM model is set on this block."
 msgstr "Diesem Block ist kein NAM-Modell zugewiesen."
 
+msgid "Clean boost"
+msgstr "Cleaner Boost"
+
+msgid "Treble booster"
+msgstr "Höhen-Boost"
+
+msgid "Middle push"
+msgstr "Mitten-Boost"
+
+msgid "Old tape echo"
+msgstr "Altes Bandecho"
+
+msgid "Wide dotted eighths"
+msgstr "Breite punktierte Achtel"
+
+msgid "Discreet solo delay"
+msgstr "Dezentes Solo-Delay"
+
+msgid "Small room"
+msgstr "Kleiner Raum"
+
+msgid "Surf spring"
+msgstr "Surf-Feder"
+
+msgid "Large plate"
+msgstr "Große Platte"
+
+msgid "Slow chorus"
+msgstr "Langsamer Chorus"
+
+msgid "Slow phaser"
+msgstr "Langsamer Phaser"
+
+msgid "Amp tremolo"
+msgstr "Verstärker-Tremolo"
+
+msgid "Even rhythm"
+msgstr "Gleichmäßiger Rhythmus"
+
+msgid "Long sustain"
+msgstr "Langes Sustain"
+
+msgid "Steady bass"
+msgstr "Gleichmäßiger Bass"
+
+msgid "Gentle gate"
+msgstr "Sanftes Noise-Gate"
+
+msgid "Tight gate"
+msgstr "Straffes Noise-Gate"
+
+msgid "More presence"
+msgstr "Mehr Präsenz"
+
+msgid "Tighter bass"
+msgstr "Straffere Bässe"
+
+msgid "Solo middles"
+msgstr "Solo-Mitten"
+
+msgid "Slight widening"
+msgstr "Leichte Verbreiterung"
+
+msgid "Headphone widening"
+msgstr "Verbreiterung für Kopfhörer"
+
+msgid "Half step down"
+msgstr "Einen Halbton tiefer"
+
+msgid "Octave below"
+msgstr "Oktave darunter"
+
+msgid "Twelve strings"
+msgstr "Zwölf Saiten"
+
 msgid "The preset could not be read: {0}"
 msgstr "Die Voreinstellung konnte nicht gelesen werden: {0}"
 
@@ -1636,6 +1988,11 @@ msgstr "Die Voreinstellung wurde nicht gespeichert: {0}"
 
 msgid "Enter a name with 1 to 120 characters, without line breaks, without these characters: {0}, and not ending with a full stop."
 msgstr "Geben Sie einen Namen mit 1 bis 120 Zeichen ein, ohne Zeilenumbruch, ohne diese Zeichen: {0}, und nicht mit einem Punkt am Ende."
+
+#. TRANSLATORS: A preset that comes with Namplivi, in the list of presets: {0} is its
+#. name, with its type of block when the list has every type.
+msgid "{0}, supplied"
+msgstr "{0}, mitgeliefert"
 
 msgid "The preset's model {0} declares {1} Hz, not the chain's {2} Hz: it was set aside."
 msgstr "Das Modell {0} der Voreinstellung gibt {1} Hz an, nicht die {2} Hz der Kette: Es wurde übergangen."
@@ -1677,6 +2034,9 @@ msgstr "Ohne angegebene Abtastrate gespielt, mit {0} Hz. Beim Laden wird um Ihre
 msgid "Preview silent: {0}"
 msgstr "Vorhören stumm: {0}"
 
+msgid "Not heard, the open chain plays: {0}"
+msgstr "Nicht zu hören, die geöffnete Kette spielt: {0}"
+
 msgid "No NAM block with a model comes before this block: only the whole chain can be heard."
 msgstr "Vor diesem Block steht kein NAM-Block mit einem Modell: Nur die ganze Kette ist zu hören."
 
@@ -1686,8 +2046,14 @@ msgstr "Der Block hat kein Modell: Nur die ganze Kette ist zu hören."
 msgid "Preview: {0}."
 msgstr "Vorhören: {0}."
 
+msgid "Preview of {0} not heard: {1}"
+msgstr "Vorhören von {0} nicht möglich: {1}"
+
 msgid "Preview of {0} silent: {1}"
 msgstr "Vorhören von {0} stumm: {1}"
+
+msgid "When checked, the selected chain is heard in place of the open one as soon as the arrows stop on it, until it is opened or the window is cancelled. Unchecked, the open chain is heard."
+msgstr "Wenn angehakt, ist die ausgewählte Kette anstelle der geöffneten zu hören, sobald die Pfeiltasten auf ihr anhalten, bis sie geöffnet oder das Fenster abgebrochen wird. Wenn nicht angehakt, ist die geöffnete Kette zu hören."
 
 msgid "Pre&view"
 msgstr "&Vorhören"
@@ -1701,11 +2067,23 @@ msgstr "Allein a&bhören"
 msgid "When checked, the block is heard by itself, with the file tried, its settings and its impulse response, without the rest of the chain. Unchecked, the whole chain is heard."
 msgstr "Aktiviert: Der Block ist allein zu hören, mit der ausprobierten Datei, seinen Einstellungen und seiner Impulsantwort, ohne den Rest der Kette. Deaktiviert: Die ganze Kette ist zu hören."
 
+#. TRANSLATORS: Two blocks, each by its name.
+msgid "{0} and {1}"
+msgstr "{0} und {1}"
+
+#. TRANSLATORS: {0} is a file name, {1} the names of the blocks that play it.
+msgid "{0}, in {1}"
+msgstr "{0}, in {1}"
+
+#. TRANSLATORS: {0} is a list of "file name, in block names".
+msgid "Models or impulse responses not found: {0}."
+msgstr "Modelle oder Impulsantworten nicht gefunden: {0}."
+
 msgid "The file could not be read: {0}"
 msgstr "Die Datei konnte nicht gelesen werden: {0}"
 
-msgid "The project exceeds the size limit of 8 MB."
-msgstr "Das Projekt überschreitet die Größenbegrenzung von 8 MB."
+msgid "The project's settings exceed the size limit of 8 MB."
+msgstr "Die Einstellungen des Projekts überschreiten die Größenbegrenzung von 8 MB."
 
 msgid "This project is in a format too old for this version of Namplivi, which no longer reads it."
 msgstr "Dieses Projekt hat ein zu altes Format, das diese Version von Namplivi nicht mehr liest."
@@ -1715,6 +2093,13 @@ msgstr "Dieses Projekt stammt aus einer neueren Version von Namplivi, deren Form
 
 msgid "this file is damaged or is not a Namplivi project."
 msgstr "diese Datei ist beschädigt oder kein Namplivi-Projekt."
+
+#. TRANSLATORS: {0} is the file name of a model or of an impulse response.
+msgid "this file is damaged: its copy of {0} is not the one that was saved."
+msgstr "diese Datei ist beschädigt: Ihre Kopie von {0} ist nicht die gespeicherte."
+
+msgid "its models and impulse responses could not be copied to this computer: {0}"
+msgstr "seine Modelle und Impulsantworten konnten nicht auf diesen Computer kopiert werden: {0}"
 
 msgid "The chain was not saved: {0}"
 msgstr "Die Kette wurde nicht gespeichert: {0}"
@@ -1734,6 +2119,10 @@ msgstr "Neue Kette."
 msgid "Chain saved: {0}."
 msgstr "Kette gespeichert: {0}."
 
+#. TRANSLATORS: {1} is the file names of models and impulse responses, separated by commas.
+msgid "Chain saved: {0}. Not found or changed, so not saved with it: {1}."
+msgstr "Kette gespeichert: {0}. Nicht gefunden oder geändert, daher nicht mit ihr gespeichert: {1}."
+
 msgid "Save changes to the chain before continuing?"
 msgstr "Änderungen an der Kette vor dem Fortfahren speichern?"
 
@@ -1742,6 +2131,12 @@ msgstr "Namplivi-Kette (*.namplivi)|*.namplivi|Alle Dateien (*.*)|*.*"
 
 msgid "{0} already exists. Replace it?"
 msgstr "{0} ist bereits vorhanden. Ersetzen?"
+
+msgid "Chain opened: {0}."
+msgstr "Kette geöffnet: {0}."
+
+msgid "{0} no longer exists: removed from the recent projects."
+msgstr "{0} existiert nicht mehr: aus den zuletzt geöffneten Projekten entfernt."
 
 msgid "Settings not saved: the application's folder is unknown."
 msgstr "Einstellungen nicht gespeichert: Der Ordner der Anwendung ist unbekannt."
@@ -1754,6 +2149,10 @@ msgstr "Zustimmung nicht gespeichert: Der Ordner der Anwendung ist unbekannt. Si
 
 msgid "Agreement not saved: {0} It holds until the application closes."
 msgstr "Zustimmung nicht gespeichert: {0} Sie gilt, bis die Anwendung geschlossen wird."
+
+#. TRANSLATORS: in the list of the NAM model oversampling: none.
+msgid "No"
+msgstr "Nein"
 
 msgid "Average of both channels"
 msgstr "Mittelwert beider Kanäle"
@@ -1788,9 +2187,6 @@ msgstr "Lokal"
 msgid "{0} (local)"
 msgstr "{0} (lokal)"
 
-msgid "{0} ({1})"
-msgstr "{0} ({1})"
-
 msgid "Instance {0}"
 msgstr "Instanz {0}"
 
@@ -1799,6 +2195,12 @@ msgstr "&Neue Kette"
 
 msgid "&Open a chain…"
 msgstr "Kette &öffnen…"
+
+msgid "Nex&t project"
+msgstr "Nä&chstes Projekt"
+
+msgid "&Previous project"
+msgstr "&Vorheriges Projekt"
 
 msgid "&Save the chain"
 msgstr "Kette &speichern"
@@ -1847,6 +2249,15 @@ msgstr "&Noise-Gate hinzufügen…"
 
 msgid "Add a &convolution…"
 msgstr "&Faltung hinzufügen…"
+
+msgid "Add an e&qualizer…"
+msgstr "&Equalizer hinzufügen…"
+
+msgid "Add a stereo &widener…"
+msgstr "&Stereo-Verbreiterer hinzufügen…"
+
+msgid "Add a &pitch block…"
+msgstr "&Tonhöhen-Block hinzufügen…"
 
 msgid "Add &in parallel…"
 msgstr "&Parallel hinzufügen…"
@@ -1899,6 +2310,9 @@ msgstr "Audio starten &oder beenden"
 msgid "&Tuner…"
 msgstr "&Stimmgerät…"
 
+msgid "Check the &input level"
+msgstr "&Eingangspegel prüfen"
+
 msgid "Choose the block's NAM &model…"
 msgstr "NAM-&Modell des Blocks auswählen…"
 
@@ -1938,6 +2352,9 @@ msgstr "Panorama nach &rechts"
 msgid "Centre p&an"
 msgstr "Panorama &zentrieren"
 
+msgid "Mat&ch the lane levels"
+msgstr "Pegel der Pfade an&gleichen"
+
 msgid "&Emergency mute"
 msgstr "Not-Stummschaltun&g"
 
@@ -1976,6 +2393,12 @@ msgstr "&Nächster Tab"
 
 msgid "&Previous tab"
 msgstr "&Vorheriger Tab"
+
+msgid "Lower the general volume"
+msgstr "Gesamtlautstärke senken"
+
+msgid "Raise the general volume"
+msgstr "Gesamtlautstärke anheben"
 
 msgid "Tab &{0}"
 msgstr "Tab &{0}"
@@ -2022,6 +2445,9 @@ msgstr "&Optionen"
 msgid "&Help"
 msgstr "&Hilfe"
 
+msgid "&Recent projects"
+msgstr "&Zuletzt geöffnete Projekte"
+
 msgid "&Language"
 msgstr "&Sprache"
 
@@ -2034,8 +2460,17 @@ msgstr "Die Kette leeren und ihren Dateinamen vergessen, nachdem ungespeicherte 
 msgid "Open a saved chain, after protecting unsaved changes. The audio configuration does not change; audio that was playing goes on through the opened chain."
 msgstr "Eine gespeicherte Kette öffnen, nachdem nicht gespeicherte Änderungen gesichert wurden. Die Audiokonfiguration ändert sich nicht; Audio, das lief, läuft mit der geöffneten Kette weiter."
 
-msgid "Save the chain: its blocks, their settings and the paths of their models and impulse responses. The audio configuration is not saved there. A .bak copy protects the previous save."
-msgstr "Die Kette speichern: ihre Blöcke, deren Einstellungen und die Speicherorte ihrer Modelle und Impulsantworten. Die Audiokonfiguration wird dort nicht gespeichert. Eine .bak-Kopie schützt den vorherigen Speicherstand."
+msgid "Open this recent project, after protecting unsaved changes. A project whose file is gone is removed from the list."
+msgstr "Öffnet dieses zuletzt geöffnete Projekt, nachdem nicht gespeicherte Änderungen geschützt wurden. Ein Projekt, dessen Datei nicht mehr existiert, wird aus der Liste entfernt."
+
+msgid "Open the next project of the open one's folder, in alphabetical order, after protecting unsaved changes."
+msgstr "Öffnet das nächste Projekt im Ordner des geöffneten Projekts, in alphabetischer Reihenfolge, nachdem nicht gespeicherte Änderungen geschützt wurden."
+
+msgid "Open the previous project of the open one's folder, in alphabetical order, after protecting unsaved changes."
+msgstr "Öffnet das vorherige Projekt im Ordner des geöffneten Projekts, in alphabetischer Reihenfolge, nachdem nicht gespeicherte Änderungen geschützt wurden."
+
+msgid "Save the chain: its blocks, their settings, their models and their impulse responses, in one file that opens on any computer. The audio configuration is not saved there. A .bak copy protects the previous save."
+msgstr "Die Kette speichern: ihre Blöcke, deren Einstellungen, Modelle und Impulsantworten, in einer einzigen Datei, die sich auf jedem Computer öffnet. Die Audiokonfiguration wird dort nicht gespeichert. Eine .bak-Kopie schützt den vorherigen Speicherstand."
 
 msgid "Save to another file, with confirmation before overwriting."
 msgstr "In einer anderen Datei speichern, mit Bestätigung vor dem Überschreiben."
@@ -2088,6 +2523,15 @@ msgstr "Ein Noise-Gate nach der Auswahl oder im ausgewählten Pfad hinzufügen: 
 msgid "Choose an impulse response WAV file and add a convolution block after the selection or inside the selected lane, named after the file. It mixes the response with the original sound: a cabinet, a room, a spring or a plate."
 msgstr "Eine WAV-Datei mit einer Impulsantwort wählen und nach der Auswahl oder im ausgewählten Pfad einen Faltungsblock hinzufügen, benannt nach der Datei. Er mischt die Impulsantwort mit dem Originalklang: ein Lautsprecher, ein Raum, eine Feder oder eine Platte."
 
+msgid "Add an equalizer after the selection or inside the selected lane: six bands, each with its frequency and its gain, all flat at first. A dialog asks for its name."
+msgstr "Einen Equalizer nach der Auswahl oder im ausgewählten Pfad hinzufügen: sechs Bänder, jedes mit seiner Frequenz und seinem Gain, anfangs alle neutral. Ein Dialogfeld fragt nach seinem Namen."
+
+msgid "Add a stereo widener after the selection or inside the selected lane: it spreads the sound between the two sides and keeps the lows in the centre. A dialog asks for its name."
+msgstr "Einen Stereo-Verbreiterer nach der Auswahl oder im ausgewählten Pfad hinzufügen: Er breitet den Klang zwischen den beiden Seiten aus und hält die Tiefen in der Mitte. Ein Dialogfeld fragt nach seinem Namen."
+
+msgid "Add a pitch block after the selection or inside the selected lane: it transposes the sound by up to two octaves. A dialog asks for its name."
+msgstr "Einen Tonhöhen-Block nach der Auswahl oder im ausgewählten Pfad hinzufügen: Er transponiert den Klang um bis zu zwei Oktaven. Ein Dialogfeld fragt nach seinem Namen."
+
 msgid "Add a block in a new parallel lane, around the selected block or in the selected parallel section. A dialog asks for its name."
 msgstr "Einen Block in einem neuen parallelen Pfad hinzufügen, um den ausgewählten Block herum oder im ausgewählten parallelen Abschnitt. Ein Dialogfeld fragt nach seinem Namen."
 
@@ -2130,14 +2574,17 @@ msgstr "Die Auswahl in die interne Zwischenablage kopieren und dann löschen. Ka
 msgid "Paste a copy of the internal clipboard after the selection or inside the selected lane. A copied lane goes after the selected lane."
 msgstr "Eine Kopie aus der internen Zwischenablage nach der Auswahl oder im ausgewählten Pfad einfügen. Ein kopierter Pfad kommt hinter den ausgewählten Pfad."
 
-msgid "Choose devices, channels, sample rate and requested period. Applying stops audio; start it explicitly afterwards."
-msgstr "Geräte, Kanäle, Abtastrate und angeforderte Periode auswählen. Übernehmen beendet Audio; starten Sie es danach ausdrücklich."
+msgid "Choose devices, channels, sample rate and requested period, and give your interface's maximum input level."
+msgstr "Geräte, Kanäle, Abtastrate und angeforderte Periode wählen und den maximalen Eingangspegel Ihres Interfaces angeben."
 
 msgid "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs."
 msgstr "Eine Taste für den Ton: startet Audio, wenn es beendet ist, setzt den Ton fort, nachdem der Ausgang stummgeschaltet wurde, und beendet Audio, während es läuft."
 
 msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each note you play, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
 msgstr "Öffnet das Stimmgerät, das läuft, bis sein Dialog geschlossen wird: Es hört die Gitarre vor der Kette, zeigt die Note und ihre Abweichung in Cent, sagt jede gespielte Note an und spielt einen Referenzton auf der nächsten Note, dessen Oktaven einsetzen, je näher Sie kommen. Das Audio startet, falls es gestoppt war."
+
+msgid "Listens while you play hard, leaving the silences out, then says whether the audio interface clips before Namplivi, or whether the input is too loud, right or too quiet, and how far its peak is below clipping. No setting changes. For a plugin instance, it measures the track's input, before the plugin's input gain. Escape stops the listening. Audio must be running."
+msgstr "Hört zu, während Sie kräftig spielen, ohne die Pausen zu zählen, und sagt dann, ob das Audiointerface vor Namplivi übersteuert oder ob der Eingang zu laut, richtig oder zu leise ist, und wie weit seine Spitze unter der Übersteuerung liegt. Keine Einstellung ändert sich. Bei einer Plugin-Instanz wird der Eingang der Spur vor dem Eingangs-Gain des Plugins gemessen. Escape beendet das Zuhören. Audio muss laufen."
 
 msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown."
 msgstr "Einen Ordner mit NAM-Modellen und seine Unterordner durchgehen, in Namen, Ordnern und Metadaten suchen und dem ausgewählten Block eine Datei zuweisen; bei einem Delay durchläuft jede Wiederholung sie. Ist ihre Abtastrate unbekannt, wird um Zustimmung gebeten."
@@ -2174,6 +2621,9 @@ msgstr "Das Panorama des ausgewählten Pfads, oder des Pfads mit dem ausgewählt
 
 msgid "Put the pan of the selected lane, or of the lane that holds the selected block, back in the centre. The focus stays where it is."
 msgstr "Das Panorama des ausgewählten Pfads, oder des Pfads mit dem ausgewählten Block, in die Mitte zurücksetzen. Der Fokus bleibt, wo er ist."
+
+msgid "Listens while you play, leaving the silences out, then sets the volume of each lane of the section that holds the selection, so that they are equally loud, at their mean level. Muted and bypassed lanes are left as they are. Escape stops the listening and changes nothing; undo takes the result back. Audio must be running."
+msgstr "Hört zu, während Sie spielen, ohne die Pausen zu zählen, und stellt dann die Lautstärke jedes Pfads des Abschnitts ein, der die Auswahl enthält, damit alle gleich laut sind, auf ihrem mittleren Pegel. Stummgeschaltete Pfade und solche im Bypass bleiben, wie sie sind. Escape beendet das Zuhören und ändert nichts; Rückgängig nimmt das Ergebnis zurück. Audio muss laufen."
 
 msgid "Open the descriptive meter of the selected NAM block, in a window that leaves the main window usable. From the meter, the same command goes back to the main window, and from there to the meter again. Measurements are read on demand, never spoken continuously."
 msgstr "Die beschreibende Messanzeige des ausgewählten NAM-Blocks in einem Fenster öffnen, das das Hauptfenster bedienbar lässt. Aus der Messanzeige führt derselbe Befehl zum Hauptfenster zurück und von dort wieder zur Messanzeige. Messwerte werden auf Anforderung gelesen, nie fortlaufend gesprochen."
@@ -2226,6 +2676,12 @@ msgstr "Den Ordner des Diagnoseprotokolls im Finder öffnen, das Protokoll marki
 msgid "Go to the next tab, the first after the last. Only its name is announced, and the focus returns where it was in that tab."
 msgstr "Zum nächsten Tab wechseln, nach dem letzten zum ersten. Nur sein Name wird angesagt, und der Fokus kehrt dorthin zurück, wo er in diesem Tab war."
 
+msgid "Lower the general volume of the chain in front by {0}, from anywhere in the window. Holding the key goes on, undone in one step."
+msgstr "Die Gesamtlautstärke der angezeigten Kette um {0} senken, von überall im Fenster aus. Hält man die Taste gedrückt, geht es weiter, und ein Schritt macht alles rückgängig."
+
+msgid "Raise the general volume of the chain in front by {0}, from anywhere in the window. Holding the key goes on, undone in one step."
+msgstr "Die Gesamtlautstärke der angezeigten Kette um {0} anheben, von überall im Fenster aus. Hält man die Taste gedrückt, geht es weiter, und ein Schritt macht alles rückgängig."
+
 msgid "Go to the previous tab, the last before the first. Only its name is announced, and the focus returns where it was in that tab."
 msgstr "Zum vorherigen Tab wechseln, vor dem ersten zum letzten. Nur sein Name wird angesagt, und der Fokus kehrt dorthin zurück, wo er in diesem Tab war."
 
@@ -2240,6 +2696,74 @@ msgstr "Nur das Wesentliche ansagen. Das Protokoll speichert alles."
 
 msgid "Announce every result."
 msgstr "Alle Ergebnisse ansagen."
+
+#. TRANSLATORS: A list: {0} is what comes before, {1} its next item, itself with commas. Write the
+#. separator of the language.
+msgid "{0}; {1}"
+msgstr "{0}; {1}"
+
+#. TRANSLATORS: A date in the language's short format, without the time: {0} is the year in
+#. four digits, {1} the month in two, {2} the day in two. Order them and write the separators
+#. of the language.
+msgid "{1}/{2}/{0}"
+msgstr "{2}.{1}.{0}"
+
+msgid "This block will lose its file and keep its settings: {0}."
+msgstr "Dieser Block verliert seine Datei und behält seine Einstellungen: {0}."
+
+msgid "These blocks will lose their files and keep their settings: {0}."
+msgstr "Diese Blöcke verlieren ihre Dateien und behalten ihre Einstellungen: {0}."
+
+msgid "This convolution block, which cannot do without its impulse response, will be deleted: {0}."
+msgstr "Dieser Faltungsblock, der ohne seine Impulsantwort nicht auskommt, wird gelöscht: {0}."
+
+msgid "These convolution blocks, which cannot do without their impulse responses, will be deleted: {0}."
+msgstr "Diese Faltungsblöcke, die ohne ihre Impulsantworten nicht auskommen, werden gelöscht: {0}."
+
+msgid "This download is still in the chain."
+msgstr "Dieser Download ist noch in der Kette."
+
+msgid "Delete the download?"
+msgstr "Den Download löschen?"
+
+msgid "Download deleted."
+msgstr "Download gelöscht."
+
+msgid "The download was not deleted: {0}"
+msgstr "Der Download wurde nicht gelöscht: {0}"
+
+msgid "This tone is not on this computer."
+msgstr "Dieser Sound ist nicht auf diesem Computer."
+
+msgid "downloaded"
+msgstr "heruntergeladen"
+
+#. TRANSLATORS: The button that downloads the tone selected in the list, whole.
+msgid "Download"
+msgstr "Herunterladen"
+
+msgid "Download the missing models"
+msgstr "Die fehlenden Modelle herunterladen"
+
+msgid "Download the missing impulse responses"
+msgstr "Die fehlenden Impulsantworten herunterladen"
+
+#. TRANSLATORS: The button that downloads the tone selected in the list, all of which
+#. is on the disk already.
+msgid "Download again"
+msgstr "Erneut herunterladen"
+
+msgid "These models are already on your disk. Replace them?"
+msgstr "Diese Modelle sind bereits auf Ihrer Festplatte. Ersetzen?"
+
+msgid "These impulse responses are already on your disk. Replace them?"
+msgstr "Diese Impulsantworten sind bereits auf Ihrer Festplatte. Ersetzen?"
+
+msgid "This tone has no model to download."
+msgstr "Dieser Sound hat kein Modell zum Herunterladen."
+
+msgid "This tone has no impulse response to download."
+msgstr "Dieser Sound hat keine Impulsantwort zum Herunterladen."
 
 msgid "unknown"
 msgstr "unbekannt"
@@ -2298,9 +2822,6 @@ msgstr "Modell {0} von {1}"
 
 msgid "Impulse response {0} of {1}"
 msgstr "Impulsantwort {0} von {1}"
-
-msgid "downloaded"
-msgstr "heruntergeladen"
 
 msgid "1 model out of {0} downloaded"
 msgstr "1 von {0} Modellen heruntergeladen"
@@ -2391,6 +2912,10 @@ msgstr "Neu"
 msgid "My downloads on TONE3000"
 msgstr "Meine Downloads bei TONE3000"
 
+#. TRANSLATORS: A list of TONE3000: the tones the user published there.
+msgid "My tones"
+msgstr "Meine Sounds"
+
 msgid "NAM models"
 msgstr "NAM-Modelle"
 
@@ -2443,6 +2968,10 @@ msgstr "Akustischer Raum"
 msgid "Experimental"
 msgstr "Experimentell"
 
+#. TRANSLATORS: {0} is the name of a tone's creator, whom TONE3000 verified.
+msgid "{0}, verified"
+msgstr "{0}, verifiziert"
+
 msgid "creator unknown"
 msgstr "Ersteller unbekannt"
 
@@ -2486,6 +3015,14 @@ msgstr "Impulsantwort"
 msgid "Gear: {0}"
 msgstr "Gerät: {0}"
 
+#. TRANSLATORS: A line of a tone's sheet on TONE3000: {0} is the brands of the gear captured.
+msgid "Brands: {0}"
+msgstr "Marken: {0}"
+
+#. TRANSLATORS: A line of a tone's sheet on TONE3000: {0} is the tags its creator gave it.
+msgid "Tags: {0}"
+msgstr "Tags: {0}"
+
 msgid "Title: {0}"
 msgstr "Titel: {0}"
 
@@ -2501,12 +3038,6 @@ msgstr "Lizenz: {0}"
 msgid "Impulse response: 1"
 msgstr "Impulsantwort: 1"
 
-msgid "Impulse responses: {0}"
-msgstr "Impulsantworten: {0}"
-
-msgid "Models: {0}"
-msgstr "Modelle: {0}"
-
 msgid "Downloads: {0}"
 msgstr "Downloads: {0}"
 
@@ -2518,12 +3049,6 @@ msgstr "Veröffentlicht: {0}"
 
 msgid "Description: {0}"
 msgstr "Beschreibung: {0}"
-
-#. TRANSLATORS: A date in the language's short format, without the time: {0} is the year in
-#. four digits, {1} the month in two, {2} the day in two. Order them and write the separators
-#. of the language.
-msgid "{1}/{2}/{0}"
-msgstr "{2}.{1}.{0}"
 
 msgid "No tones."
 msgstr "Keine Sounds."
@@ -2846,6 +3371,9 @@ msgstr "Modell&ordner; Eingabe liest ihn ein"
 msgid "Model &details"
 msgstr "D&etails zum Modell"
 
+msgid "&Load"
+msgstr "&Laden"
+
 msgid "Models folder"
 msgstr "Modellordner"
 
@@ -2858,8 +3386,8 @@ msgstr "NAM-Modell (*.nam)|*.nam|Alle Dateien (*.*)|*.*"
 msgid "The folder whose NAM files, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window."
 msgstr "Der Ordner, dessen NAM-Dateien und die seiner Unterordner aufgelistet werden: Geben Sie ihn ein, dann liest die Eingabetaste ihn ein. {0} kehrt von überall im Fenster hierher zurück."
 
-msgid "Chooses the models folder in a folder picker, then reads it."
-msgstr "Wählt den Modellordner in einer Ordnerauswahl und liest ihn dann ein."
+msgid "Chooses the models folder in a folder picker, reads it and goes to the list."
+msgstr "Wählt den Modellordner in einer Ordnerauswahl, liest ihn ein und geht zur Liste."
 
 msgid "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names. Down goes to the list; Enter loads the selected model. {0} comes back here."
 msgstr "Grenzt die Liste beim Tippen ein: Die Suche ignoriert Akzente und Groß-/Kleinschreibung, verlangt jedes Wort und durchsucht auch die Ordnernamen. Nach-unten wechselt zur Liste; die Eingabetaste lädt das ausgewählte Modell. {0} kehrt hierher zurück."
@@ -2900,8 +3428,8 @@ msgstr "Impulsantwort-WAV (*.wav)|*.wav|Alle Dateien (*.*)|*.*"
 msgid "The folder whose WAV files, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window."
 msgstr "Der Ordner, dessen WAV-Dateien und die seiner Unterordner aufgelistet werden: Geben Sie ihn ein, dann liest die Eingabetaste ihn ein. {0} kehrt von überall im Fenster hierher zurück."
 
-msgid "Chooses the impulse responses folder in a folder picker, then reads it."
-msgstr "Wählt den Ordner der Impulsantworten in einer Ordnerauswahl und liest ihn dann ein."
+msgid "Chooses the impulse responses folder in a folder picker, reads it and goes to the list."
+msgstr "Wählt den Ordner der Impulsantworten in einer Ordnerauswahl, liest ihn ein und geht zur Liste."
 
 msgid "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names. Down goes to the list; Enter loads the selected impulse response. {0} comes back here."
 msgstr "Grenzt die Liste beim Tippen ein: Die Suche ignoriert Akzente und Groß-/Kleinschreibung, verlangt jedes Wort und durchsucht auch die Ordnernamen. Nach-unten wechselt zur Liste; die Eingabetaste lädt die ausgewählte Impulsantwort. {0} kehrt hierher zurück."
@@ -2924,6 +3452,51 @@ msgstr "Lädt die ausgewählte Impulsantwort und schließt das Fenster."
 msgid "Type a folder then press Enter, or choose a folder. Its WAV files and those of its subfolders are read. {0} goes to the folder, {1} to the search, {2} reads the folder again; F5 starts or stops the sound, as everywhere. The search ignores accents and case, requires every word, and also looks in the folder names. Down from the search goes to the list; its arrows move through the impulse responses without loading them. Tab reaches the details. Enter from the list or the search loads the selected impulse response; Escape cancels."
 msgstr "Geben Sie einen Ordner ein und drücken Sie die Eingabetaste, oder wählen Sie einen Ordner aus. Seine WAV-Dateien und die seiner Unterordner werden eingelesen. {0} wechselt zum Ordner, {1} zur Suche, {2} liest den Ordner erneut ein; F5 startet oder beendet den Ton, wie überall. Die Suche ignoriert Akzente und Groß-/Kleinschreibung, verlangt jedes Wort und durchsucht auch die Ordnernamen. Nach-unten in der Suche wechselt zur Liste; deren Pfeiltasten bewegen sich durch die Impulsantworten, ohne sie zu laden. Tab erreicht die Details. Eingabe in der Liste oder der Suche lädt die ausgewählte Impulsantwort; Esc bricht ab."
 
+msgid "Open a chain"
+msgstr "Kette öffnen"
+
+msgid "Chains"
+msgstr "Ketten"
+
+msgid "Reading the chains…"
+msgstr "Ketten werden eingelesen…"
+
+msgid "Chains &folder; Enter reads it"
+msgstr "Ketten&ordner; Eingabe liest ihn ein"
+
+msgid "Chain &details"
+msgstr "D&etails zur Kette"
+
+msgid "Ope&n"
+msgstr "Öff&nen"
+
+msgid "Chains folder"
+msgstr "Kettenordner"
+
+msgid "The folder whose chains, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window."
+msgstr "Der Ordner, dessen Ketten samt denen seiner Unterordner aufgelistet werden: Geben Sie ihn ein, dann liest ihn die Eingabetaste ein. {0} führt von überall im Fenster hierher zurück."
+
+msgid "Chooses the chains folder in a folder picker, reads it and goes to the list."
+msgstr "Wählt den Kettenordner in einer Ordnerauswahl, liest ihn ein und geht zur Liste."
+
+msgid "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names and the details, so that a model's name finds the chains that play it. Down goes to the list; Enter opens the selected chain. {0} comes back here."
+msgstr "Grenzt die Liste beim Tippen ein: Die Suche ignoriert Akzente und Groß-/Kleinschreibung, verlangt jedes Wort und durchsucht auch die Ordnernamen und die Details, sodass der Name eines Modells die Ketten findet, die es spielen. Nach-unten führt zur Liste; die Eingabetaste öffnet die ausgewählte Kette. {0} führt hierher zurück."
+
+msgid "The chains found: the arrows move through them without opening them, and the details follow the selection. Enter opens the selected chain."
+msgstr "Die gefundenen Ketten: Die Pfeiltasten bewegen sich durch sie, ohne sie zu öffnen, und die Details folgen der Auswahl. Die Eingabetaste öffnet die ausgewählte Kette."
+
+msgid "The selected chain, as its file describes it: its blocks in order, with the lanes of its parallel sections, the models and impulse responses it plays, those that are not found, and when the file was last changed; or why the file cannot be opened."
+msgstr "Die ausgewählte Kette, wie ihre Datei sie beschreibt: ihre Blöcke in Reihenfolge, mit den Pfaden ihrer parallelen Abschnitte, die Modelle und Impulsantworten, die sie spielt, die nicht gefundenen und wann die Datei zuletzt geändert wurde; oder warum die Datei nicht geöffnet werden kann."
+
+msgid "Opens a chain chosen in a file dialog, without going through the list."
+msgstr "Öffnet eine in einem Dateidialog gewählte Kette, ohne den Weg über die Liste."
+
+msgid "Opens the selected chain and closes the window."
+msgstr "Öffnet die ausgewählte Kette und schließt das Fenster."
+
+msgid "The window opens on the list, on the open chain when it is there, otherwise on the first. It lists the chains of the folder and of its subfolders: the arrows move through them without opening them, and Tab reaches the details. {0} goes to the folder, {1} to the search, {2} reads the folder again. A model's name in the search finds the chains that play it. Enter opens the selected chain; Escape leaves the chain as it is."
+msgstr "Das Fenster öffnet sich in der Liste, auf der geöffneten Kette, wenn sie vorhanden ist, sonst auf der ersten. Es listet die Ketten des Ordners und seiner Unterordner auf: Die Pfeiltasten bewegen sich durch sie, ohne sie zu öffnen, und Tab erreicht die Details. {0} geht zum Ordner, {1} zur Suche, {2} liest den Ordner erneut ein. Der Name eines Modells in der Suche findet die Ketten, die es spielen. Die Eingabetaste öffnet die ausgewählte Kette; Escape lässt die Kette, wie sie ist."
+
 msgid "C&hoose a folder…"
 msgstr "Ordner &auswählen…"
 
@@ -2933,17 +3506,26 @@ msgstr "Akt&ualisieren"
 msgid "&Search names, folders and metadata"
 msgstr "Namen, Ordner und Metadaten &durchsuchen"
 
+msgid "Folder &tree"
+msgstr "Ordner&struktur"
+
 msgid "&Open a file…"
 msgstr "Datei ö&ffnen…"
-
-msgid "&Load"
-msgstr "&Laden"
 
 msgid "&Model size to load"
 msgstr "&Modellgröße zum Laden"
 
-msgid "Reads the folder again, as {0} does."
-msgstr "Liest den Ordner erneut ein, wie {0}."
+msgid "The window opens on the list, on the block's own file when it is there, otherwise on the first. A folder that takes a while to read is announced."
+msgstr "Das Fenster öffnet sich in der Liste, auf der Datei des Blocks, wenn sie vorhanden ist, sonst auf der ersten. Dauert das Einlesen eines Ordners länger, wird das angesagt."
+
+msgid "The folder is also chosen in the tree of the computer's folders, just before the list: leaving the tree on another folder reads it."
+msgstr "Der Ordner lässt sich auch im Baum der Ordner des Computers wählen, direkt vor der Liste: Wer den Baum auf einem anderen Ordner verlässt, liest diesen ein."
+
+msgid "The computer's folders, from its drives down: the arrows move through them without reading any file. Leaving the tree on another folder reads it, and Enter reads it and goes to the list. A whole drive is read by Enter alone, since that takes long."
+msgstr "Die Ordner des Computers, von seinen Laufwerken an: Die Pfeiltasten bewegen sich durch sie, ohne eine Datei zu lesen. Wer den Baum auf einem anderen Ordner verlässt, liest diesen ein, und die Eingabetaste liest ihn ein und geht zur Liste. Ein ganzes Laufwerk wird nur mit der Eingabetaste eingelesen, weil das lange dauert."
+
+msgid "Reads the folder again, as {0} does, and goes to the list."
+msgstr "Liest den Ordner erneut ein, wie {0}, und geht zur Liste."
 
 msgid "A model published in the recent format holds several sizes: the list “Model size to load” offers them, the largest chosen by default. A reduced size costs less computation and sounds slightly less close. The size is fixed at load time: the engine never changes it while the sound plays."
 msgstr "Ein im neuen Format veröffentlichtes Modell enthält mehrere Größen: Die Liste „Modellgröße zum Laden“ bietet sie an, standardmäßig ist die größte ausgewählt. Eine reduzierte Größe erfordert weniger Rechenleistung und klingt etwas weniger originalgetreu. Die Größe wird beim Laden festgelegt: Die Engine ändert sie nie, während der Ton läuft."
@@ -2956,6 +3538,18 @@ msgstr "Nicht lesbare Datei"
 
 msgid "Type a folder or open a file."
 msgstr "Geben Sie einen Ordner ein, oder öffnen Sie eine Datei."
+
+msgid "Reading the folder…"
+msgstr "Ordner wird eingelesen…"
+
+msgid "Folder not found: {0}"
+msgstr "Ordner nicht gefunden: {0}"
+
+msgid "Access to this folder is denied: {0}"
+msgstr "Der Zugriff auf diesen Ordner wird verweigert: {0}"
+
+msgid "This folder cannot be read: {0}. {1}"
+msgstr "Dieser Ordner kann nicht gelesen werden: {0}. {1}"
 
 msgid "Folders"
 msgstr "Ordner"
@@ -3033,9 +3627,6 @@ msgstr "Ungültige NAM-Textmetadaten: {0}"
 msgid "Invalid NAM numeric metadata: {0}"
 msgstr "Ungültige numerische NAM-Metadaten: {0}"
 
-msgid "Folder not found: {0}"
-msgstr "Ordner nicht gefunden: {0}"
-
 msgid "NAM numeric meter"
 msgstr "Numerische NAM-Messanzeige"
 
@@ -3069,6 +3660,12 @@ msgstr "Parameter für {0}"
 msgid "Parameters: no setting available for the selection"
 msgstr "Parameter: keine Einstellung für die Auswahl verfügbar"
 
+msgid "the system refused"
+msgstr "das System hat abgelehnt"
+
+msgid "there is no Recycle Bin there"
+msgstr "dort gibt es keinen Papierkorb"
+
 msgid "&Presets"
 msgstr "&Voreinstellungen"
 
@@ -3077,6 +3674,18 @@ msgstr "Die Voreinstellungen: Pfeil nach oben und nach unten wählen eine, Einga
 
 msgid "The type of block whose presets the list after it shows: Up and Down choose it. Enter uses the preset selected in that list."
 msgstr "Der Blocktyp, dessen Voreinstellungen die folgende Liste zeigt: Pfeil nach oben und nach unten wählen ihn. Eingabe verwendet die in dieser Liste ausgewählte Voreinstellung."
+
+msgid "Namplivi looks for the chain's files beside it, then in your folders of models and impulse responses. The button stops the search: the chain opens with what was found, and the files still missing are named."
+msgstr "Namplivi sucht die Dateien der Kette neben ihr, dann in Ihren Ordnern für Modelle und Impulsantworten. Die Schaltfläche hält die Suche an: Die Kette öffnet sich mit dem, was gefunden wurde, und die noch fehlenden Dateien werden genannt."
+
+msgid "Looking for the chain's files"
+msgstr "Suche nach den Dateien der Kette"
+
+msgid "Models or impulse responses of this chain are no longer in their place. Namplivi is looking for them in your folders."
+msgstr "Modelle oder Impulsantworten dieser Kette sind nicht mehr an ihrem Platz. Namplivi sucht sie in Ihren Ordnern."
+
+msgid "&Stop the search"
+msgstr "&Suche anhalten"
 
 msgid "Powered by TONE3000"
 msgstr "Powered by TONE3000"
@@ -3142,12 +3751,27 @@ msgstr "S&uchen"
 msgid "S&ort by"
 msgstr "S&ortieren nach"
 
+#. TRANSLATORS: A check box: only the tones of creators TONE3000 verified are shown.
+msgid "&Verified creators only"
+msgstr "Nur &verifizierte Ersteller"
+
+#. TRANSLATORS: A check box: only the tones with a calibrated model are shown, one that
+#. says at which input level it was captured.
+msgid "C&alibrated models only"
+msgstr "Nur kali&brierte Modelle"
+
 #. TRANSLATORS: The list of the models of the tone opened, a check box each.
 msgid "&Models"
 msgstr "&Modelle"
 
-msgid "Sign in to your TONE3000 account, then browse its tones: the list, the type, the gear, the architecture, the filter and the order choose what is shown. Enter on a tone opens it, to download its models; {0} adds it to the favorites or removes it. Escape goes back, then closes the window."
-msgstr "Melden Sie sich bei Ihrem TONE3000-Konto an und blättern Sie dann durch seine Sounds: Liste, Typ, Gerät, Architektur, Filter und Reihenfolge bestimmen, was angezeigt wird. Eingabe auf einem Sound öffnet ihn, um seine Modelle herunterzuladen; {0} fügt ihn den Favoriten hinzu oder entfernt ihn. Esc geht zurück und schließt dann das Fenster."
+msgid "Sign in to your TONE3000 account, then browse its tones: the tabs, the type, the gear, the architecture, the filter and the order choose what is shown. Enter on a tone opens it, to download its models; {0} adds it to the favorites or removes it. Escape goes back, then closes the window."
+msgstr "Melden Sie sich bei Ihrem TONE3000-Konto an und blättern Sie dann durch seine Sounds: Tabs, Typ, Gerät, Architektur, Filter und Reihenfolge bestimmen, was angezeigt wird. Eingabe auf einem Sound öffnet ihn, um seine Modelle herunterzuladen; {0} fügt ihn den Favoriten hinzu oder entfernt ihn. Esc geht zurück und schließt dann das Fenster."
+
+msgid "&Delete the download"
+msgstr "Download &löschen"
+
+msgid "A download is under way."
+msgstr "Ein Download läuft."
 
 msgid "Opens TONE3000's sign-in page in the browser; once signed in there, the browser comes back to Namplivi."
 msgstr "Öffnet die Anmeldeseite von TONE3000 im Browser; nach der Anmeldung dort kehrt der Browser zu Namplivi zurück."
@@ -3164,14 +3788,14 @@ msgstr "Kopiert den Code in die Zwischenablage."
 msgid "Copies the code, then opens the activation page in the browser, with the code already filled in."
 msgstr "Kopiert den Code und öffnet dann die Aktivierungsseite im Browser, in der der Code bereits eingetragen ist."
 
-msgid "Which tones are shown: a search, the favorites, the trending tones, the new ones, or those downloaded with this account."
-msgstr "Welche Sounds angezeigt werden: eine Suche, die Favoriten, die Sounds im Trend, die neuen oder die mit diesem Konto heruntergeladenen."
+msgid "Each tab is a list of tones of TONE3000. Left and Right go from one tab to the other; {0} and {1} do so from anywhere in the window."
+msgstr "Jeder Tab ist eine Liste von Sounds von TONE3000. Nach-links und Nach-rechts wechseln von einem Tab zum anderen; {0} und {1} tun dies von überall im Fenster."
 
 msgid "Shows the tones of NAM models, of impulse responses, or both."
 msgstr "Zeigt die Sounds mit NAM-Modellen, mit Impulsantworten oder beide."
 
-msgid "Shows only the tones of the checked categories of gear; none checked shows them all. Space checks a category, Enter asks for the list again."
-msgstr "Zeigt nur die Sounds der angehakten Gerätekategorien; ist keine angehakt, werden alle gezeigt. Leertaste hakt eine Kategorie an, Eingabe fordert die Liste erneut an."
+msgid "Shows only the tones of the checked categories of gear; All, or none checked, shows them all. Space checks a category, or on All every one of them; Enter asks for the list again."
+msgstr "Zeigt nur die Sounds der angehakten Gerätekategorien; Alle, oder keine angehakt, zeigt sämtliche Sounds. Leertaste hakt eine Kategorie an, auf Alle jede von ihnen; Eingabe fordert die Liste erneut an."
 
 msgid "Shows only the NAM models of this architecture."
 msgstr "Zeigt nur die NAM-Modelle dieser Architektur."
@@ -3182,8 +3806,14 @@ msgstr "Der Text, nach dem die Liste gefiltert wird; bei einer Suche die gesucht
 msgid "The order of a search's results."
 msgstr "Die Reihenfolge der Ergebnisse einer Suche."
 
-msgid "The tones of the list: Enter opens one, to download its models; {0} adds it to the favorites or removes it."
-msgstr "Die Sounds der Liste: Die Eingabetaste öffnet einen, um seine Modelle herunterzuladen; {0} fügt ihn zu den Favoriten hinzu oder entfernt ihn."
+msgid "Shows only the tones of the creators TONE3000 verified."
+msgstr "Zeigt nur die Sounds der Ersteller, die TONE3000 verifiziert hat."
+
+msgid "Shows only the tones that have a calibrated model, one that says the level it was captured at. For a search of models only."
+msgstr "Zeigt nur die Sounds, die ein kalibriertes Modell haben, also eines, das den Pegel seiner Aufnahme angibt. Nur für eine Suche nach Modellen."
+
+msgid "The tones of the list: Enter opens one, to download its models; {0} adds it to the favorites or removes it. In your downloads, {1} or the context menu deletes the files of the selected tone from this computer."
+msgstr "Die Sounds der Liste: Die Eingabetaste öffnet einen, um seine Modelle herunterzuladen; {0} fügt ihn zu den Favoriten hinzu oder entfernt ihn. In Ihren Downloads löscht {1} oder das Kontextmenü die Dateien des ausgewählten Sounds von diesem Computer."
 
 msgid "The models of the opened tone: Space checks the ones to download. Escape goes back to the tones."
 msgstr "Die Modelle des geöffneten Sounds: Die Leertaste markiert die herunterzuladenden. Esc kehrt zu den Sounds zurück."
@@ -3191,11 +3821,49 @@ msgstr "Die Modelle des geöffneten Sounds: Die Leertaste markiert die herunterz
 msgid "What TONE3000 says of the selected tone."
 msgstr "Was TONE3000 über den ausgewählten Sound sagt."
 
+#. TRANSLATORS: The button that opens the page of the selected tone on TONE3000's site.
+msgid "Open the tone's page on TONE3000"
+msgstr "Seite des Sounds auf TONE3000 öffnen"
+
+msgid "Opens the page of the tone on TONE3000's site, in the browser."
+msgstr "Öffnet die Seite des Sounds auf der Website von TONE3000 im Browser."
+
 msgid "Adds the opened tone to the favorites, or removes it from them."
 msgstr "Fügt den geöffneten Sound zu den Favoriten hinzu oder entfernt ihn daraus."
 
-msgid "Downloads the checked models into the models folder, or the impulse responses into theirs. Escape cancels a download under way."
-msgstr "Lädt die markierten Modelle in den Modellordner herunter, oder die Impulsantworten in ihren. Esc bricht einen laufenden Download ab."
+msgid "Downloads the selected tone, or the checked models once it is opened, into the models folder; impulse responses go into theirs. A file already on the disk is replaced only if you agree. Escape cancels a download under way."
+msgstr "Lädt den ausgewählten Sound, oder die markierten Modelle, sobald er geöffnet ist, in den Modellordner herunter; Impulsantworten kommen in ihren eigenen. Eine Datei, die bereits auf der Festplatte ist, wird nur mit Ihrer Zustimmung ersetzt. Esc bricht einen laufenden Download ab."
+
+msgid "Stop listening"
+msgstr "Anhören beenden"
+
+#. TRANSLATORS: The button that plays the selected tone before it is downloaded.
+msgid "Listen"
+msgstr "Anhören"
+
+msgid "Plays the tone in place of the block selected in the chain, or as a new block after it when it takes no such file. The chain does not change and nothing stays on the disk. The sound goes back to the chain when you press again, choose another tone or close the window. From the list, it plays the first model of the chosen architecture; with the tone opened, the model selected."
+msgstr "Spielt den Sound anstelle des ausgewählten Blocks der Kette, oder als neuen Block danach, wenn dieser keine solche Datei annimmt. Die Kette ändert sich nicht, und nichts bleibt auf der Festplatte. Der Klang der Kette kehrt zurück, wenn Sie erneut drücken, einen anderen Sound wählen oder das Fenster schließen. Aus der Liste wird das erste Modell der gewählten Architektur gespielt; bei geöffnetem Sound das ausgewählte Modell."
+
+msgid "Load into the selected block"
+msgstr "In den ausgewählten Block laden"
+
+msgid "Puts the tone into the block selected in the chain, downloading it first if it is not on the disk, then closes the window. From the list, it takes the first model of the chosen architecture; with the tone opened, the model selected. Unavailable when the selected block takes no such file."
+msgstr "Lädt den Sound in den ausgewählten Block der Kette, zuvor wird er heruntergeladen, falls er nicht auf der Festplatte ist, und schließt dann das Fenster. Aus der Liste wird das erste Modell der gewählten Architektur genommen; bei geöffnetem Sound das ausgewählte Modell. Nicht verfügbar, wenn der ausgewählte Block keine solche Datei annimmt."
+
+msgid "Add as a new block"
+msgstr "Als neuen Block hinzufügen"
+
+msgid "Adds a block with the tone after the one selected in the chain, downloading it first if it is not on the disk, then closes the window. From the list, it takes the first model of the chosen architecture; with the tone opened, the model selected."
+msgstr "Fügt nach dem ausgewählten Block der Kette einen Block mit dem Sound hinzu, zuvor wird er heruntergeladen, falls er nicht auf der Festplatte ist, und schließt dann das Fenster. Aus der Liste wird das erste Modell der gewählten Architektur genommen; bei geöffnetem Sound das ausgewählte Modell."
+
+msgid "No tone is selected."
+msgstr "Kein Sound ist ausgewählt."
+
+msgid "This tone has no page on TONE3000."
+msgstr "Dieser Sound hat keine Seite auf TONE3000."
+
+msgid "{0} cannot be loaded: {1}"
+msgstr "{0} kann nicht geladen werden: {1}"
 
 msgid "Opens TONE3000's site in the browser."
 msgstr "Öffnet die Website von TONE3000 im Browser."
@@ -3273,17 +3941,14 @@ msgstr "Parallel"
 msgid "Lane"
 msgstr "Pfad"
 
-msgid "Tab and {0}: the chain, the Keyboard help button, then the tabs."
-msgstr "Tab und {0}: die Kette, die Schaltfläche „Tastaturhilfe“, dann die Tabs."
+msgid "Tab and {0}: the chain, the Keyboard help button, the tabs, then the global settings."
+msgstr "Tab und {0}: die Kette, die Schaltfläche „Tastaturhilfe“, die Tabs, dann die globalen Einstellungen."
 
 msgid "Arrows: move through the chain; Right and Left open and close a branch. A checked block is active, an unchecked one is bypassed. {0} {1}: the menu bar."
 msgstr "Pfeiltasten: durch die Kette navigieren; Nach-rechts und Nach-links erweitern und reduzieren einen Zweig. Ein Block mit Häkchen ist aktiv, einer ohne Häkchen ist im Bypass. {0} {1}: die Menüleiste."
 
 msgid "Arrows: move through the chain; Right and Left open and close a branch. A checked block is active, an unchecked one is bypassed. {0}"
 msgstr "Pfeiltasten: durch die Kette navigieren; Nach-rechts und Nach-links erweitern und reduzieren einen Zweig. Ein Block mit Häkchen ist aktiv, einer ohne Häkchen ist im Bypass. {0}"
-
-msgid "Empty chain."
-msgstr "Leere Kette."
 
 msgid "&Help text"
 msgstr "&Hilfetext"
@@ -3442,6 +4107,12 @@ msgstr "Die Delay-Fabrik lieferte keinen Prozessor oder eine algorithmische Late
 msgid "Invalid compressor preparation, parameters or concrete memory requirement."
 msgstr "Ungültige Vorbereitung, Parameter oder konkreter Speicherbedarf des Kompressors."
 
+msgid "Invalid equaliser preparation."
+msgstr "Ungültige Equalizer-Vorbereitung."
+
+msgid "Unknown equaliser parameter identifier."
+msgstr "Unbekannte Equalizer-Parameterkennung."
+
 msgid "IR coefficients outside the convolution's numeric range."
 msgstr "IR-Koeffizienten außerhalb des Zahlenbereichs der Faltung."
 
@@ -3493,8 +4164,20 @@ msgstr "Ungültige Vorbereitung oder Parameter des Pedal-Kompressors."
 msgid "Unknown pedal compressor parameter identifier."
 msgstr "Unbekannte Parameterkennung des Pedal-Kompressors."
 
+msgid "Invalid pitch preparation."
+msgstr "Ungültige Tonhöhen-Vorbereitung."
+
+msgid "Unknown pitch parameter identifier."
+msgstr "Unbekannte Tonhöhen-Parameterkennung."
+
 msgid "Invalid reverb parameters or concrete memory requirement."
 msgstr "Ungültige Hall-Parameter oder ungültiger konkreter Speicherbedarf."
+
+msgid "Invalid stereo widener preparation."
+msgstr "Ungültige Vorbereitung: Stereo-Verbreiterer."
+
+msgid "Unknown stereo widener parameter identifier."
+msgstr "Unbekannte Parameterkennung für den Stereo-Verbreiterer."
 
 msgid "Invalid NAM tone stack preparation."
 msgstr "Ungültige NAM-Tone-Stack-Vorbereitung."
@@ -3547,6 +4230,9 @@ msgstr "Ungültiger NAM-Ausgangsmodus."
 msgid "NAM output gain out of range (-40 to +40 dB)."
 msgstr "NAM-Ausgangs-Gain außerhalb des Bereichs (-40 bis +40 dB)."
 
+msgid "NAM mix out of range (0 to 100 %)."
+msgstr "NAM-Mischung außerhalb des Bereichs (0 bis 100 %)."
+
 msgid "Tone stack setting out of range (0 to 10)."
 msgstr "Tone-Stack-Einstellung außerhalb des Bereichs (0 bis 10)."
 
@@ -3573,6 +4259,15 @@ msgstr "Parameter der Faltung außerhalb des Bereichs."
 
 msgid "Modulation parameters missing or invalid."
 msgstr "Modulations-Parameter fehlen oder sind ungültig."
+
+msgid "Equaliser parameters missing or out of range."
+msgstr "Equalizer-Parameter fehlen oder außerhalb des Bereichs."
+
+msgid "Stereo widener parameters missing or out of range."
+msgstr "Parameter für den Stereo-Verbreiterer fehlen oder außerhalb des Bereichs."
+
+msgid "Pitch parameters missing or out of range."
+msgstr "Tonhöhen-Parameter fehlen oder außerhalb des Bereichs."
 
 msgid "NAM tone stack factory missing."
 msgstr "NAM-Tone-Stack-Fabrik fehlt."
@@ -3678,6 +4373,9 @@ msgstr "Ungültige NAM-Pegel-Metadaten."
 
 msgid "Only mono NAM models are supported."
 msgstr "Nur Mono-NAM-Modelle werden unterstützt."
+
+msgid "Invalid chain volume."
+msgstr "Ungültige Lautstärke der Kette."
 
 msgid "The audio plan accepts at most 32 nodes, containers included."
 msgstr "Der Audio-Plan nimmt höchstens 32 Knoten auf, Container eingeschlossen."
@@ -3877,8 +4575,14 @@ msgstr "Diese Änderung des Delay-Modus braucht einen neuen Plan."
 msgid "This change of modulation type needs a new plan."
 msgstr "Diese Änderung des Modulations-Typs braucht einen neuen Plan."
 
+msgid "This change of pitch window needs a new plan."
+msgstr "Diese Änderung des Analysefensters braucht einen neuen Plan."
+
 msgid "No IR prepared for this block."
 msgstr "Keine IR für diesen Block vorbereitet."
+
+msgid "Parameters busy."
+msgstr "Parameter belegt."
 
 msgid "Incompatible parameter telemetry size."
 msgstr "Inkompatible Größe der Parameter-Telemetrie."
@@ -3919,8 +4623,8 @@ msgstr "Messung zu groß."
 msgid "Incompatible model loudness size."
 msgstr "Inkompatible Größe der Lautheitsmessung des Modells."
 
-msgid "Parameters busy."
-msgstr "Parameter belegt."
+msgid "Incompatible model alignment size."
+msgstr "Inkompatible Größe der Ausrichtungsmessung des Modells."
 
 msgid "NAM output state too large."
 msgstr "NAM-Ausgangs-Zustand zu groß."
@@ -4101,6 +4805,9 @@ msgstr "Die Hall-Fabrik lieferte keinen Prozessor oder eine algorithmische Laten
 
 msgid "Configured output device absent: {0}. Choose another one in Audio configuration."
 msgstr "Konfiguriertes Ausgangsgerät fehlt: {0}. Wählen Sie in der Audiokonfiguration ein anderes aus."
+
+msgid "Invalid sound settings."
+msgstr "Ungültige Toneinstellungen."
 
 msgid "The Windows output device {0} is held by another application in exclusive mode."
 msgstr "Das Windows-Ausgangsgerät {0} wird von einer anderen Anwendung im exklusiven Modus belegt."

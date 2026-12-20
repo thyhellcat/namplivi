@@ -21,6 +21,7 @@ pub const TONE_MIDDLE: &str = "nam.tone.middle";
 pub const TONE_TREBLE: &str = "nam.tone.treble";
 pub const OUTPUT_MODE: &str = "nam.output.mode";
 pub const OUTPUT_GAIN: &str = "nam.output.gain.db";
+pub const NAM_MIX: &str = "nam.mix.percent";
 pub const DELAY_TIME: &str = "delay.time.ms";
 pub const DELAY_FEEDBACK: &str = "delay.feedback.percent";
 pub const DELAY_MIX: &str = "delay.mix.percent";
@@ -78,12 +79,44 @@ pub const PEDAL_MIX: &str = "pedal.compressor.mix.percent";
 pub const PEDAL_LEVEL: &str = "pedal.compressor.level.db";
 pub const CONVOLUTION_LEVEL: &str = "convolution.level.db";
 pub const CONVOLUTION_MIX: &str = "convolution.mix.percent";
+pub const WIDENER_WIDTH: &str = "widener.width.percent";
+pub const WIDENER_SPLIT: &str = "widener.split.hz";
+pub const PITCH_SHIFT: &str = "pitch.semitones";
+pub const PITCH_WINDOW: &str = "pitch.window.ms";
+pub const PITCH_MIX: &str = "pitch.mix.percent";
+/// An equalizer's frequencies, from its low shelf to its high shelf.
+pub const EQUALIZER_FREQUENCY: [&str; 6] = [
+    "equalizer.band1.hz",
+    "equalizer.band2.hz",
+    "equalizer.band3.hz",
+    "equalizer.band4.hz",
+    "equalizer.band5.hz",
+    "equalizer.band6.hz",
+];
+pub const EQUALIZER_GAIN: [&str; 6] = [
+    "equalizer.band1.db",
+    "equalizer.band2.db",
+    "equalizer.band3.db",
+    "equalizer.band4.db",
+    "equalizer.band5.db",
+    "equalizer.band6.db",
+];
+/// The widths of the four bands between the shelves.
+pub const EQUALIZER_WIDTH: [&str; 4] = [
+    "equalizer.band2.q",
+    "equalizer.band3.q",
+    "equalizer.band4.q",
+    "equalizer.band5.q",
+];
 pub const PAN: &str = "lane.pan";
 pub const INVERT: &str = "lane.invert";
 pub const MUTE: &str = "lane.mute";
 pub const SOLO: &str = "lane.solo";
 pub const LANE_DELAY: &str = "lane.delay.ms";
 pub const COMPENSATE: &str = "parallel.compensate";
+/// The volume of the whole chain, over all its blocks: no node holds it.
+pub const CHAIN_VOLUME: &str = "chain.volume.db";
+pub const INPUT_MAXIMUM_LEVEL: &str = "input.maximum.dbu";
 pub const TUNER_UNDER: &str = "tuner.under";
 pub const TUNER_WAVE: &str = "tuner.wave";
 pub const TUNER_REFERENCE: &str = "tuner.reference.hz";
@@ -266,12 +299,15 @@ pub enum Unit {
     Decibels,
     /// Decibels relative to full scale: a level, not a change of level.
     DecibelsFullScale,
+    /// Decibels relative to 0.775 volt: the level of an electric signal.
+    DecibelsUnloaded,
     Milliseconds,
     Hertz,
     BeatsPerMinute,
     Percent,
     /// Hundredths of a semitone: how far a note is from another.
     Cents,
+    Semitones,
     /// A place between left and right, from -1 (all left) to 1 (all right), written as a
     /// percentage with its side.
     Side,
@@ -284,11 +320,14 @@ impl Unit {
             Unit::None => "",
             Unit::Decibels => "dB",
             Unit::DecibelsFullScale => "dBFS",
+            Unit::DecibelsUnloaded => "dBu",
             Unit::Milliseconds => "ms",
             Unit::Hertz => "Hz",
             Unit::BeatsPerMinute => "BPM",
             Unit::Percent | Unit::Side => "%",
             Unit::Cents => "cents",
+            // A word, in the language's own: [`semitones_text`].
+            Unit::Semitones => "",
         }
     }
 
@@ -298,11 +337,13 @@ impl Unit {
             Unit::None | Unit::Side => None,
             Unit::Decibels => Some(t("decibels")),
             Unit::DecibelsFullScale => Some(t("decibels full scale")),
+            Unit::DecibelsUnloaded => Some("dBu".to_string()),
             Unit::Milliseconds => Some(t("milliseconds")),
             Unit::Hertz => Some(t("hertz")),
             Unit::BeatsPerMinute => Some(t("beats per minute")),
             Unit::Percent => Some(t("percent")),
             Unit::Cents => Some(t("cents")),
+            Unit::Semitones => Some(t("semitones")),
         }
     }
 }
@@ -316,6 +357,8 @@ pub enum Kind {
     Boolean,
     /// One of these values.
     Choice(&'static [f64]),
+    /// Chosen in a list of models, by its place there: [`MODEL_IN_FOLDER`].
+    FolderModel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -351,6 +394,7 @@ enum Holder {
     Block,
     Boost,
     Lane,
+    Chain,
 }
 
 /// A typed value that is not a number within the limits.
@@ -892,8 +936,84 @@ static CONVOLUTION: [Descriptor; 2] = [
     ),
 ];
 
+const fn band_frequency(id: &'static str, default: f64, steps: (f64, f64)) -> Descriptor {
+    continuous(id, Unit::Hertz, (20.0, 20000.0, default), steps)
+}
+
+const fn band_level(id: &'static str) -> Descriptor {
+    continuous(id, Unit::Decibels, (-15.0, 15.0, 0.0), (0.1, 1.0))
+}
+
+const fn band_width(id: &'static str, default: f64) -> Descriptor {
+    continuous(id, Unit::None, (0.1, 10.0, default), (0.1, 0.5))
+}
+
+/// An equalizer, band after band, all flat: a low shelf, four bells and a high shelf.
+static EQUALIZER: [Descriptor; 16] = [
+    band_frequency(EQUALIZER_FREQUENCY[0], 100.0, (1.0, 10.0)),
+    band_level(EQUALIZER_GAIN[0]),
+    band_frequency(EQUALIZER_FREQUENCY[1], 250.0, (1.0, 10.0)),
+    band_level(EQUALIZER_GAIN[1]),
+    band_width(EQUALIZER_WIDTH[0], 1.0),
+    band_frequency(EQUALIZER_FREQUENCY[2], 650.0, (10.0, 100.0)),
+    band_level(EQUALIZER_GAIN[2]),
+    band_width(EQUALIZER_WIDTH[1], 1.0),
+    band_frequency(EQUALIZER_FREQUENCY[3], 1600.0, (10.0, 100.0)),
+    band_level(EQUALIZER_GAIN[3]),
+    band_width(EQUALIZER_WIDTH[2], 1.0),
+    band_frequency(EQUALIZER_FREQUENCY[4], 3500.0, (10.0, 100.0)),
+    band_level(EQUALIZER_GAIN[4]),
+    band_width(EQUALIZER_WIDTH[3], 1.4),
+    band_frequency(EQUALIZER_FREQUENCY[5], 8000.0, (10.0, 100.0)),
+    band_level(EQUALIZER_GAIN[5]),
+];
+
+static STEREO_WIDENER: [Descriptor; 2] = [
+    continuous(WIDENER_WIDTH, Unit::Percent, (0.0, 100.0, 60.0), (0.1, 1.0)),
+    continuous(
+        WIDENER_SPLIT,
+        Unit::Hertz,
+        (32.5, 520.0, 130.0),
+        (1.0, 10.0),
+    ),
+];
+
+/// A pitch block's transposition, stepped by semitones and octaves, its window, which sets its delay,
+/// and its mix.
+static PITCH: [Descriptor; 3] = [
+    continuous(
+        PITCH_SHIFT,
+        Unit::Semitones,
+        (-24.0, 24.0, 0.0),
+        (1.0, 12.0),
+    ),
+    Descriptor {
+        id: PITCH_WINDOW,
+        unit: Unit::None,
+        minimum: 20.0,
+        maximum: 60.0,
+        default: 30.0,
+        fine: 1.0,
+        coarse: 1.0,
+        kind: Kind::Choice(&[20.0, 30.0, 40.0, 60.0]),
+        activity: Activity::Always,
+        holder: Holder::Block,
+    },
+    continuous(PITCH_MIX, Unit::Percent, (0.0, 100.0, 100.0), (0.1, 1.0)),
+];
+
+/// The descriptor of the frequency of the band `id`, a band's gain or width, belongs to; none for any
+/// other setting.
+fn band_of(id: &str) -> Option<&'static Descriptor> {
+    let band = EQUALIZER_GAIN
+        .iter()
+        .position(|gain| *gain == id)
+        .or_else(|| Some(EQUALIZER_WIDTH.iter().position(|width| *width == id)? + 1))?;
+    described(&EQUALIZER, EQUALIZER_FREQUENCY[band])
+}
+
 /// A NAM block's settings, in the order they are read and tabbed through.
-static NAM: [Descriptor; 6] = [
+static NAM: [Descriptor; 7] = [
     INPUT_GAIN,
     continuous(OUTPUT_GAIN, Unit::Decibels, (-40.0, 40.0, 0.0), (0.1, 1.0)),
     tone(TONE_BASS),
@@ -911,7 +1031,24 @@ static NAM: [Descriptor; 6] = [
         activity: Activity::Always,
         holder: Holder::Block,
     },
+    continuous(NAM_MIX, Unit::Percent, (0.0, 100.0, 100.0), (0.1, 1.0)),
 ];
+
+/// The list of the models in the folder of a NAM block's own (`folder_models`), described as the
+/// settings beside which it stands. No node holds it, so nothing saves it: its values are places in
+/// the list.
+pub static MODEL_IN_FOLDER: Descriptor = Descriptor {
+    id: "nam.model.in.folder",
+    unit: Unit::None,
+    minimum: 0.0,
+    maximum: 0.0,
+    default: 0.0,
+    fine: 1.0,
+    coarse: 1.0,
+    kind: Kind::FolderModel,
+    activity: Activity::WithModel,
+    holder: Holder::Block,
+};
 
 const fn on_lane(descriptor: Descriptor) -> Descriptor {
     Descriptor {
@@ -919,6 +1056,12 @@ const fn on_lane(descriptor: Descriptor) -> Descriptor {
         ..descriptor
     }
 }
+
+/// The volume of the whole chain. The engine applies it before the output's limit, and not to the tuner.
+pub static VOLUME: Descriptor = Descriptor {
+    holder: Holder::Chain,
+    ..continuous(CHAIN_VOLUME, Unit::Decibels, (-60.0, 24.0, 0.0), (0.1, 1.0))
+};
 
 /// A lane's settings, applied after its blocks, in reading order.
 static LANE: [Descriptor; 6] = [
@@ -940,11 +1083,21 @@ static LANE: [Descriptor; 6] = [
     )),
 ];
 
-/// A parallel section's setting: its lanes' latencies are aligned unless it is turned off.
+/// A parallel section's setting: its lanes are aligned in time and in polarity unless it is turned off.
 static SECTION: [Descriptor; 1] = [Descriptor {
     default: 1.0,
     ..boolean(COMPENSATE)
 }];
+
+/// The level in dBu that reaches the maximum of the interface's input (`sound_settings`): the
+/// machine's, not a block's. It may not be known, and has no default. Copied from a data sheet, it is
+/// only entered: no key steps it.
+pub static INPUT_MAXIMUM: Descriptor = continuous(
+    INPUT_MAXIMUM_LEVEL,
+    Unit::DecibelsUnloaded,
+    (-20.0, 40.0, 0.0),
+    (0.0, 0.0),
+);
 
 /// The tuner's settings that are numbers or a choice, in the order of its dialog: they belong to
 /// the application, not to a block. The dialog's boxes are `tuner::TunerSettings`'s own.
@@ -1019,6 +1172,9 @@ pub fn for_node(node: &Node) -> &'static [Descriptor] {
             Processor::Compressor => &COMPRESSOR_PEDAL,
             Processor::NoiseGate => &NOISE_GATE,
             Processor::Convolution => &CONVOLUTION,
+            Processor::Equalizer => &EQUALIZER,
+            Processor::StereoWidener => &STEREO_WIDENER,
+            Processor::Pitch => &PITCH,
         },
         NodeKind::Section => &SECTION,
         NodeKind::Lane => &LANE,
@@ -1129,6 +1285,7 @@ impl Descriptor {
                 Kind::Whole => value.fract() == 0.0,
                 Kind::Boolean => value == 0.0 || value == 1.0,
                 Kind::Choice(values) => values.contains(&value),
+                Kind::FolderModel => false,
             }
     }
 
@@ -1157,6 +1314,7 @@ impl Descriptor {
                 };
                 next.unwrap_or(value)
             }
+            Kind::FolderModel => value,
         }
     }
 
@@ -1164,6 +1322,23 @@ impl Descriptor {
     /// `platform`.
     pub fn purpose(&self, platform: Platform) -> String {
         match (self.id, self.holder) {
+            (CHAIN_VOLUME, _) => {
+                let key = |id| {
+                    standard_chord(id, platform)
+                        .map_or_else(String::new, |chord| chord.written(platform))
+                };
+                fill(
+                    &t(
+                        // TRANSLATORS: {0} and {1} are the keys that lower and raise it, {2} the change one press makes, as in "1 dB".
+                        "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, {0} lowers it and {1} raises it, by {2}.",
+                    ),
+                    &[
+                        &key(CommandId::LowerVolume),
+                        &key(CommandId::RaiseVolume),
+                        &volume_step_text(),
+                    ],
+                )
+            }
             (GAIN, Holder::Lane) => t("Sets the lane's level in the mix of its parallel section."),
             (GAIN, Holder::Boost) => {
                 t("Sets how much the boost raises the level, to push what follows it.")
@@ -1174,11 +1349,17 @@ impl Descriptor {
             (OUTPUT_GAIN, _) => t(
                 "Sets the block's level after the model and its impulse response, to match it with the other blocks.",
             ),
+            (id, _) if id == MODEL_IN_FOLDER.id => t(
+                "Chooses the model among those of the same folder, in alphabetical order: each choice loads it.",
+            ),
             (TONE_BASS, _) => t("Raises or lowers the low frequencies of the model's sound."),
             (TONE_MIDDLE, _) => t("Raises or lowers the middle frequencies of the model's sound."),
             (TONE_TREBLE, _) => t("Raises or lowers the high frequencies of the model's sound."),
             (OUTPUT_MODE, _) => t(
                 "Raw plays the model at the level it was recorded at; Normalized brings its loudness to a common level, so that models can be compared.",
+            ),
+            (NAM_MIX, _) => t(
+                "Sets the balance between the sound that enters the block, before its input gain, and the model's sound: at 0 % the input alone, at 100 % the model alone.",
             ),
             (BOOST_TYPE, _) => t(
                 "Sets the boost's character: Clean only raises the level; Treble cuts the bass and Middle stresses the middle frequencies, both saturating softly.",
@@ -1339,6 +1520,36 @@ impl Descriptor {
             (CONVOLUTION_MIX, _) => t(
                 "Sets the balance between the original sound and the impulse response: at the minimum the original alone, at the maximum the response alone.",
             ),
+            (id, _) if EQUALIZER_FREQUENCY[0] == id => t(
+                "Sets the frequency of the first band, which raises or lowers everything under it.",
+            ),
+            (id, _) if EQUALIZER_FREQUENCY[5] == id => t(
+                "Sets the frequency of the last band, which raises or lowers everything above it.",
+            ),
+            (id, _) if EQUALIZER_FREQUENCY.contains(&id) => {
+                t("Sets the frequency this band raises or lowers the sound around.")
+            }
+            (id, _) if EQUALIZER_GAIN.contains(&id) => {
+                t("Raises or lowers the band; at 0 dB it is off.")
+            }
+            (id, _) if EQUALIZER_WIDTH.contains(&id) => {
+                t("Sets how narrow the band is: low is wide and gentle, high is narrow.")
+            }
+            (WIDENER_WIDTH, _) => t(
+                "Sets how far the sound spreads between left and right: at 0% it passes as it came.",
+            ),
+            (WIDENER_SPLIT, _) => t(
+                "Sets the frequency under which the sound stays in the centre; what is above it spreads.",
+            ),
+            (PITCH_SHIFT, _) => t(
+                "Sets how far the sound is transposed, down or up: 12 semitones make an octave. Part of a semitone can be typed.",
+            ),
+            (PITCH_WINDOW, _) => t(
+                "Sets how much of the sound the block looks at to transpose it: a longer window follows low notes better and delays the sound more.",
+            ),
+            (PITCH_MIX, _) => t(
+                "Sets the balance between the original sound and the transposed one: at the minimum the original alone, at the maximum the transposed one alone.",
+            ),
             (PAN, _) => {
                 let written = |id: CommandId| {
                     standard_chord(id, platform)
@@ -1363,7 +1574,7 @@ impl Descriptor {
             (SOLO, _) => t("Silences the lanes of the section that are not in solo."),
             (LANE_DELAY, _) => t("Delays the lane's sound, to shift it against the other lanes."),
             (COMPENSATE, _) => t(
-                "Delays the faster lanes so that all the lanes of the section stay in time with each other.",
+                "Delays the faster lanes and turns the inverted ones the right way up, as measured on their models, so that the lanes of the section do not cancel each other out. A model whose delay or polarity is not clear is left as it is.",
             ),
             (TUNER_UNDER, _) => t(
                 "Chooses what you hear while the tuner runs: the reference tone alone, or with the dry guitar or the chain under it. The tuner always hears the guitar before the chain.",
@@ -1393,26 +1604,56 @@ impl Descriptor {
     /// The setting's name, as the screen reader says it with its field: the unit spoken after a
     /// comma.
     pub fn label(&self) -> String {
-        let name = self.name();
+        self.label_on(&Parameters::default())
+    }
+
+    /// [`Descriptor::label`], for a node that holds `values`.
+    pub fn label_on(&self, values: &Parameters) -> String {
+        let name = self.name_on(values);
         match (self.kind, self.unit.spoken()) {
             (Kind::Continuous | Kind::Whole, Some(unit)) => fill(&t("{0}, {1}"), &[&name, &unit]),
             _ => name,
         }
     }
 
-    /// The setting's name alone, without its unit.
+    /// The setting's name alone, without its unit, as a new node gives it.
     pub fn name(&self) -> String {
+        self.name_on(&Parameters::default())
+    }
+
+    /// The setting's name alone, for a node that holds `values`: the gain and the width of an
+    /// equalizer's band are named after the frequency it has.
+    pub fn name_on(&self, values: &Parameters) -> String {
+        if let Some(frequency) = band_of(self.id) {
+            let name = if EQUALIZER_GAIN.contains(&self.id) {
+                // TRANSLATORS: The gain of an equalizer's band, {0} its frequency, as in "850 Hz".
+                t("Gain, band {0}")
+            } else {
+                // TRANSLATORS: The width of an equalizer's band, {0} its frequency, as in "850 Hz".
+                t("Width, band {0}")
+            };
+            return fill(&name, &[&frequency.format(values.value(frequency))]);
+        }
+        if let Some(band) = EQUALIZER_FREQUENCY.iter().position(|id| *id == self.id) {
+            // TRANSLATORS: The frequency of an equalizer's band, {0} its number, from 1 to 6.
+            return fill(&t("Frequency, band {0}"), &[&(band + 1).to_string()]);
+        }
         match self.id {
             GAIN if self.holder == Holder::Lane => t("Lane volume"),
+            CHAIN_VOLUME => t("General volume"),
             GAIN => t("Input gain"),
             TONE_BASS => t("Bass"),
             TONE_MIDDLE => t("Middle"),
             TONE_TREBLE => t("Treble"),
+            // TRANSLATORS: The list of the NAM models in the folder of the block's own.
+            id if id == MODEL_IN_FOLDER.id => t("Model"),
             OUTPUT_MODE => t("NAM output mode"),
             OUTPUT_GAIN => t("Output volume"),
+            // TRANSLATORS: A NAM block's balance between the sound that enters it and its model's.
+            NAM_MIX => t("Input / model mix"),
             DELAY_TIME => t("Time"),
             DELAY_FEEDBACK | MODULATION_FEEDBACK => t("Feedback"),
-            DELAY_MIX | REVERB_MIX | COMPRESSOR_MIX | PEDAL_MIX | CONVOLUTION_MIX
+            DELAY_MIX | REVERB_MIX | COMPRESSOR_MIX | PEDAL_MIX | CONVOLUTION_MIX | PITCH_MIX
             | MODULATION_MIX => t("Mix"),
             // TRANSLATORS: How a delay places its echoes: Normal, Ping-pong or Offset.
             DELAY_MODE => t("Mode"),
@@ -1442,7 +1683,13 @@ impl Descriptor {
             REVERB_DAMPING => t("High-frequency damping"),
             // TRANSLATORS: The stereo width of a reverb's tail, or how far apart a delay's echoes
             // sit between left and right, in percent.
-            REVERB_WIDTH | DELAY_WIDTH | MODULATION_WIDTH => t("Width"),
+            REVERB_WIDTH | DELAY_WIDTH | MODULATION_WIDTH | WIDENER_WIDTH => t("Width"),
+            // TRANSLATORS: The frequency under which a stereo widener keeps the sound in the centre.
+            WIDENER_SPLIT => t("Split frequency"),
+            // TRANSLATORS: By how many semitones a pitch block moves the sound.
+            PITCH_SHIFT => t("Transposition"),
+            // TRANSLATORS: How much of the sound a pitch block looks at, a list from 20 to 60 ms.
+            PITCH_WINDOW => t("Analysis window"),
             // TRANSLATORS: The kind of a reverb block (Digital, Room, Plate or Spring), of a boost
             // (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
             // (Chorus, Phaser, Tremolo...).
@@ -1482,7 +1729,7 @@ impl Descriptor {
             MUTE => t("Mute this lane"),
             SOLO => t("Solo this lane"),
             LANE_DELAY => t("Lane delay"),
-            COMPENSATE => t("Compensate latency differences"),
+            COMPENSATE => t("Compensate delay and polarity differences"),
             // TRANSLATORS: The tuner's list of what is heard while it runs.
             TUNER_UNDER => t("What you hear"),
             // TRANSLATORS: The waveform of the tuner's reference tone.
@@ -1585,6 +1832,7 @@ impl Descriptor {
             (TUNER_WAVE, SAWTOOTH) => t("Sawtooth"),
             (TUNER_WAVE, SINE) => t("Sine"),
             (TUNER_WAVE, TRIANGLE) => t("Triangle"),
+            (PITCH_WINDOW, _) => format!("{} ms", decimal(value)),
             _ => decimal(value),
         }
     }
@@ -1593,6 +1841,9 @@ impl Descriptor {
     pub fn format(&self, value: f64) -> String {
         if self.unit == Unit::Side {
             return side_text(value);
+        }
+        if self.unit == Unit::Semitones {
+            return semitones_text(value);
         }
         let number = decimal(value);
         match self.unit.symbol() {
@@ -1609,13 +1860,19 @@ impl Descriptor {
                 .ok_or(Refused);
         }
         let mut text = text.trim();
-        let unit = self.unit.symbol();
-        if !unit.is_empty()
-            && text.len() >= unit.len()
-            && text.is_char_boundary(text.len() - unit.len())
-            && text[text.len() - unit.len()..].eq_ignore_ascii_case(unit)
-        {
-            text = text[..text.len() - unit.len()].trim_end();
+        let units = if self.unit == Unit::Semitones {
+            semitones_words().to_vec()
+        } else {
+            vec![self.unit.symbol().to_string()]
+        };
+        for unit in units {
+            if !unit.is_empty()
+                && text.len() >= unit.len()
+                && text.is_char_boundary(text.len() - unit.len())
+                && text[text.len() - unit.len()..].eq_ignore_ascii_case(&unit)
+            {
+                text = text[..text.len() - unit.len()].trim_end();
+            }
         }
         let value: f64 = text.replace(',', ".").parse().map_err(|_| Refused)?;
         if self.is_valid(value) {
@@ -1670,11 +1927,29 @@ impl Parameters {
 fn step_text(descriptor: &Descriptor, value: f64) -> String {
     match descriptor.unit {
         Unit::Side => format!("{} %", decimal(percent(value))),
+        Unit::Semitones => semitones_text(value),
         _ => match descriptor.unit.symbol() {
             "" => decimal(value),
             unit => format!("{} {unit}", decimal(value)),
         },
     }
+}
+
+/// How a number of semitones is written: one, then any other.
+fn semitones_templates() -> [String; 2] {
+    // TRANSLATORS: A transposition, {0} a number other than 1 and -1, such as 0, -12 or 2.5.
+    [t("{0} semitone"), t("{0} semitones")]
+}
+
+fn semitones_text(value: f64) -> String {
+    let [one, others] = semitones_templates();
+    let template = if value.abs() == 1.0 { one } else { others };
+    fill(&template, &[&decimal(value)])
+}
+
+/// The words that may follow a typed number of semitones.
+fn semitones_words() -> [String; 2] {
+    semitones_templates().map(|template| template.replace("{0}", "").trim().to_string())
 }
 
 /// A place from -1 to 1 as a percentage, without its sign.
@@ -1762,19 +2037,36 @@ pub fn pan_result_text(lane: &str, value: f64, changed: bool) -> String {
     let template = if changed {
         t("{0}: {1}.")
     } else {
-        // TRANSLATORS: A lane's name, then its pan, which a pan command left where it was.
+        // TRANSLATORS: A lane's name, then its pan, which a pan command left where it was; or the
+        // general volume's name and its value.
         t("{0}: {1}, no change.")
     };
     fill(&template, &[lane, &side_text(value)])
 }
 
+/// How far one press of the volume's two keys moves it, as in "1 dB".
+pub fn volume_step_text() -> String {
+    step_text(&VOLUME, VOLUME.coarse)
+}
+
+/// What the volume's two keys say: its name and its `value`; `changed` false at a limit, where it
+/// stayed.
+pub fn volume_result_text(value: f64, changed: bool) -> String {
+    let template = if changed {
+        t("{0}: {1}.")
+    } else {
+        t("{0}: {1}, no change.")
+    };
+    fill(&template, &[&VOLUME.name(), &VOLUME.format(value)])
+}
+
 /// What F1 says of the setting `descriptor` in the parameters pane: what it is for, its name,
 /// then its keys, steps and limits, with the keys of `platform`.
-pub fn setting_help(descriptor: &Descriptor, platform: Platform) -> String {
+pub fn setting_help(descriptor: &Descriptor, values: &Parameters, platform: Platform) -> String {
     format!(
         "{} {}. {}",
         descriptor.purpose(platform),
-        descriptor.label(),
+        descriptor.label_on(values),
         help_text(descriptor, platform)
     )
 }
@@ -1796,7 +2088,7 @@ pub fn help_text(descriptor: &Descriptor, platform: Platform) -> String {
             ],
         ),
         Kind::Boolean => t("Space turns this setting on or off."),
-        Kind::Choice(_) => match dialog_keys::open_list_sentence(platform) {
+        Kind::Choice(_) | Kind::FolderModel => match dialog_keys::open_list_sentence(platform) {
             Some(list) => format!("{} {list}", t("Up and Down choose a value.")),
             None => t("Up and Down choose a value."),
         },
@@ -1806,6 +2098,15 @@ pub fn help_text(descriptor: &Descriptor, platform: Platform) -> String {
             .expect("an undo chord")
             .written(platform)
     };
+    if descriptor.holder == Holder::Chain {
+        let around = fill(
+            &t(
+                "Each change can be undone: {0} and {1} undo and redo it when no typed text waits. Escape goes to the chain.",
+            ),
+            &[&written(CommandId::Undo), &written(CommandId::Redo)],
+        );
+        return format!("{keys} {around}");
+    }
     let around = fill(
         &t(
             "Each change can be undone: {0} and {1} undo and redo it when no typed text waits. Tab and {2}: the other settings, then the journal or the chain. Escape goes back to the block.",
@@ -1821,8 +2122,8 @@ pub fn help_text(descriptor: &Descriptor, platform: Platform) -> String {
 
 /// What F1 says of the setting `descriptor` in the compact row: what it is for, its
 /// name, then its keys, steps and limits; the chords those of `platform`.
-pub fn compact_help(descriptor: &Descriptor, platform: Platform) -> String {
-    let name = descriptor.name();
+pub fn compact_help(descriptor: &Descriptor, values: &Parameters, platform: Platform) -> String {
+    let name = descriptor.name_on(values);
     let keys = match descriptor.kind {
         Kind::Continuous | Kind::Whole => fill(
             &t(
@@ -1837,7 +2138,7 @@ pub fn compact_help(descriptor: &Descriptor, platform: Platform) -> String {
             ],
         ),
         Kind::Boolean => fill(&t("{0}. Up ticks it, Down clears it."), &[&name]),
-        Kind::Choice(_) => fill(
+        Kind::Choice(_) | Kind::FolderModel => fill(
             &t(
                 "{0}. Up and Down go through its values; Home and End go to the first and the last.",
             ),
@@ -1876,8 +2177,7 @@ mod tests {
     }
 
     #[test]
-    fn a_nam_block_has_its_gains_then_its_three_bands_and_output_mode_in_reading_order_and_no_switch()
-     {
+    fn a_nam_block_has_its_gains_three_bands_output_mode_and_mix_in_reading_order_and_no_switch() {
         let ids: Vec<&str> = for_node(&Node::block("amp")).iter().map(|d| d.id).collect();
         assert_eq!(
             ids,
@@ -1887,7 +2187,8 @@ mod tests {
                 TONE_BASS,
                 TONE_MIDDLE,
                 TONE_TREBLE,
-                OUTPUT_MODE
+                OUTPUT_MODE,
+                NAM_MIX
             ]
         );
         for gone in [
@@ -1906,7 +2207,7 @@ mod tests {
         assert_eq!(ids, [GAIN, PAN, INVERT, MUTE, SOLO, LANE_DELAY]);
         let section = Node::section("par", vec![lane.clone()]);
         let compensate = find(&section, COMPENSATE).unwrap();
-        // Latency compensation is on until the user turns it off.
+        // The alignment is on until the user turns it off.
         assert_eq!((compensate.kind, compensate.default), (Kind::Boolean, 1.0));
         assert_eq!(for_node(&section).len(), 1);
         let pan = find(&lane, PAN).unwrap();
@@ -1946,7 +2247,7 @@ mod tests {
             let section = Node::section("par", vec![lane]);
             assert_eq!(
                 find(&section, COMPENSATE).unwrap().label(),
-                "Compenser les différences de latence"
+                "Compenser les différences de retard et de polarité"
             );
         });
     }
@@ -2018,7 +2319,7 @@ mod tests {
     #[test]
     fn the_pans_help_says_what_is_heard_then_its_steps_and_limits_with_their_side() {
         with_locale("fr", || {
-            let help = setting_help(pan(), Platform::Windows);
+            let help = setting_help(pan(), &Parameters::default(), Platform::Windows);
             assert!(
                 help.starts_with(
                     "Au centre, les deux côtés jouent à plein volume. Vers un côté, l’autre côté baisse, jusqu’au silence à 100 %. \
@@ -2059,6 +2360,149 @@ mod tests {
     /// `(id, minimum, maximum, default, fine, coarse)` of each setting of a new `processor`.
     fn described(processor: Processor) -> Vec<(&'static str, f64, f64, f64, f64, f64)> {
         described_node(&Node::block_of(processor, "fx"))
+    }
+
+    #[test]
+    fn an_equalizer_has_six_bands_flat_at_first_whose_four_middle_ones_have_a_width() {
+        let hz = |id, default, fine, coarse| (id, 20.0, 20000.0, default, fine, coarse);
+        let db = |id| (id, -15.0, 15.0, 0.0, 0.1, 1.0);
+        let q = |id, default| (id, 0.1, 10.0, default, 0.1, 0.5);
+        assert_eq!(
+            described(Processor::Equalizer),
+            [
+                hz("equalizer.band1.hz", 100.0, 1.0, 10.0),
+                db("equalizer.band1.db"),
+                hz("equalizer.band2.hz", 250.0, 1.0, 10.0),
+                db("equalizer.band2.db"),
+                q("equalizer.band2.q", 1.0),
+                hz("equalizer.band3.hz", 650.0, 10.0, 100.0),
+                db("equalizer.band3.db"),
+                q("equalizer.band3.q", 1.0),
+                hz("equalizer.band4.hz", 1600.0, 10.0, 100.0),
+                db("equalizer.band4.db"),
+                q("equalizer.band4.q", 1.0),
+                hz("equalizer.band5.hz", 3500.0, 10.0, 100.0),
+                db("equalizer.band5.db"),
+                q("equalizer.band5.q", 1.4),
+                hz("equalizer.band6.hz", 8000.0, 10.0, 100.0),
+                db("equalizer.band6.db"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stereo_widener_has_its_width_and_the_frequency_under_which_the_sound_stays_in_the_centre()
+    {
+        assert_eq!(
+            described(Processor::StereoWidener),
+            [
+                ("widener.width.percent", 0.0, 100.0, 60.0, 0.1, 1.0),
+                ("widener.split.hz", 32.5, 520.0, 130.0, 1.0, 10.0),
+            ]
+        );
+        with_locale("fr", || {
+            let node = Node::block_of(Processor::StereoWidener, "fx");
+            let labels: Vec<String> = for_node(&node).iter().map(|d| d.label()).collect();
+            assert_eq!(
+                labels,
+                ["Largeur, pour cent", "Fréquence de séparation, hertz"]
+            );
+        });
+    }
+
+    #[test]
+    fn a_pitch_block_is_transposed_by_semitones_and_octaves_and_takes_a_part_of_a_semitone() {
+        let node = Node::block_of(Processor::Pitch, "fx");
+        let shift = find(&node, PITCH_SHIFT).unwrap();
+        let window = find(&node, PITCH_WINDOW).unwrap();
+        let mix = find(&node, PITCH_MIX).unwrap();
+        assert_eq!(for_node(&node), [*shift, *window, *mix]);
+        assert_eq!(
+            (shift.minimum, shift.maximum, shift.default),
+            (-24.0, 24.0, 0.0)
+        );
+        assert_eq!(shift.step(0.0, 1, false), 1.0);
+        assert_eq!(shift.step(-2.5, -1, true), -14.5);
+        assert_eq!(shift.step(20.0, 1, true), 24.0);
+        assert_eq!(window.kind, Kind::Choice(&[20.0, 30.0, 40.0, 60.0]));
+        assert_eq!((window.default, mix.default), (30.0, 100.0));
+        with_locale("fr", || {
+            assert_eq!(shift.label(), "Transposition, demi-tons");
+            assert_eq!(window.label(), "Fenêtre d’analyse");
+            assert_eq!(window.choice_label(30.0), "30 ms");
+            for (value, shown) in [
+                (0.0, "0 demi-tons"),
+                (1.0, "1 demi-ton"),
+                (-1.0, "-1 demi-ton"),
+                (-12.0, "-12 demi-tons"),
+                (2.5, "2,5 demi-tons"),
+            ] {
+                assert_eq!(shift.format(value), shown);
+                assert_eq!(shift.parse(shown), Ok(value), "{shown}");
+            }
+            assert_eq!(shift.parse("-7,25"), Ok(-7.25));
+            assert_eq!(shift.parse("25"), Err(Refused));
+            let help = help_text(shift, Platform::Windows);
+            assert!(
+                help.contains("1 demi-ton") && help.contains("12 demi-tons"),
+                "{help}"
+            );
+        });
+    }
+
+    /// The other settings of a band say which one they act on by its frequency, as it is now.
+    #[test]
+    fn an_equalizers_band_is_named_by_its_frequency() {
+        with_locale("fr", || {
+            let mut node = Node::block_of(Processor::Equalizer, "fx");
+            let names = |node: &Node| -> Vec<String> {
+                let all = for_node(node).iter();
+                all.map(|d| d.name_on(&node.parameters)).collect()
+            };
+            assert_eq!(
+                names(&node)[..8],
+                [
+                    "Fréquence, bande 1",
+                    "Gain, bande 100 Hz",
+                    "Fréquence, bande 2",
+                    "Gain, bande 250 Hz",
+                    "Largeur, bande 250 Hz",
+                    "Fréquence, bande 3",
+                    "Gain, bande 650 Hz",
+                    "Largeur, bande 650 Hz",
+                ]
+            );
+            assert_eq!(
+                names(&node)[13..],
+                [
+                    "Largeur, bande 3500 Hz",
+                    "Fréquence, bande 6",
+                    "Gain, bande 8000 Hz",
+                ]
+            );
+            let before = names(&node);
+            let frequency = find(&node, "equalizer.band3.hz").unwrap();
+            node.parameters.set(frequency, 850.5);
+            let after = names(&node);
+            assert_eq!(
+                after[5..8],
+                [
+                    "Fréquence, bande 3",
+                    "Gain, bande 850,5 Hz",
+                    "Largeur, bande 850,5 Hz",
+                ]
+            );
+            assert_eq!((&after[..5], &after[8..]), (&before[..5], &before[8..]));
+            let gain = find(&node, "equalizer.band3.db").unwrap();
+            assert_eq!(
+                gain.label_on(&node.parameters),
+                "Gain, bande 850,5 Hz, décibels"
+            );
+            let help = setting_help(gain, &node.parameters, Platform::Windows);
+            assert!(help.contains("Gain, bande 850,5 Hz, décibels."), "{help}");
+            let help = compact_help(gain, &node.parameters, Platform::Windows);
+            assert!(help.contains("Gain, bande 850,5 Hz, de -15 dB"), "{help}");
+        });
     }
 
     /// A new compressor of the type Studio.
@@ -2792,6 +3236,20 @@ mod tests {
     }
 
     #[test]
+    fn a_nam_blocks_mix_says_what_it_mixes_and_starts_at_the_model_alone() {
+        let mix = nam(NAM_MIX);
+        assert_eq!((mix.minimum, mix.maximum, mix.default), (0.0, 100.0, 100.0));
+        assert_eq!(
+            with_locale("en", || mix.label()),
+            "Input / model mix, percent"
+        );
+        with_locale("fr", || {
+            assert_eq!(mix.label(), "Mélange entrée / modèle, pour cent");
+            assert_eq!(mix.format(62.5), "62,5 %");
+        });
+    }
+
+    #[test]
     fn booleans_and_choices_step_through_their_values() {
         let mute = find(&Node::lane("A", vec![]), MUTE).unwrap();
         assert_eq!(mute.kind, Kind::Boolean);
@@ -2863,7 +3321,7 @@ mod tests {
     #[test]
     fn the_help_of_a_setting_gives_its_steps_and_limits_from_its_descriptor() {
         with_locale("fr", || {
-            let help = setting_help(nam(OUTPUT_GAIN), Platform::Windows);
+            let help = setting_help(nam(OUTPUT_GAIN), &Parameters::default(), Platform::Windows);
             assert!(
                 help.contains(
                     ". Volume de sortie, décibels. Haut et Bas changent la valeur de 0,1 dB ; Page précédente et Page suivante de 1 dB. \
@@ -2883,7 +3341,7 @@ mod tests {
         for language in std::iter::once("en").chain(crate::lexicon::LANGUAGES) {
             with_locale(language, || {
                 for descriptor in every_setting() {
-                    let help = setting_help(descriptor, Platform::Windows);
+                    let help = setting_help(descriptor, &Parameters::default(), Platform::Windows);
                     assert!(!help.contains("F6"), "{language} {}: {help}", descriptor.id);
                 }
             });
@@ -2899,7 +3357,11 @@ mod tests {
             &REVERB,
             &COMPRESSOR_HELD,
             &NOISE_GATE,
+            &MODULATION,
             &CONVOLUTION,
+            &EQUALIZER,
+            &STEREO_WIDENER,
+            &PITCH,
             &LANE,
             &SECTION,
         ]
@@ -2919,7 +3381,7 @@ mod tests {
                         "{language} {}: {purpose:?}",
                         descriptor.id
                     );
-                    let help = setting_help(descriptor, Platform::Windows);
+                    let help = setting_help(descriptor, &Parameters::default(), Platform::Windows);
                     assert!(
                         help.starts_with(&format!("{purpose} {}. ", descriptor.label())),
                         "{language}: {help}"
@@ -2957,25 +3419,25 @@ mod tests {
     fn the_compact_help_of_a_setting_gives_its_purpose_then_its_keys_by_its_kind() {
         with_locale("fr", || {
             assert_eq!(
-                compact_help(nam(OUTPUT_GAIN), Platform::Windows),
+                compact_help(nam(OUTPUT_GAIN), &Parameters::default(), Platform::Windows),
                 "Règle le niveau du bloc après le modèle et sa réponse impulsionnelle, pour l’accorder aux autres blocs. \
                  Volume de sortie, de -40 dB à 40 dB. Haut et Bas le changent de 0,1 dB, Page précédente et Page suivante de 1 dB ; \
                  Origine et Fin le mettent à ses limites. Gauche et Droite : les autres réglages. Échap ramène au bloc."
             );
             let mute = LANE.iter().find(|d| d.id == MUTE).unwrap();
             assert!(
-                compact_help(mute, Platform::Windows).ends_with(
+                compact_help(mute, &Parameters::default(), Platform::Windows).ends_with(
                     "Couper cette voie. Haut le coche, Bas le décoche. Gauche et Droite : les autres réglages. Échap ramène au bloc."
                 ),
                 "{}",
-                compact_help(mute, Platform::Windows)
+                compact_help(mute, &Parameters::default(), Platform::Windows)
             );
             assert!(
-                compact_help(nam(OUTPUT_MODE), Platform::Windows).contains(
+                compact_help(nam(OUTPUT_MODE), &Parameters::default(), Platform::Windows).contains(
                     "Mode de sortie NAM. Haut et Bas parcourent ses valeurs ; Origine et Fin vont à la première et à la dernière."
                 ),
                 "{}",
-                compact_help(nam(OUTPUT_MODE), Platform::Windows)
+                compact_help(nam(OUTPUT_MODE), &Parameters::default(), Platform::Windows)
             );
         });
     }
@@ -3017,7 +3479,11 @@ mod tests {
                 mac.contains("Tab and Shift-Tab: the other settings"),
                 "{mac}"
             );
-            let pan = setting_help(LANE.iter().find(|d| d.id == PAN).unwrap(), Platform::Mac);
+            let pan = setting_help(
+                LANE.iter().find(|d| d.id == PAN).unwrap(),
+                &Parameters::default(),
+                Platform::Mac,
+            );
             assert!(
                 pan.contains("Shift-Command-Left Arrow and Shift-Command-Right Arrow move it"),
                 "{pan}"

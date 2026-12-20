@@ -99,6 +99,9 @@ aws-lc-sys: ISC and (Apache 2.0 / ISC) and Apache 2.0 and MIT and BSD 3-Clause a
 untrusted: ISC
 once_cell: MIT / Apache 2.0
 subtle: BSD 3-Clause
+RiffSmith models by Matt Hartman: MIT
+Marshall JCM800 and Peavey 5150 models by Muhammed Yeter: MIT
+Fender Deluxe Reverb model by Steven Atkinson: MIT
 JUCE: GNU AGPL 3.0
 VST3 SDK: MIT
 PreSonus Plug-In Extensions: Public domain
@@ -1379,6 +1382,15 @@ Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
 
 --- Covers: once_cell, LICENSE-MIT ---
 No copyright notice in this file.
+
+--- Covers: RiffSmith models by Matt Hartman, LICENSE-riffsmith.txt ---
+Copyright (c) 2026 Matt Hartman
+
+--- Covers: Marshall JCM800 and Peavey 5150 models by Muhammed Yeter, LICENSE-nam-profiles-colab.txt ---
+Copyright (c) 2026 Muhammed Yeter
+
+--- Covers: Fender Deluxe Reverb model by Steven Atkinson, LICENSE-neural-amp-modeler-core.txt ---
+Copyright (c) 2023 Steven Atkinson
 
 --- Covers: VST3 SDK, LICENSE.txt ---
 Copyright (c) 2025, Steinberg Media Technologies GmbH
@@ -4313,6 +4325,98 @@ Covers:
 Copyright (c) 2026 TONE3000.
 
 
+=== Text 43: The delay and the polarity of a NAM model, measured by a... ===
+The delay and the polarity of a NAM model, measured by a short sweep compared with what the model
+makes of it. From the TONE3000 plugin's plugin/docs/model-latency/nam_latency.h: its sweep, its
+time-domain correlation and the thresholds it was tuned to; the delay between two frames is read
+on the interpolated correlation.
+
+MIT License
+
+[Here stands the text 6, Permission is hereby granted, free of charge, to any, given in full above.]
+
+Covers:
+
+--- Covers: TONE3000 plugin, alignment.h, its first comment ---
+Copyright (c) 2026 TONE3000.
+
+
+=== Text 44: The equaliser block. Its six bands, their first frequencies... ===
+The equaliser block. Its six bands, their first frequencies and widths and their ranges come from the
+block equaliser of the TONE3000 plugin (BlockEq.cpp, commit 39e00606870ef0532c8020a029fde9e1d922106f).
+Its filters are state-variable ones (A. Simper, "Solving the continuous SVF equations using
+trapezoidal integration and equivalent currents", 2013), of the same response: what one holds goes on
+in one of another frequency without gaining level.
+
+MIT License
+
+[Here stands the text 6, Permission is hereby granted, free of charge, to any, given in full above.]
+
+Covers:
+
+--- Covers: TONE3000 plugin, equalizer.cpp, its first comment ---
+Copyright (c) 2026 TONE3000.
+
+
+=== Text 45: The stereo widener block: a port of the TONE3000 plugin's... ===
+The stereo widener block: a port of the TONE3000 plugin's Spread (Spread.cpp and ImageDeck.h, commit
+39e00606870ef0532c8020a029fde9e1d922106f), its lagging side always the right one and its wandering,
+its diffusion and its level fixed at the values the plugin starts at. Here a stereo sound keeps its
+two sides, each split on its own.
+
+MIT License
+
+[Here stands the text 6, Permission is hereby granted, free of charge, to any, given in full above.]
+
+Covers:
+
+--- Covers: TONE3000 plugin, stereo_widener.cpp, its first comment ---
+Copyright (c) 2026 TONE3000.
+
+
+=== Text 46: The pitch block: a port of the TONE3000 plugin's PitchShift... ===
+The pitch block: a port of the TONE3000 plugin's PitchShift (PitchShift.cpp, commit
+39e00606870ef0532c8020a029fde9e1d922106f), without its tonality limit and its power switch.
+
+The sound is written in a ring and read back at another speed, so that the reading drifts through the
+window; at its end it jumps to where the recent sound looks most like what it reads, and the two cross
+over. The attack of a note makes it jump to the freshest sound at once.
+
+Differences from the plugin: a jump costs a little even to a perfect match; without transposition the reading stands at the declared delay, not where
+the drift had left it, and the original sound of the mix comes at that delay too, so that what a
+host or a parallel section compensates is what the block does.
+
+MIT License
+
+[Here stands the text 6, Permission is hereby granted, free of charge, to any, given in full above.]
+
+Covers:
+
+--- Covers: TONE3000 plugin, pitch.cpp, its first comment ---
+Copyright (c) 2026 TONE3000.
+
+
+=== Text 47: A NAM model computed at 2, 4 or 8 times the chain's rate,... ===
+A NAM model computed at 2, 4 or 8 times the chain's rate, so that the harmonics its saturation makes
+above half the chain's rate are filtered out instead of folding back among the notes. The model
+never runs at another rate than its own: a convolution whose dilations were stretched by N is N
+copies of it as it is, each given one sample in N.
+
+From the TONE3000 plugin: the copies on interleaved samples (plugin/src/NamEngine.cpp) and the
+half-band filters (plugin/include/ChainOversampler.h), whose coefficients come from
+DLC86/NAM-Oversampler's fork of AudioDSPTools.
+
+MIT License
+
+[Here stands the text 6, Permission is hereby granted, free of charge, to any, given in full above.]
+
+Covers:
+
+--- Covers: TONE3000 plugin, oversampling.h, its first comment ---
+Copyright (c) 2026 TONE3000.
+Copyright (c) 2023 Steven Atkinson.
+
+
 === Component: wxWidgets ===
 Licence: wxWindows Library Licence 3.1
 Licence texts: 1, 2
@@ -5083,6 +5187,27 @@ Source: https://github.com/dalek-cryptography/subtle
 Licence texts: 9
 
 
+=== Component: RiffSmith models by Matt Hartman ===
+Licence: MIT
+The NAM models RiffSmith Clean, RiffSmith Distorted, RiffSmith Bass Clean and RiffSmith Bass Distorted, unchanged, built into the executable.
+Source: https://github.com/hartmamt/riffsmith
+Licence texts: 6
+
+
+=== Component: Marshall JCM800 and Peavey 5150 models by Muhammed Yeter ===
+Licence: MIT
+The NAM models Marshall JCM800 Clean and Peavey 5150, unchanged, built into the executable.
+Source: https://github.com/muhammed-yeter/nam-profiles-colab
+Licence texts: 6
+
+
+=== Component: Fender Deluxe Reverb model by Steven Atkinson ===
+Licence: MIT
+The NAM model example_models/A2.nam, unchanged, built into the executable.
+Source: https://github.com/sdatkinson/NeuralAmpModelerCore
+Licence texts: 6
+
+
 === Component: JUCE ===
 Licence: GNU AGPL 3.0
 Version 9.0.7.
@@ -5441,6 +5566,6 @@ Licence texts: 6, 41
 
 === Component: TONE3000 plugin ===
 Licence: MIT
-The engine's noise gate is ported from the plugin's.
+The engine's noise gate is ported from the plugin's, its measurement of a model's delay and polarity from the one the plugin's documentation gives, its stereo widener, its pitch block and its oversampling of the models from the plugin's, whose half-band filters adapt those of DLC86's NAM-Oversampler, and its equaliser has the bands of the plugin's.
 In the engine, libNampliviEngine.dylib, and in the plugins, Namplivi.vst3 and the Audio Unit, Namplivi.appex.
-Licence texts: 42
+Licence texts: 42, 43, 44, 45, 46, 47

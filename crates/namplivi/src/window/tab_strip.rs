@@ -2,6 +2,7 @@
 //! tab, never to the strip. The round is the one of Windows: the strip, the page, the Keyboard help
 //! button. On the strip, Left and Right go from one tab to the other.
 
+use super::global_settings::Global;
 use super::*;
 
 impl MainWindow {
@@ -78,14 +79,14 @@ impl Page {
     fn focus_first(&self) {
         match &self.input_mode {
             Some(choice) => choice.set_focus(),
-            None => self.chain.tree.set_focus(),
+            None => self.global.focus(Global::FIRST),
         }
     }
 
     fn first_has_focus(&self) -> bool {
         match &self.input_mode {
             Some(choice) => choice.has_focus(),
-            None => self.chain.tree.has_focus(),
+            None => self.global.focused() == Some(Global::FIRST),
         }
     }
 }

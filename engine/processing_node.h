@@ -8,8 +8,8 @@ inline constexpr uint32_t MaxBlockFrames=256, MaxNodeParameters=32;
 // The kinds of block, as a plan numbers them. A new one is added here, to the switches over them, which
 // do not compile without it, and to what engine.cpp reads and prepares.
 enum ProcessorKind : int { NamBlock=0,BoostBlock=1,DelayBlock=2,ReverbBlock=3,CompressorBlock=4,NoiseGateBlock=5,
-    PedalCompressorBlock=6,ConvolutionBlock=7,ModulationBlock=8 };
-inline constexpr int LastProcessorKind=ModulationBlock;
+    PedalCompressorBlock=6,ConvolutionBlock=7,ModulationBlock=8,EqualizerBlock=9,StereoWidenerBlock=10,PitchBlock=11 };
+inline constexpr int LastProcessorKind=PitchBlock;
 // What a processor still has of the sound it received, which a change of chain has to know.
 enum class Memory {
     // Nothing that lasts beyond the 5 ms ramps: what it gives follows what it receives.
@@ -26,9 +26,12 @@ using NodeParameters=std::array<double,MaxNodeParameters>;
 // their own slots; externally only string IDs are persisted, never these slots.
 enum NamParameterSlot : uint32_t { GainDb=0,
     ToneEnabled=3,ToneBass=4,ToneMiddle=5,ToneTreble=6,IrEnabled=7,OutputMode=8,OutputGainDb=9,
-    OutputCoefficient=10 }; // Derived by control from verified model metadata; never public/persisted.
+    OutputCoefficient=10, // Derived by control from verified model metadata; never public/persisted.
+    NamMixPercent=11,
+    InputCalibrationDb=12 }; // Derived by control as OutputCoefficient, with the machine's sound settings.
 enum LaneParameterSlot : uint32_t { LaneGainDb=0,LanePan=1,LaneInvert=2,LaneMute=3,LaneSolo=4,LaneDelayMs=5,
-    LaneCompensationFrames=6 }; // Last slot is supplied by the plan, never persisted.
+    // Supplied by the plan, never persisted: what the section aligns the lane by.
+    LaneCompensationFrames=6,LaneCompensationInvert=7 };
 enum ParallelParameterSlot : uint32_t { ParallelCompensate=0 };
 enum DelayParameterSlot : uint32_t { DelayTimeMs=0,DelayFeedbackPercent=1,DelayMixPercent=2,DelayModeIndex=3,DelayWidthPercent=4,
     DelayRightFirst=5,DelaySpreadMs=6,DelayRightAhead=7,
@@ -45,6 +48,10 @@ enum ConvolutionParameterSlot : uint32_t { ConvolutionLevelDb=0,ConvolutionMixPe
 enum ModulationParameterSlot : uint32_t { ModulationTypeIndex=0,ModulationRateHz=1,ModulationDepthPercent=2,ModulationMixPercent=3,
     ModulationFeedbackPercent=4,ModulationManualMs=5,ModulationStagesIndex=6,ModulationWidthPercent=7,ModulationAgePercent=8,
     ModulationDrivePercent=9,ModulationCompanderPercent=10 };
+// Six bands, then the widths of the four between the shelves.
+enum EqualizerParameterSlot : uint32_t { EqualizerFirstHz=0,EqualizerFirstDb=6,EqualizerFirstQ=12 };
+enum StereoWidenerParameterSlot : uint32_t { StereoWidenerWidthPercent=0,StereoWidenerSplitHz=1 };
+enum PitchParameterSlot : uint32_t { PitchSemitones=0,PitchWindowMs=1,PitchMixPercent=2 };
 enum CompressorParameterSlot : uint32_t { CompressorThresholdDb=0,CompressorRatio=1,CompressorAttackMs=2,CompressorReleaseMs=3,CompressorOutputGainDb=4,CompressorMixPercent=5 };
 struct ProcessBlock {
     const double* const* input=nullptr;

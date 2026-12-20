@@ -54,11 +54,14 @@ std::string sha256(const std::string& bytes) { return juce::SHA256(bytes.data(),
 
 // A package in the core's layout, for the cases the core cannot make: the empty chain, a damaged
 // model, a file that lies about its fingerprint.
-std::string makePackage(const Json& plan,const std::vector<std::string>& files,uint32_t format=1,const std::string& inputMode="average") {
+std::string makePackage(const Json& plan,const std::vector<std::string>& files,uint32_t format=1,const std::string& inputMode="average",
+    const Json& project=Json::object(),const Json& volumeDb=Json()) {
     Json list=Json::array();
     for(const auto& file:files)list.push_back({{"sha256",sha256(file)},{"size",file.size()}});
-    const auto manifest=Json{{"instance","test"},{"name","essai"},{"inputMode",inputMode},
-        {"project",Json::object()},{"plan",plan},{"files",list}}.dump();
+    auto contents=Json{{"instance","test"},{"name","essai"},{"inputMode",inputMode},
+        {"project",project},{"plan",plan},{"files",list}};
+    if(!volumeDb.is_null())contents["volumeDb"]=volumeDb;
+    const auto manifest=contents.dump();
     std::string body(4,'\0');
     const auto length=static_cast<uint32_t>(manifest.size());std::memcpy(body.data(),&length,4);
     body+=manifest;for(const auto& file:files)body+=file;
@@ -258,6 +261,30 @@ void savedStateRestoresTheSameSound() {
     check(same(first.render(input),second.render(input)),"same sound after the round trip");
 }
 
+void theEffectsComeBackWithTheSession() {
+    std::cout<<"TEST an equaliser, a stereo widener and a pitch block saved by the host are heard again in a new instance\n";
+    const auto block=[](const char* id,int processor,Json settings) {
+        return Json{{"id",id},{"kind",0},{"processor",processor},{"bypassed",false},{"model",nullptr},
+            {"impulseResponse",nullptr},{"parameters",std::move(settings)},{"children",Json::array()}};
+    };
+    Json bands;
+    for(int band=1;band<=6;++band) {
+        const auto id="equalizer.band"+std::to_string(band);
+        bands[id+".hz"]=100*std::pow(2.,band);bands[id+".db"]=band==3 ? 12 : 0;if(band>1 && band<6)bands[id+".q"]=1;
+    }
+    const auto input=guitar(48000,1);
+    Plugin plain;plain.prepare(48000);check(plain.restore(makePackage(Json::array({block("gain",1,{{"gain.db",0}})}),{})),"a plain chain");
+    const auto dry=plain.render(input);
+    for(const auto& effect:{block("eq",9,bands),block("wide",10,{{"widener.width.percent",60},{"widener.split.hz",130}}),
+        block("pitch",11,{{"pitch.semitones",-5},{"pitch.window.ms",30},{"pitch.mix.percent",100}})}) {
+        Plugin first;first.prepare(48000);check(first.restore(makePackage(Json::array({effect}),{})),"the plugin takes the block");
+        juce::MemoryBlock saved;first.processor.getStateInformation(saved);
+        Plugin second;second.processor.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));second.prepare(48000);
+        const auto heard=first.render(input);
+        check(same(heard,second.render(input)),"the same sound once restored");check(!same(heard,dry),"and the block is heard");
+    }
+}
+
 void aDelayOf010PlaysAsItWasSaved() {
     std::cout<<"TEST a state whose delay has only the 8 settings of 0.1.0 loads, plays them and goes back to the host\n";
     auto delay=[](Json settings) {
@@ -318,10 +345,25 @@ void theHostParametersComeBackWithTheSession() {
 void aStateOfTheFormerFormatIsRead() {
     std::cout<<"TEST a state saved before it held the two host parameters loads, both at 0 dB\n";
     const auto input=guitar(48000,1);
-    const auto expected=engineDll().render(48000,fixturePlan(scratch("former-reference")),input,{512});
+    const auto plan=fixturePlan(scratch("former-reference"));
+    const auto expected=engineDll().render(48000,plan,input,{512});
+    // These states know nothing of a NAM block's mix: their models play alone, as at 100 %.
+    const auto mixes=[](const std::string& package) {
+        const auto state=npl::readState(package.data(),package.size()).plan;
+        std::vector<Json> found;
+        const std::function<void(const Json&)> look=[&](const Json& nodes) {
+            for(const auto& node:nodes) {
+                if(node.at("kind")==0 && node.at("processor")==0)found.push_back(node.at("parameters").value("nam.mix.percent",Json()));
+                if(node.contains("children"))look(node.at("children"));
+            }
+        };
+        look(state);return found;
+    };
+    check(mixes(fixturePackage())==std::vector<Json>(3,100),"the fixture's models play alone");
     // What 0.1.0, 0.2.0 and the last build before the envelope made of the fixture's chain.
     for(const char* name:{"state-0.1.0.npst","state-0.2.0.npst","state-package-alone.npst"}) {
         const auto old=readFile(fixturesDir()/"plugin"/name);
+        check(mixes(old)==std::vector<Json>(3),std::string(name)+" holds no mix");
         Plugin plugin;plugin.prepare(48000);setGains(plugin,-10,-20);
         check(plugin.restore(old),std::string(name)+" restored");
         check(gains(plugin)==Gains{"0,0 dB","0,0 dB"},"both at 0 dB");
@@ -381,6 +423,65 @@ void aRefusedStateGivesItsParametersOnlyToAnInstanceWithoutAChain() {
     check(padded.restore(whole+std::string(64,'x')) && heldPackage(padded)==fixturePackage(),"what a host adds after the state is left aside");
 }
 
+Json gainAlone() {
+    return Json::array({Json{{"id","gain"},{"kind",0},{"processor",1},{"bypassed",false},{"model",nullptr},{"impulseResponse",nullptr},
+        {"parameters",{{"gain.db",0}}},{"children",Json::array()}}});
+}
+std::string packageAt(const Json& volumeDb) {return makePackage(gainAlone(),{},1,"average",Json::object(),volumeDb);}
+
+// The chain's volume is the package's own: the host's "Output volume" comes after it.
+void theChainsVolumeComesWithItsPackage() {
+    std::cout<<"TEST the chain plays at its package's volume, 0 dB without one, under the host's own output volume\n";
+    const auto input=guitar(48000,1);
+    const auto level=[&](const Json& volume,bool preparedFirst,float output=0) {
+        Plugin plugin;
+        if(preparedFirst)plugin.prepare(48000);
+        check(plugin.restore(packageAt(volume)),"restored");
+        if(!preparedFirst)plugin.prepare(48000);
+        setGains(plugin,0,output);
+        return rms(plugin.render(input).left,24000);
+    };
+    const double without=level(Json(),true);
+    check(std::abs(level(0,true)/without-1)<1e-6,"0 dB is the sound of a package without a volume");
+    for(bool first:{true,false}) {
+        const double quieter=level(-20,first);
+        std::cout<<"VOLUME without="<<without<<" at -20 dB="<<quieter<<"\n";
+        check(std::abs(quieter/without-.1)<1e-4,"-20 dB");
+    }
+    check(std::abs(level(-20,true,-20)/without-.01)<1e-4,"the host's output volume comes on top");
+    for(const Json& bad:{Json(24.5),Json("0")}) {
+        Plugin plugin;plugin.prepare(48000);
+        check(!plugin.restore(packageAt(bad)),"a volume out of its bounds is refused");
+    }
+    // The state the host saves gives the package back, and with it the volume.
+    Plugin first;first.prepare(48000);first.restore(packageAt(-20));
+    Plugin second;second.prepare(48000);check(second.restore(savedState(first)),"restored from the host's state");
+    check(std::abs(rms(second.render(input).left,24000)/without-.1)<1e-4,"the volume comes back with the session");
+}
+
+void aSectionInvertedByHandKeepsItsSound() {
+    std::cout<<"TEST a state saved before project version 8 aligns its sections, but for one with a lane inverted by hand\n";
+    const auto late=readFile(fixturesDir()/"models"/"delayed-inverted.nam");
+    const auto input=guitar(48000,1);
+    const auto play=[&](int version,int invert,int box) {
+        auto container=[](const char* id,int kind,Json settings,Json children) {
+            return Json{{"id",id},{"kind",kind},{"processor",0},{"bypassed",false},{"model",nullptr},{"impulseResponse",nullptr},
+                {"parameters",std::move(settings)},{"children",std::move(children)}};
+        };
+        const auto plan=Json::array({container("section",1,{{"parallel.compensate",box}},Json::array({
+            container("amp",2,{{"lane.invert",invert}},Json::array({namBlock("model",late)})),container("direct",2,{{"lane.invert",0}},Json::array())}))});
+        Plugin plugin;plugin.prepare(48000);
+        check(plugin.restore(makePackage(plan,{late},1,"average",{{"version",version}})),"restored");
+        return plugin.render(input);
+    };
+    const auto unaligned=play(8,1,0);
+    for(const int version:{5,6,7}) {
+        check(same(play(version,1,1),unaligned),"a lane inverted by hand: the section plays as it was saved");
+        check(same(play(version,0,1),play(8,0,1)),"no lane inverted: the section is aligned");
+    }
+    check(!same(play(8,1,1),unaligned),"saved since, the box says what it does");
+}
+
 void aChainThatCannotBeLoadedGoesBackToTheHostAsItCame() {
     std::cout<<"TEST an instance without a chain gives back to the host the one it could not load, byte for byte, until another replaces it\n";
     const auto allocating=readFile(fixturesDir()/"models"/"allocating-convnet.nam");
@@ -430,7 +531,8 @@ std::string stateTooLargeInStereo() {
     Json plan=Json::array();
     for(int i=0;i<16;++i) {plan.push_back(namBlock("b"+std::to_string(i),file));plan.back()["parameters"]={{"nam.output.gain.db",6}};}
     return instanceState(makePackage(plan,{file},1,"dualMono"),-1,0,
-        Json::array({{{"sha256",sha256(file)},{"submodel",nullptr},{"reference",namplivi_loudness_reference()},{"failure",0},{"loudnessDb",-20.5}}}));
+        Json::array({{{"sha256",sha256(file)},{"submodel",nullptr},{"reference",namplivi_loudness_reference()},{"failure",0},{"loudnessDb",-20.5},
+            {"alignment",{{"method",namplivi_alignment_method()},{"verdict",0},{"delayFrames",0.0},{"inverted",false}}}}}));
 }
 // The track of `plugin` made mono, and the plugin prepared again by its host.
 void makeMono(Plugin& plugin) {
@@ -1074,12 +1176,15 @@ void anApplicationOfAnotherProtocolIsRefusedAndTheSoundGoesOn() {
     check(npl::Editor::errorText(status)==older,"an older plugin: what to do");
 }
 
-// What the plugin tells its host, as the VST3 wrapper hears it: a change of the state the host saves.
+// What the plugin tells its host, as the VST3 wrapper hears it: a change of the state the host saves, a
+// change of the delay. `restart`: stops and prepares the plugin as it hears of a delay, as a host may.
 struct HostListener final : juce::AudioProcessorListener {
-    std::atomic<int> sessionChanges{0};
+    std::atomic<int> sessionChanges{0},delayChanges{0};
+    std::function<void()> restart;
     void audioProcessorParameterChanged(juce::AudioProcessor*,int,float) override {}
     void audioProcessorChanged(juce::AudioProcessor*,const ChangeDetails& details) override {
         if(details.nonParameterStateChanged)++sessionChanges;
+        if(details.latencyChanged) {++delayChanges;if(restart)restart();}
     }
 };
 
@@ -1087,6 +1192,39 @@ void parameterValues(const Json& nodes,Json& into) {
     for(const auto& node:nodes) {
         into.push_back({{"id",node["id"]},{"parameters",node.value("parameters",Json::object())}});
         if(node.contains("children"))parameterValues(node["children"],into);
+    }
+}
+
+Json pitchBlock(double semitones,double window) {
+    return Json{{"id","pitch"},{"kind",0},{"processor",11},{"bypassed",false},{"model",nullptr},{"impulseResponse",nullptr},
+        {"parameters",{{"pitch.semitones",semitones},{"pitch.window.ms",window},{"pitch.mix.percent",100}}},{"children",Json::array()}};
+}
+
+void theDelayOfTheChainIsToldToTheHost() {
+    std::cout<<"TEST the host is told the delay a pitch block adds, the one measured, each time it changes, and may prepare the plugin again at once\n";
+    const auto with=[](const Json& nodes) {return makePackage(nodes,{});};
+    for(const double rate:{44100.,48000.,96000.}) {
+        Plugin plugin;plugin.prepare(rate);check(plugin.restore(with(Json::array())),"an empty chain");
+        const int empty=plugin.processor.getLatencySamples();const auto input=guitar(rate,1);const auto plain=plugin.render(input);
+        HostListener host;plugin.processor.addListener(&host);host.restart=[&] {plugin.processor.releaseResources();plugin.prepare(rate);};
+        check(plugin.restore(with(Json::array({pitchBlock(0,30)}))),"a pitch block");
+        const int more=plugin.processor.getLatencySamples()-empty;const auto delayed=plugin.render(input);
+        // The delay that brings the two closest.
+        int heard=0;double least=1e9;
+        for(int shift=more-40;shift<=more+40;++shift) {
+            double apart=0;for(size_t i=input.size()/2;i<input.size();++i)apart+=std::pow(double(delayed.left[i])-plain.left[i-static_cast<size_t>(shift)],2);
+            if(apart<least) {least=apart;heard=shift;}
+        }
+        std::cout<<"DELAY at "<<rate<<" Hz: told "<<more<<" frames more, heard "<<heard<<"\n";
+        check(host.delayChanges==1,"told once");check(std::abs(more-heard)<=1 && std::lround(.016*rate)==more,"the delay told is the one heard");
+        check(plugin.restore(with(Json::array({pitchBlock(-5,30)}))) && host.delayChanges==1,"a transposition changes no delay");
+        check(plugin.restore(with(Json::array({pitchBlock(-5,60)}))) && host.delayChanges==2 && plugin.processor.getLatencySamples()-empty==std::lround(.031*rate),"another window does");
+        auto off=pitchBlock(-5,60);off["bypassed"]=true;
+        check(plugin.restore(with(Json::array({off}))) && host.delayChanges==3 && plugin.processor.getLatencySamples()==empty,"and so does a bypass");
+        Plugin second;juce::MemoryBlock saved;check(plugin.restore(with(Json::array({pitchBlock(0,30)}))),"again");plugin.processor.getStateInformation(saved);
+        second.processor.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));second.prepare(rate);
+        check(second.processor.getLatencySamples()==empty+more,"a session reopened tells it once prepared");
+        plugin.processor.removeListener(&host);
     }
 }
 
@@ -1125,6 +1263,8 @@ void everyChangeReceivedIsSignalledToTheHost() {
     // An application of another build may send anything here: the engine measures instead.
     for(const nlohmann::json& measured:{nlohmann::json("loud"),nlohmann::json{1,nullptr,nlohmann::json::object()},nlohmann::json{{{"sha256",3},{"submodel","x"}}}})
         check(ask({{"type","publish"},{"measured",measured}},fixturePackage()).value("ok",false),"a publication with measurements it cannot read is taken");
+    check(host.delayChanges==0,"none of them changes the delay");
+    check(ask({{"type","publish"}},makePackage(Json::array({pitchBlock(-5,30)}),{})).value("ok",false) && host.delayChanges==1,"a pitch block the application adds does");
     std::cout<<"SESSION CHANGES "<<host.sessionChanges<<"\n";
     plugin.processor.removeListener(&host);
 }
@@ -1174,6 +1314,9 @@ void theTelemetryFollowsTheHostRate() {
         check(r["totalLatency"]==plugin.processor.getLatencySamples(),"the delay announced to the host");
         check(rate!=48000 || r["totalLatency"]==npl::Processor::ChainBlock,"at 48 kHz the chain block alone");
         check(t.is_object() && t["cpuLast"].is_number() && t["cpuMax"].is_number() && t["cpuMax"].get<double>()>0,"the load, measured");
+        const auto& costs=body["blockCosts"];
+        check(costs.is_array() && !costs.empty(),"a cost for each block");
+        for(const auto& cost:costs)check(cost["id"].is_string() && cost["share"].get<double>()>0,"a block's cost, measured");
     }
 }
 
@@ -1253,6 +1396,38 @@ Json modelsOf(Plugin& plugin) {
     text.resize(needed-1);return Json::parse(text).at("nodes");
 }
 
+// The application moves the volume alone: the plan that plays takes it, and the host's session.
+void theChainsVolumeMovesWithoutANewPlan() {
+    std::cout<<"TEST a volume the application changes reaches the plan that plays and the package, not the host's parameters\n";
+    const auto input=guitar(48000,1);
+    FakeApplication application(scratch("volume-channel"));
+    Plugin plugin;linkAndPublish(plugin,application,packageAt(0));
+    const double before=rms(plugin.render(input).left,24000);
+    const auto ask=[&](const Json& body,const std::string& attachment) {
+        npl::writeFrame(*application.connection,{body,attachment});
+        npl::Message reply;
+        for(int i=0;i<100;++i) {
+            check(npl::readFrame(*application.connection,reply,10000),"the plugin answers");
+            if(reply.body.value("type",std::string())=="reply" && reply.body.value("id",0)==body["id"])return reply.body;
+        }
+        throw std::runtime_error("no reply");
+    };
+    const auto builds=[&](int id) {return ask({{"type","parameterPoll"},{"id",id}},{})["telemetry"]["planBuilds"];};
+    const auto built=builds(2);
+    Json values=Json::array();parameterValues(gainAlone(),values);
+    const Json change{{"volumeDb",-20},{"nodes",values}};
+    const auto reply=ask({{"type","parameters"},{"id",3},{"hostStates",0},{"parameters",change}},packageAt(-20));
+    check(reply.value("applied",false),"taken by the plan that plays: "+reply.dump());
+    check(builds(4)==built,"no plan is built again");
+    plugin.render(input);
+    check(std::abs(rms(plugin.render(input).left,24000)/before-.1)<1e-4,"20 dB down");
+    check(heldPackage(plugin)==packageAt(-20),"the host saves it");
+    check(gains(plugin)==Gains{"0,0 dB","0,0 dB"},"the host's own parameters stay");
+    // Prepared again, as a host does when its rate changes, the chain keeps its volume.
+    plugin.prepare(44100);
+    check(std::abs(rms(plugin.render(guitar(44100,1)).left,22050)/before-.1)<2e-3,"after a new preparation");
+}
+
 void aModelMeasuredBeforePreparationIsNotMeasuredAgain() {
     std::cout<<"TEST a chain the host restores before preparing the plugin has its models measured once\n";
     Plugin plugin;
@@ -1261,18 +1436,19 @@ void aModelMeasuredBeforePreparationIsNotMeasuredAgain() {
         plugin.prepare(rate);
         const auto models=modelsOf(plugin);
         check(models.size()==1 && models[0]["normalization"]["loudnessDb"].is_number(),"the model is loaded and has its loudness");
-        check(models[0]["normalization"]["stored"]==true,"the preparation measures nothing");
+        check(models[0]["normalization"]["stored"]==true && models[0]["alignment"]["stored"]==true,"the preparation measures nothing");
     }
 }
 
-// Whether the engine measured none of the chain's models, each with its loudness.
+// Whether the engine measured nothing of the chain's models, each with its loudness and its alignment.
 bool noneMeasured(Plugin& plugin) {
     const auto models=modelsOf(plugin);
     check(!models.empty(),"models loaded");
     bool none=true;
     for(const auto& model:models) {
         check(model["normalization"]["loudnessDb"].is_number(),"the model has its loudness");
-        none&=model["normalization"]["stored"].get<bool>();
+        check(model["alignment"]["measured"].is_object(),"and its alignment");
+        none&=model["normalization"]["stored"].get<bool>() && model["alignment"]["stored"].get<bool>();
     }
     return none;
 }
@@ -1308,6 +1484,15 @@ void aSessionReopenedMeasuresNoModelAgain() {
         auto third=reopened(instanceState(fixturePackage(),0,0,former),true);
         auto expected=measured;for(auto& entry:expected)entry["later"]="kept";
         check(savedMeasurements(*third)==expected,"each measured again, once, its unknown field kept");
+        // A state without alignments, or with those of another method: they alone are measured, the
+        // loudness, which no measurement gives here, kept.
+        for(const bool without:{true,false}) {
+            auto earlier=measured,completed=measured;
+            for(auto* entries:{&earlier,&completed})for(auto& entry:*entries)entry["loudnessDb"]=-20.5;
+            for(auto& entry:earlier)if(without)entry.erase("alignment");else entry["alignment"]={{"method",9999},{"verdict",0},{"delayFrames",3.0},{"inverted",true}};
+            auto fourth=reopened(instanceState(fixturePackage(),0,0,earlier),true);
+            check(savedMeasurements(*fourth)==completed,"the alignments measured once, the loudness untouched");
+        }
         // Entries that are no measurement.
         auto strange=Json::array({1,nullptr,Json{{"sha256",3}}});
         strange.push_back({{"sha256",measured[0]["sha256"]},{"submodel",nullptr},{"reference","x"}});
@@ -1633,6 +1818,76 @@ struct Linked {
         return {rms(out.left,12000),rms(out.right,12000)};
     }
 };
+
+// A chain of one model that declares 12.3 dBu at its maximum and multiplies by .5.
+std::string calibratedPackage() {
+    const auto model=readFile(fixturesDir()/"levels"/"nam-output"/"half.nam");
+    return makePackage(Json::array({namBlock("a",model)}),{model});
+}
+double calibratedLevel(Plugin& plugin) { return rms(plugin.render(guitar(48000,1)).left,24000); }
+
+void anInstanceReadsTheMachinesSoundSettingsAsItIsMade() {
+    std::cout<<"TEST an instance without the application calibrates its input by the application's settings file\n";
+    const auto folder=scratch("sound-settings");
+    const auto level=[&](const char* settings) {
+        folder.getChildFile("settings.txt").replaceWithText(settings);
+        npl::Processor::setSettingsFolderForTests(folder);
+        Plugin plugin;npl::Processor::setSettingsFolderForTests({});
+        plugin.prepare(48000);check(plugin.restore(calibratedPackage()),"the chain restored");
+        return calibratedLevel(plugin);
+    };
+    const double plain=level("language=fr\n");
+    check(plain>1e-3,"the chain sounds");
+    const double calibrated=level("language=fr\nsound_settings={\"inputMaximumDbu\":18.3}\n");
+    check(std::abs(calibrated/plain-std::pow(10.,6/20.))<1e-3,"18.3 dBu less 12.3 is 6 dB");
+    check(level("sound_settings={\"inputMaximumDbu\":\n")==plain,"a damaged line sets nothing");
+}
+
+void aLinkedInstanceTakesTheMachinesSoundSettings() {
+    std::cout<<"TEST the application's sound settings reach a linked instance, which keeps them once the link closes\n";
+    Linked linked("sound-settings");
+    check(linked.plugin.restore(calibratedPackage()),"the chain restored");
+    const double plain=calibratedLevel(linked.plugin);
+    const auto give=[&](const Json& settings) {
+        npl::writeFrame(*linked.application.connection,{{{"type","soundSettings"},{"id",0},{"settings",settings}},{}});
+        linked.ask({{"type","parameterPoll"}}); // Answered after it.
+        return calibratedLevel(linked.plugin);
+    };
+    check(std::abs(give({{"inputMaximumDbu",18.3}})/plain-std::pow(10.,6/20.))<1e-3,"applied at once to the chain that plays");
+    check(std::abs(give({{"inputMaximumDbu",900}})/plain-std::pow(10.,6/20.))<1e-3,"a refused value changes nothing");
+    linked.application.connection.reset();
+    linked.plugin.prepare(44100);linked.plugin.prepare(48000);
+    check(std::abs(calibratedLevel(linked.plugin)/plain-std::pow(10.,6/20.))<1e-3,"kept without the link, prepared again");
+}
+
+void aLinkedInstanceComputesItsModelsAtTheMachinesFactor() {
+    std::cout<<"TEST another oversampling prepares the linked instance's models again by itself, and the host is told their delay\n";
+    const auto model=readFile(fixturesDir()/"models"/"saturating.nam");
+    Linked linked("oversampling");
+    // Lowered: the output's ceiling would saturate it again, at the chain's rate.
+    auto amp=namBlock("a",model);amp["parameters"]["nam.output.gain.db"]=-20;
+    check(linked.plugin.restore(makePackage(Json::array({amp}),{model})),"the chain restored");
+    // What folds back at 13 kHz of a saturated 7 kHz.
+    const auto folded=[&] {
+        std::vector<float> in(48000);for(size_t i=0;i<in.size();++i)in[i]=.5f*static_cast<float>(std::sin(2*juce::MathConstants<double>::pi*7000*double(i)/48000));
+        const auto out=linked.plugin.render(in);double re=0,im=0;
+        for(size_t i=24000;i<48000;++i) {const double a=2*juce::MathConstants<double>::pi*13000*double(i)/48000;re+=out.left[i]*std::cos(a);im+=out.left[i]*std::sin(a);}
+        return std::hypot(re,im)/12000;
+    };
+    const auto give=[&](const Json& settings) {
+        npl::writeFrame(*linked.application.connection,{{{"type","soundSettings"},{"id",0},{"settings",settings}},{}});
+        const auto telemetry=linked.ask({{"type","parameterPoll"}});
+        return telemetry["telemetry"]["planBuilds"].get<uint64_t>();
+    };
+    const double plain=folded();const int latency=linked.plugin.processor.getLatencySamples();
+    const auto before=give(Json::object());
+    const auto after=give({{"oversampling",4}});const double higher=folded();
+    std::cout<<"FOLDED "<<plain<<", at 4 times the rate "<<higher<<", delay "<<latency<<" then "<<linked.plugin.processor.getLatencySamples()<<"\n";
+    check(after==before+1 && higher<.1*plain,"the models computed at the new factor");
+    check(linked.plugin.processor.getLatencySamples()==latency+5,"the host told the delay of the filters");
+    check(give({{"oversampling",4},{"inputMaximumDbu",18.3}})==after,"another setting gives the chain no second time");
+    give(Json::object());check(folded()>.9*plain && linked.plugin.processor.getLatencySamples()==latency,"and back");
+}
 
 void theInstancesTunerHearsItsTrackAndPlaysItsToneThere() {
     std::cout<<"TEST the application turns the instance's tuner on: it locks the track's note, its reading goes through the channel, its tone comes out of the track; off, the chain alone\n";
@@ -2168,7 +2423,11 @@ int main(int argc,char** argv) {
         const std::string suite=argc==3 && std::string(argv[1])=="--suite" ? argv[2] : "";
         auto run=[&](const char* name,void(*test)()) {if(suite.empty() || suite==name)test();};
         run("bit",restoredPackagePlaysLikeTheEngine);
+        run("state",aSectionInvertedByHandKeepsItsSound);
         run("state",savedStateRestoresTheSameSound);
+        run("state",theChainsVolumeComesWithItsPackage);
+        run("session",theChainsVolumeMovesWithoutANewPlan);
+        run("state",theEffectsComeBackWithTheSession);
         run("state",aDelayOf010PlaysAsItWasSaved);
         run("state",theHostParametersComeBackWithTheSession);
         run("state",aStateOfTheFormerFormatIsRead);
@@ -2184,6 +2443,7 @@ int main(int argc,char** argv) {
         run("blocks",variableBlocksGiveTheSameSound);
         run("realtime",processingTakesNoLockAndAllocatesNothing);
         run("latency",announcedLatencyIsTheMeasuredOne);
+        run("latency",theDelayOfTheChainIsToldToTheHost);
         run("tail",theHostIsToldTheChainsTail);
         run("offline",offlineRenderRightAfterRestoreDoesNotStartWithSilence);
         run("parameters",hostParametersActInDecibels);
@@ -2220,6 +2480,9 @@ int main(int argc,char** argv) {
         run("loudness",aChainTheHostRestoredSaysWhatCannotBeNormalizedAsItLinks);
         run("meter",aMeasurementNamesThePluginsHostAsItsSource);
         run("tempo",aSyncedDelayFollowsTheHostsTempo);
+        run("sound-settings",anInstanceReadsTheMachinesSoundSettingsAsItIsMade);
+        run("sound-settings",aLinkedInstanceTakesTheMachinesSoundSettings);
+        run("sound-settings",aLinkedInstanceComputesItsModelsAtTheMachinesFactor);
         run("tuner",theInstancesTunerHearsItsTrackAndPlaysItsToneThere);
         run("tuner",theInstanceKeepsTheGuitarOutOfItsTrackAsChosen);
         run("tuner",theInstancesTunerStopsWhenTheLinkCloses);

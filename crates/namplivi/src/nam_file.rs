@@ -12,6 +12,8 @@ use namplivi_core::text::{fill, t};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::folder_tree::unreadable;
+
 const MAX_FILE: u64 = 128 * 1024 * 1024;
 const MAX_TEXT: usize = 4096;
 /// How deep the browser goes below the chosen folder.
@@ -200,13 +202,7 @@ pub fn scan_files(
     cancelled: &AtomicBool,
 ) -> Option<Result<Scan, String>> {
     let folder = match std::path::absolute(folder) {
-        Ok(folder) if folder.is_dir() => folder,
-        Ok(folder) => {
-            return Some(Err(fill(
-                &t("Folder not found: {0}"),
-                &[&folder.display().to_string()],
-            )));
-        }
+        Ok(folder) => folder,
         Err(error) => return Some(Err(error.to_string())),
     };
     let mut files = Vec::new();
@@ -218,7 +214,7 @@ pub fn scan_files(
         let reading = match std::fs::read_dir(&dir) {
             Ok(reading) => reading,
             // The chosen folder must be readable; a subfolder that is not is skipped.
-            Err(error) if depth == 0 => return Some(Err(error.to_string())),
+            Err(error) if depth == 0 => return Some(Err(unreadable(&dir, &error))),
             Err(_) => continue,
         };
         for entry in reading.flatten() {

@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use namplivi_core::tone3000::tones::{List, Listing, SearchMemory};
+use namplivi_core::tone3000::tones::{List, SearchMemory};
 use namplivi_core::tone3000::{Error, Service};
 use wxdragon::prelude::*;
 
@@ -155,6 +155,7 @@ impl Favorites {
         self.search.borrow_mut().set_favorite(id, favorite);
         {
             let mut guard = self.browse.borrow_mut();
+            guard.tabs.set_favorite(id, favorite);
             if let Some(listing) = guard.listing.as_mut() {
                 listing.set_favorite(id, favorite);
                 if !favorite
@@ -171,24 +172,13 @@ impl Favorites {
                 }
             }
         }
-        let next = {
+        {
             let state = self.browse.borrow();
-            self.controls.tones.show_sheet(state.listing.as_ref());
+            self.controls.show_selected(&state);
             self.lists.remember_selection(&state);
-            // A selection that a removal brought to the last tone asks for the next page, as
-            // the arrows arriving there do: the arrows can no longer move to ask for it.
-            let tones = self.controls.tones.list;
-            let at_end = tones.get_selection().map(|i| i + 1) == Some(tones.get_count());
-            state
-                .listing
-                .as_ref()
-                .and_then(Listing::next_page)
-                .filter(|_| at_end && !state.loading)
-        };
+        }
         self.downloader.set_favorite(id, favorite);
         (self.on)(&Outcome::Favorite(favorite));
-        if let Some(page) = next {
-            self.lists.request(Some(page));
-        }
+        self.lists.ask_past_the_end();
     }
 }

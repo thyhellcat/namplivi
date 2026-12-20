@@ -1,11 +1,23 @@
 //! The preview of a browser (`namplivi_core::preview`): the trial chain played on the tab that was
 //! in front when the browser opened, by the path of every change of the chain, and the project's
-//! chain given back once the browser closes. A refusal of the engine silences the block instead
-//! of being said.
+//! chain given back once the browser closes. A refusal of the engine is not said: it silences the
+//! block, or gives the project's chain back when a whole chain is tried, and the browser shows why.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
 
 use namplivi_core::chain::NodeId;
+use namplivi_core::folders::UserFolders;
+use namplivi_core::kept_files::KeptFiles;
 use namplivi_core::preview::{Preview, Trial, alone_hindrance, journal_text};
 
+use namplivi_core::project::search::find;
+use namplivi_core::project::{self, Missing};
+
+use super::tone3000::erase;
 use super::*;
 use crate::file_browser::{FileKind, Previewer};
 
@@ -26,14 +38,30 @@ pub(super) struct Added {
 
 impl Added {
     /// `None` when `add` adds nothing to `session`.
-    pub(super) fn new(
-        session: &Session,
-        add: impl Fn(&mut Session) -> bool + 'static,
-    ) -> Option<Added> {
+    fn new(session: &Session, add: impl Fn(&mut Session) -> bool + 'static) -> Option<Added> {
         let placed = RefCell::new(Self::put(session, &add)?);
         Some(Added {
             add: Box::new(add),
             placed,
+        })
+    }
+
+    /// A block of the kind `processor`, as `add` adds it, before its file is chosen. A chain refuses a
+    /// convolution block without a response, and the preview needs the whole chain `add` makes, a
+    /// section around the selection included: the response given is never heard, each trial
+    /// replacing it or muting its place.
+    pub(super) fn of(session: &Session, processor: Processor, add: AddBlock) -> Option<Added> {
+        let unheard = (processor == Processor::Convolution).then(|| ImpulseResponseAsset {
+            path: String::new(),
+            sha256: String::new(),
+            sample_rate: namplivi_core::model::CHAIN_SAMPLE_RATE,
+            channels: 1,
+            frames: 1,
+            cabinet: true,
+        });
+        let name = proposed_name(processor);
+        Added::new(session, move |session| {
+            add(session, processor, &name, unheard.clone())
         })
     }
 
@@ -104,26 +132,230 @@ impl Previewer for WindowPreview {
     }
 
     fn gone(&self) -> bool {
-        let Some(instance) = &self.tab else {
-            return false;
-        };
-        // A new link of the same instance takes the tab over: the tab stays.
-        crate::with_window(|w| {
-            !w.remotes
-                .borrow()
-                .get(instance)
-                .is_some_and(|worker| worker.remote().is_open())
-        })
-        .unwrap_or(true)
+        link_is_gone(&self.tab)
     }
 
     fn in_force(&self) -> Option<Trial> {
-        crate::with_window(|w| {
-            w.in_front(&self.tab)
-                .then(|| w.session.borrow().preview().map(|p| p.trial().clone()))
-                .flatten()
-        })
-        .flatten()
+        trial_in_force(&self.tab)
+    }
+}
+
+/// What plays in place of the project's chain on `tab`, if it is in front.
+fn trial_in_force(tab: &Option<InstanceId>) -> Option<Trial> {
+    crate::with_window(|w| {
+        w.in_front(tab)
+            .then(|| w.session.borrow().preview().map(|p| p.trial().clone()))
+            .flatten()
+    })
+    .flatten()
+}
+
+/// Whether `tab` is going: its instance closed its link. The local tab never is.
+fn link_is_gone(tab: &Option<InstanceId>) -> bool {
+    let Some(instance) = tab else {
+        return false;
+    };
+    // A new link of the same instance takes the tab over: the tab stays.
+    crate::with_window(|w| {
+        !w.remotes
+            .borrow()
+            .get(instance)
+            .is_some_and(|worker| worker.remote().is_open())
+    })
+    .unwrap_or(true)
+}
+
+/// How long the arrows rest on a chain before it is read and played: longer than the keyboard's
+/// repeat, so that a key held plays none of the chains it passes.
+const RESTS_FOR: Duration = Duration::from_millis(100);
+
+/// What the picker of chains hears through, on the tab it was opened on. A chain is read with its
+/// files off the UI thread, then heard by the path of every preview; until then, what played goes
+/// on.
+pub(super) struct ChainPreview {
+    tab: Option<InstanceId>,
+    /// Where the files that only a chain listened to holds are copied.
+    files: KeptFiles,
+    /// Where those that moved are looked for.
+    folders: UserFolders,
+    asked: RefCell<Option<Asked>>,
+    /// The number of the last chain asked for: what was read of another one is dropped.
+    number: Cell<u64>,
+    sender: Sender<(u64, Trial)>,
+    receiver: Receiver<(u64, Trial)>,
+    /// The picker is closed, and the files listened to are about to be erased.
+    closed: Arc<AtomicBool>,
+}
+
+/// The chain the picker asks for.
+struct Asked {
+    number: u64,
+    trial: Trial,
+    path: String,
+    since: Instant,
+    step: Step,
+    /// Set once another chain is asked for.
+    given_up: Arc<AtomicBool>,
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        self.given_up.store(true, Ordering::Relaxed);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// The arrows have just come on it.
+    Resting,
+    Reading,
+    /// Given to the window, heard or not.
+    Given,
+}
+
+impl ChainPreview {
+    pub(super) fn new(
+        tab: Option<InstanceId>,
+        files: KeptFiles,
+        folders: UserFolders,
+    ) -> ChainPreview {
+        let (sender, receiver) = mpsc::channel();
+        ChainPreview {
+            tab,
+            files,
+            folders,
+            asked: RefCell::default(),
+            number: Cell::new(0),
+            sender,
+            receiver,
+            closed: Arc::default(),
+        }
+    }
+
+    /// The picker is closed: what is still read is given up, and erases after itself what it copied.
+    /// To call before the files listened to are erased.
+    pub(super) fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        *self.asked.borrow_mut() = None;
+    }
+
+    fn give(&self, trial: Option<Trial>, path: &str) {
+        crate::with_window(|w| w.hear(&self.tab, trial.map(Preview::whole), path));
+    }
+
+    /// Reads the chain the arrows rest on, and gives the one read.
+    fn step(&self) {
+        if let Some(asked) = self.asked.borrow_mut().as_mut()
+            && asked.step == Step::Resting
+            && asked.since.elapsed() >= RESTS_FOR
+        {
+            asked.step = Step::Reading;
+            let (number, path) = (asked.number, asked.path.clone());
+            if asked.trial.is_file() {
+                let (files, folders) = (self.files.clone(), self.folders.clone());
+                let (given_up, sender) = (asked.given_up.clone(), self.sender.clone());
+                let closed = self.closed.clone();
+                std::thread::spawn(move || {
+                    let trial = whole_trial(Path::new(&path), &files, &folders, &given_up);
+                    let _ = sender.send((number, trial));
+                    // The picker's own erasing may have come before the last copy.
+                    if closed.load(Ordering::SeqCst) {
+                        erase(files.folder().to_path_buf());
+                    }
+                });
+            } else {
+                // Nothing to read: the picker already knows why it cannot play.
+                let _ = self.sender.send((number, asked.trial.clone()));
+            }
+        }
+        while let Ok((number, trial)) = self.receiver.try_recv() {
+            let (path, since) = match self.asked.borrow_mut().as_mut() {
+                Some(asked) if asked.number == number => {
+                    asked.step = Step::Given;
+                    (asked.path.clone(), asked.since)
+                }
+                _ => continue,
+            };
+            let plays = trial.is_file();
+            self.give(Some(trial), &path);
+            crate::with_window(|w| w.chain_awaited.set(plays.then_some(since)));
+        }
+    }
+}
+
+/// What is heard of the project at `path`, read in full, its files given a place among `files`, those
+/// that moved looked for as its opening does, until it is `given_up`. A model of unknown rate plays at
+/// the one its author agreed to: opening the chain asks its user.
+fn whole_trial(
+    path: &Path,
+    files: &KeptFiles,
+    folders: &UserFolders,
+    given_up: &AtomicBool,
+) -> Trial {
+    let opened = project::open(path, files).map(|opened| {
+        let beside = path.parent().unwrap_or(Path::new(""));
+        let found = find(&opened.missing, beside, folders, given_up);
+        opened.with_found(&found)
+    });
+    match opened {
+        Ok(opened) if opened.missing.is_empty() => Trial::Chain {
+            path: path.display().to_string(),
+            chain: opened.project.chain,
+        },
+        Ok(opened) => Trial::Unheard {
+            reason: Missing::text(&opened.missing),
+        },
+        Err(error) => Trial::Unheard {
+            reason: error.text(),
+        },
+    }
+}
+
+impl Previewer for ChainPreview {
+    fn hear(&self, trial: Option<Trial>, file: &str, _alone: bool) {
+        if self.asked.borrow().as_ref().map(|asked| &asked.trial) == trial.as_ref() {
+            return;
+        }
+        self.number.set(self.number.get() + 1);
+        // Nothing is tried any more: the project's chain is heard at once.
+        if trial.is_none() {
+            self.give(None, "");
+        }
+        let path = match &trial {
+            Some(Trial::Chain { path, .. }) => path.clone(),
+            _ => file.to_string(),
+        };
+        *self.asked.borrow_mut() = trial.map(|trial| Asked {
+            number: self.number.get(),
+            trial,
+            path,
+            since: Instant::now(),
+            step: Step::Resting,
+            given_up: Arc::default(),
+        });
+    }
+
+    /// The chain asked for, until it is known that it cannot play: the picker asks at each step of
+    /// its timer, which moves the reading on.
+    fn in_force(&self) -> Option<Trial> {
+        self.step();
+        let asked = self.asked.borrow();
+        let asked = asked.as_ref()?;
+        if asked.step != Step::Given {
+            return Some(asked.trial.clone());
+        }
+        match trial_in_force(&self.tab)? {
+            Trial::Chain { .. } => Some(asked.trial.clone()),
+            other => Some(other),
+        }
+    }
+
+    fn alone_hindrance(&self) -> Option<String> {
+        None
+    }
+
+    fn gone(&self) -> bool {
+        link_is_gone(&self.tab)
     }
 }
 
@@ -135,6 +367,15 @@ fn file_name(path: &str) -> String {
 }
 
 impl MainWindow {
+    /// The engine plays what it was given last: writes how long a chain listened to took, from the
+    /// arrow on.
+    pub(super) fn chain_heard(&self) {
+        if let Some(since) = self.chain_awaited.take() {
+            let took = since.elapsed().as_millis();
+            app_log::write(LogKind::Event, &format!("chain heard after {took} ms"));
+        }
+    }
+
     /// Whether the tab in front is `tab`, the local tab for `None`.
     pub(super) fn in_front(&self, tab: &Option<InstanceId>) -> bool {
         self.current_instance() == *tab
@@ -154,6 +395,7 @@ impl MainWindow {
             self.journal(&journal_text(&file_name(file), preview.trial()));
         }
         let plan = engine::snapshot(&self.session.borrow().heard());
+        self.chain_awaited.set(None);
         self.session.borrow_mut().set_preview(preview);
         self.reload_if_changed(&plan);
     }
@@ -161,6 +403,7 @@ impl MainWindow {
     /// Ends the preview of the tab `tab`: its project's chain is heard again. On the tab in front,
     /// by the path of every change; on another, its instance gets its chain.
     pub(super) fn end_preview(&self, tab: &Option<InstanceId>) {
+        self.chain_awaited.set(None);
         if self.in_front(tab) {
             self.hear(tab, None, "");
             return;
@@ -208,13 +451,16 @@ impl MainWindow {
         true
     }
 
-    /// The instance `instance` refused a chain: when its tab is in front and previews a file,
-    /// the block falls silent with the plugin's reason. `false` when the refusal is not the
-    /// preview's.
-    pub(super) fn remote_preview_refused(&self, instance: &InstanceId, error: &str) -> bool {
-        if !self.in_front(&Some(instance.clone())) {
+    /// The instance `instance` refused a chain: when its tab is in front and tries that one, the
+    /// block falls silent with the plugin's reason. `false` when the refusal is not the preview's,
+    /// or is that of a trial another has replaced since.
+    pub(super) fn remote_preview_refused(&self, instance: &InstanceId, refusal: &Refusal) -> bool {
+        if !self.in_front(&Some(instance.clone()))
+            || *self.session.borrow().heard() != refusal.chain
+        {
             return false;
         }
+        let error = &refusal.error;
         let silenced = match self.session.borrow().preview() {
             Some(preview) if preview.trial().is_file() => {
                 (preview.trial().clone(), preview.silenced(error.to_string()))
@@ -230,10 +476,13 @@ impl MainWindow {
     }
 
     fn journal_refusal(&self, refused: &Trial, silenced: &Preview) {
+        // What plays next is not the chain that was awaited.
+        self.chain_awaited.set(None);
         let path = match refused {
             Trial::Model { asset, .. } => &asset.path,
             Trial::Response { asset } => &asset.path,
-            Trial::Silent { .. } => return,
+            Trial::Chain { path, .. } => path,
+            Trial::Silent { .. } | Trial::Unheard { .. } => return,
         };
         app_log::write(
             LogKind::Error,

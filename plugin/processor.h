@@ -37,6 +37,9 @@ public:
     // The language of the instances made from now on, instead of the application's: the tests'
     // own. Empty: the application's again.
     static void setLanguageForTests(const std::string& language);
+    // Where the instances made from now on read the machine's sound settings. None: nowhere, so that
+    // the tests never depend on the user's.
+    static void setSettingsFolderForTests(const juce::File& folder);
 #endif
 
     // Takes the state of a host's session (instance_state.h): its chain, or none, and its two host
@@ -95,12 +98,21 @@ private:
     double raise() const { return raiseOf(inputGain->load(std::memory_order_relaxed),outputVolume->load(std::memory_order_relaxed)); }
     // Leaves the instance without a chain, silent, as one just inserted. Under `control`.
     bool dropChain(std::string& failure);
+    void prepare(double sampleRate);
     // `files`: those of the plan's package.
-    bool publish(const nlohmann::json& plan,const std::vector<StateFile>& files,InputMode mode,std::string& failure);
+    bool publish(const nlohmann::json& plan,double volumeDb,const std::vector<StateFile>& files,InputMode mode,std::string& failure);
     uint32_t chainChannels(InputMode mode) const;
     void requireEngine() const;
+    // Takes `settings` as the machine's sound settings; one the engine refuses changes nothing. Returns
+    // whether the chain has to be given again for them to be heard whole.
+    bool takeSoundSettings(const std::string& settings);
     // Keeps the playing chain's tail as the engine lets go of its plan. Under `control`.
     void rest();
+    // Tells the host what the engine last gave as its delay. Outside `control`: a host may stop and
+    // prepare the plugin as it hears of it.
+    void tellLatency() {setLatencySamples(latency);}
+    void readLatency();
+    std::atomic<int> latency{0};
     // Gives the engine the tuner the application wants, off while the host renders offline, and
     // returns its status. Under `control`.
     int32_t applyTuner();
@@ -108,14 +120,21 @@ private:
     std::optional<nlohmann::json> answer(const Message& request) override;
     std::optional<Message> hostState() override;
     nlohmann::json telemetry() override;
+    // What each block of the chain costs, as namplivi_block_costs; null when the engine does not tell.
+    nlohmann::json blockCosts();
     // What the sound did since the last call, the link's being the only one; null without an engine.
     nlohmann::json levels();
+    // The level of each lane of `nodes`, those of the plan (namplivi_lane_level). Under `control`.
+    nlohmann::json laneLevels(const nlohmann::json& nodes) const;
     void emergencyMute(bool muted) override;
+    void soundSettings(const nlohmann::json& settings) override;
     void linkChanged(const juce::String& text,const juce::String& error) override;
     void setStatus(std::function<void(Status&)> change);
     static BusesProperties buses();
     // The language setLanguageForTests imposes; always empty in the shipped plugin (test_hooks.cpp).
     static std::string languageForTests();
+    // The application's data folder; in the tests, the one setSettingsFolderForTests gives.
+    static juce::File settingsFolder();
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
 
     // Control side: everything below up to `audio` is touched under `control` only.
@@ -140,6 +159,10 @@ private:
     };
     std::optional<Refused> refused;
     nlohmann::json plan;
+    double planVolumeDb=0; // The volume of the plan's chain.
+    // The machine's sound settings, the object namplivi_sound_settings takes: the application's
+    // settings file holds it when the instance is made, then the application gives it at each change.
+    std::string sound="{}";
     // The measurements of every model the instance has held, one for each fingerprint and size: those
     // of the host's state, those the application sent and those the engine made. Given to the engine
     // with each plan, so that no model is measured twice; the host's state takes the chain's.

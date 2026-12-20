@@ -36,6 +36,7 @@ Where each text comes from:
 - wxWidgets and the libraries built into it: the folder `WXWIDGETS_DIR` names, set in the
   environment or else in `.cargo/config.toml`;
 - Prism and the code built into it: the sources `prism-sys` ships;
+- the amplifier models the application comes with: the licences kept beside them, in `fixtures/amps/`;
 - Rust's standard library: the copyright file of the installed toolchain, its part on the library's
   own files and the notices of the crates built into the library for the system's target. A crate
   built into it that the file leaves out (on the Mac, those of its backtraces) takes the files kept
@@ -173,7 +174,12 @@ JUCE_NAMES = {
 # The files of Namplivi's `engine/` and `plugin/` that carry another's notice: the component they
 # come from.
 BORROWED = {
+    "engine/alignment.h": "TONE3000 plugin",
+    "engine/oversampling.h": "TONE3000 plugin",
     "engine/effects/noise_gate.cpp": "TONE3000 plugin",
+    "engine/effects/equalizer.cpp": "TONE3000 plugin",
+    "engine/effects/stereo_widener.cpp": "TONE3000 plugin",
+    "engine/effects/pitch.cpp": "TONE3000 plugin",
     "engine/effects/tone_stack.cpp": "Neural Amp Modeler plugin",
     "engine/effects/compressor.cpp": "JUCE",
     "engine/effects/reverb.cpp": "JUCE",
@@ -230,6 +236,28 @@ NOT_CRATES = {
     },
     "NVGT": {"sources": [("prism", "LICENSES/nvgt/LICENSE.md")], "notes": ["Built into Prism."]},
     "Rust standard library": {"sources": [("rust", "")]},
+    "RiffSmith models by Matt Hartman": {
+        "sources": [("repo", "fixtures/amps/LICENSE-riffsmith.txt")],
+        "notes": [
+            "The NAM models RiffSmith Clean, RiffSmith Distorted, RiffSmith Bass Clean and RiffSmith "
+            "Bass Distorted, unchanged, built into the executable.",
+            "Source: https://github.com/hartmamt/riffsmith",
+        ],
+    },
+    "Marshall JCM800 and Peavey 5150 models by Muhammed Yeter": {
+        "sources": [("repo", "fixtures/amps/LICENSE-nam-profiles-colab.txt")],
+        "notes": [
+            "The NAM models Marshall JCM800 Clean and Peavey 5150, unchanged, built into the executable.",
+            "Source: https://github.com/muhammed-yeter/nam-profiles-colab",
+        ],
+    },
+    "Fender Deluxe Reverb model by Steven Atkinson": {
+        "sources": [("repo", "fixtures/amps/LICENSE-neural-amp-modeler-core.txt")],
+        "notes": [
+            "The NAM model example_models/A2.nam, unchanged, built into the executable.",
+            "Source: https://github.com/sdatkinson/NeuralAmpModelerCore",
+        ],
+    },
     "JUCE": {
         "sources": [("repo", "LICENSE"), ("tp-notice", "JUCE/LICENSE.md")],
         "notes": [
@@ -384,8 +412,17 @@ NOT_CRATES = {
         "native": True,
     },
     "TONE3000 plugin": {
-        "sources": [("repo-header", "engine/effects/noise_gate.cpp")],
-        "notes": ["The engine's noise gate is ported from the plugin's."],
+        "sources": [
+            ("repo-header", "engine/effects/noise_gate.cpp"), ("repo-header", "engine/alignment.h"),
+            ("repo-header", "engine/effects/equalizer.cpp"), ("repo-header", "engine/effects/stereo_widener.cpp"),
+            ("repo-header", "engine/effects/pitch.cpp"), ("repo-header", "engine/oversampling.h"),
+        ],
+        "notes": [
+            "The engine's noise gate is ported from the plugin's, its measurement of a model's "
+            "delay and polarity from the one the plugin's documentation gives, its stereo widener, "
+            "its pitch block and its oversampling of the models from the plugin's, whose half-band filters "
+            "adapt those of DLC86's NAM-Oversampler, and its equaliser has the bands of the plugin's.",
+        ],
         "native": True,
     },
 }

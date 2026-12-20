@@ -1,6 +1,7 @@
 //! What the application asks of the operating system directly. Code above the engine assumes
 //! Windows only here, which keeps a macOS version possible.
 
+use namplivi_core::audio::first::{self, Preference};
 #[cfg(not(target_os = "macos"))]
 use namplivi_core::audio::start::InputAccess;
 use namplivi_core::audio::start::{DeviceFacts, INTERNAL_MICROPHONE};
@@ -10,9 +11,10 @@ mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::{
     OutlineQuiet, RowEdit, SystemChords, activate, alert, another_application_in_front,
-    ask_for_the_input, bring_to_front, device_arrivals, double_click_time, focus_tab_strip,
-    focus_within, forget_typing, in_menu_mode, input_access, keep_the_focus_in_read_only_texts,
-    log_voiceover_permission, outline_beside_selected_row, outline_edit_rows, outline_is_open,
+    ask_for_the_input, bring_to_front, device_arrivals, double_click_time, drives, focus_tab_strip,
+    focus_within, forget_typing, in_menu_mode, input_access, is_hidden,
+    keep_the_focus_in_read_only_texts, local_time, log_voiceover_permission,
+    outline_beside_selected_row, outline_close, outline_edit_rows, outline_is_open,
     outline_item_under_pointer, outline_on_press, outline_say, outline_set_label,
     outline_two_state_boxes, register_system_chords, say_behind_another_application,
     say_value_left_unsaid, show_refusal, tab_strip_takes_the_focus, wait_for_process_end,
@@ -38,7 +40,11 @@ pub fn say_behind_another_application(
 #[cfg(not(target_os = "macos"))]
 pub fn withdraw_what_is_behind() {}
 
+#[cfg(windows)]
+mod com;
 pub mod plugins;
+#[cfg(windows)]
+mod recycle_bin;
 mod updates;
 pub use updates::update_port;
 
@@ -142,6 +148,7 @@ pub fn input_facts(name: &str) -> DeviceFacts {
     if BUILT_IN_MICROPHONE.load(std::sync::atomic::Ordering::SeqCst) {
         return DeviceFacts {
             built_in: true,
+            external: false,
             source: Some(INTERNAL_MICROPHONE),
         };
     }
@@ -157,6 +164,24 @@ pub fn output_facts(name: &str) -> DeviceFacts {
     return device_facts(name, core_audio::SCOPE_OUTPUT);
     #[cfg(not(target_os = "macos"))]
     no_facts(name)
+}
+
+/// How likely the output device `name`, as [`asio_drivers`] names it, is to be an audio interface.
+pub fn output_preference(name: &str) -> Preference {
+    if cfg!(target_os = "macos") {
+        first::of_device(output_facts(name))
+    } else {
+        first::of_driver(name)
+    }
+}
+
+/// The same of the input device `name`, as [`recording_devices`] names it.
+pub fn input_preference(name: &str) -> Preference {
+    if cfg!(target_os = "macos") {
+        first::of_device(input_facts(name))
+    } else {
+        first::of_driver(name)
+    }
 }
 
 /// The name of an ASIO driver does not say what is behind it.
@@ -436,6 +461,14 @@ mod core_audio {
     const STREAM_CONFIGURATION: u32 = four(b"slay");
     const TRANSPORT: u32 = four(b"tran");
     const BUILT_IN: u32 = four(b"bltn");
+    /// USB, FireWire, Thunderbolt, PCI and AVB.
+    const EXTERNAL: [u32; 5] = [
+        four(b"usb "),
+        four(b"1394"),
+        four(b"thun"),
+        four(b"pci "),
+        four(b"eavb"),
+    ];
     const DATA_SOURCE: u32 = four(b"ssrc");
     const SCOPE_GLOBAL: u32 = four(b"glob");
     pub const SCOPE_OUTPUT: u32 = four(b"outp");
@@ -557,8 +590,10 @@ mod core_audio {
             let [a, b, c, d, ..] = data[0].to_ne_bytes();
             Some(u32::from_ne_bytes([a, b, c, d]))
         };
+        let transport = word(TRANSPORT, SCOPE_GLOBAL);
         namplivi_core::audio::start::DeviceFacts {
-            built_in: word(TRANSPORT, SCOPE_GLOBAL) == Some(BUILT_IN),
+            built_in: transport == Some(BUILT_IN),
+            external: transport.is_some_and(|transport| EXTERNAL.contains(&transport)),
             source: word(DATA_SOURCE, scope).map(u32::to_be_bytes),
         }
     }
@@ -860,8 +895,8 @@ pub fn local_data_folder() -> Option<std::path::PathBuf> {
 #[cfg(windows)]
 pub fn documents_folder() -> Option<std::path::PathBuf> {
     use std::os::windows::ffi::OsStringExt;
-    #[repr(C)]
-    struct Guid(u32, u16, u16, [u8; 8]);
+
+    use com::Guid;
     #[link(name = "shell32")]
     unsafe extern "system" {
         fn SHGetKnownFolderPath(
@@ -1017,6 +1052,72 @@ pub fn double_click_time() -> std::time::Duration {
     std::time::Duration::from_millis(500)
 }
 
+/// The drives of the computer, each with the name it is shown by: those with a letter, absent or
+/// empty ones included. No disk is asked anything.
+#[cfg(not(target_os = "macos"))]
+pub fn drives() -> Vec<(std::path::PathBuf, String)> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLogicalDrives() -> u32;
+    }
+    // SAFETY: no argument; one bit for each letter.
+    let letters = unsafe { GetLogicalDrives() };
+    (0..26u8)
+        .filter(|at| letters & (1 << at) != 0)
+        .map(|at| {
+            let name = format!("{}:", char::from(b'A' + at));
+            (std::path::PathBuf::from(format!("{name}\\")), name)
+        })
+        .collect()
+}
+
+/// `time` on this computer's clock; `None` for one the system cannot write as a date.
+#[cfg(not(target_os = "macos"))]
+pub fn local_time(time: std::time::SystemTime) -> Option<namplivi_core::log::LocalTime> {
+    /// `SYSTEMTIME`: year, month, day of the week, day, hour, minute, second, milliseconds.
+    type Moment = [u16; 8];
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn FileTimeToSystemTime(time: *const [u32; 2], moment: *mut Moment) -> i32;
+        fn SystemTimeToTzSpecificLocalTime(
+            zone: *const std::ffi::c_void,
+            universal: *const Moment,
+            local: *mut Moment,
+        ) -> i32;
+    }
+    /// From 1601, where Windows counts from, to 1970, in tenths of a microsecond.
+    const TO_1970: u64 = 116_444_736_000_000_000;
+    let since = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos() / 100;
+    let ticks = u64::try_from(since).ok()?.checked_add(TO_1970)?;
+    let file_time = [ticks as u32, (ticks >> 32) as u32];
+    let (mut universal, mut local) = (Moment::default(), Moment::default());
+    // SAFETY: plain structures laid out as Windows', written by the calls; a null zone is the
+    // computer's own.
+    let done = unsafe {
+        FileTimeToSystemTime(&file_time, &mut universal) != 0
+            && SystemTimeToTzSpecificLocalTime(std::ptr::null(), &universal, &mut local) != 0
+    };
+    let [year, month, _, day, hour, minute, second, _] = local.map(u32::from);
+    done.then_some(namplivi_core::log::LocalTime {
+        year: year as i32,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+    })
+}
+
+/// Whether the system's file manager leaves `entry` out of what it shows.
+#[cfg(not(target_os = "macos"))]
+pub fn is_hidden(entry: &std::fs::DirEntry) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 2;
+    entry
+        .metadata()
+        .is_ok_and(|facts| facts.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0)
+}
+
 /// Whether the keyboard focus of this thread is on a control inside `window`.
 #[cfg(windows)]
 pub fn focus_within(window: *mut std::ffi::c_void) -> bool {
@@ -1071,6 +1172,88 @@ pub fn name_by_its_label(control: &impl wxdragon::prelude::WxWidget, label: &str
     }
 }
 
+/// Names the items of a submenu of the menu bar of the window `frame` for the screen readers:
+/// `path` is the place of its menu in the bar, then its own in that menu. Windows shows the `&&` of
+/// an item's label as one `&`, but gives the readers the label as it is written: they say both.
+#[cfg(windows)]
+pub fn name_menu_items(frame: *mut std::ffi::c_void, path: [i32; 2], names: &[String]) {
+    use std::ffi::c_void;
+
+    use com::Guid;
+    const ACC_PROP_SERVICES: Guid = Guid(
+        0xb5f8_350b,
+        0x0548,
+        0x48b1,
+        [0xa6, 0xee, 0x88, 0xbd, 0x00, 0xb4, 0xa5, 0xe7],
+    );
+    const I_ACC_PROP_SERVICES: Guid = Guid(
+        0x6e26_e776,
+        0x04f0,
+        0x495d,
+        [0x80, 0xe4, 0x33, 0x30, 0x35, 0x2e, 0x31, 0x69],
+    );
+    const PROPID_ACC_NAME: Guid = Guid(
+        0x608d_3df8,
+        0x8128,
+        0x4aa7,
+        [0xa4, 0x28, 0xf5, 0x5e, 0x49, 0x26, 0x72, 0x91],
+    );
+    /// `IAccPropServices`, its methods not called here as bare slots.
+    #[repr(C)]
+    struct Vtbl {
+        query_interface: usize,
+        add_ref: usize,
+        release: unsafe extern "system" fn(*mut c_void) -> u32,
+        of_windows: [usize; 10],
+        set_hmenu_prop_str:
+            unsafe extern "system" fn(*mut c_void, *mut c_void, u32, Guid, *const u16) -> i32,
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetMenu(window: *mut c_void) -> *mut c_void;
+        fn GetSubMenu(menu: *mut c_void, position: i32) -> *mut c_void;
+    }
+    // SAFETY: a live window of this thread, whose menus are read; a null menu has no submenu.
+    let menu = unsafe {
+        path.into_iter()
+            .fold(GetMenu(frame), |menu, at| GetSubMenu(menu, at))
+    };
+    if menu.is_null() {
+        return;
+    }
+    // SAFETY: COM is started on this thread by wxWidgets; the object is released below.
+    let object = match unsafe { com::create(&ACC_PROP_SERVICES, &I_ACC_PROP_SERVICES) } {
+        Ok(object) => object,
+        Err(made) => {
+            crate::app_log::write(
+                namplivi_core::log::LogKind::Error,
+                &format!("menu items not named: {made:#x}"),
+            );
+            return;
+        }
+    };
+    // SAFETY: a live COM object, whose table begins as `Vtbl` says; each name ends with a nul.
+    unsafe {
+        let table = *object.cast::<*const Vtbl>();
+        for (child, name) in (1..).zip(names) {
+            let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            let set =
+                ((*table).set_hmenu_prop_str)(object, menu, child, PROPID_ACC_NAME, name.as_ptr());
+            if set < 0 {
+                crate::app_log::write(
+                    namplivi_core::log::LogKind::Error,
+                    &format!("menu item {child} not named: {set:#x}"),
+                );
+            }
+        }
+        ((*table).release)(object);
+    }
+}
+
+/// macOS shows and reads the name alone.
+#[cfg(not(windows))]
+pub fn name_menu_items(_frame: *mut std::ffi::c_void, _path: [i32; 2], _names: &[String]) {}
+
 /// Keeps Tab off the scroll bars of `window`: only a Mac's are controls.
 pub fn keep_tab_off_the_scroll_bars(window: &wxdragon::prelude::ScrolledWindow) {
     #[cfg(target_os = "macos")]
@@ -1105,7 +1288,7 @@ fn mark_tab_stop(_window: *mut std::ffi::c_void) {}
 #[cfg(not(target_os = "macos"))]
 pub fn forget_typing(_field: *mut std::ffi::c_void) {}
 
-/// The Windows readers say every value written in the field they are on.
+/// The Windows readers say a value written in the field they are on after one of its own keys.
 #[cfg(not(target_os = "macos"))]
 pub fn say_value_left_unsaid(_field: *mut std::ffi::c_void) {}
 
@@ -1521,6 +1704,13 @@ pub fn set_tree_checks(window: *mut std::ffi::c_void, checked: &[bool]) -> usize
     found
 }
 
+/// The keys a chord names by their place, with the scan code of that place.
+#[cfg(windows)]
+const PLACED_KEYS: [(u32, namplivi_core::chord::Key); 2] = [
+    (0x1A, namplivi_core::chord::Key::AfterP),
+    (0x1B, namplivi_core::chord::Key::SecondAfterP),
+];
+
 /// Whether `chord` is held as the message being handled was sent: the interface thread's own
 /// keyboard state, which follows the messages it reads, not the physical keyboard right now.
 /// A command chosen in a menu arrives with its chord up.
@@ -1530,10 +1720,21 @@ pub fn chord_held(chord: namplivi_core::chord::Chord) -> bool {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn GetKeyState(key: i32) -> i16;
+        fn MapVirtualKeyW(code: u32, map: u32) -> u32;
     }
+    /// From a scan code to the key the layout puts there.
+    const MAPVK_VSC_TO_VK: u32 = 1;
     // SAFETY: a plain query of this thread's keyboard state.
     let down = |key: i32| unsafe { GetKeyState(key) } < 0;
+    let placed = PLACED_KEYS.iter().find(|(_, key)| *key == chord.key);
     let key = match chord.key {
+        // SAFETY: a plain value conversion.
+        _ if placed.is_some() => {
+            placed.map_or(
+                0,
+                |(scan, _)| unsafe { MapVirtualKeyW(*scan, MAPVK_VSC_TO_VK) } as i32,
+            )
+        }
         Key::Char(c) => c as i32,
         Key::F(n) => 0x6F + i32::from(n),
         Key::Space => 0x20,
@@ -1997,6 +2198,72 @@ pub fn open_in_browser(url: &str) -> bool {
     open_in_system_browser(url)
 }
 
+static FAKE_BIN: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// From now on, `move_to_bin` moves what it is given into `folder` (`--fake-bin`).
+pub fn use_fake_bin(folder: std::path::PathBuf) {
+    let _ = FAKE_BIN.set(folder);
+}
+
+/// Moves `folder` to the system's bin, the Recycle Bin or the Trash, from which the user can put it
+/// back, or says why it stays: never erased for good, even where there is no bin. `owner` is the
+/// window that asks.
+pub fn move_to_bin(folder: &std::path::Path, owner: *mut std::ffi::c_void) -> Result<(), String> {
+    if let Some(bin) = FAKE_BIN.get() {
+        let name = folder.file_name().unwrap_or_default();
+        return std::fs::rename(folder, bin.join(name)).map_err(|e| e.to_string());
+    }
+    move_to_system_bin(folder, owner)
+}
+
+#[cfg(target_os = "macos")]
+fn move_to_system_bin(
+    folder: &std::path::Path,
+    _owner: *mut std::ffi::c_void,
+) -> Result<(), String> {
+    mac::move_to_trash(folder)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn move_to_system_bin(
+    _folder: &std::path::Path,
+    _owner: *mut std::ffi::c_void,
+) -> Result<(), String> {
+    Err("no bin on this platform yet".into())
+}
+
+#[cfg(windows)]
+fn move_to_system_bin(
+    folder: &std::path::Path,
+    owner: *mut std::ffi::c_void,
+) -> Result<(), String> {
+    recycle_bin::take(folder, owner)
+}
+
+/// The row of `list` under the pointer, if there is one.
+pub fn list_row_under_pointer(list: &wxdragon::prelude::ListBox) -> Option<u32> {
+    use wxdragon::prelude::WxWidget;
+    #[cfg(target_os = "macos")]
+    return mac::list_row_under_pointer(list.get_handle());
+    #[cfg(windows)]
+    {
+        const LB_ITEMFROMPOINT: u32 = 0x01A9;
+        let point = list.screen_to_client(wxdragon::utils::get_mouse_position());
+        let packed = (point.x & 0xFFFF) | (point.y << 16);
+        // SAFETY: a live list box of this process; the message reads a point packed in its
+        // parameter.
+        let found =
+            unsafe { win::SendMessageW(list.get_handle(), LB_ITEMFROMPOINT, 0, packed as isize) };
+        // The high word says that the point is outside the rows.
+        (found >> 16 == 0).then_some((found & 0xFFFF) as u32)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = list.get_handle();
+        None
+    }
+}
+
 /// Opens the system's file manager, the Explorer or the Finder, on the folder of `file`, `file`
 /// selected: whether the system accepted it.
 pub fn show_in_file_manager(file: &std::path::Path) -> bool {
@@ -2404,12 +2671,21 @@ mod key_watch {
         }
     }
 
-    /// The chord of a key going down with the modifiers held, for the keys a command may take.
-    fn chord(key: usize) -> Option<Chord> {
+    /// The chord of a key going down with the modifiers held, for the keys a command may take; `place`
+    /// is the message's second parameter, which holds the key's place on the keyboard.
+    fn chord(key: usize, place: isize) -> Option<Chord> {
+        // SAFETY: a plain query of this thread's keyboard state.
+        let down = |key: i32| unsafe { GetKeyState(key) } < 0;
+        let alone = !down(0x10) && !down(0x11) && !down(0x12);
+        let by_place = super::PLACED_KEYS
+            .iter()
+            .find(|(scan, _)| alone && (place >> 16) & 0x1FF == *scan as isize);
         let key = match key {
+            _ if by_place.is_some() => by_place?.1,
             0x09 => Key::Tab,
             0x20 => Key::Space,
             0x0D => Key::Enter,
+            0x1B => Key::Escape,
             0x2E => Key::Delete,
             0x21 => Key::PageUp,
             0x22 => Key::PageDown,
@@ -2423,8 +2699,6 @@ mod key_watch {
             0x70..=0x87 => Key::F(u8::try_from(key - 0x70 + 1).ok()?),
             _ => return None,
         };
-        // SAFETY: a plain query of this thread's keyboard state.
-        let down = |key: i32| unsafe { GetKeyState(key) } < 0;
         Some(Chord {
             ctrl: down(0x11),
             mac_control: false,
@@ -2441,7 +2715,7 @@ mod key_watch {
             // may change.
             let message = unsafe { &mut *(lparam as *mut Msg) };
             if message.message == WM_KEYDOWN
-                && let Some(chord) = chord(message.wparam)
+                && let Some(chord) = chord(message.wparam, message.lparam)
             {
                 // Taken out while it runs: what it does may pump a message, which comes back here.
                 let watcher = WATCHER.with_borrow_mut(Option::take);

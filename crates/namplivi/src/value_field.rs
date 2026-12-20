@@ -10,6 +10,40 @@ use wxdragon::prelude::*;
 
 use crate::platform;
 
+/// Where the focus goes once a typed value is accepted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Then {
+    Stay,
+    Next,
+    Previous,
+}
+
+/// What a key asks of the setting a field shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldKey {
+    /// Up or Down for the fine step, Page Up or Page Down for the coarse one; repeated while the
+    /// key is held.
+    Step { direction: i32, coarse: bool },
+    /// The key was released: the gesture ends.
+    StepReleased,
+    /// Enter, Tab or Shift+Tab: the text typed, to accept before moving on.
+    Accept(Then),
+    /// Escape.
+    Leave,
+}
+
+/// The step a key makes in a field: its direction, 1 up or -1 down, and whether it is the coarse
+/// step. A posted key, or the keypad's without Num Lock, reads as the keypad's.
+pub(crate) fn step_key(code: i32) -> Option<(i32, bool)> {
+    match code {
+        WXK_UP | WXK_NUMPAD_UP => Some((1, false)),
+        WXK_DOWN | WXK_NUMPAD_DOWN => Some((-1, false)),
+        WXK_PAGEUP | WXK_NUMPAD_PAGEUP => Some((1, true)),
+        WXK_PAGEDOWN | WXK_NUMPAD_PAGEDOWN => Some((-1, true)),
+        _ => None,
+    }
+}
+
 /// More than any value with its unit.
 const MAX_LENGTH: usize = 64;
 
@@ -46,6 +80,75 @@ impl ValueField {
             }
         });
         ValueField { control, state }
+    }
+
+    /// Calls `asked` with what each of the setting's own keys asks; the others stay the field's, and
+    /// those `asked` answers `false` to go on to the window, as a dialog's Escape.
+    pub fn on_key(&self, asked: impl Fn(FieldKey) -> bool + 'static) {
+        let asked = Rc::new(asked);
+        let down = asked.clone();
+        self.control.on_key_down(move |event| {
+            let WindowEventData::Keyboard(key) = &event else {
+                return;
+            };
+            let raw = &key.event;
+            let Some(code) = raw.get_key_code() else {
+                return;
+            };
+            let plain = !raw.control_down() && !raw.alt_down() && !raw.shift_down();
+            let key = if let Some((direction, coarse)) = step_key(code)
+                && plain
+            {
+                FieldKey::Step { direction, coarse }
+            } else if code == WXK_TAB && !raw.control_down() && !raw.alt_down() {
+                FieldKey::Accept(if raw.shift_down() {
+                    Then::Previous
+                } else {
+                    Then::Next
+                })
+            } else if code == WXK_ESCAPE {
+                FieldKey::Leave
+            } else {
+                return;
+            };
+            event.skip(false);
+            if !down(key) {
+                event.skip(true);
+            }
+        });
+        let up = asked.clone();
+        self.control.on_key_up(move |event| {
+            if let WindowEventData::Keyboard(key) = &event
+                && key.get_key_code().and_then(step_key).is_some()
+            {
+                up(FieldKey::StepReleased);
+            }
+            event.skip(true);
+        });
+        self.control.on_text_enter(move |event| {
+            event.skip(false);
+            asked(FieldKey::Accept(Then::Stay));
+        });
+    }
+
+    /// Moves to the next or the previous control, as Tab does; [`Then::Stay`] only selects the
+    /// field's text.
+    pub fn navigate(&self, then: Then) {
+        match then {
+            Then::Stay => self.control.select_all(),
+            Then::Next => {
+                self.control.navigate(true);
+            }
+            Then::Previous => {
+                self.control.navigate(false);
+            }
+        }
+    }
+
+    /// Gives the focus to the field, its text selected.
+    pub fn focus(&self) {
+        self.control.set_focus();
+        self.control.select_all();
     }
 
     /// Shows `text`, the setting's value, in place of what the field holds. Undo in the field never

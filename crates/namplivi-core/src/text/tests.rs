@@ -722,14 +722,14 @@ fn the_help_of_open_and_save_names_the_chain_and_not_the_audio_configuration() {
         help("en"),
         [
             "Open a saved chain, after protecting unsaved changes. The audio configuration does not change; audio that was playing goes on through the opened chain.",
-            "Save the chain: its blocks, their settings and the paths of their models and impulse responses. The audio configuration is not saved there. A .bak copy protects the previous save.",
+            "Save the chain: its blocks, their settings, their models and their impulse responses, in one file that opens on any computer. The audio configuration is not saved there. A .bak copy protects the previous save.",
         ]
     );
     assert_eq!(
         help("fr"),
         [
             "Ouvrir une chaîne enregistrée, après protection des modifications non enregistrées. La configuration audio ne change pas ; l’audio qui jouait continue avec la chaîne ouverte.",
-            "Enregistrer la chaîne : ses blocs, leurs réglages et les chemins de leurs modèles et réponses impulsionnelles. La configuration audio n’y est pas enregistrée. Une copie .bak protège la sauvegarde précédente.",
+            "Enregistrer la chaîne : ses blocs, leurs réglages, leurs modèles et leurs réponses impulsionnelles, dans un seul fichier qui s’ouvre sur n’importe quel ordinateur. La configuration audio n’y est pas enregistrée. Une copie .bak protège la sauvegarde précédente.",
         ]
     );
 }

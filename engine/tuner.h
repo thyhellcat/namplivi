@@ -1,6 +1,6 @@
 #pragma once
 // The tuner: a YIN pitch estimate on a thread of its own, refined to the frequency of the note's
-// first partial, the nearest note locked after a hysteresis, and a reference tone at that note
+// first partial, or of a bass's second, the nearest note locked after a hysteresis, and a reference tone at that note
 // whose two upper octaves fade in as the input comes closer to it. Turned on, its tone is heard
 // alone, over the dry input or over the chain, at the device's rate, before the emergency mute.
 //
@@ -67,10 +67,9 @@ struct Reading {
 inline double midiToFrequency(double note,double reference) { return reference*std::pow(2.0,(note-69.0)/12.0); }
 
 // The YIN estimate of `window`'s fundamental, 0 for silence or no clear pitch. `scratch` holds
-// at least tauMax+1 values.
-inline double yin(const float* window,int windowSize,int tauMin,int tauMax,double rate,float* scratch) {
+// at least tauMax+1 values. Below `silence`, an RMS level, there is none: -60 dBFS by default.
+inline double yin(const float* window,int windowSize,int tauMin,int tauMax,double rate,float* scratch,double silence=.001) {
     constexpr float threshold=.15f;
-    constexpr double silence=.001; // -60 dBFS
     double sum=0;
     for(int i=0;i<windowSize;++i) sum+=double(window[i])*window[i];
     if(std::sqrt(sum/windowSize)<silence) return 0;
@@ -152,15 +151,25 @@ struct Estimate {
 // is then measured as the strongest spectral peak near it, over the samples heard since that pitch
 // began, up to four windows. YIN's period also follows a string's upper partials, which a string's
 // stiffness stretches sharp: on recorded guitars it strayed by several cents from the first partial.
+// Where the short window finds no note, a longer one looks for a bass's lowest strings. Their first
+// partial is the one that strays: on recorded basses it is far weaker than those above it and, as the
+// string's own vibrations beat, wanders by tens of cents while they stay together. Their frequency is
+// half the second partial's.
 class Analysis {
 public:
-    // The lowest note heard (below low E with a margin) and the highest.
-    static constexpr double MinimumHz=60, MaximumHz=1500, MaximumRate=192000;
+    // The lowest note heard on the short window (below a guitar's low E with a margin), the lowest
+    // on the long one (below a bass's low B), and the highest.
+    static constexpr double MinimumHz=60, LowestHz=26, MaximumHz=1500, MaximumRate=192000;
     static constexpr int MaximumTau=int(MaximumRate/MinimumHz)+1;
-    static constexpr int MaximumWindow=8192; // The next power of two above 2*MaximumTau.
+    static constexpr int MaximumWindow=16384; // The next power of two above two periods of LowestHz.
     static constexpr int SpanWindows=4, MaximumSpan=MaximumWindow*SpanWindows;
     // The measure runs on the samples averaged down to at most twice this rate.
     static constexpr double MeasureRate=12000;
+    // A bass's, and the search on the long window, on fewer: its note lies far lower.
+    static constexpr double BassRate=3000;
+    // -50 dBFS: under it, the mains' hum and the hand on the strings have a low pitch too, which is
+    // no note. On the recorded basses a low string that rings stays above.
+    static constexpr double BassSilence=.00316;
     // A first partial below this share of its strongest over the last half second is not steady.
     static constexpr double SteadyShare=.4, SteadyMs=500;
     // A string is struck where the sound's edge, the peak of its second difference, rises above
@@ -171,9 +180,9 @@ public:
     // Below this peak, about -54 dBFS, nothing is struck.
     static constexpr float StrikeLevel=.002f;
 
-    // YIN's window at `rate`: two periods of the lowest note, rounded up to a power of two.
-    static int windowFor(double rate) {
-        const int tauMax=std::min(MaximumTau,int(std::ceil(rate/MinimumHz)));
+    // A window at `rate`: two periods of `lowest`, rounded up to a power of two.
+    static int windowFor(double rate,double lowest=MinimumHz) {
+        const int tauMax=int(std::ceil(rate/lowest));
         int size=2;while(size<tauMax*2) size*=2;
         return std::min(size,MaximumWindow);
     }
@@ -186,13 +195,15 @@ public:
         tauMax=std::min(MaximumTau,int(std::ceil(rate/MinimumHz)));
         tauMin=std::max(2,int(std::floor(rate/MaximumHz)));
         size=windowFor(rate);
+        bassSize=windowFor(rate,LowestHz);
         hop=size/4;
         reduce=std::max(1,int(rate/MeasureRate));
+        bassReduce=std::max(1,int(rate/BassRate));
         reset();
     }
 
     // Forgets the samples heard: what follows does not continue them.
-    void reset() { filled=0;sinceHop=0;lastHz=0;pitchSince=heard;strongest.fill({});edgesHeard=0; }
+    void reset() { filled=0;sinceHop=0;lastHz=0;bassRings=false;pitchSince=heard;strongest.fill({});edgesHeard=0; }
 
     // The samples between two estimates, and the samples of one window.
     int every() const { return hop; }
@@ -236,15 +247,22 @@ private:
             edge=std::max(edge,std::abs(x-2*before+twoBefore));level=std::max(level,std::abs(x));
             twoBefore=before;before=x;
         }
-        // A hop can be shorter than the lowest note's period: two together hold one.
+        // A hop can be shorter than the period of a guitar's lowest note: two together hold one.
         const float now=std::max(edge,lastEdge);
         lastEdge=edge;
         const int kept=std::min(int(edges.size()),std::max(1,int(std::lround(StrikeMs*rate/1000/hop))-1));
         bool hit=false;
         if(edgesHeard>=2 && level>=StrikeLevel) {
             float least=now;
+            auto heardBefore=[&](int k) { return edges[size_t((edgeAt-k+2*int(edges.size()))%int(edges.size()))]; };
+            // A ringing bass's period can outlast two hops: as many more as hold one are taken together.
+            const int more=bassRings ? std::max(0,int(std::ceil(rate/lastHz/hop))-2) : 0;
             // The newest one overlaps this hop's.
-            for(int k=2;k<=std::min(edgesHeard,kept+1);++k) least=std::min(least,edges[size_t((edgeAt-k+2*int(edges.size()))%int(edges.size()))]);
+            for(int k=2;k+more<=std::min(edgesHeard,kept+1);++k) {
+                float most=0;
+                for(int j=0;j<=more;++j) most=std::max(most,heardBefore(k+j));
+                least=std::min(least,most);
+            }
             hit=now>StrikeRise*least;
         }
         if(hit) edgesHeard=0;
@@ -253,40 +271,73 @@ private:
         return hit;
     }
 
+    // `m` samples into `weighted`, each the mean of `group` of those from `x` on.
+    void average(const float* x,int m,int group) {
+        for(int i=0;i<m;++i) {
+            float sum=0;
+            for(int j=0;j<group;++j) sum+=x[i*group+j];
+            weighted[i]=sum/group;
+        }
+    }
+
+    // The pitch of the samples that end at `last`, when it is below what the short window holds; 0
+    // otherwise. The search covers the higher notes too: started at the lowest ones, it would take
+    // a multiple of a guitar string's period for a bass's.
+    double bassPitch(const float* last) {
+        if(filled<bassSize) return 0;
+        const double r=rate/bassReduce;
+        const int longest=int(std::ceil(r/LowestHz));
+        average(last-2*longest*bassReduce,2*longest,bassReduce);
+        const double hz=yin(weighted.data(),2*longest,std::max(2,int(std::floor(r/MaximumHz))),longest,r,scratch.data(),BassSilence);
+        return hz>r/longest && hz<=MinimumHz*1.02 ? hz : 0;
+    }
+
     Estimate estimate() {
         Estimate e;e.ms=clock;e.end=heard;
         const float* last=history.data()+filled;
-        const double coarse=yin(last-size,size,tauMin,tauMax,rate,scratch.data());
+        // While a bass's string rings, the long window is asked first: the short one holds little more
+        // than one of its periods, a part of which can pass for a higher note.
+        double coarse=bassRings ? bassPitch(last) : 0;
+        bool bass=coarse>0;
+        if(!bass) {
+            const bool asked=bassRings;
+            coarse=yin(last-size,size,tauMin,tauMax,rate,scratch.data());
+            // A period at the search's end is cut short there: the note is lower.
+            bass=coarse<=rate/tauMax;
+            if(bass) coarse=asked ? 0 : bassPitch(last);
+        }
+        bassRings=bass && coarse>0;
         if(coarse<=0) { lastHz=0;return e; }
         if(lastHz<=0 || std::abs(1200*std::log2(coarse/lastHz))>50) { pitchSince=heard;strongest.fill({}); }
         lastHz=coarse;
-        // The samples since this pitch began, whole groups of `reduce`, at least one window.
-        int span=std::clamp(int(std::min<uint64_t>(heard-pitchSince,uint64_t(MaximumSpan))),size,
-                            std::min(filled,size*SpanWindows));
-        const int m=span/reduce;span=m*reduce;
-        const float* from=last-span;
+        // The samples since this pitch began, whole groups of `group`, at least one window.
+        const int least=bass ? bassSize : size,group=bass ? bassReduce : reduce;
+        int span=std::clamp(int(std::min<uint64_t>(heard-pitchSince,uint64_t(MaximumSpan))),least,
+                            std::min(filled,least*SpanWindows));
+        const int m=span/group;span=m*group;
+        average(last-span,m,group);
         double weight=0;
         for(int i=0;i<m;++i) {
-            float sum=0;
-            for(int j=0;j<reduce;++j) sum+=from[i*reduce+j];
             const double w=.5-.5*std::cos(2*3.141592653589793*(i+.5)/m);
-            weighted[i]=float(w*sum/reduce);weight+=w;
+            weighted[i]=float(w*weighted[i]);weight+=w;
         }
-        const Peak p=strongestNear(weighted.data(),m,rate/reduce,weight,coarse);
+        const int partial=bass ? 2 : 1;
+        const Peak p=strongestNear(weighted.data(),m,rate/group,weight,partial*coarse);
         // The strongest first partial of this pitch in the last half second.
         double recent=p.amplitude;
         for(const auto& s : strongest) if(clock-s.ms<SteadyMs) recent=std::max(recent,s.amplitude);
         strongest[next]={clock,p.amplitude};next=(next+1)%strongest.size();
-        e.hz=p.hz;e.steady=p.amplitude>=SteadyShare*recent;e.span=span;
+        e.hz=p.hz/partial;e.steady=p.amplitude>=SteadyShare*recent;e.span=span;
         return e;
     }
 
     struct Strength { double ms=-1e300, amplitude=0; };
 
     double rate=48000, clock=0;
-    int tauMin=2, tauMax=2, size=4, hop=1, reduce=1, filled=0, sinceHop=0;
+    int tauMin=2, tauMax=2, size=4, bassSize=4, hop=1, reduce=1, bassReduce=1, filled=0, sinceHop=0;
     uint64_t heard=0, pitchSince=0;
     double lastHz=0;
+    bool bassRings=false;
     std::vector<float> history, scratch, weighted;
     // Every estimate of the last half second: a hop is never shorter than 1/120 s.
     std::array<Strength,64> strongest{};

@@ -1,10 +1,9 @@
 //! The compact settings (Ctrl+E): every tab shows the selected element's settings in the compact
 //! row, in place of the parameters pane, or the pane again.
 
-use namplivi_core::chain::Node;
 use namplivi_core::compact_settings;
 
-use crate::compact_row::Change;
+use crate::compact_row::{Change, Changed};
 
 use super::*;
 
@@ -61,10 +60,11 @@ impl MainWindow {
 
     /// A change from the compact row; gives the element as the change left it. Normalized is
     /// refused as in the pane, with its reason.
-    pub(super) fn compact_event(&self, change: Change) -> Option<Node> {
+    pub(super) fn compact_event(&self, change: Change) -> Option<Changed> {
+        self.end_the_volume_keys_gesture();
         let node = match change {
             Change::Set { address, value } => {
-                if !self.normalized_refused(address, value) {
+                if !self.chosen_beside(address, value) && !self.normalized_refused(address, value) {
                     if !self.session.borrow().gesture_active() {
                         self.session.borrow_mut().begin_gesture(address);
                     }
@@ -92,6 +92,8 @@ impl MainWindow {
         };
         self.refresh_menu();
         let node = node?;
-        self.session.borrow().chain().node(node).cloned()
+        let node = self.session.borrow().chain().node(node).cloned()?;
+        let models = self.models_beside(&node);
+        Some(Changed { node, models })
     }
 }

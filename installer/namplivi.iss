@@ -100,7 +100,7 @@ en.RuntimeInstalling=The installer is installing Microsoft's Visual C++ runtime.
 en.RuntimeNotDownloaded=Namplivi needs a recent Visual C++ runtime from Microsoft, which this computer does not have, and the installer could not download it from Microsoft.%n%n%1%n%nNothing was installed. With this computer connected to the Internet, the installation can be started again.
 en.RuntimeRefused=The file received for Microsoft's Visual C++ runtime is not signed by Microsoft. The installer deleted it without running it.%n%nNothing was installed.
 en.RuntimeFailed=The installation of Microsoft's Visual C++ runtime failed, with code %2. %1%n%nNothing was installed.
-en.EraseTheUsersFiles=Also erase Namplivi's settings and the sample rates you agreed to for models?%n%nYes erases them. No keeps them for a later installation of Namplivi. Your files in Documents\Namplivi are kept either way.
+en.EraseTheUsersFiles=Also erase Namplivi's settings and the sample rates you agreed to for models, the chain it kept from your last session, and the models and impulse responses it copied from the chains you opened?%n%nYes erases them. No keeps them for a later installation of Namplivi. Your files in Documents\Namplivi are kept either way.
 en.NoAVX2=This processor does not support the AVX2 instructions Namplivi needs. Namplivi cannot run on this computer.
 en.PluginHeld=The Namplivi plugin is in use by another program. Save your work and close your music software, then choose Retry.
 en.PluginHeldRetry=Retry
@@ -118,7 +118,7 @@ fr.RuntimeInstalling=L’installeur installe le runtime Visual C++ de Microsoft.
 fr.RuntimeNotDownloaded=Namplivi a besoin d’un runtime Visual C++ récent de Microsoft, que cet ordinateur n’a pas, et l’installeur n’a pas pu le télécharger chez Microsoft.%n%n%1%n%nRien n’a été installé. Une fois cet ordinateur connecté à Internet, l’installation peut être relancée.
 fr.RuntimeRefused=Le fichier reçu pour le runtime Visual C++ de Microsoft n’est pas signé par Microsoft. L’installeur l’a effacé sans le lancer.%n%nRien n’a été installé.
 fr.RuntimeFailed=L’installation du runtime Visual C++ de Microsoft a échoué, avec le code %2. %1%n%nRien n’a été installé.
-fr.EraseTheUsersFiles=Effacer aussi les réglages de Namplivi et les fréquences d’échantillonnage acceptées pour des modèles ?%n%nOui les efface. Non les garde pour une prochaine installation de Namplivi. Vos fichiers dans Documents\Namplivi sont gardés dans les deux cas.
+fr.EraseTheUsersFiles=Effacer aussi les réglages de Namplivi et les fréquences d’échantillonnage acceptées pour des modèles, la chaîne gardée de votre dernière session, et les modèles et réponses impulsionnelles qu’il a copiés des chaînes ouvertes ?%n%nOui les efface. Non les garde pour une prochaine installation de Namplivi. Vos fichiers dans Documents\Namplivi sont gardés dans les deux cas.
 fr.NoAVX2=Ce processeur ne gère pas les instructions AVX2, dont Namplivi a besoin. Namplivi ne peut pas fonctionner sur cet ordinateur.
 fr.PluginHeld=Le plugin Namplivi est utilisé par un autre logiciel. Enregistrez votre travail et fermez votre logiciel de MAO, puis choisissez Réessayer.
 fr.PluginHeldRetry=Réessayer
@@ -136,7 +136,7 @@ de.RuntimeInstalling=Das Installationsprogramm installiert die Visual C++-Laufze
 de.RuntimeNotDownloaded=Namplivi braucht eine aktuelle Visual C++-Laufzeit von Microsoft, die dieser Computer nicht hat, und das Installationsprogramm konnte sie nicht bei Microsoft herunterladen.%n%n%1%n%nEs wurde nichts installiert. Sobald dieser Computer mit dem Internet verbunden ist, kann die Installation erneut gestartet werden.
 de.RuntimeRefused=Die für die Visual C++-Laufzeit von Microsoft erhaltene Datei ist nicht von Microsoft signiert. Das Installationsprogramm hat sie gelöscht, ohne sie auszuführen.%n%nEs wurde nichts installiert.
 de.RuntimeFailed=Die Installation der Visual C++-Laufzeit von Microsoft ist fehlgeschlagen, mit dem Code %2. %1%n%nEs wurde nichts installiert.
-de.EraseTheUsersFiles=Auch die Einstellungen von Namplivi und die für Modelle akzeptierten Abtastraten löschen?%n%nJa löscht sie. Nein behält sie für eine spätere Installation von Namplivi. Ihre Dateien in Dokumente\Namplivi bleiben in beiden Fällen erhalten.
+de.EraseTheUsersFiles=Auch die Einstellungen von Namplivi, die für Modelle akzeptierten Abtastraten, die aus Ihrer letzten Sitzung behaltene Kette und die aus geöffneten Ketten kopierten Modelle und Impulsantworten löschen?%n%nJa löscht sie. Nein behält sie für eine spätere Installation von Namplivi. Ihre Dateien in Dokumente\Namplivi bleiben in beiden Fällen erhalten.
 de.NoAVX2=Dieser Prozessor unterstützt die AVX2-Befehle nicht, die Namplivi benötigt. Namplivi kann auf diesem Computer nicht ausgeführt werden.
 de.PluginHeld=Das Namplivi-Plugin wird von einem anderen Programm verwendet. Speichern Sie Ihre Arbeit und schließen Sie Ihre Musiksoftware, und wählen Sie dann Wiederholen.
 de.PluginHeldRetry=Wiederholen
@@ -154,7 +154,7 @@ es.RuntimeInstalling=El instalador está instalando el runtime de Visual C++ de 
 es.RuntimeNotDownloaded=Namplivi necesita un runtime de Visual C++ reciente de Microsoft, que este equipo no tiene, y el instalador no pudo descargarlo de Microsoft.%n%n%1%n%nNo se instaló nada. Con este equipo conectado a Internet, la instalación puede iniciarse de nuevo.
 es.RuntimeRefused=El archivo recibido para el runtime de Visual C++ de Microsoft no está firmado por Microsoft. El instalador lo eliminó sin ejecutarlo.%n%nNo se instaló nada.
 es.RuntimeFailed=Falló la instalación del runtime de Visual C++ de Microsoft, con el código %2. %1%n%nNo se instaló nada.
-es.EraseTheUsersFiles=¿Borrar también los ajustes de Namplivi y las frecuencias de muestreo aceptadas para modelos?%n%nSí los borra. No los conserva para una próxima instalación de Namplivi. Sus archivos en Documentos\Namplivi se conservan en ambos casos.
+es.EraseTheUsersFiles=¿Borrar también los ajustes de Namplivi, las frecuencias de muestreo aceptadas para modelos, la cadena que conservó de su última sesión y los modelos y respuestas al impulso que copió de las cadenas abiertas?%n%nSí los borra. No los conserva para una próxima instalación de Namplivi. Sus archivos en Documentos\Namplivi se conservan en ambos casos.
 es.NoAVX2=Este procesador no admite las instrucciones AVX2 que Namplivi necesita. Namplivi no puede funcionar en este equipo.
 es.PluginHeld=Otro programa está usando el plugin de Namplivi. Guarde su trabajo y cierre su programa de música; después, elija Reintentar.
 es.PluginHeldRetry=Reintentar
@@ -172,7 +172,7 @@ it.RuntimeInstalling=Il programma di installazione sta installando il runtime di
 it.RuntimeNotDownloaded=Namplivi ha bisogno di un runtime di Visual C++ recente di Microsoft, che questo computer non ha, e il programma di installazione non è riuscito a scaricarlo da Microsoft.%n%n%1%n%nNon è stato installato nulla. Con questo computer connesso a Internet, l’installazione può essere avviata di nuovo.
 it.RuntimeRefused=Il file ricevuto per il runtime di Visual C++ di Microsoft non è firmato da Microsoft. Il programma di installazione lo ha eliminato senza eseguirlo.%n%nNon è stato installato nulla.
 it.RuntimeFailed=L’installazione del runtime di Visual C++ di Microsoft non è riuscita, con il codice %2. %1%n%nNon è stato installato nulla.
-it.EraseTheUsersFiles=Cancellare anche le impostazioni di Namplivi e le frequenze di campionamento accettate per i modelli?%n%nSì le cancella. No le conserva per una prossima installazione di Namplivi. I tuoi file in Documenti\Namplivi vengono conservati in entrambi i casi.
+it.EraseTheUsersFiles=Cancellare anche le impostazioni di Namplivi, le frequenze di campionamento accettate per i modelli, la catena conservata dalla tua ultima sessione e i modelli e le risposte all’impulso copiati dalle catene aperte?%n%nSì le cancella. No le conserva per una prossima installazione di Namplivi. I tuoi file in Documenti\Namplivi vengono conservati in entrambi i casi.
 it.NoAVX2=Questo processore non supporta le istruzioni AVX2 di cui Namplivi ha bisogno. Namplivi non può funzionare su questo computer.
 it.PluginHeld=Il plugin di Namplivi è usato da un altro programma. Salva il tuo lavoro e chiudi il tuo software musicale, poi scegli Riprova.
 it.PluginHeldRetry=Riprova
@@ -190,7 +190,7 @@ pt_BR.RuntimeInstalling=O instalador está instalando o runtime do Visual C++ da
 pt_BR.RuntimeNotDownloaded=O Namplivi precisa de um runtime recente do Visual C++ da Microsoft, que este computador não tem, e o instalador não conseguiu baixá-lo da Microsoft.%n%n%1%n%nNada foi instalado. Com este computador conectado à Internet, a instalação pode ser iniciada de novo.
 pt_BR.RuntimeRefused=O arquivo recebido para o runtime do Visual C++ da Microsoft não está assinado pela Microsoft. O instalador o excluiu sem executá-lo.%n%nNada foi instalado.
 pt_BR.RuntimeFailed=A instalação do runtime do Visual C++ da Microsoft falhou, com o código %2. %1%n%nNada foi instalado.
-pt_BR.EraseTheUsersFiles=Apagar também as configurações do Namplivi e as taxas de amostragem aceitas para modelos?%n%nSim as apaga. Não as mantém para uma próxima instalação do Namplivi. Seus arquivos em Documentos\Namplivi são mantidos nos dois casos.
+pt_BR.EraseTheUsersFiles=Apagar também as configurações do Namplivi, as taxas de amostragem aceitas para modelos, a cadeia que guardou da sua última sessão e os modelos e respostas ao impulso que ele copiou das cadeias abertas?%n%nSim as apaga. Não as mantém para uma próxima instalação do Namplivi. Seus arquivos em Documentos\Namplivi são mantidos nos dois casos.
 pt_BR.NoAVX2=Este processador não oferece suporte às instruções AVX2 de que o Namplivi precisa. O Namplivi não pode ser executado neste computador.
 pt_BR.PluginHeld=O plugin do Namplivi está sendo usado por outro programa. Salve seu trabalho e feche seu software de música; depois, escolha Repetir.
 pt_BR.PluginHeldRetry=Repetir
@@ -208,7 +208,7 @@ ja.RuntimeInstalling=インストーラーが Microsoft の Visual C++ ランタ
 ja.RuntimeNotDownloaded=Namplivi には Microsoft の新しい Visual C++ ランタイムが必要ですが、このコンピューターにはなく、インストーラーは Microsoft からダウンロードできませんでした。%n%n%1%n%n何もインストールされていません。このコンピューターをインターネットに接続すると、インストールをやり直せます。
 ja.RuntimeRefused=Microsoft の Visual C++ ランタイムとして受け取ったファイルは、Microsoft の署名がありません。インストーラーは実行せずに削除しました。%n%n何もインストールされていません。
 ja.RuntimeFailed=Microsoft の Visual C++ ランタイムのインストールに失敗しました (コード %2)。%1%n%n何もインストールされていません。
-ja.EraseTheUsersFiles=Namplivi の設定と、モデルに対して承認したサンプルレートも削除しますか?%n%n「はい」で削除します。「いいえ」で、次に Namplivi をインストールするときのために保持します。「ドキュメント\Namplivi」のファイルはどちらの場合も保持されます。
+ja.EraseTheUsersFiles=Namplivi の設定、モデルに対して承認したサンプルレート、前回のセッションから残しているチェーン、開いたチェーンからコピーしたモデルとインパルスレスポンスも削除しますか?%n%n「はい」で削除します。「いいえ」で、次に Namplivi をインストールするときのために保持します。「ドキュメント\Namplivi」のファイルはどちらの場合も保持されます。
 ja.NoAVX2=このプロセッサーは、Namplivi に必要な AVX2 命令に対応していません。Namplivi はこのコンピューターでは動作しません。
 ja.PluginHeld=Namplivi プラグインは別のソフトが使用中です。作業を保存して音楽ソフトを終了してから、「再試行」を選んでください。
 ja.PluginHeldRetry=再試行
@@ -258,6 +258,8 @@ Type: files; Name: "{localappdata}\Namplivi\channel.tmp"
 Type: files; Name: "{localappdata}\Namplivi\loudness.txt"
 Type: files; Name: "{localappdata}\Namplivi\loudness.txt.new"
 Type: filesandordirs; Name: "{localappdata}\Namplivi\Plugin cache"
+; namplivi_core::launch::LISTENING.
+Type: filesandordirs; Name: "{localappdata}\Namplivi\listening"
 Type: dirifempty; Name: "{localappdata}\Namplivi"
 
 [Code]
@@ -418,13 +420,20 @@ end;
 // ---- The user's files ----
 
 // What Namplivi keeps of its user in the data folder, by the names Namplivi gives them: the
-// settings, and the sample rates the user agreed to for models whose rate is unknown. The chains,
-// models and impulse responses live elsewhere, where the user saved them, and are never touched.
+// settings, the sample rates the user agreed to for models whose rate is unknown, and the chain kept
+// from a run that stopped or that an update ended. The chains, models and impulse responses the user
+// saved live elsewhere and are never touched, but for the copies Namplivi made of those that came
+// inside a chain (EraseTheUsersFiles).
 function UsersFiles: TArrayOfString;
 begin
-  SetArrayLength(Result, 2);
+  SetArrayLength(Result, 6);
   Result[0] := 'settings.txt';
   Result[1] := 'consents.txt';
+  // namplivi_core::last_session and namplivi_core::updates::rescue: a chain of the user's.
+  Result[2] := 'session.json';
+  Result[3] := 'session.damaged.json';
+  Result[4] := 'rescue.json';
+  Result[5] := 'rescue.damaged.json';
 end;
 
 // Erases the user's files from the data folder of the account that uninstalls. [UninstallDelete]
@@ -439,6 +448,8 @@ begin
   Names := UsersFiles;
   for I := 0 to GetArrayLength(Names) - 1 do
     DeleteFile(Folder + Names[I]);
+  // namplivi_core::kept_files::FOLDER_NAME.
+  DelTree(Folder + 'project-files', True, True, True);
   Log('The user''s files are erased.');
 end;
 

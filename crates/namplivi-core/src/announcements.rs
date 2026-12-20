@@ -79,7 +79,17 @@ pub enum Announcement {
     BlockCopied,
     EmptyChain,
     ProjectOpened,
+    /// The next or previous project of the folder opened, by its name.
+    NeighbourOpened,
+    /// Going to the next or previous project refused: at an end of the folder, or from no file.
+    NoNeighbourProject,
+    /// A recent project whose file is gone.
+    RecentProjectGone,
     ProjectSaved,
+    /// Files the chain just opened plays, which are nowhere.
+    ProjectFilesMissing,
+    /// Saved without a file its chain plays, which was not found.
+    ProjectSavedIncomplete,
     /// The chain of an instance opened in its tab.
     InstanceChainOpened,
     MeterComplete,
@@ -108,6 +118,8 @@ pub enum Announcement {
     EditRefused,
     /// A lane's pan moved, or left where it was, by its command: the lane and the value.
     LanePanned,
+    /// The general volume moved, or left where it was, by its two keys.
+    VolumeMoved,
     /// A command of the local audio refused in an instance's tab.
     HeldByTheDaw,
     /// The name of the tab a command went to.
@@ -149,12 +161,21 @@ pub enum Announcement {
     UpdateRefused,
     /// The unsaved changes kept as Namplivi left for an installation, opened again at the start.
     ChangesRestored,
+    /// The chain of a run that stopped unexpectedly, given back at the start.
+    SessionRestored,
+    /// The last project, or the chain of a run that stopped unexpectedly, not given back.
+    SessionNotReopened,
     /// The manual could not be written or opened in the browser.
     ManualNotOpened,
     /// The note the tuner locked, when "Say notes" is checked, or the reading its button asks for.
     TunerNote,
     /// The tuner refused: no engine that runs it, or an instance's tab.
     NoTuner,
+    /// A command that listens to the user asks them to play, says what it found, or that it stopped or
+    /// heard too little.
+    Listening,
+    /// A command that listens refused: no sound plays.
+    NoSound,
     /// A block preset saved, or loaded on the selected block.
     PresetSaved,
     PresetLoaded,
@@ -164,7 +185,8 @@ pub enum Announcement {
     PresetRefused,
     /// A preset command refused: no preset to choose from.
     NoPreset,
-    /// A file browser's Load pressed while its folder is read: nothing loads yet.
+    /// What a file browser says of a folder: it is being read, and nothing loads yet, or it cannot
+    /// be.
     FolderBeingRead,
     /// The new state of a check box of the chain or of a TONE3000 list, after a key the screen
     /// reader does not follow.
@@ -176,7 +198,7 @@ pub enum Announcement {
 }
 
 impl Announcement {
-    pub const ALL: [Announcement; 81] = {
+    pub const ALL: [Announcement; 91] = {
         use Announcement::*;
         [
             LevelChanged,
@@ -205,7 +227,12 @@ impl Announcement {
             BlockCopied,
             EmptyChain,
             ProjectOpened,
+            NeighbourOpened,
+            NoNeighbourProject,
+            RecentProjectGone,
             ProjectSaved,
+            ProjectSavedIncomplete,
+            ProjectFilesMissing,
             InstanceChainOpened,
             MeterComplete,
             ModelChosen,
@@ -223,6 +250,7 @@ impl Announcement {
             NoLane,
             EditRefused,
             LanePanned,
+            VolumeMoved,
             HeldByTheDaw,
             TabShown,
             TabRefused,
@@ -248,9 +276,13 @@ impl Announcement {
             Help,
             UpdateRefused,
             ChangesRestored,
+            SessionRestored,
+            SessionNotReopened,
             ManualNotOpened,
             TunerNote,
             NoTuner,
+            Listening,
+            NoSound,
             PresetSaved,
             PresetLoaded,
             PresetSetAside,
@@ -304,12 +336,17 @@ impl Announcement {
             | NoDriver
             | AudioBusy
             | EmptyChain
+            | ProjectSavedIncomplete
+            | ProjectFilesMissing
             | ImpulseResponseRemoved
             | NormalizedUnavailable
             | NoBlock
             | NotNam
             | NoImpulseResponse
             | BlockGone
+            | NeighbourOpened
+            | NoNeighbourProject
+            | RecentProjectGone
             | NotDelay
             | NoLoopModel
             | LoopModelRemoved
@@ -317,6 +354,7 @@ impl Announcement {
             | NoLane
             | EditRefused
             | LanePanned
+            | VolumeMoved
             | HeldByTheDaw
             | TabShown
             | TabRefused
@@ -338,9 +376,13 @@ impl Announcement {
             | Help
             | UpdateRefused
             | ChangesRestored
+            | SessionRestored
+            | SessionNotReopened
             | ManualNotOpened
             | TunerNote
             | NoTuner
+            | Listening
+            | NoSound
             | PresetSetAside
             | PresetRefused
             | NoPreset
@@ -365,16 +407,20 @@ impl Announcement {
                 | NoLoopModel
                 | NoLane
                 | EditRefused
+                | NoNeighbourProject
                 | HeldByTheDaw
                 | TabRefused
                 | NotSignedIn
                 | UpdateRefused
                 | NoTuner
+                | Listening
+                | NoSound
                 | NoPreset
                 | FolderBeingRead
                 | NoDriver
                 | TabShown
                 | LanePanned
+                | VolumeMoved
                 | CheckState
                 | TunerNote
                 | Help
@@ -407,10 +453,11 @@ impl Announcement {
             AudioConfigured => EventKey::AUDIO_CONFIGURED,
             Undone | Redone | BlockCopied | EmptyChain => EventKey::RESULT,
             CheckState => EventKey::CHECK_STATE,
-            ProjectOpened | InstanceChainOpened | NewChain | ChangesRestored => {
-                EventKey::PROJECT_OPEN
-            }
-            ProjectSaved => EventKey::PROJECT_SAVE,
+            ProjectOpened | NeighbourOpened | NoNeighbourProject | RecentProjectGone
+            | InstanceChainOpened | NewChain | ChangesRestored | SessionRestored
+            | SessionNotReopened => EventKey::PROJECT_OPEN,
+            ProjectSaved | ProjectSavedIncomplete => EventKey::PROJECT_SAVE,
+            ProjectFilesMissing => EventKey::PROJECT_FILES,
             MeterComplete => EventKey::METER_COMPLETE,
             ModelChosen => EventKey::MODEL_CHOSEN,
             AgreementNotSaved => EventKey::MODEL_AGREEMENT,
@@ -423,6 +470,7 @@ impl Announcement {
             }
             EditRefused => EventKey::EDIT_REFUSED,
             LanePanned => EventKey::LANE_PAN,
+            VolumeMoved => EventKey::VOLUME,
             HeldByTheDaw => EventKey::REMOTE,
             TabShown | TabRefused => EventKey::TAB,
             LinkRefused
@@ -437,7 +485,8 @@ impl Announcement {
             Help | ManualNotOpened => EventKey::HELP,
             UpdateRefused => EventKey::UPDATE,
             TunerNote => EventKey::TUNER_NOTE,
-            NoTuner | NoPreset | FolderBeingRead => EventKey::AUDIO_SELECT,
+            Listening => EventKey::LISTENING,
+            NoTuner | NoSound | NoPreset | FolderBeingRead => EventKey::AUDIO_SELECT,
             PresetSaved | PresetLoaded | PresetSetAside | PresetRefused => EventKey::PRESET,
             PluginsNotInstalled => EventKey::PLUGINS,
         }
@@ -497,6 +546,8 @@ impl EventKey {
     pub const SETTINGS: EventKey = EventKey("settings");
     /// The note the tuner locked: only the latest is said.
     pub const TUNER_NOTE: EventKey = EventKey("tuner:note");
+    /// What a command that listens to the user asks, then answers: only the latest is said.
+    pub const LISTENING: EventKey = EventKey("listening");
     /// Why a model, an impulse response or a measurement cannot be chosen now.
     pub const AUDIO_SELECT: EventKey = EventKey("audio:select");
     /// A model given to a block.
@@ -511,10 +562,14 @@ impl EventKey {
     pub const MODEL_REMOVED: EventKey = EventKey("model:removed");
     /// A lane's pan moved by its command.
     pub const LANE_PAN: EventKey = EventKey("lane:pan");
+    /// The general volume moved by its keys.
+    pub const VOLUME: EventKey = EventKey("chain:volume");
     /// A choice a setting refused.
     pub const PARAMETER_REFUSED: EventKey = EventKey("parameter:refused");
     /// A project opened.
     pub const PROJECT_OPEN: EventKey = EventKey("project:open");
+    /// The files a project opened does not find: said after its opening, never in its place.
+    pub const PROJECT_FILES: EventKey = EventKey("project:files");
     /// A project saved.
     pub const PROJECT_SAVE: EventKey = EventKey("project:save");
     /// A measurement of the NAM meter, finished.
@@ -1819,6 +1874,16 @@ mod tests {
             (81, A::NotSignedIn, M),
             (82, A::EditRefused, M),
             (83, A::FolderBeingRead, M),
+            (84, A::ProjectSavedIncomplete, M),
+            (85, A::NeighbourOpened, M),
+            (86, A::NoNeighbourProject, M),
+            (87, A::RecentProjectGone, M),
+            (88, A::Listening, M),
+            (89, A::NoSound, M),
+            (90, A::SessionRestored, M),
+            (91, A::SessionNotReopened, M),
+            (92, A::VolumeMoved, M),
+            (93, A::ProjectFilesMissing, M),
         ];
         for (number, announcement, level) in table {
             assert_eq!(

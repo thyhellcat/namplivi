@@ -19,18 +19,22 @@ No Mac, a partir de outro aplicativo, o silenciamento de emergência pode ser an
 ## Primeiro som
 
 1. Inicie o Namplivi.
-2. F4 abre a configuração de áudio. Escolha o driver ASIO (no Mac, o dispositivo de entrada), o canal de entrada da sua guitarra e o dispositivo de saída, depois “Aplicar”.
-3. Ctrl+B abre a caixa de diálogo “Adicionar um bloco”. O tipo NAM já está escolhido. Escolha “OK”.
-4. Ctrl+M abre o navegador de modelos NAM. Escolha um modelo, depois “Carregar”.
-5. F5 inicia o som. Pressionar F5 de novo o interrompe.
+2. Na primeira inicialização, a configuração de áudio abre sozinha, já preenchida. Confira o driver ASIO (no Mac, o dispositivo de entrada), o canal de entrada da sua guitarra e o dispositivo de saída, depois escolha “Aplicar”: o som começa. Se você a fechou sem aplicar, F5 a abre de novo; F4 a abre a qualquer momento.
+3. Toque: a cadeia já contém um amplificador limpo, RiffSmith Clean.
+4. Para outro som, Ctrl+M neste bloco abre o navegador de modelos NAM. Escolha um modelo, depois “Carregar”. Ctrl+B adiciona um bloco.
+5. F5 interrompe o som. Pressionar F5 de novo o inicia.
 
 Se nada sair, Ctrl+I mostra o estado do áudio.
+
+Para ajustar o ganho da sua interface de áudio, escolha Áudio, Verificar o nível de entrada, ou o botão de mesmo nome nos ajustes globais, enquanto o som está ativo. O Namplivi diz “Toque forte”, escuta alguns segundos sem contar os silêncios e depois diz se a entrada satura antes do Namplivi, ou se está alta demais, correta ou baixa demais, e quanto o seu pico está abaixo da saturação. Ele não muda nenhum ajuste. Esc interrompe a escuta.
 
 ## Orientar-se
 
 ### A janela
 
-A janela principal contém a árvore da cadeia, o painel de ajustes do elemento selecionado, o botão “Ajuda do teclado” e as abas. Tab e Shift+Tab passam de um para o outro. Enter em um bloco leva aos seus ajustes, Esc volta ao bloco.
+A janela principal contém a árvore da cadeia, o painel de ajustes do elemento selecionado, o botão “Ajuda do teclado”, as abas e os ajustes globais, acima da árvore. Tab e Shift+Tab passam de um para o outro: a partir da árvore, Shift+Tab chega aos ajustes globais, onde o botão “Afinador” abre o afinador. Enter em um bloco leva aos seus ajustes, Esc volta ao bloco.
+
+O volume geral, nos ajustes globais, age em toda a cadeia, depois do seu último bloco, de -60 a +24 dB, 0 no início. Ao baixá-lo, a saturação da saída cessa. Ele não muda o afinador. Digite-o no seu campo, ou mova-o em 1 dB com as duas teclas à direita do P, de qualquer lugar da janela: a primeira o abaixa, a segunda o aumenta. Ele é salvo com a cadeia, e Ctrl+Z, Command+Z no Mac, o desfaz. Na aba de uma faixa, ele vem antes do volume de saída do plugin, que o Namplivi não muda.
 
 Alt abre a barra de menus. A tecla Aplicativos ou Shift+F10 abre o menu de contexto do elemento selecionado, com três submenus: Bloco, Editar e Cadeia.
 
@@ -73,7 +77,7 @@ Ctrl+J abre o Diário: a lista dos últimos 500 eventos desde que o Namplivi foi
 
 Ctrl+B abre a caixa de diálogo “Adicionar um bloco”. Escolha o tipo, depois o nome, que acompanha o tipo enquanto você não o alterar. O bloco entra após o elemento selecionado, no fim da via selecionada, ou no fim da cadeia se nada estiver selecionado.
 
-Cada efeito também tem seu atalho direto, que abre a mesma caixa de diálogo com o tipo já escolhido: Ctrl+Shift+O para um boost, Ctrl+Shift+D para um delay, Ctrl+Shift+R para um reverb, Ctrl+Shift+M para uma modulação, Ctrl+Shift+C para um compressor, Ctrl+Shift+G para um noise gate. “Adicionar uma convolução…”, no menu Cadeia, abre diretamente o navegador de respostas ao impulso.
+Cada efeito também tem seu atalho direto, que abre a mesma caixa de diálogo com o tipo já escolhido: Ctrl+Shift+O para um boost, Ctrl+Shift+D para um delay, Ctrl+Shift+R para um reverb, Ctrl+Shift+M para uma modulação, Ctrl+Shift+C para um compressor, Ctrl+Shift+G para um noise gate. “Adicionar uma convolução…”, no menu Cadeia, abre diretamente o navegador de respostas ao impulso. “Adicionar um equalizador…”, “Adicionar um alargador estéreo…” e “Adicionar um bloco de tom…”, no mesmo menu, não têm atalho.
 
 ### Renomear e mover
 
@@ -99,13 +103,14 @@ Um modelo NAM é um arquivo `.nam` que reproduz o som de um amplificador ou de u
 
 ### Escolher um modelo
 
-Ctrl+M, em um bloco NAM, abre o navegador de modelos NAM. Ele mostra os modelos da pasta e de suas subpastas. Ele abre na última pasta lida, senão na pasta dos modelos.
+Ctrl+M, em um bloco NAM, abre o navegador de modelos NAM. Ele mostra os modelos da pasta e de suas subpastas. Ele abre na última pasta lida, senão na pasta dos modelos. O foco fica na lista, no modelo do bloco, se ele estiver nela, senão no primeiro. Quando uma pasta demora para ser lida, isso é anunciado.
 
 O navegador contém, nesta ordem:
 
 - a pasta, que você pode digitar e confirmar com Enter, e os botões “Escolher uma pasta…” e “Atualizar”;
 - a pesquisa, que procura todas as palavras digitadas nos nomes dos arquivos e das pastas e nos detalhes dos modelos, sem considerar maiúsculas nem acentos;
-- a lista dos modelos;
+- a árvore de pastas do computador, a partir de suas unidades, para escolher a pasta sem digitá-la: as setas não leem nada; sair da árvore em outra pasta a lê, e Enter a lê e vai para a lista. Uma unidade inteira só é lida com Enter;
+- a lista dos modelos, onde “/” separa as pastas;
 - os detalhes do modelo selecionado: seu nome, seu autor, sua arquitetura, a taxa de amostragem esperada, os níveis que ele declara. O que o arquivo não diz aparece como “Desconhecido”;
 - o tamanho a carregar, apenas para um modelo que oferece vários; o mais potente vem escolhido;
 - as caixas “Pré-escuta” e “Ouvir sozinho”;
@@ -168,7 +173,9 @@ Tab, a partir da cadeia, leva à linha. Seta para a esquerda e Seta para a direi
 - Ganho de entrada: a força com que o sinal ataca o modelo; mais ganho dá mais saturação.
 - Volume de saída: o nível do bloco depois do modelo e da sua resposta ao impulso, para equilibrá-lo com os outros blocos.
 - Graves, Médios, Agudos: o equalizador do bloco, sempre ativo e sem caixa. Em 5, eles deixam o som como está.
+- Modelo, quando o bloco tem um: os modelos da mesma pasta, em ordem alfabética. Escolher um o carrega na hora, e Ctrl+Z devolve o anterior. É a maneira mais rápida de comparar as capturas de um tone.
 - Modo de saída do NAM: Bruto ou Normalizado.
+- Mix entrada / modelo: quanto do som que entra no bloco, como ele é antes do ganho de entrada, se ouve ao lado do som do modelo. Em 100 %, o valor inicial, o modelo toca sozinho; em 50 %, os dois tocam por inteiro; em 0 %, o bloco devolve a sua entrada sem mudança.
 
 ### Boost
 
@@ -251,6 +258,29 @@ Em Estúdio:
 - Nível: o nível da resposta ao impulso sozinha.
 - Mix: o equilíbrio entre o som original e a resposta.
 
+### Equalizador
+
+Seis bandas, todas planas no início: um equalizador deixado plano não muda o som. A primeira banda aumenta ou reduz tudo o que está abaixo da sua frequência, a última tudo o que está acima da sua, e as outras quatro o que está em torno da sua. Os ajustes de uma banda trazem a sua frequência atual: “Ganho, banda 850 Hz”.
+
+- Frequência, banda 1 a 6: de 20 a 20000 Hz.
+- Ganho: de -15 a +15 dB; em 0 dB a banda fica desligada.
+- Largura, para as quatro bandas do meio: baixo, a banda é larga e suave; alto, estreita.
+
+### Alargador estéreo
+
+Ele alarga um som mono: o que está acima da sua frequência de separação chega um pouco depois à direita, com um atraso que varia lentamente, e os graves ficam no centro. Costuma ficar no fim da cadeia. Um som que já é estéreo mantém os seus dois lados.
+
+- Largura: de 0 a 100%; em 0% o som passa como chegou.
+- Frequência de separação: de 32,5 a 520 Hz; abaixo dela, o som fica no centro.
+
+### Tom
+
+Ele transpõe o som em até duas oitavas, para baixo ou para cima. Costuma ficar no início da cadeia. Ele atrasa o som, o que, fora ele, só um bloco NAM faz quando a sobreamostragem dos modelos NAM está ligada, e muito menos: seu software de música é informado do atraso e o compensa, e uma seção paralela espera por ele.
+
+- Transposição: de -24 a 24 semitons; Para cima e Para baixo mudam um semitom, Page Up e Page Down uma oitava, e um valor decimal pode ser digitado.
+- Janela de análise: 20, 30, 40 ou 60 ms; mais longa, ela acompanha melhor as notas graves e atrasa mais o som.
+- Mix: o equilíbrio entre o som original e o transposto.
+
 ## Tocar em paralelo
 
 Uma seção paralela divide o som entre várias vias, que tocam ao mesmo tempo. Suas vias ficam no segundo nível da árvore, e os blocos delas no terceiro.
@@ -268,11 +298,13 @@ Os ajustes de uma via:
 - Ouvir só esta via: cala as outras vias da seção.
 - Atraso da via: desloca o som dela em relação às outras vias.
 
-O ajuste da seção, “Compensar diferenças de latência”, marcado de início, atrasa as vias mais rápidas para que todas fiquem no tempo.
+O ajuste da seção, “Compensar diferenças de atraso e de polaridade”, marcado de início, atrasa as vias mais rápidas e endireita as invertidas, conforme a medição dos seus modelos, para que não se anulem entre si. Um modelo cujo atraso ou polaridade não está claro fica como está. “Inverter a polaridade” de uma via se soma a essa correção.
+
+Ctrl+Shift+E dá o mesmo nível às vias de uma seção: o Namplivi diz “Toque”, escuta alguns segundos, depois ajusta o volume de cada via para levar todas ao seu nível médio, e diz os volumes. As vias silenciadas ou em bypass ficam como estão. O comando age na seção que contém a seleção; em uma via, Tab chega primeiro ao seu botão, “Igualar as vias”. O som precisa estar ativo. Esc interrompe a escuta, e Ctrl+Z desfaz o resultado em um passo.
 
 ## O afinador
 
-Ctrl+T, Command+T no Mac, abre o afinador em um diálogo; o afinador funciona até o diálogo fechar, e o áudio inicia se estava parado. O afinador sempre ouve a guitarra antes da cadeia. Por padrão você ouve só um tom de referência na nota mais próxima, sem a sua guitarra: a primeira oitava entra à medida que você se aproxima, e a segunda quando a nota está afinada.
+Ctrl+T, Command+T no Mac, abre o afinador em um diálogo; o afinador funciona até o diálogo fechar, e o áudio inicia se estava parado. O afinador sempre ouve a guitarra antes da cadeia. Ele também ouve um baixo, até o si grave de um de cinco cordas. Por padrão você ouve só um tom de referência na nota mais próxima, sem a sua guitarra: a primeira oitava entra à medida que você se aproxima, e a segunda quando a nota está afinada.
 
 O diálogo contém:
 
@@ -293,17 +325,27 @@ Cada configuração é aplicada na hora e guardada para a próxima vez. Para aju
 
 Ctrl+S salva a cadeia; na primeira vez, o Namplivi pergunta onde. Ctrl+Shift+S a salva em outro arquivo. Ctrl+O abre uma cadeia salva. Ctrl+N esvazia a cadeia. Os arquivos de cadeia têm a extensão `.namplivi` e vão por padrão para `Documents\Namplivi\Chains`, no Mac para `~/Documents/Namplivi/Chains`.
 
-O arquivo guarda a cadeia, seus nomes e seus ajustes, e o local dos modelos e das respostas ao impulso, em relação à pasta do arquivo quando estão no mesmo disco. Ele não contém esses arquivos: mova a cadeia e seus arquivos juntos, senão ela não os encontra mais. Ele também não guarda a configuração de áudio, que pertence ao computador. Quando um salvamento muda o arquivo, a versão anterior se torna um arquivo `.bak`. Se não restar nada da cadeia salva, Ctrl+S pergunta onde salvar, para não substituí-la.
+Ctrl+O abre o seletor de cadeias, com o foco na lista. Ele é percorrido como o navegador de modelos: pasta, pesquisa, árvore, lista, detalhes. Os detalhes da cadeia selecionada dão seus blocos em ordem, com as vias das seções paralelas, os modelos e respostas ao impulso que ela toca, os que não são encontrados e a data de modificação do arquivo. A pesquisa também procura nesses detalhes: o nome de um modelo encontra as cadeias que o tocam. Enter abre a cadeia selecionada, Esc deixa a sua como está. Um arquivo danificado aparece na lista com o motivo; ele não abre. “Abrir um arquivo…” passa pela caixa de diálogo do sistema. A caixa “Pré-escuta”, desmarcada no início, faz ouvir a cadeia selecionada no lugar da sua assim que as setas param nela; Esc devolve a sua. Uma cadeia que não pode tocar diz o motivo nos detalhes.
 
-Um arquivo danificado é recusado, e a cadeia aberta não muda.
+Arquivo, Projetos recentes lista as nove últimas cadeias abertas ou salvas, a mais recente primeiro; um algarismo abre uma delas. Arquivo, Próximo projeto e Projeto anterior percorrem as cadeias da pasta da cadeia aberta, em ordem alfabética, e param nas pontas.
+
+O arquivo guarda a cadeia, seus nomes e seus ajustes, e uma cópia de seus modelos e de suas respostas ao impulso: ele abre em qualquer computador, mesmo que você mova ou apague esses arquivos. Se um modelo ou uma resposta ao impulso não for encontrado ao salvar, o Namplivi salva o resto e nomeia o que falta; ele entra no próximo salvamento se tiver voltado. O arquivo não guarda a configuração de áudio, que pertence ao computador. Quando um salvamento muda o arquivo, a versão anterior se torna um arquivo `.bak`. Se não restar nada da cadeia salva, Ctrl+S pergunta onde salvar, para não substituí-la.
+
+Ao abrir uma cadeia, um arquivo que ainda está no lugar toca de lá; senão, o Namplivi põe a cópia da cadeia em uma pasta própria. Se a cadeia não tiver uma cópia, o Namplivi procura o arquivo ao lado dela, depois na sua pasta de modelos ou de respostas ao impulso, mesmo com outro nome. Ele nomeia o que não encontra, com os blocos envolvidos; o resto da cadeia abre. Se um modelo não declara sua taxa de amostragem, o Namplivi pede seu consentimento, mesmo que o autor da cadeia tenha dado o dele; sem ele, a cadeia não é aberta.
+
+Um arquivo danificado é recusado, e a cadeia aberta não muda. As versões anteriores do Namplivi não abrem as cadeias que esta salva; esta abre as delas.
 
 Antes de Ctrl+N, de Ctrl+O ou do fechamento do Namplivi, se a cadeia tiver alterações não salvas, o Namplivi pergunta se deve salvá-las. Na aba de uma faixa, Ctrl+N e Ctrl+O não perguntam nada: Ctrl+Z desfaz. Durante uma atualização, o Namplivi não pergunta nada: ele guarda as alterações e as devolve na próxima inicialização.
+
+Ao iniciar, o Namplivi reabre a cadeia que estava aberta quando você o fechou. Se o som estava ligado, ele recomeça sozinho; parado com F5, continua parado; sob o silenciamento de emergência, volta silenciado. Depois de um encerramento inesperado, o Namplivi restaura sua cadeia com as alterações não salvas, e avisa; o som então espera por F5. Se não houver cadeia para reabrir, ele começa com o amplificador limpo da primeira inicialização.
 
 ## As predefinições de bloco
 
 Uma predefinição guarda o som de um bloco: suas configurações, e seu modelo ou sua resposta ao impulso. No menu Bloco, “Salvar o bloco como predefinição…” pede um nome e salva o bloco selecionado; uma predefinição com o mesmo nome e o mesmo tipo só é substituída com a sua concordância. “Carregar uma predefinição…” lista as predefinições do tipo do bloco selecionado e dá a ele a que você escolher: o bloco mantém o nome e continua ativo ou em bypass. “Adicionar a partir de uma predefinição…” lista todas as suas predefinições por tipo e adiciona a que você escolher como novo bloco ativo, com o nome dela, onde Ctrl+B adicionaria um bloco. Ctrl+Z desfaz um carregamento ou uma adição em um passo.
 
 Uma predefinição não contém seu modelo nem sua resposta ao impulso, só onde estão e sua impressão digital. Se um deles foi movido ou mudou, o resto da predefinição se aplica, e o Namplivi diz qual arquivo foi descartado.
+
+O Namplivi vem com predefinições próprias: duas ou três para cada tipo de efeito, exceto Convolução, e uma para cada um de sete modelos de amplificador. Elas seguem as suas nas mesmas listas, marcadas como “incluído”. Não estão em nenhuma pasta e nunca são substituídas: salvar um bloco com o nome de uma delas cria a sua ao lado.
 
 As predefinições vão para `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` no Mac), uma pasta por tipo de bloco. “Abrir a pasta de predefinições” a abre, para renomear, excluir ou copiar predefinições. Opções, Pastas… escolhe outra.
 
@@ -317,20 +359,34 @@ O TONE3000 é um site gratuito de modelos e respostas ao impulso. Ele exige uma 
 
 ### Pesquisar
 
-- Lista: Pesquisa, Favoritos, Em alta, Novidades ou Meus downloads no TONE3000.
+- Abas, uma lista cada: Pesquisa, Favoritos, Em alta, Novidades, Meus downloads no TONE3000 ou Meus sons, os que você publicou lá. Seta para a esquerda e Seta para a direita nas abas, ou Ctrl+Tab e Ctrl+Shift+Tab de qualquer lugar da janela, passam de uma para outra.
 - Tipo: Modelos NAM, Respostas ao impulso ou Tudo.
-- Equipamento: caixas para Amplificador e gabinete, Cabeçote, Gabinete, Pedal, Equipamento de estúdio, Espaço acústico, Experimental. Espaço marca, Enter pede a lista de novo. Nenhuma caixa marcada equivale a todas.
+- Equipamento: caixas para Tudo, que marca ou desmarca todas as outras, Amplificador e gabinete, Cabeçote, Gabinete, Pedal, Equipamento de estúdio, Espaço acústico, Experimental. Espaço marca, Enter pede a lista de novo. Nenhuma caixa marcada equivale a todas.
 - Arquitetura: A2, A1 ou Personalizada.
-- Filtrar, em Pesquisa, Favoritos e Meus downloads: palavras, depois Enter.
+- Filtrar, em Pesquisa, Favoritos, Meus downloads e Meus sons: palavras, depois Enter.
 - Ordenar por, apenas em Pesquisa: Relevância, Em alta, Mais recentes ou Mais baixados.
+- Só criadores verificados: os sons dos criadores que o TONE3000 verificou.
+- Só modelos calibrados, em uma pesquisa de modelos: os sons com um modelo que informa o nível em que foi capturado.
 
-A lista “Sons” traz os resultados, e a “Ficha do som” os detalhes do som selecionado: criador, licença, número de modelos, descrição. Ctrl+D adiciona o som aos seus favoritos ou o remove deles.
+A lista “Sons” traz os resultados, e a “Ficha do som” os detalhes do som selecionado: criador, marcas, tags, licença, número de modelos, descrição. “Abrir a página do som no TONE3000” abre a página dele no navegador. Ctrl+D adiciona o som aos seus favoritos ou o remove deles.
 
 ### Baixar
 
-Enter abre um som. Marque com Espaço os modelos que você quer, depois escolha o botão de download, que diz o que ele vai baixar. Um modelo já baixado traz a indicação “já baixado”. Esc cancela um download em andamento, depois volta, depois fecha a janela.
+Na lista, o botão depois dos detalhes do som baixa o som selecionado sem abri-lo. “Baixar” pega o som inteiro, “Baixar os modelos que faltam” só o que não está no seu disco, e “Baixar novamente” substitui tudo, com a sua concordância.
+
+Enter abre um som. Marque com Espaço os modelos que você quer, depois escolha o botão de download, que diz o que ele vai baixar. Um modelo já baixado traz a indicação “já baixado”. Um modelo já baixado só é substituído com a sua concordância. Esc cancela um download em andamento, depois volta, depois fecha a janela.
 
 Os modelos vão para a sua pasta de modelos, as respostas ao impulso para a sua pasta de respostas ao impulso, cada som em sua própria pasta chamada “Criador - Título”.
+
+### Ouvir e carregar
+
+“Ouvir” toca o som selecionado no lugar do bloco selecionado da sua cadeia. A cadeia não muda e nada fica no seu disco. O botão passa a ser “Parar de ouvir”; escolher outro som ou fechar a janela também o interrompe.
+
+“Carregar no bloco selecionado” e “Adicionar como novo bloco” colocam o som na sua cadeia, baixando-o antes se não estiver no seu disco, e depois fecham a janela. Na lista, esses três botões usam o primeiro modelo da arquitetura escolhida; em um som aberto, o modelo em que você está.
+
+### Excluir um download
+
+Em Meus downloads no TONE3000, Del, ou o menu de contexto, envia os arquivos do som selecionado para a Lixeira. Se a sua cadeia ainda os usa, o Namplivi pergunta antes e diz o nome dos blocos: eles perdem seu arquivo, e um bloco de convolução é excluído. O som permanece nesta lista, que é a da sua conta.
 
 ## O plugin em um software de música
 
@@ -342,7 +398,7 @@ Ctrl+Tab e Ctrl+Shift+Tab passam de uma aba para outra, Ctrl+1 a Ctrl+9 vão par
 
 A aba de uma faixa tem um ajuste “Modo de entrada”: Média dos dois canais, Somente esquerdo, Somente direito ou Mono duplo.
 
-O software de música inicia o áudio e gerencia os dispositivos: F4 e F5 não servem nessa aba. Ele pode automatizar dois ajustes do plugin, Ganho de entrada e Volume de saída. A cadeia é salva com o projeto do software de música; nessa aba, Ctrl+S salva uma cópia dela em um arquivo.
+O software de música inicia o áudio e gerencia os dispositivos: F5 não serve nessa aba, e F4 ajusta nela apenas o nível de entrada máximo da sua interface e a sobreamostragem dos modelos NAM. Ele pode automatizar dois ajustes do plugin, Ganho de entrada e Volume de saída. A cadeia é salva com o projeto do software de música; nessa aba, Ctrl+S salva uma cópia dela em um arquivo.
 
 Na aba de uma faixa, Ctrl+T abre o mesmo afinador, que funciona no plugin: ele ouve a entrada da faixa e toca o seu tom de referência na faixa. Ele para quando o diálogo fecha ou o vínculo com o aplicativo termina, e não toca nenhum tom de referência em uma exportação offline.
 
@@ -357,16 +413,23 @@ O aplicativo e o plugin precisam ser da mesma versão. No Windows, o instalador 
 F4 abre a configuração de áudio:
 
 - Driver ASIO, e o botão “Painel do driver…”, que abre os ajustes do driver;
+- Nível de entrada máximo em dBu, opcional: veja mais abaixo;
 - Taxa de amostragem em hertz; a cadeia sempre funciona a 48 kHz e o Namplivi converte as outras taxas;
 - Período solicitado em amostras;
 - Canal de entrada;
 - Dispositivo de saída: as saídas do driver ASIO, ou um dispositivo do Windows, que acrescenta latência;
 - Canal de saída esquerdo e Canal de saída direito;
+- o botão “Som de teste”, que toca um som curto à esquerda, depois à direita, quando o som está iniciado;
+- Sobreamostragem dos modelos NAM: veja mais abaixo;
 - os botões “Atualizar dispositivos”, “Aplicar” e “Cancelar”.
 
-O Namplivi guarda essa configuração para as próximas inicializações. Se o driver desaparecer, por exemplo quando a interface é desconectada, o Namplivi o reabre sozinho quando ele volta.
+O Namplivi guarda essa configuração para as próximas inicializações. Se o driver desaparecer, por exemplo quando a interface é desconectada, o Namplivi o reabre sozinho quando ele volta. Ele também lembra a taxa de amostragem, o período e os canais usados da última vez com cada dispositivo, e os restaura quando você escolhe esse dispositivo de novo.
 
-Ctrl+I abre a janela “Estado do áudio e do modelo”: o driver, a taxa de amostragem e o período efetivos, a latência total, os níveis de pico, a carga, os erros e o modelo do bloco selecionado. Esc a fecha.
+O nível de entrada máximo serve para tocar um modelo NAM como em sua captura. A ficha técnica da sua interface o informa para a entrada de instrumento, em geral com o ganho no mínimo; ele só vale para essa posição do botão de ganho. O Namplivi então ajusta o nível antes de cada modelo que declara o seu; quando vários blocos NAM se seguem, só o primeiro é ajustado assim, a não ser que o anterior transmita seu nível real. É o que faz um bloco NAM no modo Normalizado, seguido de outro, cujo modelo declara seu nível de saída, se o modelo seguinte declara seu nível de entrada: ele então não é normalizado, e o modelo seguinte é atacado como na realidade. Um bloco no modo Bruto não transmite nada. O último bloco NAM continua normalizado. Esse nível é lembrado para cada interface, e as instâncias do plugin também o usam. Se você não o conhece, deixe o campo vazio e ajuste seu nível com o botão de ganho da sua interface.
+
+A sobreamostragem dos modelos NAM os calcula a 2, 4 ou 8 vezes a taxa da cadeia. Uma distorção forte cria frequências muito agudas que a taxa normal não consegue conter: elas voltam mais graves, como notas falsas. Quanto maior o número, menos restam, mas o processador trabalha cerca do mesmo número de vezes mais para cada bloco NAM; se o som estalar, escolha um número menor. Os modelos do tipo LSTM ficam na taxa normal. As instâncias do plugin também usam este ajuste. No início, ele está em “Não”.
+
+Ctrl+I abre a janela “Estado do áudio e do modelo”: o driver, a taxa de amostragem e o período efetivos, a latência total, os níveis de pico, a carga, a de cada bloco da maior para a menor, os erros e o modelo do bloco selecionado. Esc a fecha.
 
 Ctrl+L abre o medidor numérico do bloco NAM selecionado. “Medir dois segundos” mede os níveis na entrada do Namplivi, na entrada do modelo e na saída do bloco. Na aba local, o áudio precisa estar iniciado; na aba de uma faixa, o seu software de música precisa estar reproduzindo.
 
@@ -397,10 +460,13 @@ No resto deste manual, as teclas são as do Windows. No Mac, Command substitui C
 “Ajustes…”, no menu Namplivi, abre a configuração de áudio, assim como <!-- settings-chord-mac --> e F4:
 
 - Dispositivo de entrada: aquele por onde entra a guitarra, por exemplo sua interface de áudio. A lista mostra apenas os dispositivos que gravam;
+- Nível de entrada máximo em dBu, opcional, como no Windows;
 - Dispositivo de saída: aquele para onde vai o som. Escolher a entrada coloca aqui o mesmo dispositivo quando ele reproduz; depois você pode escolher outro;
 - Taxa de amostragem em hertz e Período solicitado em amostras, como no Windows;
 - Canal de entrada, entre os canais do dispositivo de entrada;
 - Canal de saída esquerdo e Canal de saída direito, entre os canais do dispositivo de saída;
+- o botão “Som de teste”, que toca um som curto à esquerda, depois à direita, quando o som está iniciado;
+- Sobreamostragem dos modelos NAM, como no Windows;
 - os botões “Atualizar dispositivos”, “Aplicar” e “Cancelar”.
 
 Um dispositivo de saída diferente do de entrada acrescenta latência; o Namplivi mantém os dois em sincronia. Uma única interface para entrada e saída dá a menor latência.

@@ -3,35 +3,27 @@
 //! the whole thread (`platform::KeyWatch`), before the focused control sees it, so that one place
 //! answers it in every window, a posted key included.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use wxdragon::prelude::*;
 
+use crate::window_registry::{self, Registry};
+
 type Help = Rc<dyn Fn() -> String>;
 
-struct Source {
-    root: usize,
+#[derive(Clone)]
+pub struct Source {
     window: Dialog,
     help: Help,
     opens: bool,
 }
 
 thread_local! {
-    static SOURCES: RefCell<Vec<Source>> = const { RefCell::new(Vec::new()) };
+    static SOURCES: Registry<Source> = const { Registry::new() };
 }
 
 /// A window's help while it is open; dropping it takes the help away.
-#[must_use = "the help goes as soon as this is dropped"]
-pub struct Registered {
-    root: usize,
-}
-
-impl Drop for Registered {
-    fn drop(&mut self) {
-        SOURCES.with_borrow_mut(|sources| sources.retain(|s| s.root != self.root));
-    }
-}
+pub type Registered = window_registry::Registered<Source>;
 
 /// F1 in `window` says `help()`, the help of what has the focus in it, and F1 pressed twice opens
 /// it followed by the list of commands.
@@ -46,30 +38,23 @@ pub fn register_said_only(window: Dialog, help: impl Fn() -> String + 'static) -
 }
 
 fn add(window: Dialog, help: Help, opens: bool) -> Registered {
-    let root = window.get_handle() as usize;
-    SOURCES.with_borrow_mut(|sources| {
-        sources.retain(|s| s.root != root);
-        sources.push(Source {
-            root,
-            window,
-            help,
-            opens,
-        });
-    });
-    Registered { root }
+    let source = Source {
+        window,
+        help,
+        opens,
+    };
+    Registered::new(&SOURCES, window.get_handle() as usize, source)
 }
 
 /// The help of the window `root`, if it has one: the window, the help of its focused element,
 /// and whether a second press opens it.
 pub fn of(root: usize) -> Option<(Dialog, String, bool)> {
-    let found = SOURCES.with_borrow(|sources| {
-        sources
-            .iter()
-            .find(|s| s.root == root)
-            .map(|s| (s.window, s.help.clone(), s.opens))
-    });
-    // Read outside the borrow: a help may read a window that registers in turn.
-    found.map(|(window, help, opens)| (window, help(), opens))
+    let Source {
+        window,
+        help,
+        opens,
+    } = SOURCES.with(|sources| sources.of(root))?;
+    Some((window, help(), opens))
 }
 
 /// A control of a window, and its own help.
@@ -86,5 +71,5 @@ pub fn of_focused(controls: &[ControlHelp], window: fn() -> String) -> String {
 
 /// Whether the window `root` has a help.
 pub fn has(root: usize) -> bool {
-    SOURCES.with_borrow(|sources| sources.iter().any(|s| s.root == root))
+    SOURCES.with(|sources| sources.has(root))
 }

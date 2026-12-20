@@ -55,7 +55,18 @@ pub struct DataFiles {
     pub loudness: PathBuf,
     /// The unsaved changes kept as Namplivi left for an installation (`updates::rescue`).
     pub rescue: PathBuf,
+    /// The local chain, kept while Namplivi runs (`last_session`).
+    pub session: PathBuf,
+    /// The folder of the files that came inside a project (`kept_files`).
+    pub project_files: PathBuf,
+    /// The folder of the files listened to ([`LISTENING`]).
+    pub listening: PathBuf,
 }
+
+/// The folder, in the data folder, of the files listened to and not kept, TONE3000's and those inside
+/// a chain: emptied as their window closes, and at the next start if the application ended before. The
+/// uninstaller, `installer/namplivi.iss`, erases it by this name.
+pub const LISTENING: &str = "listening";
 
 impl DataFiles {
     pub fn in_folder(folder: &Path) -> DataFiles {
@@ -66,6 +77,9 @@ impl DataFiles {
             consents: folder.join(crate::model::CONSENTS_FILE_NAME),
             loudness: folder.join(crate::loudness::FILE_NAME),
             rescue: folder.join(crate::updates::rescue::FILE_NAME),
+            session: folder.join(crate::last_session::FILE_NAME),
+            project_files: folder.join(crate::kept_files::FOLDER_NAME),
+            listening: folder.join(LISTENING),
         }
     }
 }
@@ -153,11 +167,25 @@ pub fn command_line_fake_browser<S: AsRef<str>>(args: &[S]) -> bool {
     args.iter().any(|a| a.as_ref() == "--fake-browser")
 }
 
+/// The folder `--fake-bin <folder>` names: a download the user deletes goes there instead of the
+/// system's bin, and is not deleted if the folder does not exist. A test runs the application this
+/// way: nothing of it goes into the user's own bin. Absent from the menus and the help.
+pub fn command_line_fake_bin<S: AsRef<str>>(args: &[S]) -> Option<&str> {
+    option_value(args, "--fake-bin")
+}
+
 /// Whether `--built-in-microphone` is in `args`: on macOS, the input device chosen is then taken for
 /// the computer's own microphone, whatever it is. A test run in a machine that has none does it
 /// this way. Absent from the menus and the help.
 pub fn command_line_built_in_microphone<S: AsRef<str>>(args: &[S]) -> bool {
     args.iter().any(|a| a.as_ref() == "--built-in-microphone")
+}
+
+/// Whether `--no-first-launch` is in `args`: "Audio configuration…" does not open by itself, and a
+/// start with no chain to reopen gives an empty one. The tests start the application this way, but
+/// those of the first launch. Absent from the menus and the help.
+pub fn command_line_no_first_launch<S: AsRef<str>>(args: &[S]) -> bool {
+    args.iter().any(|a| a.as_ref() == "--no-first-launch")
 }
 
 /// Whether `--no-system-shortcut` is in `args`: the emergency mute is then not registered with
@@ -261,6 +289,7 @@ mod tests {
         assert_eq!(files.consents, expected.join("consents.txt"));
         assert_eq!(files.loudness, expected.join("loudness.txt"));
         assert_eq!(files.rescue, expected.join("rescue.json"));
+        assert_eq!(files.session, expected.join("session.json"));
 
         let run = Path::new("D:/runs/run-1");
         let args = [
@@ -327,6 +356,15 @@ mod tests {
             "namplivi.exe",
             "--fake-voice"
         ]));
+    }
+
+    #[test]
+    fn the_first_launch_is_one_unless_asked_not_to() {
+        assert!(command_line_no_first_launch(&[
+            "namplivi.exe",
+            "--no-first-launch"
+        ]));
+        assert!(!command_line_no_first_launch(&["namplivi.exe"]));
     }
 
     #[test]

@@ -43,6 +43,12 @@ private:
     std::atomic<T> total{};
 };
 
+// What a lane's blocks give, since its plan plays (namplivi_lane_level).
+struct LaneLevel {
+    Total<double> energy;
+    Total<uint64_t> frames;
+};
+
 // One side of the sound, its input or its output. A frame counts once, however many of its
 // channels are clipped.
 struct Level {

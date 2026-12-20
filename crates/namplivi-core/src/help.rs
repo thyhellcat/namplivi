@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 
 use crate::chord::Chord;
 use crate::commands::{Command, CommandId, Menu, Registry};
-use crate::platform::Platform;
 use crate::text::{command_help, command_label, fill, plain, t};
 
 /// What a press of F1 comes to.
@@ -44,12 +43,8 @@ impl HelpPresses {
 /// What F1 pressed twice opens: `help`, the help of the focused element, then every command.
 pub fn help_text(registry: &Registry, help: &str, available: impl Fn(CommandId) -> bool) -> String {
     let mut sections = vec![help.to_string()];
-    for command in registry.commands() {
-        sections.push(command_entry(
-            command,
-            available(command.id),
-            registry.platform(),
-        ));
+    for command in registry.listed() {
+        sections.push(command_entry(registry, command, available(command.id)));
     }
     sections.join("\n\n")
 }
@@ -98,8 +93,9 @@ pub fn block_help(
 
 /// What the help says of one command: its name, its chords, whether it is available, what it
 /// does. The palette's help mode shows the same text.
-pub fn command_entry(command: &Command, available: bool, platform: Platform) -> String {
-    let mut entry = plain(&command_label(command.id));
+pub fn command_entry(registry: &Registry, command: &Command, available: bool) -> String {
+    let platform = registry.platform();
+    let mut entry = plain(&registry.label(command.id));
     let everywhere = |chord: Chord| {
         fill(
             &t("{0}, also outside the window"),
@@ -296,7 +292,7 @@ mod tests {
         for language in ["en", "fr"] {
             with_locale(language, || {
                 let help = help_text(&registry, "", |_| true);
-                for command in registry.commands() {
+                for command in registry.listed() {
                     assert!(
                         help.contains(&plain(&command_label(command.id))),
                         "{language}: {:?}",
@@ -328,8 +324,8 @@ mod tests {
         }
         let (redo, mute) = with_locale("fr", || {
             (
-                command_entry(mac.get(CommandId::Redo), true, Platform::Mac),
-                command_entry(mac.get(CommandId::EmergencyMute), true, Platform::Mac),
+                command_entry(&mac, mac.get(CommandId::Redo), true),
+                command_entry(&mac, mac.get(CommandId::EmergencyMute), true),
             )
         });
         assert!(redo.contains(" — Maj + Commande + Z. "), "{redo}");
@@ -339,7 +335,7 @@ mod tests {
         );
         let windows = Registry::standard(2, Platform::Windows);
         let redo = with_locale("fr", || {
-            command_entry(windows.get(CommandId::Redo), true, Platform::Windows)
+            command_entry(&windows, windows.get(CommandId::Redo), true)
         });
         assert!(redo.contains(" — Ctrl+Y. "), "{redo}");
     }

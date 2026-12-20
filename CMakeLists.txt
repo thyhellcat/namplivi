@@ -106,7 +106,7 @@ add_library(NampliviEngine SHARED ${ENGINE}/engine.cpp ${ENGINE}/reference/recor
   ${ENGINE}/allocation.cpp ${ENGINE}/allocation_selftest.cpp ${NAM_SRC}
   ${ENGINE}/effects/noise_gate.cpp ${ENGINE}/effects/tone_stack.cpp ${ENGINE}/effects/ir.cpp
   ${ENGINE}/effects/compressor.cpp ${ENGINE}/effects/pedal_compressor.cpp ${ENGINE}/effects/reverb.cpp ${ENGINE}/effects/delay.cpp
-  ${ENGINE}/effects/modulation.cpp)
+  ${ENGINE}/effects/modulation.cpp ${ENGINE}/effects/equalizer.cpp ${ENGINE}/effects/stereo_widener.cpp ${ENGINE}/effects/pitch.cpp)
 target_include_directories(NampliviEngine SYSTEM PRIVATE ${CORE} ${CORE}/Dependencies/nlohmann ${ROOT}/third_party/eigen ${ROOT}/third_party/AudioDSPTools)
 target_compile_options(NampliviEngine PRIVATE ${NAMPLIVI_CXX_OPTIONS})
 # ASIO, with the ASIO headers JUCE bundles, is the application's engine's only driver: in a DAW
@@ -209,9 +209,10 @@ namplivi_bench(tone_tests ${BENCHES}/tone/tone_tests.cpp ${ENGINE}/effects/tone_
 namplivi_bench(parameter_concurrency_tests ${ENGINE_TESTS}/parameter_concurrency_tests.cpp)
 # The tuner: its pitch estimate, its note lock, its tone and its analysis thread.
 namplivi_bench(tuner_tests ${ENGINE_TESTS}/tuner_tests.cpp)
-# Its real guitar notes stay in the workshop: a public clone's bench runs without them.
+# Its real guitar and bass notes stay in the workshop: a public clone's bench runs without them.
 if(EXISTS "${ROOT}/fixtures/tuner/idmt-smt-guitar")
-  target_compile_definitions(tuner_tests PRIVATE NAMPLIVI_TUNER_RECORDINGS="${ROOT}/fixtures/tuner/idmt-smt-guitar")
+  target_compile_definitions(tuner_tests PRIVATE NAMPLIVI_TUNER_RECORDINGS="${ROOT}/fixtures/tuner/idmt-smt-guitar"
+    NAMPLIVI_TUNER_BASS_RECORDINGS="${ROOT}/fixtures/tuner/idmt-smt-bass")
 endif()
 
 # The engine's pass: `ctest --test-dir build/cmake/<config>` runs engine_tests, the benches,

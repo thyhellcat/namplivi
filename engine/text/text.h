@@ -39,6 +39,10 @@ std::vector<std::string> languages();
 // primary language ("fr" for "fr-CA"); English otherwise. The application's own rule.
 std::string choose(const std::vector<std::string>& wanted);
 
+// The value of `key` in the application's settings (settings.txt in its data folder, `dataFolder`);
+// empty without that line, that file or a data folder.
+std::string applicationSetting(const juce::File& dataFolder,const std::string& key);
+
 // The language the application speaks when it starts without `--lang`: the one of its settings
 // (settings.txt in its data folder, `dataFolder`), otherwise `system`. Without a data folder, or
 // without readable settings, `system`.

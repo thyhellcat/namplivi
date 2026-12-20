@@ -1,6 +1,7 @@
 use super::*;
 use crate::settings::Settings;
 use crate::text::with_locale;
+use crate::tone3000::tabs::Tabs;
 use crate::tone3000::test_server::{Reply, TestServer};
 use crate::tone3000::{Service, Session, Tokens};
 
@@ -66,7 +67,8 @@ fn the_search_nam_models_and_a2_are_offered_at_first() {
                 "Favorites",
                 "Trending",
                 "New",
-                "My downloads on TONE3000"
+                "My downloads on TONE3000",
+                "My tones"
             ]
         );
         assert_eq!(choices.sort, Sort::BestMatch);
@@ -161,6 +163,22 @@ fn the_request_follows_the_list_the_type_the_architecture_and_the_filter() {
                 ("architecture", "1"),
                 ("format", "nam"),
                 ("page", "3"),
+                ("page_size", "25"),
+                ("query", "5150 lead"),
+            ])
+        )
+    );
+    assert_eq!(
+        pairs(
+            &query(List::Created, Kind::Nam, Architecture::A2, "5150 lead"),
+            2
+        ),
+        (
+            "/tones/created".to_string(),
+            owned(&[
+                ("architecture", "2"),
+                ("format", "nam"),
+                ("page", "2"),
                 ("page_size", "25"),
                 ("query", "5150 lead"),
             ])
@@ -295,7 +313,7 @@ fn search_results_are_read_from_their_fixture() {
         let rows: Vec<String> = page.tones.iter().map(|t| t.row(Architecture::A2)).collect();
         assert_eq!(
             rows,
-            ["5150 Block Letter, Amp head, Block Letter Captures, 4 models"]
+            ["5150 Block Letter, Amp head, Block Letter Captures, verified, 4 models"]
         );
         let mut listing = Listing::new(q);
         listing.add(page);
@@ -303,9 +321,11 @@ fn search_results_are_read_from_their_fixture() {
         assert_eq!(
             listing.tones[0].sheet(Architecture::A2),
             "Title: 5150 Block Letter\n\
-             Creator: Block Letter Captures\n\
+             Creator: Block Letter Captures, verified\n\
              Type: NAM model\n\
              Gear: Amp head\n\
+             Brands: Peavey 5150, Mesa 4x12\n\
+             Tags: high gain, metal\n\
              License: cc-by\n\
              Models: 4\n\
              Downloads: 8812\n\
@@ -368,11 +388,11 @@ fn the_row_says_the_title_the_creator_and_the_models_of_the_chosen_architecture(
         );
         assert_eq!(
             page.tones[1].row(Architecture::A2),
-            "JCM800 Crunch, Amp head, Amp Lab, 3 models"
+            "JCM800 Crunch, Amp head, Amp Lab, verified, 3 models"
         );
         assert_eq!(
             page.tones[1].row(Architecture::A1),
-            "JCM800 Crunch, Amp head, Amp Lab, no models"
+            "JCM800 Crunch, Amp head, Amp Lab, verified, no models"
         );
         let trending = Page::from_answer(
             &serde_json::from_str(TRENDING).unwrap(),
@@ -408,7 +428,7 @@ fn tone_of_gear(given: Option<&str>) -> Tone {
 fn the_gear_is_read_from_the_tone_and_said_in_the_language_of_the_application() {
     let expected = [
         ("amp-cab", "Amp and cabinet", "Ampli et baffle"),
-        ("amp", "Amp head", "Tête d'ampli"),
+        ("amp", "Amp head", "Tête d’ampli"),
         ("cab", "Cabinet", "Baffle"),
         ("pedal", "Pedal", "Pédale"),
         ("outboard", "Outboard", "Matériel de studio"),
@@ -672,13 +692,10 @@ fn the_real_service_finds_tones_by_text() {
 #[test]
 fn choosing_the_value_in_force_asks_for_nothing_and_another_asks_once() {
     let mut choices = Choices::default();
-    assert!(!choices.choose(Field::List, List::Search.index()));
     assert!(!choices.choose(Field::Sort, Sort::BestMatch.index()));
     assert_eq!(choices, Choices::default());
 
     assert!(choices.choose(Field::Sort, Sort::Newest.index()));
-    assert!(choices.choose(Field::List, List::Favorited.index()));
-    assert!(choices.choose(Field::List, List::Search.index()));
     assert!(choices.choose(Field::Kind, Kind::Ir.index()));
     assert!(choices.choose(Field::Architecture, Architecture::A1.index()));
     assert_eq!(
@@ -693,7 +710,7 @@ fn choosing_the_value_in_force_asks_for_nothing_and_another_asks_once() {
     );
     assert_eq!(
         Field::ALL.map(|field| choices.index(field)),
-        [0, 1, 1, 2],
+        [1, 1, 2],
         "each field's value as its drop-down list holds it"
     );
     // A place past the values chooses nothing.
@@ -713,7 +730,6 @@ fn each_field_offers_its_values_in_order() {
             ["NAM models", "Impulse responses", "All"]
         );
         assert_eq!(Choices::labels(Field::Architecture), ["A2", "A1", "Custom"]);
-        assert_eq!(Choices::labels(Field::List).len(), List::ALL.len());
     })
 }
 
@@ -866,7 +882,7 @@ fn coming_back_to_the_search_from_another_list_shows_its_text_and_results_kept_w
     memory.select(Some(tone));
 
     // To the favorites, whose filter is empty: they are asked for, and the search stays kept.
-    assert!(choices.choose(Field::List, List::Favorited.index()));
+    choices.list = List::Favorited;
     assert!(matches!(memory.arrival(&choices), Arrival::Ask));
     memory.asked(&Query {
         choices,
@@ -874,7 +890,7 @@ fn coming_back_to_the_search_from_another_list_shows_its_text_and_results_kept_w
     });
 
     // Back to the search: its text and its results, the same tone selected, nothing asked.
-    assert!(choices.choose(Field::List, List::Search.index()));
+    choices.list = List::Search;
     match memory.arrival(&choices) {
         Arrival::Kept {
             text,
@@ -1237,22 +1253,191 @@ fn the_gears_checked_are_remembered_in_the_settings_like_the_type() {
         read.gears.iter().collect::<Vec<_>>(),
         [Gear::Pedal, Gear::Outboard]
     );
-    // None checked is remembered as none; a word of a later version is left out.
-    let mut cleared = settings.clone();
-    Choices::default().write_to(&mut cleared);
-    assert!(Choices::from_settings(&cleared).gears.is_empty());
+    // None checked, as a former version remembered it, is read as all; a word of a later version is
+    // left out.
+    for gears in [Gears::NONE, Gears::default()] {
+        let mut kept = settings.clone();
+        Choices {
+            gears,
+            ..Choices::default()
+        }
+        .write_to(&mut kept);
+        assert_eq!(kept.value("tone3000_gears").unwrap_or_default(), "");
+        assert_eq!(Choices::from_settings(&kept).gears, Gears::default());
+    }
     let odd = Settings::parse("tone3000_gears=synth,cab\n");
     assert_eq!(Choices::from_settings(&odd).gears, Gears::of(&[Gear::Cab]));
 }
 
+/// The places of the rows checked in the gears' list, "All" at 0.
+fn checked_rows(gears: Gears) -> Vec<usize> {
+    let rows = gears.rows();
+    assert_eq!(rows.len(), 8);
+    (0..8).filter(|at| rows[*at].1).collect()
+}
+
 #[test]
-fn checking_a_gear_twice_unchecks_it() {
-    let mut gears = Gears::default();
-    gears.toggle(Gear::Space);
-    assert!(gears.contains(Gear::Space));
-    assert!(!gears.contains(Gear::Cab));
-    gears.toggle(Gear::Space);
-    assert!(gears.is_empty());
+fn all_is_the_first_gear_and_is_checked_with_every_other() {
+    with_locale("en", || {
+        let mut gears = Gears::default();
+        let rows = gears.rows();
+        assert_eq!(
+            (rows[0].0.as_str(), rows[1].0.as_str()),
+            ("All", "Amp and cabinet")
+        );
+        assert_eq!(checked_rows(gears), [0, 1, 2, 3, 4, 5, 6, 7]);
+        gears.toggle_row(0);
+        assert_eq!(checked_rows(gears), [] as [usize; 0]);
+        gears.toggle_row(0);
+        assert_eq!(checked_rows(gears), [0, 1, 2, 3, 4, 5, 6, 7]);
+        // A category cleared clears "All"; the last one missing checked again checks it.
+        gears.toggle_row(4);
+        assert_eq!(checked_rows(gears), [1, 2, 3, 5, 6, 7]);
+        gears.toggle_row(7);
+        assert_eq!(checked_rows(gears), [1, 2, 3, 5, 6]);
+        gears.toggle_row(4);
+        gears.toggle_row(7);
+        assert_eq!(checked_rows(gears), [0, 1, 2, 3, 4, 5, 6, 7]);
+        // "All" checked while some are checks the others.
+        gears.toggle_row(4);
+        gears.toggle_row(0);
+        assert_eq!(gears, Gears::default());
+        gears.toggle_row(8);
+        assert_eq!(gears, Gears::default(), "no such row");
+    })
+}
+
+#[test]
+fn all_the_gears_and_none_ask_for_the_same_list_without_any() {
+    for list in List::ALL {
+        let all = with_gears(*list, Kind::Nam, Gear::ALL, "plexi");
+        let none = with_gears(*list, Kind::Nam, &[], "plexi");
+        assert_eq!(all.path(1), none.path(1), "{list:?}");
+        assert_eq!(param(&all, "gears"), None);
+        assert_eq!(param(&all, "gear"), None);
+        assert_eq!(all.choices.as_asked(), none.choices.as_asked());
+    }
+    // A tone without a category, or of one unknown, stays with all of them checked.
+    let all = with_gears(List::Trending, Kind::Nam, Gear::ALL, "");
+    assert_eq!(page(GEAR_PAGE, &all).tones.len(), 4);
+    // The search's results kept are those of both.
+    let mut memory = SearchMemory::default();
+    let asked = with_gears(List::Search, Kind::Nam, Gear::ALL, "5150");
+    memory.asked(&asked);
+    memory.shown(&listing(&asked, SEARCH));
+    let none = with_gears(List::Search, Kind::Nam, &[], "5150");
+    assert!(matches!(
+        memory.arrival(&none.choices),
+        Arrival::Kept { .. }
+    ));
+}
+
+fn verified(query: Query) -> Query {
+    Query {
+        choices: Choices {
+            verified: true,
+            ..query.choices
+        },
+        ..query
+    }
+}
+
+#[test]
+fn the_verified_creators_are_asked_of_the_search_and_kept_here_in_the_other_lists() {
+    let searched = verified(search(Kind::Nam, Architecture::A2, Sort::BestMatch, "5150"));
+    assert_eq!(param(&searched, "verified").as_deref(), Some("true"));
+    let favorites = verified(favorites());
+    assert_eq!(param(&favorites, "verified"), None);
+    let creators = |page: Page| -> Vec<Option<String>> {
+        page.tones.into_iter().map(|tone| tone.creator).collect()
+    };
+    assert_eq!(
+        creators(page(PAGE_1, &favorites)),
+        [Some("Amp Lab".to_string())]
+    );
+    // What the service does not say hides no tone.
+    assert_eq!(creators(page(PAGE_2, &favorites)), [None]);
+}
+
+#[test]
+fn the_verified_creators_alone_are_remembered() {
+    let mut settings = Settings::default();
+    let chosen = Choices {
+        verified: true,
+        ..Choices::default()
+    };
+    chosen.write_to(&mut settings);
+    let read = |settings: &Settings| Choices::from_settings(&Settings::parse(&settings.to_text()));
+    assert!(read(&settings).verified);
+    Choices::default().write_to(&mut settings);
+    assert!(!read(&settings).verified);
+}
+
+#[test]
+fn the_calibrated_models_are_asked_of_the_search_alone_and_not_for_impulse_responses() {
+    let calibrated = |list, kind| Query {
+        choices: Choices {
+            list,
+            kind,
+            calibrated: true,
+            ..Choices::default()
+        },
+        filter: "5150".into(),
+    };
+    for kind in [Kind::Nam, Kind::All] {
+        let asked = calibrated(List::Search, kind);
+        assert_eq!(param(&asked, "calibrated").as_deref(), Some("true"));
+        assert!(asked.choices.offers_calibrated());
+    }
+    let unasked = [
+        calibrated(List::Search, Kind::Ir),
+        calibrated(List::Favorited, Kind::Nam),
+        calibrated(List::Trending, Kind::Nam),
+    ];
+    for query in unasked {
+        assert_eq!(param(&query, "calibrated"), None);
+        assert!(!query.choices.offers_calibrated());
+        let without = Choices {
+            calibrated: false,
+            ..query.choices
+        };
+        assert_eq!(query.choices.as_asked(), without.as_asked());
+    }
+    let mut settings = Settings::default();
+    calibrated(List::Search, Kind::Nam)
+        .choices
+        .write_to(&mut settings);
+    let read = Choices::from_settings(&Settings::parse(&settings.to_text()));
+    assert!(read.calibrated && !read.verified);
+}
+
+#[test]
+fn the_page_of_a_tone_is_one_of_the_site_by_https_and_is_never_written_out() {
+    let page_of = |url: &str| {
+        let given = serde_json::json!({"id": 1, "url": url});
+        Tone::from_value(&given).unwrap().page
+    };
+    let private = "https://www.tone3000.com/tones/secret-1?share=key-fixture";
+    let page = page_of(private).expect("a page of the site");
+    assert_eq!(page.address(), private);
+    assert!(!format!("{page:?}").contains("key-fixture"));
+    for refused in [
+        "http://www.tone3000.com/tones/1",
+        "https://www.tone3000.com.example/tones/1",
+        "file:///C:/tones/1",
+        "",
+    ] {
+        assert_eq!(page_of(refused), None, "{refused}");
+    }
+}
+
+#[test]
+fn a_page_the_service_gives_again_ends_the_list() {
+    let mut listing = Listing::new(favorites());
+    listing.add(favorites_page(1, 60, &[]));
+    assert_eq!(listing.next_page(), Some(2));
+    listing.add(favorites_page(1, 60, &[]));
+    assert_eq!(listing.next_page(), None);
 }
 
 #[test]
@@ -1282,5 +1467,81 @@ fn the_real_service_searches_several_gears_joined_by_underscores() {
     assert!(
         gears.iter().any(|g| g == "cab") && gears.iter().any(|g| g == "space"),
         "the service did not send both gears: {gears:?}"
+    );
+}
+
+fn listing(query: &Query, body: &str) -> Listing {
+    let mut listing = Listing::new(query.clone());
+    listing.add(page(body, query));
+    listing
+}
+
+#[test]
+fn a_tab_come_back_to_finds_its_text_its_tones_and_its_selection() {
+    let mut tabs = Tabs::default();
+    let asked = query(List::Favorited, Kind::Nam, Architecture::A2, "crunch");
+    let tones = listing(&asked, PAGE_1);
+    let selected = Some(tones.tones[1].id);
+    assert!(tabs.kept(&asked.choices).is_none(), "never shown");
+    assert_eq!(tabs.text(List::Favorited), None);
+    tabs.leave(List::Favorited, "crunch", Some(tones.clone()), selected);
+
+    assert_eq!(tabs.text(List::Favorited), Some("crunch"));
+    assert_eq!(tabs.selected(List::Favorited), selected);
+    let kept = tabs.kept(&asked.choices).expect("its tones");
+    assert_eq!(kept.tones, tones.tones);
+    // The order is the search's: changed there, the favorites stay what they are.
+    let sorted = Choices {
+        sort: Sort::Newest,
+        ..asked.choices
+    };
+    assert!(tabs.kept(&sorted).is_some());
+    // Another tab, or another type, has other tones.
+    for other in [
+        Choices {
+            list: List::Trending,
+            ..asked.choices
+        },
+        Choices {
+            kind: Kind::Ir,
+            ..asked.choices
+        },
+    ] {
+        assert!(tabs.kept(&other).is_none(), "{other:?}");
+    }
+}
+
+#[test]
+fn a_list_received_once_its_tab_was_left_is_kept_if_its_text_is_still_the_same() {
+    let mut tabs = Tabs::default();
+    let asked = query(List::Favorited, Kind::Nam, Architecture::A2, "crunch");
+    tabs.leave(List::Favorited, "lead", None, None);
+    tabs.received(listing(&asked, PAGE_1));
+    assert!(tabs.kept(&asked.choices).is_none(), "another text by now");
+    tabs.leave(List::Favorited, "crunch", None, None);
+    tabs.received(listing(&asked, PAGE_1));
+    assert!(tabs.kept(&asked.choices).is_some());
+}
+
+#[test]
+fn a_favorite_changed_in_another_tab_has_the_favorites_asked_for_again() {
+    let mut tabs = Tabs::default();
+    let favorites = favorites();
+    let trending = query(List::Trending, Kind::Nam, Architecture::A2, "");
+    tabs.leave(List::Favorited, "", Some(listing(&favorites, PAGE_1)), None);
+    let shown = listing(&trending, TRENDING);
+    let id = shown.tones[0].id;
+    tabs.leave(List::Trending, "", Some(shown), None);
+    tabs.set_favorite(id, true);
+    assert!(tabs.kept(&favorites.choices).is_none());
+    let trending = tabs.kept(&trending.choices).expect("the trending tones");
+    assert_eq!(trending.tones[0].favorite, Some(true));
+    tabs.forget_all();
+    assert!(
+        tabs.kept(&Choices {
+            list: List::Trending,
+            ..favorites.choices
+        })
+        .is_none()
     );
 }

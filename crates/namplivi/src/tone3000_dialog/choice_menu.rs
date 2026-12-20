@@ -1,4 +1,4 @@
-//! The dialog's drop-down lists, the list, the type, the architecture and the search's order: each
+//! The dialog's drop-down lists, the type, the architecture and the search's order: each
 //! shows the value in force, and nothing the user does in the list changes it. An arrow, Page Up
 //! or Down, Home, End, Enter, Space, and on Windows F4 or Alt+Up or Down, opens a menu of every
 //! value, the one in force checked; its arrows move without changing anything, Enter chooses, Escape closes it.

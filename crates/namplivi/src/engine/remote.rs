@@ -7,6 +7,7 @@
 //! plugin's own engine loads models while it answers a publication: the window publishes through
 //! a [`RemoteWorker`], never on the UI thread.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -16,16 +17,17 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use namplivi_core::chain::Chain;
+use namplivi_core::chain::{Chain, NodeId};
 use namplivi_core::channel::{
-    self, Admission, Discovery, HeldChain, Hello, HostState, Message, kind,
+    self, Admission, Discovery, Held, HeldChain, Hello, HostState, Message, kind,
 };
 use namplivi_core::features::Features;
-use namplivi_core::levels::Levels;
+use namplivi_core::levels::{LaneLevel, Levels};
 use namplivi_core::loudness::{Uncorrected, played_models};
-use namplivi_core::meter::{InstanceNames, Snapshot};
-use namplivi_core::plan::measurements_json;
+use namplivi_core::meter::{BlockCost, InstanceNames, Snapshot};
+use namplivi_core::plan::{measurements_json, with_volume};
 use namplivi_core::project::Project;
+use namplivi_core::sound_settings::SoundSettings;
 use namplivi_core::state_package::{self, InputMode};
 use namplivi_core::tabs::InstanceId;
 use namplivi_core::tuner::{Heard, TunerSettings};
@@ -113,6 +115,12 @@ pub enum RemoteEvent {
     },
 }
 
+/// What an instance is told without a reply: of each, the last alone counts.
+enum Told {
+    Muted(bool),
+    Sound(SoundSettings),
+}
+
 /// One linked instance of the plugin.
 pub struct Remote {
     instance: InstanceId,
@@ -124,14 +132,18 @@ pub struct Remote {
     /// host's renames.
     names: Mutex<InstanceNames>,
     writer: Arc<Mutex<TcpStream>>,
-    /// The emergency mute's state for the instance, written by a thread of its own: the UI
-    /// thread, where the mute runs, never waits for a publication's write.
-    mute: Sender<bool>,
+    /// What the instance is told without a reply, written by a thread of its own: the UI thread,
+    /// where the emergency mute runs, never waits for a publication's write.
+    told: Sender<Told>,
     pending: Mutex<HashMap<u64, Sender<Value>>>,
     next: AtomicU64,
     telemetry: Mutex<Option<Telemetry>>,
     /// The instance's levels, the peaks held for each reader; `None`: it does not tell them.
     levels: Mutex<Option<[Levels; LevelReader::COUNT]>>,
+    /// The level of each lane of the instance's chain, by its identifier, as it last told them.
+    lanes: Mutex<HashMap<String, LaneLevel>>,
+    /// What the instance's blocks cost; empty when it does not tell.
+    block_costs: Mutex<Vec<BlockCost>>,
     rate: Mutex<Option<RateInfo>>,
     playing: Mutex<Playing>,
     /// The name the package gives the project, which the plugin's window shows.
@@ -168,19 +180,28 @@ impl Remote {
         stream.set_read_timeout(None)?;
         let reader = stream.try_clone()?;
         let writer = Arc::new(Mutex::new(stream));
-        let (mute, mutes) = mpsc::channel::<bool>();
-        let muting = writer.clone();
+        let (told, telling) = mpsc::channel::<Told>();
+        let teller = writer.clone();
         std::thread::Builder::new()
-            .name("remote mute".into())
+            .name("remote told".into())
             .spawn(move || {
-                while let Ok(mut muted) = mutes.recv() {
-                    while let Ok(later) = mutes.try_recv() {
-                        muted = later;
+                while let Ok(first) = telling.recv() {
+                    let (mut muted, mut sound) = (None, None);
+                    for one in std::iter::once(first).chain(telling.try_iter()) {
+                        match one {
+                            Told::Muted(now) => muted = Some(now),
+                            Told::Sound(now) => sound = Some(now),
+                        }
                     }
-                    // No request waits for its reply: id 0 is never one of `ask`'s.
-                    let message =
-                        Message::new(json!({ "type": kind::MUTE, "id": 0, "muted": muted }));
-                    if channel::write(&mut *lock(&muting), &message).is_err() {
+                    // No request waits for a reply: id 0 is never one of `ask`'s.
+                    let messages = [
+                        muted.map(|on| json!({ "type": kind::MUTE, "id": 0, "muted": on })),
+                        sound.map(|settings| channel::sound_settings(&settings)),
+                    ];
+                    let sent = messages.into_iter().flatten().try_for_each(|body| {
+                        channel::write(&mut *lock(&teller), &Message::new(body))
+                    });
+                    if sent.is_err() {
                         break;
                     }
                 }
@@ -202,11 +223,13 @@ impl Remote {
                 track: hello.track.clone(),
             }),
             writer,
-            mute,
+            told,
             pending: Mutex::new(HashMap::new()),
             next: AtomicU64::new(0),
             telemetry: Mutex::new(None),
             levels: Mutex::new(None),
+            lanes: Mutex::default(),
+            block_costs: Mutex::new(Vec::new()),
             rate: Mutex::new(None),
             playing: Mutex::new(Playing::default()),
             name: Mutex::new(name.to_string()),
@@ -261,6 +284,17 @@ impl Remote {
         self.host_states.load(Ordering::Acquire)
     }
 
+    /// An edit made now, on the host's chain the tab follows.
+    fn job(&self, chain: Chain, own: &Chain, listened: bool, whole: bool) -> Job {
+        Job {
+            chain,
+            own: own.clone(),
+            listened,
+            whole,
+            host_states: self.host_states(),
+        }
+    }
+
     /// Whether the connection is still open.
     pub fn is_open(&self) -> bool {
         self.open.load(Ordering::Acquire)
@@ -285,7 +319,12 @@ impl Remote {
     /// Sets the emergency mute of the instance, without waiting: its output falls to zero at
     /// once, with no fade, or comes back.
     pub fn set_muted(&self, muted: bool) {
-        let _ = self.mute.send(muted);
+        let _ = self.told.send(Told::Muted(muted));
+    }
+
+    /// Gives the instance the machine's sound settings, without waiting.
+    pub fn set_sound_settings(&self, settings: SoundSettings) {
+        let _ = self.told.send(Told::Sound(settings));
     }
 
     /// Closes the connection: the plugin goes on playing what it has.
@@ -313,6 +352,8 @@ impl Remote {
                     );
                     *lock(&self.telemetry) = counters;
                     self.hold(message.body.get("levels").and_then(levels));
+                    *lock(&self.lanes) = message.body.get("lanes").map(lanes).unwrap_or_default();
+                    *lock(&self.block_costs) = BlockCost::listed(message.body.get("blockCosts"));
                     *lock(&self.rate) = rates;
                     // A telemetry without the field says nothing of the track.
                     if let Some(track) = message.body.get("track") {
@@ -398,40 +439,49 @@ impl Remote {
         Err(Failure::Error(error.to_string()))
     }
 
+    /// The content of fingerprint `sha256`, if the instance has it: a chain made on another machine
+    /// names paths this one may lack.
+    pub fn content(&self, sha256: &str) -> Option<Vec<u8>> {
+        let key = sha256.to_ascii_lowercase();
+        let brought = lock(&self.files).get(&key).cloned();
+        brought.or_else(|| lock(&self.sent).get(&key).cloned())
+    }
+
     /// The state package of `chain` for this instance. A file the instance has is sent again as
     /// it has it; the others are read from their paths. `own` is the tab's own chain, which `chain`
     /// is not while a browser tries a file: the files it names stay at hand for when it comes back.
-    fn package(&self, chain: &Chain, own: &Chain) -> Result<Vec<u8>, String> {
-        let project = Project {
-            chain: chain.clone(),
-        };
+    /// `listened`: `chain` is tried in place of `own`, which stays the document the host saves.
+    fn package(&self, chain: &Chain, own: &Chain, listened: bool) -> Result<Vec<u8>, String> {
         let files = lock(&self.files);
         let mut sent = lock(&self.sent);
         let mut sending = HashMap::new();
-        let package = state_package::build(
-            &project,
-            Path::new(""),
-            &lock(&self.name),
-            &self.instance,
-            self.input_mode(),
-            &mut |path, sha256| {
-                let key = sha256.to_ascii_lowercase();
-                if let Some(bytes) = files.get(&key) {
-                    return Ok(bytes.clone());
-                }
-                if let Some(bytes) = sent.get(&key) {
-                    sending.insert(key, bytes.clone());
-                    return Ok(bytes.clone());
-                }
-                let bytes = std::fs::read(path)?;
-                // Another content is the instance's to refuse; kept, it would be sent again even
-                // once the right file is back.
-                if fingerprint(&bytes) == key {
-                    sending.insert(key, bytes.clone());
-                }
-                Ok(bytes)
-            },
-        )
+        let mut read = |path: &str, sha256: &str| {
+            let key = sha256.to_ascii_lowercase();
+            if let Some(bytes) = files.get(&key) {
+                return Ok(bytes.clone());
+            }
+            if let Some(bytes) = sent.get(&key) {
+                sending.insert(key, bytes.clone());
+                return Ok(bytes.clone());
+            }
+            let bytes = std::fs::read(path)?;
+            // Another content is the instance's to refuse; kept, it would be sent again even
+            // once the right file is back.
+            if fingerprint(&bytes) == key {
+                sending.insert(key, bytes.clone());
+            }
+            Ok(bytes)
+        };
+        let project = Project {
+            chain: if listened { own } else { chain }.clone(),
+        };
+        let (folder, name, mode) = (Path::new(""), lock(&self.name).clone(), self.input_mode());
+        let instance = &self.instance;
+        let package = if listened {
+            state_package::build_listened(&project, chain, folder, &name, instance, mode, &mut read)
+        } else {
+            state_package::build(&project, folder, &name, instance, mode, &mut read)
+        }
         .map_err(|error| format!("{error:?}"))?;
         for node in own.nodes() {
             for (_, sha256) in state_package::assets(node) {
@@ -446,10 +496,11 @@ impl Remote {
     }
 
     /// [`Contract::publish`] of a chain made under the host's chain of count `host_states`: cancelled
-    /// when the host gave another since. `own`: as [`Remote::package`].
-    fn publish_under(&self, chain: &Chain, own: &Chain, host_states: u64) -> Result<(), Failure> {
-        let package = self.package(chain, own)?;
-        let mut request = json!({ "type": kind::PUBLISH, "hostStates": host_states });
+    /// when the host gave another since.
+    fn publish_under(&self, job: &Job) -> Result<(), Failure> {
+        let chain = &job.chain;
+        let package = self.package(chain, &job.own, job.listened)?;
+        let mut request = json!({ "type": kind::PUBLISH, "hostStates": job.host_states });
         if let Some(loudness) = &self.loudness {
             request["measured"] = measurements_json(chain, &|model| loudness.known(model));
         }
@@ -459,17 +510,13 @@ impl Remote {
     }
 
     /// [`Contract::update_parameters`], as [`Remote::publish_under`].
-    fn update_parameters_under(
-        &self,
-        chain: &Chain,
-        own: &Chain,
-        host_states: u64,
-    ) -> Result<bool, String> {
-        let package = self.package(chain, own)?;
-        let parameters: Value =
-            serde_json::from_str(&parameters_json(chain)).expect("parameters are JSON");
+    fn update_parameters_under(&self, job: &Job) -> Result<bool, String> {
+        let chain = &job.chain;
+        let package = self.package(chain, &job.own, job.listened)?;
+        let parameters: Value = serde_json::from_str(&with_volume(chain, &parameters_json(chain)))
+            .expect("parameters are JSON");
         match self.ask(
-            json!({ "type": kind::PARAMETERS, "hostStates": host_states, "parameters": parameters }),
+            json!({ "type": kind::PARAMETERS, "hostStates": job.host_states, "parameters": parameters }),
             package,
             REQUEST_LIMIT,
         ) {
@@ -525,6 +572,18 @@ fn telemetry(value: &Value) -> Option<Telemetry> {
     })
 }
 
+fn lanes(value: &Value) -> HashMap<String, LaneLevel> {
+    let lane = |lane: &Value| {
+        let level = LaneLevel {
+            energy: lane.get("energy")?.as_f64()?,
+            frames: lane.get("frames")?.as_u64()?,
+        };
+        Some((lane.get("id")?.as_str()?.to_string(), level))
+    };
+    let lanes = value.as_array().into_iter().flatten();
+    lanes.filter_map(lane).collect()
+}
+
 fn levels(value: &Value) -> Option<Levels> {
     let count = |key: &str| value.get(key).and_then(Value::as_u64);
     let real = |key: &str| value.get(key).and_then(Value::as_f64);
@@ -570,7 +629,7 @@ impl Contract for Remote {
     /// Sends the package of `chain`; returns once the plugin has its plan compiled and given to
     /// its audio thread, which goes from the former one to it block by block, the sound never cut.
     fn publish(&self, chain: &Chain) -> Result<(), Failure> {
-        self.publish_under(chain, chain, self.host_states())
+        self.publish_under(&self.job(chain.clone(), chain, false, true))
     }
 
     fn uncorrected(&self) -> Vec<Uncorrected> {
@@ -579,7 +638,7 @@ impl Contract for Remote {
 
     /// Sends the values, and the package that holds them for the host's session.
     fn update_parameters(&self, chain: &Chain) -> Result<bool, String> {
-        self.update_parameters_under(chain, chain, self.host_states())
+        self.update_parameters_under(&self.job(chain.clone(), chain, false, false))
     }
 
     fn poll(&self) -> Option<Telemetry> {
@@ -590,6 +649,14 @@ impl Contract for Remote {
         lock(&self.levels)
             .as_mut()
             .map(|held| held[reader.0].take())
+    }
+
+    fn lane_level(&self, lane: NodeId) -> Option<LaneLevel> {
+        lock(&self.lanes).get(&lane.to_string()).copied()
+    }
+
+    fn block_costs(&self) -> Vec<BlockCost> {
+        lock(&self.block_costs).clone()
     }
 
     fn rate(&self) -> Option<RateInfo> {
@@ -686,12 +753,12 @@ fn failure_text(failure: Failure) -> String {
 /// What reaches the application through its listener.
 pub enum Incoming {
     /// An instance admitted, and its first message's package, empty when it has no state yet.
-    /// `muted`: its welcome said the emergency mute holds.
+    /// `held`: what its welcome said.
     Instance {
         stream: TcpStream,
         hello: Hello,
         package: Vec<u8>,
-        muted: bool,
+        held: Held,
     },
     /// An instance of another protocol version, refused: the version it speaks.
     Refused { theirs: u32 },
@@ -713,9 +780,13 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// Listens, and writes the discovery file at `path`. `muted` is read for each welcome: the
-    /// emergency mute holds.
-    pub fn start(path: &Path, muted: Arc<AtomicBool>) -> std::io::Result<Listener> {
+    /// Listens, and writes the discovery file at `path`. `held` is called for each welcome, on a
+    /// thread of the channel.
+    pub fn start(
+        path: &Path,
+        held: impl Fn() -> Held + Send + Sync + 'static,
+    ) -> std::io::Result<Listener> {
+        let held = Arc::new(held);
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))?;
         let discovery = Discovery {
             port: listener.local_addr()?.port(),
@@ -738,11 +809,11 @@ impl Listener {
                     let sender = sender.clone();
                     let token = token.clone();
                     let gone = gone.clone();
-                    let muted = muted.clone();
+                    let held = held.clone();
                     // Its own thread: a connection slow to speak holds no other.
                     let _ = std::thread::Builder::new()
                         .name("channel connection".into())
-                        .spawn(move || admit(stream, &token, &sender, &gone, &muted));
+                        .spawn(move || admit(stream, &token, &sender, &gone, &*held));
                 }
             })?;
         Ok(Listener {
@@ -781,7 +852,7 @@ fn admit(
     token: &str,
     sender: &Sender<Incoming>,
     closed: &AtomicBool,
-    muted: &AtomicBool,
+    held: &dyn Fn() -> Held,
 ) {
     let _ = stream.set_nodelay(true);
     if stream.set_read_timeout(Some(HELLO_LIMIT)).is_err() {
@@ -796,7 +867,7 @@ fn admit(
     let incoming = match channel::admit(&first, token) {
         Admission::Intruder => return,
         Admission::Show => {
-            let _ = channel::write(&mut stream, &channel::welcome(false));
+            let _ = channel::write(&mut stream, &channel::welcome(&Held::default()));
             Incoming::Show
         }
         Admission::Quit => Incoming::Quit(stream),
@@ -806,15 +877,15 @@ fn admit(
             Incoming::Refused { theirs }
         }
         Admission::Welcome(hello) => {
-            let muted = muted.load(Ordering::Acquire);
-            if channel::write(&mut stream, &channel::welcome(muted)).is_err() {
+            let held = held();
+            if channel::write(&mut stream, &channel::welcome(&held)).is_err() {
                 return;
             }
             Incoming::Instance {
                 stream,
                 hello,
                 package: first.attachment,
-                muted,
+                held,
             }
         }
     };
@@ -918,11 +989,23 @@ pub struct RemoteWorker {
     remote: Arc<Remote>,
     latest: Arc<Mutex<Option<Job>>>,
     wake: Sender<()>,
-    errors: Receiver<String>,
+    refusals: Receiver<Refusal>,
     /// The instance linked or took a chain since [`RemoteWorker::take_published`] was last asked.
     published: Arc<AtomicBool>,
     /// The change still waiting is the last: the link closes once it is sent.
     finishing: Arc<AtomicBool>,
+    /// The last change given is a chain listened to: the host keeps that one until it gets the tab's.
+    listened: Cell<bool>,
+}
+
+/// A chain the plugin did not take.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refusal {
+    /// In the plugin's words, or those of what kept the chain from reaching it.
+    pub error: String,
+    pub chain: Chain,
+    /// A browser tried it: the tab's own chain was another.
+    pub tried: bool,
 }
 
 #[derive(Debug)]
@@ -930,6 +1013,8 @@ struct Job {
     chain: Chain,
     /// The tab's own chain: another than `chain` while a browser tries a file.
     own: Chain,
+    /// `chain` is tried whole, in place of `own`, which the package keeps as its document.
+    listened: bool,
     /// The whole chain goes; otherwise its parameter values alone.
     whole: bool,
     /// The count of the host's chain the edit was made under, read as it is made: the host may give
@@ -941,7 +1026,7 @@ impl RemoteWorker {
     pub fn start(remote: Arc<Remote>) -> RemoteWorker {
         let latest: Arc<Mutex<Option<Job>>> = Arc::new(Mutex::new(None));
         let (wake, woken) = mpsc::channel::<()>();
-        let (report, errors) = mpsc::channel();
+        let (report, refusals) = mpsc::channel();
         let jobs = latest.clone();
         let working = remote.clone();
         let published = Arc::new(AtomicBool::new(true));
@@ -955,17 +1040,18 @@ impl RemoteWorker {
                     let Some(job) = lock(&jobs).take() else {
                         continue;
                     };
+                    let refusal = |error| Refusal {
+                        error,
+                        chain: job.chain.clone(),
+                        tried: job.chain != job.own,
+                    };
                     let whole = job.whole
-                        || match working.update_parameters_under(
-                            &job.chain,
-                            &job.own,
-                            job.host_states,
-                        ) {
+                        || match working.update_parameters_under(&job) {
                             Ok(true) => false,
                             // No plan takes them: the whole chain goes.
                             Ok(false) => true,
                             Err(error) => {
-                                if report.send(error).is_err() {
+                                if report.send(refusal(error)).is_err() {
                                     break;
                                 }
                                 false
@@ -975,7 +1061,7 @@ impl RemoteWorker {
                         Ok(())
                     } else if measured(&working, &job.chain, &jobs, &last) {
                         working
-                            .publish_under(&job.chain, &job.own, job.host_states)
+                            .publish_under(&job)
                             .inspect(|()| taken.store(true, Ordering::Release))
                     } else {
                         // The instance never got this chain: values meant for it go with the
@@ -986,7 +1072,7 @@ impl RemoteWorker {
                         Ok(())
                     };
                     if let Err(Failure::Error(error)) = result
-                        && report.send(error).is_err()
+                        && report.send(refusal(error)).is_err()
                     {
                         break;
                     }
@@ -1002,9 +1088,10 @@ impl RemoteWorker {
             remote,
             latest,
             wake,
-            errors,
+            refusals,
             published,
             finishing,
+            listened: Cell::new(false),
         }
     }
 
@@ -1025,38 +1112,46 @@ impl RemoteWorker {
     /// The chain changed in what the plugin must load again. `own`: the tab's own chain, another
     /// than `chain` while a browser tries a file.
     pub fn publish(&self, chain: Chain, own: &Chain) {
-        *lock(&self.latest) = Some(Job {
-            chain,
-            own: own.clone(),
-            whole: true,
-            host_states: self.remote.host_states(),
-        });
+        self.send(self.remote.job(chain, own, false, true));
+    }
+
+    /// `chain` is listened to in place of `own`, until the next change given: what the host saves
+    /// meanwhile keeps `own`. `whole`: as [`RemoteWorker::publish`], otherwise as
+    /// [`RemoteWorker::update_parameters`].
+    pub fn listen(&self, chain: Chain, own: &Chain, whole: bool) {
+        self.send(self.remote.job(chain, own, true, whole));
+    }
+
+    /// Whether the last change given is a chain listened to.
+    pub fn listened(&self) -> bool {
+        self.listened.get()
+    }
+
+    fn send(&self, mut job: Job) {
+        self.listened.set(job.listened);
+        let mut latest = lock(&self.latest);
+        job.whole |= latest.as_ref().is_some_and(|waiting| waiting.whole);
+        *latest = Some(job);
+        drop(latest);
         let _ = self.wake.send(());
     }
 
     /// Only parameter values changed. A publication still waiting carries them instead.
     pub fn update_parameters(&self, chain: Chain, own: &Chain) {
-        let mut latest = lock(&self.latest);
-        *latest = Some(Job {
-            chain,
-            own: own.clone(),
-            whole: latest.as_ref().is_some_and(|waiting| waiting.whole),
-            host_states: self.remote.host_states(),
-        });
-        drop(latest);
-        let _ = self.wake.send(());
+        self.send(self.remote.job(chain, own, false, false));
     }
 
     /// Drops the change still waiting, made on a chain the host replaced, and the failures not yet
     /// read of those before it, which it gives.
-    pub fn forget_waiting(&self) -> Vec<String> {
+    pub fn forget_waiting(&self) -> Vec<Refusal> {
         *lock(&self.latest) = None;
-        self.errors.try_iter().collect()
+        self.listened.set(false);
+        self.refusals.try_iter().collect()
     }
 
-    /// The next failure the plugin reported, in its engine's words.
-    pub fn try_error(&self) -> Option<String> {
-        self.errors.try_recv().ok()
+    /// The next chain the plugin refused.
+    pub fn try_refusal(&self) -> Option<Refusal> {
+        self.refusals.try_recv().ok()
     }
 }
 
@@ -1242,19 +1337,23 @@ mod tests {
             BENCHES.fetch_add(1, Ordering::Relaxed)
         ));
         let discovery = folder.join("channel.json");
-        let listener = Listener::start(&discovery, Arc::new(AtomicBool::new(muted))).unwrap();
+        let listener = Listener::start(&discovery, move || Held {
+            muted,
+            ..Held::default()
+        })
+        .unwrap();
         let mut host = Host::start(&discovery)?;
         let Incoming::Instance {
             stream,
             hello,
             package,
-            muted: welcomed,
+            held: welcomed,
         } = link(&mut host, &listener)
         else {
             panic!("the plugin was not admitted")
         };
         assert!(package.is_empty(), "a new instance has no state");
-        assert_eq!(welcomed, muted, "what the welcome said of the mute");
+        assert_eq!(welcomed.muted, muted, "what the welcome said of the mute");
         let (events, received) = mpsc::channel();
         let remote = Remote::start(
             stream,
@@ -1291,6 +1390,10 @@ mod tests {
 
         fn render(&self, input: &[f32]) -> Vec<f32> {
             lock(&self.host).render(input)
+        }
+
+        fn set_sound_settings(&self, settings: SoundSettings) {
+            self.remote.set_sound_settings(settings);
         }
 
         fn meter_source(&self) -> SourceKind {
@@ -1484,7 +1587,7 @@ mod tests {
                 remote.publish(&chain).unwrap();
                 bench.render(&input);
                 let level = rms(&bench.render(&input)[4096..]);
-                let package = remote.package(&chain, &chain).unwrap();
+                let package = remote.package(&chain, &chain, false).unwrap();
                 let plan = state_package::read(&package).unwrap().plan.to_string();
                 assert!(!plan.contains("measured"), "{plan}");
                 Some((level, remote.uncorrected()))
@@ -1510,6 +1613,40 @@ mod tests {
                 "in the instance's language"
             );
         });
+    }
+
+    /// The instance aligns a section by the inversion the application stored for the model, which no
+    /// measurement gives here.
+    #[test]
+    fn an_instance_aligns_a_section_by_the_stored_alignment() {
+        let amp = block(&fixture("half-scale.nam"), None);
+        let model = amp.model.clone().unwrap();
+        let Some(fresh) = loudness("alignment-method", "") else {
+            return;
+        };
+        assert!(fresh.wait(&[&model], || false));
+        let known = fresh.known(&model).unwrap();
+        let method = known.alignment.unwrap().method;
+        let lanes = vec![Node::lane("amp", vec![amp]), Node::lane("direct", vec![])];
+        let chain = Chain::new(vec![Node::section("section", lanes)]).unwrap();
+        let input = sine(8192);
+        let level = |response: &str| {
+            let lines = format!(
+                "{0} - {1} -18\n{0} - alignment {method} {response}\n",
+                model.sha256, known.reference
+            );
+            let bench = remote_bench_with(false, Some(loudness("aligned", &lines)?))?;
+            bench.remote.publish(&chain).unwrap();
+            bench.render(&input);
+            Some(rms(&bench.render(&input)[4096..]))
+        };
+        let (Some(upright), Some(inverted)) = (level("0 upright"), level("0 inverted")) else {
+            return;
+        };
+        assert!(
+            (upright / inverted - 3.0).abs() < 1e-3,
+            "{upright} {inverted}"
+        );
     }
 
     fn native_silent() -> String {
@@ -1553,7 +1690,7 @@ mod tests {
         wait("the chain measured", || {
             worker.take_published().then_some(())
         });
-        assert_eq!(worker.try_error(), None);
+        assert_eq!(worker.try_refusal(), None);
     }
 
     /// Values that arrive while a chain waits for its measurement are not sent to the chain
@@ -1589,7 +1726,7 @@ mod tests {
         bench.render(&input);
         let level = rms(&bench.render(&input)[4096..]);
         assert!(level < 0.01, "the gain block's -60 dB: {level}");
-        assert_eq!(worker.try_error(), None);
+        assert_eq!(worker.try_refusal(), None);
     }
 
     /// An instance plays a chosen model, whose file then `changes` on the disk: setting another
@@ -1672,7 +1809,7 @@ mod tests {
         let publish = |session: &Session, what: &str| {
             worker.publish(session.heard().into_owned(), session.chain());
             wait(what, || {
-                assert_eq!(worker.try_error(), None, "{what}");
+                assert_eq!(worker.try_refusal(), None, "{what}");
                 worker.take_published().then_some(())
             });
         };
@@ -1693,6 +1830,91 @@ mod tests {
             assert!((ratio - 1.0).abs() < 0.01, "as before the trial: {ratio}");
         }
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A whole chain listened to is the one the real engine plays, at its own volume; of several given
+    /// one right after the other, the last; and once the listening ends the sound is the tab's chain's,
+    /// to the sample.
+    #[test]
+    fn a_chain_listened_to_plays_in_place_of_the_tabs_which_then_sounds_as_before() {
+        let Some(bench) = remote_bench() else {
+            return;
+        };
+        let (amp, mut other) = (
+            block(&fixture("fir.nam"), None),
+            block(&fixture("half-scale.nam"), None),
+        );
+        other.name = "other".into();
+        let mut session = Session::new(Chain::new(vec![amp, other]).unwrap());
+        let worker = RemoteWorker::start(bench.remote.clone());
+        assert!(worker.take_published(), "linked");
+        let give = |session: &Session| {
+            let heard = session.heard().into_owned();
+            match session.preview() {
+                Some(_) => worker.listen(heard, session.chain(), true),
+                None => worker.publish(heard, session.chain()),
+            }
+        };
+        let wait_taken = |what: &str| {
+            wait(what, || {
+                assert_eq!(worker.try_refusal(), None, "{what}");
+                worker.take_published().then_some(())
+            });
+        };
+        let input = sine(8192);
+        // The sound once the engine's ramps have settled: the same from one render to the next.
+        let sound = || {
+            let mut last = bench.render(&input);
+            wait("a settled sound", || {
+                let now = bench.render(&input);
+                let settled = now == last;
+                last = now;
+                settled.then(|| last.clone())
+            })
+        };
+        give(&session);
+        wait_taken("the tab's chain");
+        let before = sound();
+        // An empty chain lets the guitar through at its volume.
+        let empty = |volume: f64| Trial::Chain {
+            path: String::new(),
+            chain: Chain::empty().with_volume(volume),
+        };
+        for volume in [-20.0, -15.0, -10.0, -6.0] {
+            session.set_preview(Some(Preview::whole(empty(volume))));
+            give(&session);
+        }
+        wait_taken("a chain listened to");
+        let expected = rms(&input[4096..]) * 10f64.powf(-6.0 / 20.0);
+        wait("the last chain heard", || {
+            let heard = rms(&sound()[4096..]);
+            ((heard / expected - 1.0).abs() < 0.01).then_some(())
+        });
+        // The host's session saved now, opened without the application: the instance plays the chain
+        // listened to, and gives the application the tab's own with its files.
+        let saved = lock(&bench.host).save();
+        let folder = std::env::temp_dir().join(format!("namplivi-listened-{}", std::process::id()));
+        let discovery = folder.join("channel.json");
+        let listener = Listener::start(&discovery, Held::default).unwrap();
+        let mut alone = Host::start(&discovery).unwrap();
+        assert!(alone.restore(&saved), "taken back");
+        wait("the chain listened to, unlinked", || {
+            let heard = rms(&alone.render(&input)[4096..]);
+            ((heard / expected - 1.0).abs() < 0.01).then_some(())
+        });
+        let opening = opened(&mut alone, &listener).2.unwrap();
+        assert!(opening.listened);
+        let names = |chain: &Chain| -> Vec<String> {
+            chain.roots().iter().map(|n| n.name.clone()).collect()
+        };
+        assert_eq!(names(&opening.project.chain), names(session.chain()));
+        assert_eq!(opening.files.len(), 2, "the two models of the tab's chain");
+        drop(alone);
+        session.set_preview(None);
+        give(&session);
+        wait_taken("the tab's chain again");
+        assert!(sound() == before, "the tab's chain sounds as before");
+        assert_eq!(session.heard().as_ref(), session.chain());
     }
 
     /// The plugin refuses a model at another rate than the chain's, the application reads the chain
@@ -1831,7 +2053,7 @@ mod tests {
         roots.push(edited);
         publish(Chain::new(roots).unwrap());
         assert_eq!(names(), [first.name.as_str(), "second", "edited"]);
-        assert_eq!(worker.try_error(), None, "cancelled, which is no failure");
+        assert_eq!(worker.try_refusal(), None, "cancelled, which is no failure");
         assert_eq!(held().input_mode, InputMode::Left);
 
         // A state the plugin refuses changes nothing.
@@ -1867,7 +2089,7 @@ mod tests {
         let folder =
             std::env::temp_dir().join(format!("namplivi-remote-{name}-{}", std::process::id()));
         let discovery = folder.join("channel.json");
-        let listener = Listener::start(&discovery, Arc::new(AtomicBool::new(false))).unwrap();
+        let listener = Listener::start(&discovery, Held::default).unwrap();
         let mut host = Host::start(&discovery)?;
         assert!(!host.restore(state), "refused");
         Some((host, listener))

@@ -3,10 +3,25 @@
 
 use std::path::{Path, PathBuf};
 
-use namplivi_core::project::{self, Document, Project};
+use namplivi_core::chain::NodeId;
+use namplivi_core::chain_details::brought_back_missing;
+use namplivi_core::kept_files::KeptFiles;
+use namplivi_core::model::chain_consent_question;
+use namplivi_core::project::{self, Document, Missing, Opened, Project};
 
+use super::tone3000::erase;
 use super::*;
 use crate::platform::AlertButton;
+use crate::search_dialog;
+
+/// How a project came to be opened, which decides what is said of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Opening {
+    /// The user chose the file: that it is open.
+    Chosen,
+    /// The next or previous one of the folder, by this command: its name, at every level, once it is heard.
+    Neighbour(CommandId),
+}
 
 impl MainWindow {
     /// The local tab's chain as it is now: what a save writes, and what closing protects. The
@@ -43,70 +58,176 @@ impl MainWindow {
             .to_string()
     }
 
-    /// Ctrl+O. The chosen file is read and validated in full first: a refused one leaves the
-    /// open chain as it was. Then the changes are protected, and the project, as the file holds it
-    /// after that, replaces the chain, its history and the internal clipboard. Sound that plays
-    /// goes on with the new chain; stopped, it stays stopped. The audio configuration stays as it
-    /// was.
+    /// Ctrl+O in the local tab: [`MainWindow::open_project_at`] on the file chosen.
     pub(super) fn open_project(&self) {
         // Before the dialog takes the focus: a refused text keeps it.
         if !self.accept_typed() {
             return;
         }
-        let origin = self.origin();
         let folder = self.project_folder();
-        let path = self.modal(|| {
-            let picker = FileDialog::builder(&self.frame)
-                .with_message(&plain(&command_label(CommandId::OpenProject)))
-                .with_default_dir(&folder)
-                .with_wildcard(&project::filter())
-                .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist)
-                .build();
-            (picker.show_modal() == ID_OK)
-                .then(|| picker.get_path())
-                .flatten()
+        let own = self.document.borrow().path().map(Path::to_path_buf);
+        self.choose_chain(&folder, own.as_deref());
+    }
+
+    /// The picker of chains on `folder`, its list on `own`, the file of the chain in the tab in
+    /// front, if it is there, then [`MainWindow::open_project_at`] on the file chosen. A chain listened
+    /// to plays until then, and the one open is heard again if none replaces it.
+    pub(super) fn choose_chain(&self, folder: &str, own: Option<&Path>) {
+        let origin = self.origin();
+        let tab = self.current_instance();
+        let listened = self.listened_tones.join(NodeId::new().to_string());
+        self.browsing(|| match self.pick_chain(folder, own, listened.clone()) {
+            Some(path) => {
+                self.open_project_at(&path, origin, Opening::Chosen);
+            }
+            None => self.restore(origin),
         });
-        let Some(path) = path.map(PathBuf::from) else {
-            self.restore(origin);
-            return;
-        };
-        if self.read_project(&path).is_none() || !self.protect_changes() {
-            self.restore(origin);
-            return;
+        self.end_preview(&tab);
+        erase(listened);
+    }
+
+    /// The file chosen in the picker, the files of the chains listened to copied in `listened`.
+    fn pick_chain(&self, folder: &str, own: Option<&Path>, listened: PathBuf) -> Option<PathBuf> {
+        let previewer = Rc::new(preview::ChainPreview::new(
+            self.current_instance(),
+            KeptFiles::beside(listened, &self.kept_files),
+            self.user_folders(),
+        ));
+        let choices = Choices::for_chains(&self.settings.borrow());
+        let chosen = self.modal(|| {
+            file_browser::show(
+                &self.frame,
+                FileKind::Chain,
+                folder,
+                own,
+                choices,
+                previewer.clone(),
+                self.loudness.clone(),
+            )
+        });
+        previewer.close();
+        if chosen.choices.preview != choices.preview {
+            (chosen.choices).write_for_chains(&mut self.settings.borrow_mut());
+            if let Err(error) = self.save_settings() {
+                self.settings_not_saved(&error);
+            }
         }
-        // Read again: the question may have saved the changes onto this very file.
-        let Some(project) = self.read_project(&path) else {
+        chosen.file.map(|file| PathBuf::from(file.path()))
+    }
+
+    /// Opens the project at `path` in the tab in front: into the instance in a remote tab,
+    /// otherwise in place of the local chain. There, the file is read and validated in full first: a
+    /// refused one leaves the open chain as it was. Then the changes are protected, and the project,
+    /// as the file holds it after that, replaces the chain, its history and the internal clipboard.
+    /// Sound that plays goes on with the new chain; stopped, it stays stopped. The audio
+    /// configuration stays as it was. Refused or given up, the focus goes back to `origin`.
+    /// Whether it was opened.
+    pub(super) fn open_project_at(&self, path: &Path, origin: Origin, opening: Opening) -> bool {
+        if self.current_instance().is_some() {
+            return self.open_into_instance_at(path, origin, opening);
+        }
+        let before = project::load(path);
+        let Some(opened) = self.read_project(path) else {
+            self.pass_over(path, opening);
             self.restore(origin);
-            return;
+            return false;
         };
+        if !self.protect_changes() {
+            self.restore(origin);
+            return false;
+        }
+        // Read again only if the question saved the changes onto this very file.
+        let opened = if project::load(path) == before {
+            Some(opened)
+        } else {
+            self.read_project(path)
+        };
+        let Some(opened) = opened else {
+            self.restore(origin);
+            return false;
+        };
+        let Opened { project, missing } = opened;
         self.close_meter(false);
-        *self.session.borrow_mut() = Session::new(project.chain.clone());
-        *self.document.borrow_mut() = Document::opened(path.clone(), project);
-        if let Some(dir) = path.parent() {
-            self.remember_folder(folders::Kind::Project, dir);
-        }
-        self.name_local_tab();
-        app_log::write(
-            LogKind::Event,
-            &format!("project {} opened", path.display()),
-        );
+        self.take_project(path, project);
+        self.remember_project(path);
         self.show_chain();
         self.page().chain.tree.set_focus();
         // After the session: the work takes the chain it holds now.
         let outcome = self.transport.borrow_mut().project_opened();
-        let reloading = outcome.work.is_some();
-        self.announce(
-            Announcement::ProjectOpened,
-            &project::opened_text(reloading),
-            Priority::Ordinary,
-        );
+        self.to_name.take();
+        match opening {
+            Opening::Chosen => self.announce(
+                Announcement::ProjectOpened,
+                &project::opened_text(outcome.work.is_some()),
+                Priority::Ordinary,
+            ),
+            Opening::Neighbour(_) => self.to_name.set(Some(path.to_path_buf())),
+        }
         self.follow(outcome);
+        self.name_opened_project();
+        self.say_missing(&missing);
+        true
     }
 
-    /// The project at `path`, validated in full; a refused one is said, and none is given.
-    fn read_project(&self, path: &Path) -> Option<Project> {
-        match project::load(path) {
-            Ok(project) => Some(project),
+    /// `chain`, held by `document`, in place of the local chain, its history and the internal
+    /// clipboard. Nothing is shown nor said.
+    pub(super) fn replace_local_chain(&self, chain: Chain, document: Document) {
+        *self.session.borrow_mut() = Session::new(chain);
+        *self.document.borrow_mut() = document;
+        self.name_local_tab();
+    }
+
+    /// `project`, read from `path`, in place of the local chain.
+    pub(super) fn take_project(&self, path: &Path, project: Project) {
+        let chain = project.chain.clone();
+        self.replace_local_chain(chain, Document::opened(path.to_path_buf(), project));
+        app_log::write(
+            LogKind::Event,
+            &format!("project {} opened", path.display()),
+        );
+    }
+
+    /// Names the files that an undo or a redo brought back into the chain, `before` without them, and
+    /// that are no longer in their place: a download may have gone to the bin since.
+    pub(super) fn say_brought_back_missing(&self, before: &Chain) {
+        let text = brought_back_missing(before, self.session.borrow().chain());
+        if let Some(text) = text {
+            app_log::write(LogKind::Error, &text);
+            self.announce(Announcement::ProjectFilesMissing, &text, Priority::Ordinary);
+        }
+    }
+
+    /// Names the files of the chain just opened that are nowhere, if any: a failure, said at every
+    /// level.
+    pub(super) fn say_missing(&self, missing: &[Missing]) {
+        if missing.is_empty() {
+            return;
+        }
+        for file in missing {
+            app_log::write(
+                LogKind::Error,
+                &format!(
+                    "file of the project not found: {} ({})",
+                    file.path, file.sha256
+                ),
+            );
+        }
+        self.announce(
+            Announcement::ProjectFilesMissing,
+            &Missing::text(missing),
+            Priority::Ordinary,
+        );
+    }
+
+    /// The project at `path`, validated in full, its files given a place on this computer; a refused
+    /// one is said, and none is given. None is given either without this user's agreement to each
+    /// model of unknown rate. The files that are no longer in their place are looked for in the
+    /// user's folders.
+    pub(super) fn read_project(&self, path: &Path) -> Option<Opened> {
+        match project::open(path, &self.kept_files) {
+            Ok(opened) => self
+                .agree_to_project(&opened.project)
+                .then(|| self.look_for_files(path.parent(), opened)),
             Err(error) => {
                 app_log::write(
                     LogKind::Error,
@@ -116,6 +237,117 @@ impl MainWindow {
                 None
             }
         }
+    }
+
+    /// The local chain a start gave back from a file of the data folder, which holds none of its
+    /// files: those no longer in their place are looked for, as at the opening of a project, and
+    /// those still missing are named. What is found is no change to save.
+    pub(super) fn look_for_files_given_back(&self) {
+        let project = self.current_project();
+        let origin = self.document.borrow().path().map(Path::to_path_buf);
+        let opened = match project::settle(project.clone(), origin.as_deref(), &self.kept_files) {
+            Ok(opened) => opened,
+            Err(error) => {
+                app_log::write(LogKind::Error, &format!("files not given back: {error:?}"));
+                return;
+            }
+        };
+        let beside = origin.as_deref().and_then(Path::parent);
+        let Opened {
+            project: found,
+            missing,
+        } = self.look_for_files(beside, opened);
+        if found != project {
+            let modified = self.document.borrow().is_modified(&project);
+            let chain = found.chain.clone();
+            let document = match origin {
+                _ if modified => self.document.take(),
+                Some(path) => Document::opened(path, found),
+                None => Document::supplied(found),
+            };
+            self.replace_local_chain(chain, document);
+            self.show_chain();
+        }
+        self.say_missing(&missing);
+    }
+
+    /// `beside`: the folder of the project's file, if it has one.
+    fn look_for_files(&self, beside: Option<&Path>, opened: Opened) -> Opened {
+        if opened.missing.is_empty() {
+            return opened;
+        }
+        let found = search_dialog::find(
+            &self.frame,
+            opened.missing.clone(),
+            beside.map(Path::to_path_buf).unwrap_or_default(),
+            self.user_folders(),
+            |show| self.modal(show),
+        );
+        for (sha256, place) in &found {
+            app_log::write(
+                LogKind::Event,
+                &format!("file of the project found: {} ({sha256})", place.display()),
+            );
+        }
+        opened.with_found(&found)
+    }
+
+    /// Whether the user agrees to the rate of every model of unknown rate `project` plays, each
+    /// asked once for its content.
+    fn agree_to_project(&self, project: &Project) -> bool {
+        let rates = project.rates_to_agree(&self.consents.borrow());
+        rates.iter().all(|(path, sha256, rate)| {
+            let question = chain_consent_question(project::file_name(path), *rate);
+            let agreed = self.agree_to_rate(&question, path, sha256, *rate);
+            if !agreed {
+                app_log::write(
+                    LogKind::Event,
+                    &format!("project not opened: {path} not agreed at {rate} Hz"),
+                );
+            }
+            agreed
+        })
+    }
+
+    /// The content of fingerprint `sha256` where a save may still find it once it is gone from its
+    /// place: among the files projects brought, in the project open, or in what an instance sent.
+    pub(super) fn content_elsewhere(&self, sha256: &str) -> Option<Vec<u8>> {
+        let of_instance = || {
+            let remotes = self.remotes.borrow();
+            remotes
+                .values()
+                .find_map(|worker| worker.remote().content(sha256))
+        };
+        let of_project = || {
+            let document = self.document.borrow();
+            project::held_content(document.path()?, sha256)
+        };
+        self.kept_files
+            .content(sha256)
+            .or_else(of_instance)
+            .or_else(of_project)
+    }
+
+    /// Says that the chain is saved at `path`, and names the files at `missing` the project does not
+    /// hold: a failure, said at every level, and shown when the window is about to close, which would
+    /// take the announcement with it.
+    pub(super) fn say_saved(&self, path: &Path, missing: &[String]) {
+        if missing.is_empty() {
+            let text = project::saved_text(path);
+            return self.announce(Announcement::ProjectSaved, &text, Priority::Ordinary);
+        }
+        for file in missing {
+            app_log::write(LogKind::Error, &format!("not saved in the project: {file}"));
+        }
+        let text = project::saved_without_text(path, missing);
+        if self.closing.get() {
+            return self.warn(&text);
+        }
+        self.announce(
+            Announcement::ProjectSavedIncomplete,
+            &text,
+            Priority::Ordinary,
+        );
     }
 
     /// Ctrl+N. Once the changes are protected, an empty chain replaces the chain, its history and
@@ -128,9 +360,8 @@ impl MainWindow {
             return;
         }
         let plan = engine::snapshot(&self.session.borrow().heard());
-        *self.session.borrow_mut() = Session::new(Chain::empty());
-        *self.document.borrow_mut() = Document::default();
-        self.name_local_tab();
+        self.replace_local_chain(Chain::empty(), Document::default());
+        self.to_name.take();
         app_log::write(LogKind::Event, "new chain");
         self.show_chain();
         self.reload_if_changed(&plan);
@@ -194,17 +425,11 @@ impl MainWindow {
             }
         };
         let project = self.current_project();
-        match project::save(&path, &project) {
-            Ok(()) => {
+        match project::save(&path, &project, &|sha256| self.content_elsewhere(sha256)) {
+            Ok(missing) => {
                 app_log::write(LogKind::Event, &format!("project {} saved", path.display()));
-                self.announce(
-                    Announcement::ProjectSaved,
-                    &project::saved_text(&path),
-                    Priority::Ordinary,
-                );
-                if let Some(dir) = path.parent() {
-                    self.remember_folder(folders::Kind::Project, dir);
-                }
+                self.say_saved(&path, &missing);
+                self.remember_project(&path);
                 self.document.borrow_mut().saved(path, project);
                 self.name_local_tab();
                 true

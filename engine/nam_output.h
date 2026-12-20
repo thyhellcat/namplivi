@@ -2,8 +2,10 @@
 #include "processing_node.h"
 #include "text.h"
 #include "gain.h"
+#include "balanced_mix.h"
 #include "loudness.h"
 #include "nam_meter.h"
+#include "sound_settings.h"
 #include <optional>
 #include <stdexcept>
 
@@ -33,6 +35,24 @@ inline NormalizationInfo normalizationInfo(const std::optional<ModelLevels>& mod
         return {NormalizationAvailability::CorrectionOutOfRange,value,{}};
     return {NormalizationAvailability::Available,value,correction};
 }
+// The gain, in dB, before a model that the interface's signal enters: the interface's maximum less the
+// level the model declares for the same maximum. None without either, nor past 60 dB, where one of the
+// two is no level of an instrument's input.
+inline std::optional<double> inputCalibration(const SoundSettings& sound,const std::optional<ModelLevels>& model) {
+    if(!sound.inputMaximumDbu || !model || !model->inputLevel)return {};
+    const double gain=*sound.inputMaximumDbu-*model->inputLevel;
+    if(!std::isfinite(gain) || std::abs(gain)>60)return {};
+    return gain;
+}
+// The gain, in dB, after a model that plays into another one: the level it declares for its own maximum
+// less the interface's, so that what leaves it is to the interface's maximum what the guitar is, and
+// the next model's input calibration brings it to that model. The same bound as before a model.
+inline std::optional<double> transmittedLevel(const SoundSettings& sound,const std::optional<ModelLevels>& model) {
+    if(!sound.inputMaximumDbu || !model || !model->outputLevel)return {};
+    const double gain=*model->outputLevel-*sound.inputMaximumDbu;
+    if(!std::isfinite(gain) || std::abs(gain)>60)return {};
+    return gain;
+}
 // Why Normalized cannot correct a prepared model; empty when it can.
 inline std::string normalizationReason(const NormalizationInfo& info) {
     if(info.availability==NormalizationAvailability::CorrectionOutOfRange)
@@ -45,15 +65,18 @@ inline std::string normalizationReason(const NormalizationInfo& info) {
 }
 // Control-only derivation. The public JSON schema never accepts OutputCoefficient. A block that
 // asks for Normalized without an available correction plays Raw: one unusual model never takes the
-// whole chain down, and namplivi_nam_output_info gives the reason.
-inline void prepareOutputParameters(NodeParameters& values,const NormalizationInfo& info) {
+// whole chain down, and namplivi_nam_output_info gives the reason. `transmitted`, what such a block
+// gives the next model instead (transmittedLevel).
+inline void prepareOutputParameters(NodeParameters& values,const NormalizationInfo& info,std::optional<double> transmitted={}) {
     const bool normalized=values[OutputMode]==1;
-    const double correction=normalized && info.correction ? *info.correction : 0;
+    const double correction=normalized ? transmitted.value_or(info.correction.value_or(0)) : 0;
     const double total=values[OutputGainDb]+correction;
     if(!std::isfinite(total) || total< -100 || total>100)throw std::invalid_argument(npl::tr("Total NAM output gain out of range."));
     values[OutputCoefficient]=std::pow(10.0,total/20);
     if(!std::isfinite(values[OutputCoefficient]))throw std::invalid_argument(npl::tr("NAM output coefficient not finite."));
 }
+// A NAM block's last stage: its output gain, then its mix with the block's own input, by the law of
+// the other blocks' mixes. Without that input it plays its own sound alone.
 class NamOutputStage final : public ProcessingNode {
     static PrepareSpec checked(PrepareSpec spec) {
         if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000 || spec.channels<1 || spec.channels>2
@@ -64,30 +87,36 @@ class NamOutputStage final : public ProcessingNode {
         if(!std::isfinite(value) || value<1e-5 || value>1e5)throw std::invalid_argument(npl::tr("Invalid NAM output coefficient."));return value;
     }
     PrepareSpec spec;
-    SmoothedGain gain;
+    SmoothedGain gain,mix;
 public:
-    NamOutputStage(PrepareSpec prepared,double coefficient):spec(checked(prepared)),gain(checkedCoefficient(coefficient),spec.sampleRate) {}
+    NamOutputStage(PrepareSpec prepared,double coefficient,double mixPercent=100)
+        :spec(checked(prepared)),gain(checkedCoefficient(coefficient),spec.sampleRate),mix(mixPercent/100,spec.sampleRate) {}
     Memory memory() const noexcept override {return Memory::None;}
     Tail tail(const NodeParameters& values,const TailQuery&) const noexcept override {return {0,tailDecibels(values[OutputCoefficient])};}
     bool process(const ProcessBlock& block,const NodeParameters& values) noexcept override {
-        return processImpl<false>(block,values,nullptr);
+        return processImpl<false>(block,values,nullptr,nullptr);
     }
     bool processObserved(const ProcessBlock& block,const NodeParameters& values,MeterBlock& meter) noexcept {
-        return processImpl<true>(block,values,&meter);
+        return processImpl<true>(block,values,nullptr,&meter);
+    }
+    // dry: what entered the block, on the block's channels; meter: null, nothing measured.
+    bool processMixed(const ProcessBlock& block,const NodeParameters& values,const double* const* dry,MeterBlock* meter) noexcept {
+        return meter ? processImpl<true>(block,values,dry,meter) : processImpl<false>(block,values,dry,nullptr);
     }
 private:
-    template<bool Observe> bool processImpl(const ProcessBlock& block,const NodeParameters& values,MeterBlock* meter) noexcept {
+    template<bool Observe> bool processImpl(const ProcessBlock& block,const NodeParameters& values,const double* const* dry,MeterBlock* meter) noexcept {
         const double target=values[OutputCoefficient];
         if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames || !block.input || !block.output
             || !std::isfinite(target) || target<1e-5 || target>1e5)return false;
         for(uint32_t c=0;c<block.channels;++c)if(!block.input[c] || !block.output[c])return false;
-        gain.setTarget(target);
+        if(dry && !(values[NamMixPercent]>=0 && values[NamMixPercent]<=100))return false;
+        gain.setTarget(target);if(dry)mix.setTarget(values[NamMixPercent]/100);
         for(uint32_t frame=0;frame<block.frames;++frame) {
-            const double coefficient=gain.next();
+            const double coefficient=gain.next(),share=dry ? mix.next() : 1;
             for(uint32_t c=0;c<block.channels;++c) {
-                const double value=block.input[c][frame]*coefficient;
+                const double wet=block.input[c][frame]*coefficient,value=dry ? balancedMix(dry[c][frame],wet,share) : wet;
                 if constexpr(Observe)meter->sample(2,c,frame,value);
-                if(!std::isfinite(value))return false;
+                if(!std::isfinite(wet) || !std::isfinite(value))return false;
                 block.output[c][frame]=value;
             }
         }

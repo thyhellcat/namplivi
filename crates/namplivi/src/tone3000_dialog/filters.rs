@@ -1,13 +1,15 @@
-//! What the user does in the filters. A value chosen in a list's menu asks for its list at once;
+//! What the user does in the filters. A tab shows its list (`Lists::turn_to`). A value chosen in a list's menu asks for its list at once;
 //! the gears are checked without asking for anything, until Enter; Enter in the filter asks for
 //! the list.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use namplivi_core::tone3000::tones::{Choices, Field, Gear};
+use namplivi_core::tone3000::tones::{Choices, Field};
+use wxdragon::prelude::*;
 
 use super::controls::Controls;
+use super::download::Downloader;
 use super::listing::{Browse, Lists};
 use super::{Outcome, choice_menu};
 
@@ -15,29 +17,58 @@ pub(super) fn bind(
     controls: &Rc<Controls>,
     browse: &Rc<RefCell<Browse>>,
     lists: &Rc<Lists>,
+    downloader: &Rc<Downloader>,
     on: &Rc<dyn Fn(&Outcome)>,
 ) {
     for field in Field::ALL {
         bind_choice(field, controls, browse, lists, on);
     }
+    #[cfg(target_os = "macos")]
+    controls.bind_tab_keys();
+    controls.filters.tabs.bind({
+        let lists = lists.clone();
+        move |list| lists.turn_to(list)
+    });
+    bind_box(
+        controls.filters.calibrated,
+        |choices| &mut choices.calibrated,
+        browse,
+        lists,
+        on,
+    );
+    bind_box(
+        controls.filters.verified,
+        |choices| &mut choices.verified,
+        browse,
+        lists,
+        on,
+    );
     let gears = &controls.filters.gears;
-    // A gear checked or cleared is remembered, and asks for nothing until Enter.
+    // A gear checked or cleared is remembered, and asks for nothing until Enter. The rows that
+    // follow it change unsaid: the screen reader says the one that has the focus.
     gears.bind(
         {
-            let (browse, on) = (browse.clone(), on.clone());
+            let (controls, browse, on) = (controls.clone(), browse.clone(), on.clone());
             move |item| {
-                let Some(gear) = Gear::ALL.get(item) else {
-                    return;
-                };
                 let choices = {
                     let mut state = browse.borrow_mut();
-                    state.choices.gears.toggle(*gear);
+                    state.choices.gears.toggle_row(item);
                     state.choices
                 };
+                let gears = &controls.filters.gears;
+                let shown = gears.checked();
+                for (at, (_, checked)) in choices.gears.rows().iter().enumerate() {
+                    if shown.get(at) != Some(checked) {
+                        gears.check(at, *checked);
+                    }
+                }
                 on(&Outcome::Chose(choices));
             }
         },
-        |_| false,
+        {
+            let downloader = downloader.clone();
+            move |code| downloader.answers(code)
+        },
     );
     gears.on_enter({
         let lists = lists.clone();
@@ -53,6 +84,41 @@ pub(super) fn bind(
         move |event| {
             event.skip(false);
             lists.request(None);
+        }
+    });
+}
+
+/// A box checked or cleared, which `choice` gives in the choices, is remembered and the list asked
+/// for at once; without a session it is not taken, as a value of a list (`bind_choice`).
+fn bind_box(
+    shown: CheckBox,
+    choice: fn(&mut Choices) -> &mut bool,
+    browse: &Rc<RefCell<Browse>>,
+    lists: &Rc<Lists>,
+    on: &Rc<dyn Fn(&Outcome)>,
+) {
+    let (browse, lists, on) = (browse.clone(), lists.clone(), on.clone());
+    shown.on_toggled(move |_| {
+        let choices = {
+            let mut state = browse.borrow_mut();
+            let signed_in = state.session.is_some();
+            let checked = choice(&mut state.choices);
+            if signed_in {
+                *checked = shown.get_value();
+                Ok(state.choices)
+            } else {
+                Err(*checked)
+            }
+        };
+        match choices {
+            Ok(choices) => {
+                on(&Outcome::Chose(choices));
+                lists.request(None);
+            }
+            Err(in_force) => {
+                shown.set_value(in_force);
+                on(&Outcome::NoSession);
+            }
         }
     });
 }
@@ -74,9 +140,8 @@ fn bind_choice(
             (controls.clone(), browse.clone(), lists.clone(), on.clone());
         move |chosen: Option<usize>| {
             let in_force = browse.borrow().choices.index(field);
-            let refused = field != Field::List
-                && browse.borrow().session.is_none()
-                && chosen.is_some_and(|at| at != in_force);
+            let refused =
+                browse.borrow().session.is_none() && chosen.is_some_and(|at| at != in_force);
             if refused {
                 list.set_selection(in_force as u32);
                 on(&Outcome::NoSession);
@@ -89,13 +154,9 @@ fn bind_choice(
                 list.set_selection(choices.index(field) as u32);
             }
             if changed {
-                controls.filters.offer_filter(choices.list);
+                controls.filters.offer(&choices);
                 on(&Outcome::Chose(choices));
-                if field == Field::List {
-                    lists.open(true);
-                } else {
-                    lists.request(None);
-                }
+                lists.request(None);
             }
         }
     };

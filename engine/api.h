@@ -12,7 +12,7 @@
 // Error text is valid UTF-8, bounded to 4095 bytes at a complete code point.
 // needed includes NUL; null/0 queries size; undersized output stays untouched.
 enum { NAMPLIVI_OK=0, NAMPLIVI_ERROR=1, NAMPLIVI_BUFFER=2, NAMPLIVI_CANCELLED=3, NAMPLIVI_BUSY=4 };
-enum { NAMPLIVI_FEATURE_PARALLEL=2u, NAMPLIVI_FEATURE_NAM_TONE_STACK=4u, NAMPLIVI_FEATURE_NAM_IR=8u, NAMPLIVI_FEATURE_NAM_OUTPUT=16u, NAMPLIVI_FEATURE_NAM_METER=32u, NAMPLIVI_FEATURE_DELAY=64u, NAMPLIVI_FEATURE_REVERB=128u, NAMPLIVI_FEATURE_COMPRESSOR=256u, NAMPLIVI_FEATURE_ASIO=512u, NAMPLIVI_FEATURE_NOISE_GATE=1024u, NAMPLIVI_FEATURE_PEDAL_COMPRESSOR=2048u, NAMPLIVI_FEATURE_CONVOLUTION=4096u, NAMPLIVI_FEATURE_COREAUDIO=8192u, NAMPLIVI_FEATURE_TUNER=16384u, NAMPLIVI_FEATURE_MODULATION=32768u };
+enum { NAMPLIVI_FEATURE_PARALLEL=2u, NAMPLIVI_FEATURE_NAM_TONE_STACK=4u, NAMPLIVI_FEATURE_NAM_IR=8u, NAMPLIVI_FEATURE_NAM_OUTPUT=16u, NAMPLIVI_FEATURE_NAM_METER=32u, NAMPLIVI_FEATURE_DELAY=64u, NAMPLIVI_FEATURE_REVERB=128u, NAMPLIVI_FEATURE_COMPRESSOR=256u, NAMPLIVI_FEATURE_ASIO=512u, NAMPLIVI_FEATURE_NOISE_GATE=1024u, NAMPLIVI_FEATURE_PEDAL_COMPRESSOR=2048u, NAMPLIVI_FEATURE_CONVOLUTION=4096u, NAMPLIVI_FEATURE_COREAUDIO=8192u, NAMPLIVI_FEATURE_TUNER=16384u, NAMPLIVI_FEATURE_MODULATION=32768u, NAMPLIVI_FEATURE_EQUALIZER=65536u, NAMPLIVI_FEATURE_STEREO_WIDENER=131072u, NAMPLIVI_FEATURE_PITCH=262144u };
 struct NampliviTelemetry {
     uint32_t size, abi;
     uint64_t callbacks, renderedBlocks, appliedRevision, faults, overloads, rtAllocations;
@@ -29,8 +29,9 @@ struct NampliviParameterTelemetry {
 };
 // Additive ABI-1 extension. The chain always runs at chainRate; at any other device rate a
 // resampling boundary stands between the two. Latencies are measured, in device frames:
-// boundaryLatency the boundary's own, totalLatency the boundary plus the block adapter.
-// Both depend only on the device rate and the block, never on the plan.
+// boundaryLatency the boundary's own, totalLatency the boundary, the block adapter and what the chain's
+// blocks delay the sound by: read it again after each plan. Within a section, the lane delayed most
+// counts. boundaryLatency depends only on the device rate.
 struct NampliviRateInfo {
     uint32_t size, abi;
     double deviceRate, chainRate;
@@ -76,6 +77,22 @@ struct NampliviModelLoudness {
 NAMPLIVI_API int32_t namplivi_measure_model(const char* json, uint32_t length, NampliviModelLoudness* out, uint32_t size);
 // The version of the reference recording and of the measurement this engine makes.
 NAMPLIVI_API uint32_t namplivi_loudness_reference();
+// Additive ABI-1 extension: what a NAM model does to the timing and the sign of what it receives,
+// by which a section aligns its lanes. method is the version of the measurement: an alignment stored
+// with another one is to be measured again. verdict: 0, known; 1, the model's output does not answer
+// its input clearly enough to tell; 2, two arrivals under a millisecond apart weigh the same.
+// delayFrames, at 48 kHz, whole or not, and inverted are 0 unless the verdict is.
+struct NampliviModelAlignment {
+    uint32_t size, method, verdict, inverted;
+    double delayFrames;
+};
+// Measures the model of a plan's asset as namplivi_measure_model does, under the same conditions.
+// A plan's "measured" may carry the result as "alignment": {"method","verdict","delayFrames",
+// "inverted"}, the last one a boolean, with or without the loudness: each is taken, or measured as the
+// block loads, apart from the other.
+NAMPLIVI_API int32_t namplivi_measure_alignment(const char* json, uint32_t length, NampliviModelAlignment* out, uint32_t size);
+// The version of the measurement of alignment this engine makes.
+NAMPLIVI_API uint32_t namplivi_alignment_method();
 NAMPLIVI_API int32_t namplivi_rate_info(uint64_t handle, NampliviRateInfo* out, uint32_t size);
 NAMPLIVI_API uint32_t namplivi_abi_version();
 NAMPLIVI_API uint32_t namplivi_features();
@@ -115,6 +132,8 @@ NAMPLIVI_API int32_t namplivi_offline_schedule(uint64_t handle, uint32_t enabled
 NAMPLIVI_API int32_t namplivi_stop(uint64_t handle);
 NAMPLIVI_API int32_t namplivi_collect(uint64_t handle);
 NAMPLIVI_API int32_t namplivi_cancel(uint64_t handle, uint64_t revision);
+// The plan: the list of the chain's nodes, or {"nodes":[...],"volumeDb":dB}, the volume of the whole
+// chain, -60 to 24, 0 when it is not given. It acts before the final ceiling, and not on the tuner.
 NAMPLIVI_API int32_t namplivi_plan(uint64_t handle, const char* json, uint32_t length, uint64_t revision);
 // Additive ABI-1 extension: a file of a plan, in memory. sha256 is its fingerprint, 64 hexadecimal
 // digits and a NUL.
@@ -126,8 +145,31 @@ NAMPLIVI_API int32_t namplivi_plan_files(uint64_t handle, const char* json, uint
     const NampliviFile* files, uint32_t count);
 // Full [{id,parameters:{"gain.db":dB,...}}] snapshot for the latest plan; omitted
 // gain = 0. No plan cancellation, suspension or model loading; an accepted update
-// cancels the meter request in flight. Reject the entire update on error.
+// cancels the meter request in flight. Reject the entire update on error. The list may stand as the
+// "nodes" of an object, beside "volumeDb", the chain's volume; without one, the volume stays.
 NAMPLIVI_API int32_t namplivi_parameters(uint64_t handle, const char* json, uint32_t length, uint64_t structureRevision);
+// Additive ABI-1 extension: the machine's sound settings, as JSON {"inputMaximumDbu","oversampling"}, whole each time: a
+// key absent or null is not set, one this engine does not know is left aside. They outlive every open,
+// stop and plan of the handle, and take effect at once on the chain that plays, which is not loaded
+// again; a change then counts as one of parameters. inputMaximumDbu, from -60 to 60: the level in dBu
+// at the interface's input that reaches its maximum. Each NAM block that plays with no other one that
+// plays before it on its path, each lane counting apart, then gets that level less the one its model
+// declares as a gain before it, 60 dB at the most; none without a declared level. A NAM block set to
+// Normalized that plays into another one, whatever other blocks are between them, is given the level its
+// model declares for its output less inputMaximumDbu, within the same bound, instead of being normalized;
+// the one it plays into then gets its input's gain too, so that the two exchange a real level whatever
+// the interface's. Only if each NAM block it plays into declares an input level, and each other one that
+// plays into those gives its real level too: otherwise all keep their normalization. Set to Raw, or
+// without a declared level, it changes nothing. A NAM block that is not heard, its mix at 0 % or its lane
+// muted or silenced by another's solo, counts for no other one; the gains follow these settings without
+// another plan. A delay's loop model
+// never takes part. namplivi_nam_output_info gives these gains as inputCalibrationDb and transmittedDb.
+// oversampling, 1, 2, 4 or 8: how many times the chain's rate the NAM models are computed at, a delay's
+// loop model included, so that a strong saturation folds fewer frequencies back; an LSTM model, which
+// cannot be, plays as with 1. It is the one setting that waits for the next plan: the caller gives the
+// chain again, and its models are prepared again without being read. Each NAM block then delays the
+// sound by a few frames, which the lanes' alignment and namplivi_rate_info count.
+NAMPLIVI_API int32_t namplivi_sound_settings(uint64_t handle, const char* json, uint32_t length);
 NAMPLIVI_API int32_t namplivi_parameter_poll(uint64_t handle, NampliviParameterTelemetry* out, uint32_t size);
 // Additive ABI-1, feature NAM_OUTPUT. Control-only JSON snapshot, <=65536 bytes
 // including NUL. Prepared model metadata, availability and requested target;
@@ -136,6 +178,8 @@ NAMPLIVI_API int32_t namplivi_parameter_poll(uint64_t handle, NampliviParameterT
 // plays Raw: its normalization.reason then says why, in English as namplivi_error_reason's text;
 // null when the correction is available or no model is prepared. normalization.measured is the
 // model's measurement as a plan's asset carries it, normalization.stored whether the plan brought it.
+// alignment.measured and alignment.stored say the same of the model's alignment; measured is null when
+// no model is prepared.
 // modelSubmodel is the size the plan named.
 NAMPLIVI_API int32_t namplivi_nam_output_info(uint64_t handle, char* out, uint32_t capacity, uint32_t* needed);
 // Descriptive meter: one request, exact 2-second processed window. No device opening.
@@ -147,6 +191,10 @@ NAMPLIVI_API int32_t namplivi_nam_meter_poll(uint64_t handle, char* out, uint32_
 NAMPLIVI_API int32_t namplivi_mute(uint64_t handle, uint32_t muted);
 NAMPLIVI_API int32_t namplivi_tuner(uint64_t handle, const NampliviTunerSettings* settings, uint32_t size);
 NAMPLIVI_API int32_t namplivi_tuner_poll(uint64_t handle, NampliviTunerReading* out, uint32_t size);
+// Additive ABI-1 extension: one beep on the left output, a silence, the same beep on the right one, over
+// what the open device plays, held by the mute and the suspension, the mute ending it. namplivi_levels
+// counts none of it. Asked again while it plays, it goes on alone. Never blocks.
+NAMPLIVI_API int32_t namplivi_sound_test(uint64_t handle);
 NAMPLIVI_API int32_t namplivi_suspend(uint64_t handle, uint32_t suspended);
 NAMPLIVI_API int32_t namplivi_poll(uint64_t handle, NampliviTelemetry* out, uint32_t size);
 // Additive ABI-1 extension: the sound between two looks at it. The counts only grow, for as long as
@@ -165,6 +213,20 @@ struct NampliviLevels {
     double inputPeak, outputPeak, loadPeak, busySeconds, playedSeconds;
 };
 NAMPLIVI_API int32_t namplivi_levels(uint64_t handle, uint32_t reader, NampliviLevels* out, uint32_t size);
+// Additive ABI-1 extension: how loud a lane is, to compare it with the others of its section. energy is
+// the sum, over the frames and both channels, of the square of what its blocks give, under the
+// K-weighting of ITU-R BS.1770; its loudness between two looks is 10 log10 of the energy added over
+// the frames added. Before the lane's own volume, pan, polarity, delay, mute and solo. Both only
+// grow while the plan stays, and start again from 0 with the next; they stay still while the section
+// is bypassed. An error for a node that is not a lane of the last plan. Never waits for a plan being
+// prepared.
+struct NampliviLaneLevel { uint32_t size, abi; uint64_t frames; double energy; };
+NAMPLIVI_API int32_t namplivi_lane_level(uint64_t handle, const char* laneId, uint32_t laneIdLength, NampliviLaneLevel* out, uint32_t size);
+// Additive ABI-1: what each block of the chain that plays takes of the time available, as JSON
+// [{"id","share"}] in the plan's order, 1 being all of it: the mean of the last second, or since the
+// chain plays if that is less. A block's share holds its model, its IR and its output; a bypassed one's is 0.
+// Sections and lanes are not listed. Empty without a plan. Never waits for a plan being loaded.
+NAMPLIVI_API int32_t namplivi_block_costs(uint64_t handle, char* out, uint32_t capacity, uint32_t* needed);
 NAMPLIVI_API int32_t namplivi_process(uint64_t handle, const float* input, float* output, uint32_t frames);
 // Offline stereo bus observation. namplivi_process returns the left bus.
 // Output planes must not overlap; input may be exactly one output plane.

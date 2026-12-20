@@ -1,11 +1,17 @@
-//! The project file: the chain, in JSON. Namplivi writes one version of it, reads that one and
+//! The project file: the chain, in a JSON document, and from version 8 on the models and impulse
+//! responses it plays ([`container`]). Namplivi writes one version of it, reads that one and
 //! those published before it, and refuses every other. The audio configuration belongs to the machine, not
 //! to a project.
 //!
-//! Reading validates the whole document before anything is returned: a damaged file never
-//! replaces the open chain. Reading touches neither the models nor the audio devices.
+//! The document alone also goes into an instance's state package and into the rescue, which hold no
+//! file of it: [`to_value`] writes it, [`from_value`] reads it. [`load`] reads a project file's
+//! document and leaves its files; [`open`] reads the whole.
+//!
+//! Reading validates all it reads before anything is returned: a damaged file never
+//! replaces the open chain. Reading touches no audio device.
 
-use std::io::{Read, Write};
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Map, Value, json};
@@ -13,20 +19,30 @@ use serde_json::{Map, Value, json};
 use crate::chain::{Chain, Node, NodeId, NodeKind, Processor};
 use crate::flush;
 use crate::impulse::ImpulseResponseAsset;
-use crate::model::ModelAsset;
+use crate::kept_files::{KeptFiles, read_unchanged};
+use crate::meter::told_apart;
+use crate::model::{Consents, ModelAsset};
 use crate::parameters::{self, Parameters};
+use crate::paths::same_name;
+use crate::state_package;
 use crate::text::{fill, system_words, t};
 
+mod container;
+pub mod search;
+
+pub use search::Missing;
+
 /// The version this application writes.
-pub const VERSION: i64 = 7;
+pub const VERSION: i64 = 8;
 /// The versions that open.
-const READ: [i64; 3] = [5, 6, VERSION];
+const READ: [i64; 4] = [5, 6, 7, VERSION];
 /// Whether the user chose the block's output mode, Raw or Normalized.
 pub(crate) const OUTPUT_MODE_CHOSEN: &str = "outputModeChosen";
 /// What stood there before: whether the user chose Raw. Normalized chosen by hand was not told from
 /// Normalized by default, so `false` says no more than that nothing is known to be chosen.
 pub(crate) const RAW_OUTPUT_CHOSEN: &str = "rawOutputChosen";
-/// The limits of a project file: a larger document is refused before it is parsed.
+/// The limits of a project's document, the files beside it aside: a larger one is refused before it
+/// is parsed.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_NODES: usize = 4096;
 pub const MAX_DEPTH: usize = 32;
@@ -70,6 +86,11 @@ pub enum ProjectError {
     LaterVersion,
     /// Not a project, or a damaged one: what was wrong, for the log.
     Damaged(String),
+    /// A model or an impulse response the project holds is not the one it was saved with: its
+    /// name.
+    DamagedFile(String),
+    /// A file the project holds could not be copied out of it: the system's error, for the log.
+    Copy(String),
     /// The file could not be written: the system's error in full, for the log.
     Write(String),
 }
@@ -82,7 +103,7 @@ impl ProjectError {
                 &t("The file could not be read: {0}"),
                 &[&system_words(error)],
             ),
-            ProjectError::TooLarge => t("The project exceeds the size limit of 8 MB."),
+            ProjectError::TooLarge => t("The project's settings exceed the size limit of 8 MB."),
             ProjectError::TooOld => t(
                 "This project is in a format too old for this version of Namplivi, which no longer reads it.",
             ),
@@ -90,6 +111,15 @@ impl ProjectError {
                 "This project comes from a later version of Namplivi, whose format this one does not know.",
             ),
             ProjectError::Damaged(_) => t("this file is damaged or is not a Namplivi project."),
+            ProjectError::DamagedFile(name) => fill(
+                // TRANSLATORS: {0} is the file name of a model or of an impulse response.
+                &t("this file is damaged: its copy of {0} is not the one that was saved."),
+                &[name],
+            ),
+            ProjectError::Copy(error) => fill(
+                &t("its models and impulse responses could not be copied to this computer: {0}"),
+                &[&system_words(error)],
+            ),
             ProjectError::Write(error) => {
                 fill(&t("The chain was not saved: {0}"), &[&system_words(error)])
             }
@@ -122,6 +152,22 @@ pub fn new_chain_text() -> String {
 
 pub fn saved_text(path: &Path) -> String {
     fill(&t("Chain saved: {0}."), &[&path.display().to_string()])
+}
+
+/// What a save says when the project does not hold every file its chain plays: those at `missing`
+/// are no longer in their place, or hold something else.
+pub fn saved_without_text(path: &Path, missing: &[String]) -> String {
+    let names: Vec<&str> = missing.iter().map(|path| file_name(path)).collect();
+    fill(
+        // TRANSLATORS: {1} is the file names of models and impulse responses, separated by commas.
+        &t("Chain saved: {0}. Not found or changed, so not saved with it: {1}."),
+        &[&path.display().to_string(), &names.join(", ")],
+    )
+}
+
+/// The file name of `path`, written by any system.
+pub fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 /// Asked before what would lose the changes: closing, opening another project.
@@ -181,6 +227,16 @@ impl Document {
         }
     }
 
+    /// A chain Namplivi gives with no file of its own: nothing to protect until it changes, and the
+    /// first save asks where.
+    pub fn supplied(project: Project) -> Document {
+        Document {
+            path: None,
+            saved: project,
+            restored: false,
+        }
+    }
+
     /// Unsaved changes restored from before an update, attached to the project they came from,
     /// if any. Its file, read again, is what was saved last; one that cannot be read leaves nothing
     /// to compare with.
@@ -222,7 +278,130 @@ impl Document {
     }
 }
 
-/// Reads a project from `bytes`; relative asset paths are taken from `folder`, the project's.
+/// Which kind of file a block plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AssetKind {
+    Model,
+    Response,
+}
+
+impl AssetKind {
+    fn extension(self) -> &'static str {
+        match self {
+            AssetKind::Model => "nam",
+            AssetKind::Response => "wav",
+        }
+    }
+}
+
+impl Project {
+    /// The files its chain plays, each path and fingerprint once, in the chain's order.
+    fn files(&self) -> Vec<(&str, &str)> {
+        let mut seen = HashSet::new();
+        self.chain
+            .nodes()
+            .into_iter()
+            .flat_map(state_package::assets)
+            .filter(|file| seen.insert(*file))
+            .collect()
+    }
+
+    /// The files its chain plays whose fingerprint is not `found`, each content once with its
+    /// blocks.
+    fn without(&self, found: &dyn Fn(&str) -> bool) -> Vec<Missing> {
+        let mut missing: Vec<Missing> = Vec::new();
+        let mut blocks = self.chain.nodes();
+        blocks.retain(|node| node.kind == NodeKind::Block);
+        for &node in &blocks {
+            let model = node
+                .model
+                .iter()
+                .map(|m| (&m.path, &m.sha256, AssetKind::Model));
+            let response = node.impulse_response.iter();
+            let response = response.map(|r| (&r.path, &r.sha256, AssetKind::Response));
+            for (path, sha256, kind) in model.chain(response) {
+                if found(sha256) {
+                    continue;
+                }
+                let at = missing
+                    .iter()
+                    .position(|m| m.sha256 == *sha256)
+                    .unwrap_or_else(|| {
+                        missing.push(Missing {
+                            path: path.clone(),
+                            sha256: sha256.clone(),
+                            kind,
+                            blocks: Vec::new(),
+                        });
+                        missing.len() - 1
+                    });
+                missing[at]
+                    .blocks
+                    .push(told_apart(node, &blocks, &self.chain));
+            }
+        }
+        missing
+    }
+
+    /// The same project, each file its chain plays where `place` says, given its path, its
+    /// fingerprint and its kind; `None` leaves it where it is.
+    fn placed(self, place: &mut dyn FnMut(&str, &str, AssetKind) -> Option<String>) -> Project {
+        fn visit(
+            nodes: &mut [Node],
+            place: &mut dyn FnMut(&str, &str, AssetKind) -> Option<String>,
+        ) {
+            for node in nodes {
+                if let Some(model) = &mut node.model
+                    && let Some(path) = place(&model.path, &model.sha256, AssetKind::Model)
+                {
+                    model.path = path;
+                }
+                if let Some(response) = &mut node.impulse_response
+                    && let Some(path) = place(&response.path, &response.sha256, AssetKind::Response)
+                {
+                    response.path = path;
+                }
+                visit(&mut node.children, place);
+            }
+        }
+        let mut roots = self.chain.roots().to_vec();
+        visit(&mut roots, place);
+        match Chain::new(roots) {
+            Ok(chain) => Project {
+                chain: chain.with_volume(self.chain.volume()),
+            },
+            // Where a file is changes nothing a chain is validated on.
+            Err(_) => self,
+        }
+    }
+
+    /// The same project once files have moved: `now` gives where each path is now.
+    pub(crate) fn follow(self, now: &dyn Fn(&Path) -> PathBuf) -> Project {
+        self.placed(&mut |path, _, _| {
+            let moved = now(Path::new(path));
+            (moved != Path::new(path)).then(|| moved.display().to_string())
+        })
+    }
+
+    /// The models of unknown rate this project plays at a rate its user has not agreed to: the path,
+    /// the fingerprint and the rate of each content, once. A project keeps the rate its author
+    /// agreed to, never the agreement: it is asked of each user.
+    pub fn rates_to_agree(&self, consents: &Consents) -> Vec<(String, String, u32)> {
+        let mut seen = HashSet::new();
+        self.chain
+            .nodes()
+            .into_iter()
+            .filter_map(|node| node.model.as_ref())
+            .filter_map(|model| Some((model, model.assumed_sample_rate?)))
+            .filter(|(model, rate)| !consents.has(&model.sha256, *rate))
+            .filter(|(model, rate)| seen.insert((&model.sha256, *rate)))
+            .map(|(model, rate)| (model.path.clone(), model.sha256.clone(), rate))
+            .collect()
+    }
+}
+
+/// Reads a project's document from `bytes`; relative asset paths are taken from `folder`, the
+/// project's.
 pub fn parse(bytes: &[u8], folder: &Path) -> Result<Project, ProjectError> {
     if bytes.len() > MAX_BYTES {
         return Err(ProjectError::TooLarge);
@@ -246,43 +425,189 @@ pub(crate) fn from_value(root: &Value, folder: &Path) -> Result<Project, Project
     if !READ.contains(&version) {
         return Err(ProjectError::TooOld);
     }
-    let root = object(root, &["version", "board"])?;
+    // The chain had no volume before version 8.
+    let with_volume = version >= 8;
+    let properties = ["version", "board", "volumeDb"];
+    let root = object(root, &properties[..if with_volume { 3 } else { 2 }])?;
+    let volume = if with_volume {
+        number(&root["volumeDb"], "volumeDb")?
+    } else {
+        parameters::VOLUME.default
+    };
+    if !parameters::VOLUME.is_valid(volume) {
+        return Err(damaged(format!("volumeDb = {volume}")));
+    }
     let board = object(&root["board"], &["roots"])?;
     let mut count = 0;
     let roots = nodes(&board["roots"], folder, version, 1, &mut count)?;
-    let chain = Chain::new(roots).map_err(|e| damaged(format!("{e:?}")))?;
+    let chain = Chain::new(roots)
+        .map_err(|e| damaged(format!("{e:?}")))?
+        .with_volume(volume);
     Ok(Project { chain })
 }
 
-/// Reads and validates the project at `path`; its assets are found from its folder.
+/// Reads and validates the document of the project at `path`, without the models and impulse
+/// responses the file holds, which are neither read nor checked: the paths are those its document
+/// gives, found from its folder, whether anything is there or not.
 pub fn load(path: &Path) -> Result<Project, ProjectError> {
-    let read = |e: std::io::Error| ProjectError::Read(e.to_string());
-    let path = std::path::absolute(path).map_err(read)?;
-    let file = std::fs::File::open(&path).map_err(read)?;
-    // Bounded by what is read, whatever size the file system reports.
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(read)?;
-    parse(&bytes, path.parent().unwrap_or(Path::new("")))
+    document_of(path).map(|(project, _, _)| project)
 }
 
-/// Writes the project at `path`, through a temporary file beside it, then keeps the previous
-/// save, if any, as `<name>.bak`. A file that already holds exactly this is left as it is, and the
-/// `.bak` with it: it still holds the version before the last change. A failure leaves the previous
-/// save where it was.
-pub fn save(path: &Path, project: &Project) -> Result<(), ProjectError> {
+/// As [`load`], with the fingerprints of the models and impulse responses the file says it holds.
+pub(crate) fn describe(path: &Path) -> Result<(Project, HashSet<String>), ProjectError> {
+    let (project, head, _) = document_of(path)?;
+    Ok((project, head.files.into_iter().map(|f| f.sha256).collect()))
+}
+
+/// The document of the project at `path`, the rest of its head, and the file, open.
+fn document_of(path: &Path) -> Result<(Project, container::Head, std::fs::File), ProjectError> {
+    let read = |e: std::io::Error| ProjectError::Read(e.to_string());
+    let path = std::path::absolute(path).map_err(read)?;
+    let mut file = std::fs::File::open(&path).map_err(read)?;
+    let head = container::head(&mut file)?;
+    let project = parse(&head.document, path.parent().unwrap_or(Path::new("")))?;
+    Ok((project, head, file))
+}
+
+/// A project read in full, and the files its chain plays that are nowhere it says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Opened {
+    pub project: Project,
+    /// Each content once. [`search::find`] may find them elsewhere; one that stays here fails once
+    /// the sound starts.
+    pub missing: Vec<Missing>,
+}
+
+/// Reads and validates the whole project at `path`, the files it holds included, then gives each
+/// file its chain plays a place on this computer: its own path while it still has the right
+/// fingerprint there; otherwise the project's copy, put among `kept`, or the one already there. One
+/// that is nowhere keeps its path and is told missing.
+pub fn open(path: &Path, kept: &KeptFiles) -> Result<Opened, ProjectError> {
+    let (project, head, mut file) = document_of(path)?;
+    let names: HashMap<&str, &str> = project
+        .files()
+        .into_iter()
+        .map(|(path, sha256)| (sha256, path))
+        .collect();
+    if let Some(stray) = head.files.iter().find(|f| !names.contains_key(&*f.sha256)) {
+        return Err(damaged(format!("file {} of no block", stray.sha256)));
+    }
+    if let Some(sha256) = container::check(&head, &mut file)? {
+        return Err(ProjectError::DamagedFile(file_name(names[&*sha256]).into()));
+    }
+    drop(file);
+    let held = head.files.into_iter().map(|f| f.sha256).collect();
+    place(project, &held, path, kept)
+}
+
+/// Gives each file the chain of `project` plays a place on this computer, as [`open`] does, for a
+/// chain that comes from no project file. `source`: the project file it was opened from or saved
+/// to, if any, which may hold them.
+pub fn settle(
+    project: Project,
+    source: Option<&Path>,
+    kept: &KeptFiles,
+) -> Result<Opened, ProjectError> {
+    let source = source.unwrap_or(Path::new(""));
+    let held = document_of(source)
+        .map(|(_, head, _)| head.files.into_iter().map(|f| f.sha256).collect())
+        .unwrap_or_default();
+    place(project, &held, source, kept)
+}
+
+/// `held`: the fingerprints of what the project file at `path` holds.
+fn place(
+    project: Project,
+    held: &HashSet<String>,
+    path: &Path,
+    kept: &KeptFiles,
+) -> Result<Opened, ProjectError> {
+    // Where each content is, whichever block names the place.
+    let mut places: HashMap<String, PathBuf> = HashMap::new();
+    let mut gone: HashMap<(String, String), AssetKind> = HashMap::new();
+    let mut read = HashSet::new();
+    let project = project.placed(&mut |named, sha256, kind| {
+        if read.insert((named.to_string(), sha256.to_string())) {
+            if read_unchanged(Path::new(named), sha256).is_some() {
+                places.insert(sha256.into(), named.into());
+            } else {
+                gone.insert((named.into(), sha256.into()), kind);
+            }
+        }
+        None
+    });
+    for ((named, sha256), kind) in &gone {
+        if places.contains_key(sha256) {
+            continue;
+        }
+        let copy = if held.contains(sha256) {
+            kept.keep(sha256, named, kind.extension(), || {
+                container::content(path, sha256)
+            })
+            .map(Some)
+            .map_err(|error| ProjectError::Copy(error.to_string()))?
+        } else {
+            kept.place(sha256)
+        };
+        if let Some(copy) = copy {
+            places.insert(sha256.clone(), copy);
+        }
+    }
+    let project = project.placed(&mut |named, sha256, _| {
+        gone.get(&(named.to_string(), sha256.to_string()))?;
+        Some(places.get(sha256)?.display().to_string())
+    });
+    let missing = project.without(&|sha256| places.contains_key(sha256));
+    Ok(Opened { project, missing })
+}
+
+/// The content of the file of fingerprint `sha256` that the project at `path` holds, if it does.
+pub fn held_content(path: &Path, sha256: &str) -> Option<Vec<u8>> {
+    container::content(path, sha256)
+}
+
+/// Writes the project at `path` with the files its chain plays, through a temporary file beside it,
+/// then keeps the previous save, if any, as `<name>.bak`. A file that already holds exactly this is
+/// left as it is, and the `.bak` with it: it still holds the version before the last change. A
+/// failure leaves the previous save where it was.
+///
+/// Each file is taken from its path while it still has the right fingerprint there, otherwise from
+/// the save being replaced, otherwise from `elsewhere`, given the fingerprint. One found nowhere
+/// stops nothing: the project keeps its path and its settings, and its path is returned.
+pub fn save(
+    path: &Path,
+    project: &Project,
+    elsewhere: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<String>, ProjectError> {
     let write = |e: std::io::Error| ProjectError::Write(e.to_string());
     let path = std::path::absolute(path).map_err(write)?;
     let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(ProjectError::Write(path.display().to_string()));
     };
-    let bytes = to_json(project, folder);
-    if bytes.len() > MAX_BYTES {
+    let document = to_json(project, folder);
+    if document.len() > MAX_BYTES {
         return Err(ProjectError::TooLarge);
     }
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut missing: Vec<(&str, &str)> = Vec::new();
+    for (asset, sha256) in project.files() {
+        if files.iter().any(|(held, _)| held == sha256) {
+            continue;
+        }
+        let content = read_unchanged(Path::new(asset), sha256)
+            .or_else(|| container::content(&path, sha256))
+            .or_else(|| elsewhere(sha256));
+        match content {
+            Some(content) => files.push((sha256.to_string(), content)),
+            None => missing.push((asset, sha256)),
+        }
+    }
+    // A content can be gone from one path and found at another.
+    missing.retain(|(_, sha256)| !files.iter().any(|(held, _)| held == sha256));
+    let missing = missing.iter().map(|(path, _)| path.to_string()).collect();
+    let bytes = container::write(&document, &files);
     if holds(&path, &bytes) {
-        return Ok(());
+        return Ok(missing);
     }
     let name = name.to_string_lossy();
     let temporary = folder.join(format!(".{name}.{}.tmp", NodeId::new()));
@@ -299,7 +624,8 @@ pub fn save(path: &Path, project: &Project) -> Result<(), ProjectError> {
             std::fs::rename(temporary, &path)
         }
     })
-    .map_err(write)
+    .map_err(write)?;
+    Ok(missing)
 }
 
 /// Whether the file at `path` holds exactly `bytes`: not when it is missing or cannot be read.
@@ -331,7 +657,7 @@ pub(crate) fn write_through(
     result
 }
 
-/// The project as [`VERSION`] writes it, indented; asset paths on the same drive as `folder`
+/// The project's document as [`VERSION`] writes it, indented; asset paths on the same drive as `folder`
 /// are written relative to it, so that a project and its models can move together.
 pub fn to_json(project: &Project, folder: &Path) -> Vec<u8> {
     let document = to_value(project, Some(folder));
@@ -345,6 +671,7 @@ pub fn to_json(project: &Project, folder: &Path) -> Vec<u8> {
 pub(crate) fn to_value(project: &Project, folder: Option<&Path>) -> Value {
     json!({
         "version": VERSION,
+        "volumeDb": written_number(project.chain.volume()),
         "board": { "roots": written_nodes(project.chain.roots(), folder) },
     })
 }
@@ -421,10 +748,10 @@ fn written_path(path: &str, folder: Option<&Path>) -> String {
 }
 
 /// `path` relative to `folder` when both are on the same drive, with `..` steps where they
-/// part; the whole path otherwise. Windows paths ignore case.
+/// part; the whole path otherwise.
 fn relative(path: &str, folder: &Path) -> String {
     let path = Path::new(path);
-    let key = |c: &Component| c.as_os_str().to_string_lossy().to_lowercase();
+    let same = |(a, b): &(&Component, &Component)| same_name(a.as_os_str(), b.as_os_str());
     let mine: Vec<Component> = path.components().collect();
     let folder = normalized(folder);
     let base: Vec<Component> = folder.components().collect();
@@ -436,18 +763,11 @@ fn relative(path: &str, folder: &Path) -> String {
     let roots = anchored(&mine);
     if roots == 0
         || roots != anchored(&base)
-        || mine[..roots]
-            .iter()
-            .map(key)
-            .ne(base[..roots].iter().map(key))
+        || !mine[..roots].iter().zip(&base).all(|pair| same(&pair))
     {
         return path.display().to_string();
     }
-    let common = mine
-        .iter()
-        .zip(&base)
-        .take_while(|(a, b)| key(a) == key(b))
-        .count();
+    let common = mine.iter().zip(&base).take_while(same).count();
     // Joined by slashes on every system: a file written on one opens on the other, where a slash
     // also separates folders, and a backslash a Mac name holds stays in that name.
     let ups = std::iter::repeat_n(String::from(".."), base.len() - common);
@@ -578,7 +898,26 @@ fn node(
         ..Node::block("")
     };
     read_block(map, &mut node, folder, chosen)?;
+    if version < 8 {
+        keep_inversions(&mut node);
+    }
     Ok(node)
+}
+
+/// Before version 8, a section aligned none of what its models do to the sound: a lane inverted by
+/// hand, often to cure a hollow sum, would be corrected twice. Its section keeps the sound it had.
+/// The plugin does the same to the plan of such a project (`plugin/state_package.cpp`).
+fn keep_inversions(node: &mut Node) {
+    let inverted = |lane: &Node| {
+        parameters::find(lane, parameters::INVERT)
+            .is_some_and(|invert| lane.parameters.value(invert) != 0.0)
+    };
+    if node.kind == NodeKind::Section
+        && node.children.iter().any(inverted)
+        && let Some(compensate) = parameters::find(node, parameters::COMPENSATE)
+    {
+        node.parameters.set(compensate, 0.0);
+    }
 }
 
 /// `current`, the fields this version writes, as an earlier one had them: `chosen` stands for
@@ -735,6 +1074,9 @@ fn normalized(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
+mod files_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::chain::{NodeId, NodeKind};
@@ -867,7 +1209,7 @@ mod tests {
         // Saved again, in this version.
         let written = to_json(&chosen, &folder());
         let document: Value = serde_json::from_slice(&written).unwrap();
-        assert_eq!(document["version"], 7);
+        assert_eq!(document["version"], 8);
         assert_eq!(document["board"]["roots"][0]["outputModeChosen"], true);
         assert_eq!(parse(&written, &folder()).unwrap(), chosen);
         // Neither version takes the other's key.
@@ -894,6 +1236,45 @@ mod tests {
             parse(&missing, &folder()),
             Err(ProjectError::Damaged(_))
         ));
+    }
+
+    #[test]
+    fn a_section_with_a_lane_inverted_by_hand_opens_unaligned_from_a_version_before_8() {
+        let invert = |lane: &mut Node| {
+            let descriptor = parameters::find(lane, parameters::INVERT).unwrap();
+            lane.parameters.set(descriptor, 1.0);
+        };
+        let lanes = || vec![Node::lane("a", vec![]), Node::lane("b", vec![])];
+        let plain = Node::section("plain", lanes());
+        let mut lanes = lanes();
+        invert(&mut lanes[1]);
+        let project = Project {
+            chain: Chain::new(vec![plain, Node::section("inverted", lanes)]).unwrap(),
+        };
+        let current = String::from_utf8(to_json(&project, &folder())).unwrap();
+        assert_eq!(parse(current.as_bytes(), &folder()).unwrap(), project);
+        for version in [5, 6, 7] {
+            let text = current.replacen("\"version\": 8", &format!("\"version\": {version}"), 1);
+            let text = without_volume(&text);
+            let text = match version {
+                5 => text.replace("\"outputModeChosen\": false,", ""),
+                6 => text.replace("outputModeChosen", "rawOutputChosen"),
+                _ => text,
+            };
+            let opened = parse(text.as_bytes(), &folder()).unwrap();
+            let boxes: Vec<f64> = opened
+                .chain
+                .roots()
+                .iter()
+                .map(|section| setting(section, parameters::COMPENSATE))
+                .collect();
+            assert_eq!(boxes, [1.0, 0.0], "version {version}");
+            let lane = &opened.chain.roots()[1].children[1];
+            assert_eq!(setting(lane, parameters::INVERT), 1.0);
+            // Saved, it stays so.
+            let saved = parse(&to_json(&opened, &folder()), &folder()).unwrap();
+            assert_eq!(saved, opened);
+        }
     }
 
     #[test]
@@ -952,6 +1333,63 @@ mod tests {
     }
 
     /// The project with `from` replaced by `to`, once.
+    /// The document `text` as written without the general volume.
+    fn without_volume(text: &str) -> String {
+        let mut document: Value = serde_json::from_str(text).unwrap();
+        document
+            .as_object_mut()
+            .unwrap()
+            .remove("volumeDb")
+            .unwrap();
+        serde_json::to_string_pretty(&document).unwrap()
+    }
+
+    #[test]
+    fn the_general_volume_is_saved_and_a_version_before_8_opens_at_0_db() {
+        let project = Project {
+            chain: Chain::new(vec![Node::block("amp")])
+                .unwrap()
+                .with_volume(-7.5),
+        };
+        let written = String::from_utf8(to_json(&project, &folder())).unwrap();
+        assert!(written.contains("\"volumeDb\": -7.5"), "{written}");
+        let opened = parse(written.as_bytes(), &folder()).unwrap();
+        assert_eq!(opened, project);
+        assert_eq!(opened.chain.volume(), -7.5);
+        // A file that follows its models keeps it.
+        let moved = opened.follow(&|path| path.join("elsewhere"));
+        assert_eq!(moved.chain.volume(), -7.5);
+        // The document of version 7 has none.
+        assert_eq!(parse(PROJECT, &folder()).unwrap().chain.volume(), 0.0);
+        for wrong in ["600", "\"loud\"", "null"] {
+            let text = written.replacen("-7.5", wrong, 1);
+            assert!(
+                matches!(
+                    parse(text.as_bytes(), &folder()),
+                    Err(ProjectError::Damaged(_))
+                ),
+                "{wrong}"
+            );
+        }
+        let without = without_volume(&written);
+        assert!(matches!(
+            parse(without.as_bytes(), &folder()),
+            Err(ProjectError::Damaged(_))
+        ));
+    }
+
+    #[test]
+    fn a_change_of_the_general_volume_is_a_change_to_save() {
+        let mut document = Document::default();
+        let at = |volume| Project {
+            chain: Chain::empty().with_volume(volume),
+        };
+        assert!(document.is_modified(&at(-3.0)));
+        document.saved(PathBuf::from("a"), at(-3.0));
+        assert!(!document.is_modified(&at(-3.0)));
+        assert!(document.is_modified(&at(0.0)));
+    }
+
     fn edited(from: &str, to: &str) -> Vec<u8> {
         let text = std::str::from_utf8(PROJECT).unwrap();
         assert!(text.contains(from), "{from:?}");
@@ -970,7 +1408,7 @@ mod tests {
         };
         let old = "Project not opened: This project is in a format too old for this version of Namplivi, which no longer reads it. The open chain is unchanged.";
         let later = "Project not opened: This project comes from a later version of Namplivi, whose format this one does not know. The open chain is unchanged.";
-        for (version, text) in [(0, old), (1, old), (4, old), (8, later)] {
+        for (version, text) in [(0, old), (1, old), (4, old), (9, later)] {
             assert_eq!(said(version, ""), text, "version {version}");
             // Formats differ by their sections too: versions 1 to 4 hold the audio devices.
             assert_eq!(said(version, " \"audio\": {},"), text, "version {version}");
@@ -1099,14 +1537,14 @@ mod tests {
         let dir = scratch("bak");
         let path = dir.join("Chaîne.namplivi");
         let first = parse(PROJECT, &dir).unwrap();
-        save(&path, &first).unwrap();
+        save(&path, &first, &|_| None).unwrap();
         assert_eq!(load(&path), Ok(first.clone()));
         assert!(!dir.join("Chaîne.namplivi.bak").exists());
 
         let second = Project {
             chain: Chain::empty(),
         };
-        save(&path, &second).unwrap();
+        save(&path, &second, &|_| None).unwrap();
         assert_eq!(load(&path), Ok(second));
         assert_eq!(load(&dir.join("Chaîne.namplivi.bak")), Ok(first));
         // Nothing else is left behind.
@@ -1185,7 +1623,7 @@ mod tests {
         };
 
         let path = dir.join("all.namplivi");
-        save(&path, &project).unwrap();
+        save(&path, &project, &|_| None).unwrap();
         assert_eq!(load(&path), Ok(project.clone()), "the project file");
 
         for block in &project.chain.roots()[0].children[0].children {
@@ -1224,11 +1662,11 @@ mod tests {
         let dir = scratch("unchanged");
         let (path, backup) = (dir.join("a.namplivi"), dir.join("a.namplivi.bak"));
         let (first, second) = (chain_of("good"), chain_of("mistake"));
-        save(&path, &first).unwrap();
-        save(&path, &first).unwrap();
+        save(&path, &first, &|_| None).unwrap();
+        save(&path, &first, &|_| None).unwrap();
         assert!(!backup.exists(), "nothing was replaced");
-        save(&path, &second).unwrap();
-        save(&path, &second).unwrap();
+        save(&path, &second, &|_| None).unwrap();
+        save(&path, &second, &|_| None).unwrap();
         assert_eq!(load(&path), Ok(second));
         assert_eq!(load(&backup), Ok(first));
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1239,9 +1677,9 @@ mod tests {
         let dir = scratch("deleted");
         let path = dir.join("a.namplivi");
         let project = chain_of("amp");
-        save(&path, &project).unwrap();
+        save(&path, &project, &|_| None).unwrap();
         std::fs::remove_file(&path).unwrap();
-        save(&path, &project).unwrap();
+        save(&path, &project, &|_| None).unwrap();
         assert_eq!(load(&path), Ok(project));
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1251,12 +1689,12 @@ mod tests {
         let dir = scratch("changed");
         let path = dir.join("a.namplivi");
         let project = chain_of("amp");
-        save(&path, &project).unwrap();
+        save(&path, &project, &|_| None).unwrap();
         // As long as what was saved, and different in its last byte alone.
         let mut theirs = std::fs::read(&path).unwrap();
         *theirs.last_mut().unwrap() = b' ';
         std::fs::write(&path, &theirs).unwrap();
-        save(&path, &project).unwrap();
+        save(&path, &project, &|_| None).unwrap();
         assert_eq!(load(&path), Ok(project));
         assert_eq!(std::fs::read(dir.join("a.namplivi.bak")).unwrap(), theirs);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1286,9 +1724,10 @@ mod tests {
             chain: Chain::new(vec![room]).unwrap(),
         };
         let path = dir.join("Chaîne.namplivi");
-        save(&path, &project).unwrap();
+        save(&path, &project, &|_| None).unwrap();
         assert_eq!(load(&path), Ok(project));
-        let written = std::fs::read_to_string(&path).unwrap();
+        let written = std::fs::read(&path).unwrap();
+        let written = String::from_utf8_lossy(&written);
         assert!(
             written.contains(r#""processor": "convolution""#),
             "{written}"
@@ -1313,7 +1752,7 @@ mod tests {
             let project = Project {
                 chain: Chain::new(vec![Node::convolution("Spring", response)]).unwrap(),
             };
-            save(&path, &project).unwrap();
+            save(&path, &project, &|_| None).unwrap();
             if reopens {
                 assert_eq!(load(&path), Ok(project), "{frames} frames");
             } else {
@@ -1374,7 +1813,9 @@ mod tests {
         );
         let project = Project::default();
         assert!(matches!(
-            save(&dir.join("no folder").join("x.namplivi"), &project),
+            save(&dir.join("no folder").join("x.namplivi"), &project, &|_| {
+                None
+            }),
             Err(ProjectError::Write(_))
         ));
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1487,7 +1928,7 @@ mod tests {
         let dir = scratch("restored");
         let file = dir.join("a.namplivi");
         let saved = chain_of("amp");
-        save(&file, &saved).unwrap();
+        save(&file, &saved, &|_| None).unwrap();
         let anew = chain_of("amp");
         let document = Document::restored(Some(file.clone()));
         assert!(document.is_another_chain(&anew));
@@ -1752,7 +2193,7 @@ mod tests {
     fn the_written_document_has_the_shape_namplivi_reads() {
         let project = parse(PROJECT, &folder()).unwrap();
         let written: Value = serde_json::from_slice(&to_json(&project, &folder())).unwrap();
-        assert_eq!(written["version"], 7);
+        assert_eq!(written["version"], 8);
         let mut sections: Vec<&str> = written
             .as_object()
             .unwrap()
@@ -1760,7 +2201,8 @@ mod tests {
             .map(String::as_str)
             .collect();
         sections.sort_unstable();
-        assert_eq!(sections, ["board", "version"]);
+        assert_eq!(sections, ["board", "version", "volumeDb"]);
+        assert_eq!(written["volumeDb"], 0);
         let amp = &written["board"]["roots"][0];
         let mut fields: Vec<&str> = amp
             .as_object()
@@ -1893,13 +2335,16 @@ mod tests {
         assert_eq!(paths[3], volumes.join("Tones").join("Solo.nam"));
     }
 
-    /// What either system writes for a project read from the other's document is that document.
+    /// What either system writes for a project read from the other's document is that document, in
+    /// this version.
     #[test]
     fn a_project_from_either_system_is_written_back_as_it_came() {
         for document in [WRITTEN_ON_WINDOWS, WRITTEN_ON_MACOS] {
             let project = parse(document, &folder()).unwrap();
             let written: Value = serde_json::from_slice(&to_json(&project, &folder())).unwrap();
-            let expected: Value = serde_json::from_slice(document).unwrap();
+            let mut expected: Value = serde_json::from_slice(document).unwrap();
+            expected["version"] = json!(VERSION);
+            expected["volumeDb"] = json!(0);
             assert_eq!(written, expected);
         }
     }

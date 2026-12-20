@@ -10,9 +10,9 @@ use namplivi_core::meter::{self, Sound};
 use super::*;
 
 impl MainWindow {
-    /// The sound a measurement of `instance`, or of the local tab for `None`, listens to. An
+    /// The sound a measurement or a listening of `instance`, or of the local tab for `None`, listens to. An
     /// instance gone is played by no host.
-    fn meter_sound(&self, instance: Option<&InstanceId>) -> Sound {
+    pub(super) fn meter_sound(&self, instance: Option<&InstanceId>) -> Sound {
         match instance {
             None => Sound::Local(self.transport.borrow().state()),
             Some(instance) => Sound::Instance(
@@ -278,8 +278,8 @@ impl MainWindow {
         let origin = self.origin();
         let status = self
             .connection()
-            .and_then(|c| Some((c.poll()?, c.rate()?)))
-            .map(|(t, rate)| AudioStatus {
+            .and_then(|c| Some((c.poll()?, c.rate()?, c.block_costs())))
+            .map(|(t, rate, costs)| AudioStatus {
                 sounding: t.running != 0 && t.muted == 0,
                 device_rate: rate.device_rate,
                 chain_rate: rate.chain_rate,
@@ -294,6 +294,7 @@ impl MainWindow {
                 output_peak: t.output_peak,
                 cpu_last: t.cpu_last,
                 cpu_max: t.cpu_max,
+                blocks: meter::named_costs(&costs, self.session.borrow().chain()),
                 overloads: t.overloads,
                 faults: t.faults,
                 rt_allocations: t.rt_allocations,

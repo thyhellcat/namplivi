@@ -40,6 +40,13 @@ pub struct EmergencyMute {
 }
 
 impl EmergencyMute {
+    /// As the run before left it: `on`, what it held cut stays so until an explicit request.
+    pub fn left(on: bool) -> EmergencyMute {
+        let mute = EmergencyMute::default();
+        mute.set(on);
+        mute
+    }
+
     /// Whether the emergency mute holds the linked instances cut.
     pub fn is_on(&self) -> bool {
         self.on.load(Ordering::Acquire)
@@ -118,6 +125,15 @@ mod tests {
         assert!(!key.is_on());
         assert_eq!(key.press(START, false), SAID);
         assert!(key.is_on());
+    }
+
+    #[test]
+    fn left_on_by_the_run_before_it_holds_until_the_chord_restores() {
+        assert!(!EmergencyMute::left(false).is_on());
+        let mut key = EmergencyMute::left(true);
+        assert!(key.is_on());
+        assert_eq!(key.press(START, true), Press::Restore);
+        assert!(!key.is_on());
     }
 
     #[test]

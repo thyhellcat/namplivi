@@ -1,7 +1,8 @@
 //! The preview: while a file browser is open, the engine hears a trial chain in place of the
 //! project's, so that the file selected is heard before it is chosen. Nothing of a preview enters
-//! the session's history, its modified state or what is saved: the trial chain is derived from
-//! the project's chain whenever it is published.
+//! the session's history, its modified state or what is saved. A model or an impulse response is tried
+//! on its block: the trial chain is derived from the project's whenever it is published. A chain is
+//! tried whole, in place of the project's.
 
 use crate::chain::{Chain, Node, NodeId, NodeKind, Processor};
 use crate::impulse::ImpulseResponseAsset;
@@ -11,7 +12,7 @@ use crate::session::{give_model, unique_name};
 use crate::settings::Settings;
 use crate::text::{fill, t};
 
-/// What the browser tries on the block.
+/// What the browser tries on the block, or in place of the whole chain.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Trial {
     /// A model to hear, and the gear type its file declares.
@@ -23,12 +24,16 @@ pub enum Trial {
     Response { asset: ImpulseResponseAsset },
     /// Nothing that can play, for this reason: the block falls silent.
     Silent { reason: String },
+    /// The chain of the project file at `path`, heard in place of the whole one, at its own volume.
+    Chain { path: String, chain: Chain },
+    /// A chain that cannot play, for this reason: the listening stops, and the project's is heard.
+    Unheard { reason: String },
 }
 
 impl Trial {
     /// Whether this trial plays a file, which the engine may still refuse.
     pub fn is_file(&self) -> bool {
-        !matches!(self, Trial::Silent { .. })
+        !matches!(self, Trial::Silent { .. } | Trial::Unheard { .. })
     }
 
     /// What the browser's details say first of this trial, when there is something to say.
@@ -42,8 +47,11 @@ impl Trial {
                     &[&rate.to_string()],
                 )
             }),
-            Trial::Response { .. } => None,
+            Trial::Response { .. } | Trial::Chain { .. } => None,
             Trial::Silent { reason } => Some(fill(&t("Preview silent: {0}"), &[reason])),
+            Trial::Unheard { reason } => {
+                Some(fill(&t("Not heard, the open chain plays: {0}"), &[reason]))
+            }
         }
     }
 }
@@ -151,7 +159,12 @@ fn nearest_amp(chain: &Chain, block: NodeId) -> Option<&Node> {
 /// What the Journal says of `trial` on the file `file_name`.
 pub fn journal_text(file_name: &str, trial: &Trial) -> String {
     match trial {
-        Trial::Model { .. } | Trial::Response { .. } => fill(&t("Preview: {0}."), &[file_name]),
+        Trial::Model { .. } | Trial::Response { .. } | Trial::Chain { .. } => {
+            fill(&t("Preview: {0}."), &[file_name])
+        }
+        Trial::Unheard { reason } => {
+            fill(&t("Preview of {0} not heard: {1}"), &[file_name, reason])
+        }
         Trial::Silent { reason } => fill(&t("Preview of {0} silent: {1}"), &[file_name, reason]),
     }
 }
@@ -169,6 +182,7 @@ pub struct Choices {
 impl Choices {
     const PREVIEW_SETTING: &str = "preview";
     const ALONE_SETTING: &str = "preview_alone";
+    const CHAIN_SETTING: &str = "preview_chain";
 
     pub fn from_settings(settings: &Settings) -> Choices {
         let read = |key, default| match settings.value(key) {
@@ -186,6 +200,25 @@ impl Choices {
         let word = |on| if on { "on" } else { "off" };
         settings.set_value(Self::PREVIEW_SETTING, word(self.preview));
         settings.set_value(Self::ALONE_SETTING, word(self.alone));
+    }
+
+    /// The one box of the picker of chains, "Preview", kept apart from the others' and off by
+    /// default.
+    pub fn for_chains(settings: &Settings) -> Choices {
+        Choices {
+            preview: settings.value(Self::CHAIN_SETTING) == Some("on"),
+            alone: false,
+        }
+    }
+
+    pub fn write_for_chains(&self, settings: &mut Settings) {
+        settings.set_value(Self::CHAIN_SETTING, if self.preview { "on" } else { "off" });
+    }
+
+    pub fn chain_preview_help() -> String {
+        t(
+            "When checked, the selected chain is heard in place of the open one as soon as the arrows stop on it, until it is opened or the window is cancelled. Unchecked, the open chain is heard.",
+        )
     }
 
     pub fn preview_label() -> String {
@@ -210,7 +243,7 @@ impl Choices {
 }
 
 /// A preview in progress: the block the browser was opened for, whether it is heard alone, and
-/// what is tried on it.
+/// what is tried on it; or a whole chain, of no block.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preview {
     block: NodeId,
@@ -235,6 +268,11 @@ impl Preview {
         }
     }
 
+    /// A whole chain heard in place of the project's, or none that can be.
+    pub fn whole(trial: Trial) -> Preview {
+        Preview::new(NodeId::new(), false, trial)
+    }
+
     /// This preview, of a block that is not yet in the project: `placed` is the project with the
     /// block where adding would put it.
     pub fn in_chain(self, placed: Chain) -> Preview {
@@ -248,10 +286,15 @@ impl Preview {
         &self.trial
     }
 
-    /// This preview, the trial refused by the engine for `reason`: the block falls silent.
+    /// This preview, the trial refused by the engine for `reason`: the block falls silent, and a
+    /// whole chain is no longer heard.
     pub fn silenced(&self, reason: String) -> Preview {
+        let trial = match self.trial {
+            Trial::Chain { .. } | Trial::Unheard { .. } => Trial::Unheard { reason },
+            _ => Trial::Silent { reason },
+        };
         Preview {
-            trial: Trial::Silent { reason },
+            trial,
             ..self.clone()
         }
     }
@@ -267,6 +310,14 @@ impl Preview {
     /// The trial chain of `project`: the project's own when the block is no longer in it. The
     /// block tried plays even when it is bypassed in the project: the browser is open to hear it.
     pub fn chain(&self, project: &Chain) -> Chain {
+        match &self.trial {
+            Trial::Chain { chain, .. } => chain.clone(),
+            Trial::Unheard { .. } => project.clone(),
+            _ => self.tried(project).with_volume(project.volume()),
+        }
+    }
+
+    fn tried(&self, project: &Chain) -> Chain {
         let base = self.placed.as_ref().unwrap_or(project);
         let Some(location) = base.locate(self.block) else {
             return project.clone();
@@ -322,6 +373,7 @@ impl Preview {
                     heard.children_mut(None)[location.index] = silence;
                 }
             },
+            Trial::Chain { .. } | Trial::Unheard { .. } => unreachable!("no block's"),
         }
         heard
     }
@@ -404,6 +456,79 @@ mod tests {
                 parameters::NORMALIZED
             };
             assert_eq!(mode, expected, "{gear:?}");
+        }
+    }
+
+    #[test]
+    fn a_whole_chain_is_heard_at_its_own_volume_and_one_that_cannot_play_leaves_the_project_s() {
+        let project = Chain::new(vec![Node::block("amp")])
+            .unwrap()
+            .with_volume(-12.0);
+        let other = Chain::new(vec![Node::block_of(Processor::Delay, "echo")])
+            .unwrap()
+            .with_volume(-3.0);
+        let mut session = Session::new(project.clone());
+        let trial = Trial::Chain {
+            path: "C:\\chains\\evening.namplivi".into(),
+            chain: other.clone(),
+        };
+        let listened = Preview::whole(trial.clone());
+        session.set_preview(Some(listened.clone()));
+        assert_eq!(*session.heard(), other);
+        assert_eq!(*session.chain(), project, "the project's is untouched");
+        assert!(!session.available(CommandId::Undo), "nothing to undo");
+        with_locale("en", || {
+            assert_eq!(trial.note(), None);
+            assert_eq!(
+                journal_text("evening.namplivi", &trial),
+                "Preview: evening.namplivi."
+            );
+            // Refused by the engine, all the listening stops, not one block.
+            let refused = listened.silenced("no such file".into());
+            assert_eq!(
+                refused.trial().note().as_deref(),
+                Some("Not heard, the open chain plays: no such file")
+            );
+            assert_eq!(
+                journal_text("evening.namplivi", refused.trial()),
+                "Preview of evening.namplivi not heard: no such file"
+            );
+            session.set_preview(Some(refused));
+        });
+        assert_eq!(*session.heard(), project);
+        session.set_preview(None);
+        assert_eq!(*session.heard(), project);
+    }
+
+    #[test]
+    fn the_box_of_the_chains_is_kept_apart_and_off_at_first() {
+        let mut settings = Settings::default();
+        assert!(!Choices::for_chains(&settings).preview);
+        let checked = Choices {
+            preview: true,
+            alone: false,
+        };
+        let models = Choices::from_settings(&settings);
+        checked.write_for_chains(&mut settings);
+        assert!(Choices::for_chains(&settings).preview);
+        assert_eq!(Choices::from_settings(&settings), models);
+    }
+
+    #[test]
+    fn a_file_is_tried_at_the_chains_volume_alone_or_not() {
+        let amp = Node::block("amp");
+        let project = Chain::new(vec![amp.clone()]).unwrap().with_volume(-12.0);
+        for alone in [false, true] {
+            let mut session = Session::new(project.clone());
+            session.set_preview(Some(Preview::new(
+                amp.id,
+                alone,
+                Trial::Model {
+                    asset: asset("new.nam"),
+                    gear_type: None,
+                },
+            )));
+            assert_eq!(session.heard().volume(), -12.0, "alone {alone}");
         }
     }
 

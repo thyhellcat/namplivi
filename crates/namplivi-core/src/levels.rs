@@ -39,6 +39,30 @@ impl Levels {
     }
 }
 
+/// What the blocks of a lane gave since its plan plays, before the lane's own volume: both only grow,
+/// and another plan's start again from nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LaneLevel {
+    /// The sum, over the frames and both channels, of their squares under BS.1770's K-weighting.
+    pub energy: f64,
+    pub frames: u64,
+}
+
+impl LaneLevel {
+    /// What was added since `before`; `None` when the counts are another plan's.
+    pub fn since(&self, before: &LaneLevel) -> Option<LaneLevel> {
+        Some(LaneLevel {
+            frames: self.frames.checked_sub(before.frames)?,
+            energy: Some(self.energy - before.energy).filter(|energy| *energy >= 0.0)?,
+        })
+    }
+
+    /// Its loudness in LUFS, ungated; `None` without a frame.
+    pub fn loudness(&self) -> Option<f64> {
+        (self.frames > 0).then(|| -0.691 + 10.0 * (self.energy / self.frames as f64).log10())
+    }
+}
+
 /// One reading of a tab's engine.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Reading {

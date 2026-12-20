@@ -31,8 +31,15 @@ void aLaneMixerTests() {
         std::array<double,128> l{},r{},ol{},orr{};l[0]=1;r[0]=-1;
         const double* input[]{l.data(),r.data()};double* output[]{ol.data(),orr.data()};
         check(mixer.process({input,output,2,128},p),"fractional mixer process");
-        for(int i=0;i<128;++i) {const double wanted=i==1 || i==2 ? .5 : 0;
+        // The cubic through four neighbours, read half-way between the middle ones.
+        constexpr std::array<double,4> half{-1./16,9./16,9./16,-1./16};
+        for(int i=0;i<128;++i) {const double wanted=i<4 ? half[i] : 0;
             check(std::abs(ol[i]-wanted)<1e-12 && std::abs(orr[i]+wanted)<1e-12,"fractional impulse oracle independent on both channels");}
+        // Under one frame, no neighbour is ahead: the four are the latest ones.
+        p[namplivi::LaneDelayMs]=.5*1000/rate;namplivi::LaneMixer latest({rate,128,2},p);
+        check(latest.process({input,output,2,128},p),"mixer under one frame");
+        constexpr std::array<double,4> first{5./16,15./16,-5./16,1./16};
+        for(int i=0;i<128;++i)check(std::abs(ol[i]-(i<4 ? first[i] : 0))<1e-12,"a delay under one frame reads no sample to come");
         // Equalize a synthetic processor's four-sample latency on its faster
         // sibling; manual offset stays additional and is not compensated away.
         namplivi::NodeParameters slow{},fast{};slow[namplivi::LaneDelayMs]=4000/rate;fast[namplivi::LaneCompensationFrames]=4;
@@ -51,6 +58,28 @@ void aLaneMixerTests() {
                 check(ol[i]==expected && orr[i]==-expected,"maximum delay impulse and ring wrap preserve both channels");}
         }
         p[namplivi::LaneDelayMs]=250.001;check(!maximum.process({input,output,2,128},p),"out of bounds delay refused");
+    }
+    // A high note delayed by a fraction of a frame: its level, and how far it is from the note
+    // itself that much later, against what two neighbours would give.
+    for(double frames:{1.25,1.5,1.75,7.5})for(double hz:{5000.,10000.}) {
+        namplivi::NodeParameters delayed{};delayed[namplivi::LaneDelayMs]=frames/48;
+        namplivi::LaneMixer note({48000,128,2},delayed);
+        const double w=2*3.14159265358979323846*hz/48000,part=frames-std::floor(frames);
+        std::array<double,128> in{},left{},right{};const double* from[]{in.data(),in.data()};double* to[]{left.data(),right.data()};
+        double level=0,wanted=0,residual=0;
+        for(int block=0;block<40;++block) {
+            for(int i=0;i<128;++i)in[i]=std::sin(w*(block*128+i));
+            check(note.process({from,to,2,128},delayed),"a delayed note processes");
+            if(block>0)for(int i=0;i<128;++i) {
+                const double late=std::sin(w*(block*128+i-frames));
+                level+=left[i]*left[i];wanted+=late*late;residual+=(left[i]-late)*(left[i]-late);
+            }
+        }
+        const std::complex<double> linear=1-part+part*std::polar(1.,-w);
+        const double loss=-10*std::log10(level/wanted),linearLoss=-20*std::log10(std::abs(linear));
+        std::cout<<"DELAY of "<<frames<<" frames at "<<hz<<" Hz: loss "<<loss<<" dB, between two neighbours "<<linearLoss<<" dB\n";
+        check(loss<linearLoss,"four neighbours lose less of a high note than two");
+        check(std::sqrt(residual/wanted)<std::abs(linear-std::polar(1.,-w*part)),"and give a note nearer the delayed one");
     }
     namplivi::NodeParameters p{};namplivi::LaneMixer mixer({48000,128,2},p);
     std::array<double,128> l{},r{},ol{},orr{};const double* input[]{l.data(),r.data()};double* output[]{ol.data(),orr.data()};
@@ -124,13 +153,87 @@ void parallelDelayTests() {
     board[0]["parameters"]={{"parallel.compensate",0}};
     ok(parameters(e.h,aSnapshot(board),980));aStereo(e.h,std::vector<float>(1024,0));
     std::vector<float> impulse(512,0);impulse[0]=.2f;auto output=aStereo(e.h,impulse,7);
-    std::vector<float> wanted(512,0);wanted[129]=wanted[130]=.1f;wanted=centred(wanted);
+    std::vector<float> wanted(512,0);wanted[128]=wanted[131]=-.0125f;wanted[129]=wanted[130]=.1125f;wanted=centred(wanted);
     for(int i=0;i<512;++i) {const float expected=wanted[i];
         near(output[0][i],expected,"fractional delay through real engine and block adapter left");near(output[1][i],expected,"fractional delay through real engine and block adapter right");}
     check(parameterPoll(e.h).planBuilds==1 && parameterPoll(e.h).appliedSequence==2,"delay and compensation toggle do not rebuild plan");
     const auto sequence=parameterPoll(e.h).publishedSequence;auto invalid=aSnapshot(board);invalid[1]["parameters"]["lane.delay.ms"]=250.01;
     check(parameters(e.h,invalid,980)==NAMPLIVI_ERROR && parameterPoll(e.h).publishedSequence==sequence,"native delay range is transactionally bounded");
     check(poll(e.h).rtAllocations==0 && poll(e.h).faults==0,"live delay changes allocate nothing and remain finite");
+}
+// Notes of equal level and scattered phases, from silence.
+std::vector<float> notes(size_t frames,std::initializer_list<double> hertz,double level) {
+    std::vector<float> signal(frames);
+    for(size_t i=0;i<frames;++i) {
+        double value=0,phase=0;
+        for(const double hz:hertz)value+=std::sin(2*3.14159265358979323846*hz*double(i)/48000+(phase+=1.7));
+        signal[i]=static_cast<float>(value*level*std::min(1.,double(i)/480));
+    }
+    return signal;
+}
+double settledLevel(const std::vector<float>& signal) {
+    constexpr size_t from=4800;double sum=0;
+    for(size_t i=from;i<signal.size();++i)sum+=double(signal[i])*signal[i];
+    return std::sqrt(sum/double(signal.size()-from));
+}
+void parallelAlignmentTests(const Json& manifest) {
+    std::cout<<"TEST a section aligns the delay and the polarity of its lanes' models, and leaves what it does not know\n";
+    // One lane with the fixture `name`, one without a block.
+    const auto board=[&](const char* name,double box=1) {
+        auto made=Json::array({aParallel(Json::array({aLane("amp",Json::array({node(asset(manifest,name),"model")})),aLane("direct",Json::array())}))});
+        made[0]["parameters"]={{"parallel.compensate",box}};return made;
+    };
+    const auto play=[&](const Json& plan,const std::vector<float>& input) {
+        Handle e;ok(namplivi_offline(e.h,48000,128));load(e.h,plan,1);ok(namplivi_mute(e.h,0));
+        aStereo(e.h,std::vector<float>(1024,0)); // The sound is let in by a ramp.
+        auto output=aStereo(e.h,input);check(output[0]==output[1],"both channels alike");
+        check(poll(e.h).faults==0 && poll(e.h).rtAllocations==0,"rendered without fault or allocation");
+        return output[0];
+    };
+    const auto input=notes(24000,{90,310,700,1410,2820,5100,9300,15000},.02);
+    // The input, `late` frames after the engine's block, times `gain`.
+    const auto expected=[&](size_t late,double gain) {
+        std::vector<float> wanted(input.size());
+        for(size_t i=128+late;i<wanted.size();++i)wanted[i]=static_cast<float>(gain*input[i-128-late]);
+        return centred(wanted);
+    };
+    const auto is=[&](const Json& plan,const std::vector<float>& wanted,const char* label) {
+        const auto found=play(plan,input);
+        for(size_t i=0;i<wanted.size();++i)near(found[i],wanted[i],label);
+    };
+    is(board("delayed"),expected(17,1.8),"a model 17 frames late and the direct sound add up whole at every note");
+    is(board("delayed-inverted"),expected(17,1.8),"an inverted model as well");
+    auto inverted=board("delayed-inverted");inverted[0]["children"][0]["parameters"]["lane.invert"]=1;
+    is(inverted,expected(17,.2),"the lane's own inversion adds to the section's");
+    const double whole=settledLevel(expected(17,1.8)),hollow=settledLevel(play(board("delayed",0),input));
+    std::cout<<"SECTION aligned "<<whole<<", box unchecked "<<hollow<<"\n";
+    check(hollow<.85*whole,"with the box unchecked the notes cancel in part");
+    // Between two frames, the direct sound goes through the interpolation: each note alone.
+    for(const double hz:{310.,2820.,5100.,9300.}) {
+        const auto note=notes(24000,{hz},.1);
+        const auto alone=[&](int lane) {
+            auto solo=board("delayed-between-frames");solo[0]["children"][lane]["parameters"]["lane.solo"]=1;
+            return settledLevel(play(solo,note));
+        };
+        const double sum=settledLevel(play(board("delayed-between-frames"),note)),parts=alone(0)+alone(1);
+        std::cout<<"NOTE "<<hz<<" Hz, a model 20.5 frames late and the direct sound: "<<20*std::log10(sum/parts)<<" dB from their levels added\n";
+        check(sum>.999*parts,"a delay between two frames leaves nothing hollow either");
+    }
+    for(const char* name:{"two-lobes","two-arrivals","half-scale"})
+        check(play(board(name),input)==play(board(name,0),input),"a model whose delay is unknown, or none, plays sample for sample as without the box");
+    auto series=board("delayed-inverted");auto& blocks=series[0]["children"][0]["children"];
+    blocks.push_back(node(asset(manifest,"delayed-inverted"),"second"));
+    is(series,expected(34,1.64),"two models in a row: their delays add up, their inversions cancel");
+    blocks[1]["bypassed"]=true;is(series,expected(17,1.8),"a bypassed model counts for nothing");
+    Handle e;ok(namplivi_offline(e.h,48000,128));auto live=board("delayed-inverted");
+    load(e.h,live,1);ok(namplivi_mute(e.h,0));const auto note=notes(24000,{2820},.1);
+    const auto level=[&](double box) {
+        live[0]["parameters"]["parallel.compensate"]=box;ok(parameters(e.h,aSnapshot(live),1));
+        return settledLevel(aStereo(e.h,note)[0]);
+    };
+    const double on=level(1);
+    check(level(0)<.2*on && std::abs(level(1)-on)<1e-6 && parameterPoll(e.h).planBuilds==1,"the box acts on the section that plays");
+    check(poll(e.h).faults==0 && poll(e.h).rtAllocations==0,"without fault or allocation");
 }
 void parallelTransitionTests() {
     Handle e;ok(namplivi_offline(e.h,48000,128));ok(namplivi_offline_schedule(e.h,1));

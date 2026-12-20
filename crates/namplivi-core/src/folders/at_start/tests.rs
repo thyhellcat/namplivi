@@ -304,7 +304,12 @@ fn a_chain_of_the_former_folder_finds_its_models_after_the_renaming() {
     let model = docs.join("Namplivi/Models/dumble/1.nam");
     let former = docs.join("Namplivi/Projects");
     fs::create_dir(&former).unwrap();
-    project::save(&former.join("a.namplivi"), &project_playing(&model)).unwrap();
+    project::save(
+        &former.join("a.namplivi"),
+        &project_playing(&model),
+        &|_| None,
+    )
+    .unwrap();
 
     at_start(&mut Settings::default(), &docs);
     let read = project::load(&docs.join("Namplivi/Chains/a.namplivi")).unwrap();

@@ -15,8 +15,10 @@ use sha2::{Digest, Sha256};
 
 use crate::text::{fill, t};
 
+pub mod deletion;
 pub mod download;
 mod redirect;
+pub mod tabs;
 #[cfg(any(test, feature = "test-server"))]
 pub mod test_server;
 pub mod tones;

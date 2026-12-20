@@ -10,8 +10,10 @@ use crate::platform::Platform;
 pub enum Place {
     /// The main window, with what has the focus there.
     Main(Focus),
-    /// Another window of the application that gives a help on F1.
-    WithHelp,
+    /// A window the application leaves open beside the main one: the Journal, the NAM meter.
+    Beside,
+    /// Another window of the application that gives a help on F1, a dialog; `tabs` when it has tabs.
+    WithHelp { tabs: bool },
     /// Any other window of the application.
     Other,
 }
@@ -34,6 +36,9 @@ pub enum Fate {
     Run(CommandId),
     /// The help's chord, F1: the help of what has the focus, in the window it is pressed in.
     Help,
+    /// The window it is pressed in, other than the main one, goes to its next tab, or to its
+    /// previous one.
+    Turn { forward: bool },
     /// The focused control receives it as one of its own keys, past the menu bar's shortcuts.
     ToControl,
 }
@@ -68,9 +73,16 @@ pub fn fate(registry: &Registry, chord: Chord, place: Place) -> Fate {
         .is_some_and(|command| command.id == CommandId::Help)
     {
         return match place {
-            Place::Main(_) | Place::WithHelp => Fate::Help,
+            Place::Main(_) | Place::Beside | Place::WithHelp { .. } => Fate::Help,
             Place::Other => Fate::Pass,
         };
+    }
+    // Every field of the main window holds a number, where these two keys type nothing.
+    if matches!(place, Place::Main(_) | Place::Beside)
+        && let Some(command) = registry.find_chord(chord)
+        && matches!(command.id, CommandId::LowerVolume | CommandId::RaiseVolume)
+    {
+        return Fate::Run(command.id);
     }
     match registry.platform() {
         Platform::Windows => windows_fate(registry, chord, place),
@@ -106,10 +118,15 @@ fn mac_fate(registry: &Registry, chord: Chord, place: Place) -> Fate {
     };
     let Place::Main(focus) = place else {
         // Quit stays the system's, which closes the main window and so answers the dialog first.
-        return if command.role == Some(Role::Quit) {
-            Fate::Pass
-        } else {
-            Fate::ToControl
+        return match command.id {
+            _ if command.role == Some(Role::Quit) => Fate::Pass,
+            CommandId::NextTab if place == (Place::WithHelp { tabs: true }) => {
+                Fate::Turn { forward: true }
+            }
+            CommandId::PreviousTab if place == (Place::WithHelp { tabs: true }) => {
+                Fate::Turn { forward: false }
+            }
+            _ => Fate::ToControl,
         };
     };
     if typing_takes(registry, command.id, focus) {
@@ -213,6 +230,24 @@ mod tests {
     }
 
     #[test]
+    fn the_tab_chords_change_the_tabs_of_a_dialog_on_a_mac_and_are_wxwidgets_own_on_windows() {
+        let mac = Registry::standard(2, Platform::Mac);
+        let windows = Registry::standard(2, Platform::Windows);
+        let tabs = Place::WithHelp { tabs: true };
+        for (on_mac, on_windows, forward) in [
+            ("RawCtrl+Tab", "Ctrl+Tab", true),
+            ("RawCtrl+Shift+Tab", "Ctrl+Shift+Tab", false),
+        ] {
+            assert_eq!(fate(&mac, chord(on_mac), tabs), Fate::Turn { forward });
+            assert_eq!(
+                fate(&mac, chord(on_mac), Place::WithHelp { tabs: false }),
+                Fate::ToControl
+            );
+            assert_eq!(fate(&windows, chord(on_windows), tabs), Fate::Pass);
+        }
+    }
+
+    #[test]
     fn on_a_mac_the_tab_chords_change_the_tab_from_the_chain_and_from_a_setting() {
         let mac = Registry::standard(2, Platform::Mac);
         for place in [FIELD, CHAIN] {
@@ -229,6 +264,38 @@ mod tests {
                     Fate::Run(id),
                     "{written}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn the_volumes_two_keys_act_from_everywhere_but_a_dialog_and_only_alone() {
+        for platform in [Platform::Windows, Platform::Mac] {
+            let registry = Registry::standard(2, platform);
+            let typed = Place::Main(Focus::Setting { typed: true });
+            for (written, id) in [
+                ("AfterP", CommandId::LowerVolume),
+                ("SecondAfterP", CommandId::RaiseVolume),
+            ] {
+                for place in [FIELD, typed, CHAIN, Place::Beside] {
+                    assert_eq!(
+                        fate(&registry, chord(written), place),
+                        Fate::Run(id),
+                        "{place:?}"
+                    );
+                }
+                // A dialog may hold a name or a search: there they type.
+                for place in [Place::WithHelp { tabs: false }, Place::Other] {
+                    assert!(
+                        !matches!(fate(&registry, chord(written), place), Fate::Run(_)),
+                        "{place:?}"
+                    );
+                }
+                // With Shift or AltGr they type another sign.
+                for with in ["Shift", "Ctrl+Alt"] {
+                    let chord = chord(&format!("{with}+{written}"));
+                    assert_eq!(fate(&registry, chord, CHAIN), Fate::Pass);
+                }
             }
         }
     }
@@ -260,7 +327,7 @@ mod tests {
     fn f1_gives_the_help_in_every_window_that_has_one_on_both_systems() {
         for platform in [Platform::Windows, Platform::Mac] {
             let registry = Registry::standard(2, platform);
-            for place in [FIELD, CHAIN, Place::WithHelp] {
+            for place in [FIELD, CHAIN, Place::WithHelp { tabs: false }] {
                 assert_eq!(fate(&registry, chord("F1"), place), Fate::Help);
             }
             assert_eq!(fate(&registry, chord("F1"), Place::Other), Fate::Pass);
@@ -276,15 +343,21 @@ mod tests {
                 platform,
             )
             .unwrap();
-            assert_eq!(fate(&registry, chord("F12"), Place::WithHelp), Fate::Help);
-            assert_eq!(fate(&registry, chord("F1"), Place::WithHelp), Fate::Pass);
+            assert_eq!(
+                fate(&registry, chord("F12"), Place::WithHelp { tabs: false }),
+                Fate::Help
+            );
+            assert_eq!(
+                fate(&registry, chord("F1"), Place::WithHelp { tabs: false }),
+                Fate::Pass
+            );
         }
     }
 
     #[test]
     fn on_a_mac_a_command_chord_pressed_in_another_window_stays_that_windows() {
         let mac = Registry::standard(2, Platform::Mac);
-        for place in [Place::WithHelp, Place::Other] {
+        for place in [Place::WithHelp { tabs: false }, Place::Other] {
             // The text of a dialog's field, its own F5 and Control-Shift-Space.
             for written in ["Ctrl+V", "Ctrl+B", "F5", "RawCtrl+Shift+Space", "Ctrl+A"] {
                 assert_eq!(

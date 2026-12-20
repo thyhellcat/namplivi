@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::chain::{Chain, Node, NodeId};
+use crate::chain::NodeId;
 use crate::folders::Moves;
 use crate::project::{self, MAX_BYTES, Project, ProjectError};
 use crate::text::{fill, t};
@@ -35,38 +35,24 @@ impl Rescue {
     /// The same rescue once the start has moved files: its project file and the models and
     /// impulse responses of its blocks are where `moves` says.
     pub fn follow(mut self, moves: &Moves) -> Rescue {
-        fn followed(node: &mut Node, moves: &Moves) {
-            let model = node.model.iter_mut().map(|model| &mut model.path);
-            let response = node.impulse_response.iter_mut().map(|r| &mut r.path);
-            for path in model.chain(response) {
-                let now = moves.follow(Path::new(path));
-                if now != Path::new(path) {
-                    *path = now.display().to_string();
-                }
-            }
-            for child in &mut node.children {
-                followed(child, moves);
-            }
-        }
         self.origin = self.origin.map(|origin| moves.follow(&origin));
-        let mut roots = self.project.chain.roots().to_vec();
-        for root in &mut roots {
-            followed(root, moves);
-        }
-        if let Ok(chain) = Chain::new(roots) {
-            self.project.chain = chain;
-        }
+        self.project = self.project.follow(&|path| moves.follow(path));
         self
     }
 }
 
 /// The rescue's document.
-pub fn to_json(rescue: &Rescue) -> Vec<u8> {
-    let document = json!({
+pub(crate) fn to_value(rescue: &Rescue) -> Value {
+    json!({
         "origin": rescue.origin.as_ref().map(|p| p.display().to_string()),
         "project": project::to_value(&rescue.project, None),
-    });
-    let mut bytes = serde_json::to_vec_pretty(&document).expect("a JSON value always writes");
+    })
+}
+
+/// The rescue's document, as its file holds it.
+pub fn to_json(rescue: &Rescue) -> Vec<u8> {
+    let mut bytes =
+        serde_json::to_vec_pretty(&to_value(rescue)).expect("a JSON value always writes");
     bytes.push(b'\n');
     bytes
 }
@@ -74,11 +60,16 @@ pub fn to_json(rescue: &Rescue) -> Vec<u8> {
 /// Reads a rescue from `bytes`, validated in full; a relative asset path, which Namplivi never
 /// writes there, is taken from `folder`.
 pub fn parse(bytes: &[u8], folder: &Path) -> Result<Rescue, ProjectError> {
-    let damaged = |reason: String| ProjectError::Damaged(format!("rescue: {reason}"));
-    if bytes.len() > MAX_BYTES {
-        return Err(ProjectError::TooLarge);
-    }
     let root: Value = serde_json::from_slice(bytes).map_err(|e| damaged(e.to_string()))?;
+    from_value(&root, folder)
+}
+
+fn damaged(reason: String) -> ProjectError {
+    ProjectError::Damaged(format!("rescue: {reason}"))
+}
+
+/// Reads a rescue from its document, as [`parse`] does.
+pub(crate) fn from_value(root: &Value, folder: &Path) -> Result<Rescue, ProjectError> {
     let map = root
         .as_object()
         .ok_or_else(|| damaged("expected an object".to_string()))?;
@@ -103,13 +94,17 @@ pub fn parse(bytes: &[u8], folder: &Path) -> Result<Rescue, ProjectError> {
 
 /// Writes the rescue at `path`, through a temporary file beside it.
 pub fn write(path: &Path, rescue: &Rescue) -> Result<(), ProjectError> {
+    write_bytes(path, &to_json(rescue))
+}
+
+/// Writes `bytes` at `path`, through a temporary file beside it.
+pub(crate) fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), ProjectError> {
     let error = |e: std::io::Error| ProjectError::Write(e.to_string());
-    let bytes = to_json(rescue);
     if bytes.len() > MAX_BYTES {
         return Err(ProjectError::TooLarge);
     }
     let temporary = path.with_extension(format!("{}.tmp", NodeId::new()));
-    project::write_through(&temporary, &bytes, |temporary| {
+    project::write_through(&temporary, bytes, |temporary| {
         std::fs::rename(temporary, path)
     })
     .map_err(error)
@@ -117,6 +112,15 @@ pub fn write(path: &Path, rescue: &Rescue) -> Result<(), ProjectError> {
 
 /// The rescue at `path`, read and validated; none when there is no file.
 pub fn read(path: &Path) -> Option<Result<Rescue, ProjectError>> {
+    let bytes = match read_bytes(path)? {
+        Ok(bytes) => bytes,
+        Err(error) => return Some(Err(error)),
+    };
+    Some(parse(&bytes, path.parent().unwrap_or(Path::new(""))))
+}
+
+/// The bytes at `path`, no more than a project's document may hold; none when there is no file.
+pub(crate) fn read_bytes(path: &Path) -> Option<Result<Vec<u8>, ProjectError>> {
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
@@ -127,13 +131,17 @@ pub fn read(path: &Path) -> Option<Result<Rescue, ProjectError>> {
     if let Err(e) = file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes) {
         return Some(Err(ProjectError::Read(e.to_string())));
     }
-    Some(parse(&bytes, path.parent().unwrap_or(Path::new(""))))
+    Some(if bytes.len() > MAX_BYTES {
+        Err(ProjectError::TooLarge)
+    } else {
+        Ok(bytes)
+    })
 }
 
-/// Moves a rescue that could not be read beside it, as [`DAMAGED_NAME`], replacing the one an
-/// earlier start set aside: where it is now.
-pub fn set_aside(path: &Path) -> std::io::Result<PathBuf> {
-    let aside = path.with_file_name(DAMAGED_NAME);
+/// Moves a file that could not be read beside it, as `name`, replacing the one an earlier start
+/// set aside: where it is now.
+pub fn set_aside(path: &Path, name: &str) -> std::io::Result<PathBuf> {
+    let aside = path.with_file_name(name);
     std::fs::rename(path, &aside)?;
     Ok(aside)
 }
@@ -285,7 +293,7 @@ mod tests {
         std::fs::write(&path, half).unwrap();
 
         assert!(matches!(read(&path), Some(Err(ProjectError::Damaged(_)))));
-        let aside = set_aside(&path).unwrap();
+        let aside = set_aside(&path, DAMAGED_NAME).unwrap();
         assert_eq!(aside, dir.join(DAMAGED_NAME));
         assert!(!path.exists());
         assert_eq!(std::fs::read(&aside).unwrap(), half);

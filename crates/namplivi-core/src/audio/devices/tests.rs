@@ -117,12 +117,15 @@ fn the_mac_window_has_two_device_lists_and_no_driver_panel_and_windows_keeps_its
         fields(Platform::Mac),
         [
             InputDevice,
+            InputMaximum,
             OutputDevice,
             SampleRate,
             Period,
             InputChannel,
             LeftChannel,
-            RightChannel
+            RightChannel,
+            TestSound,
+            Oversampling
         ]
     );
     assert_eq!(
@@ -130,12 +133,15 @@ fn the_mac_window_has_two_device_lists_and_no_driver_panel_and_windows_keeps_its
         [
             Driver,
             DriverPanel,
+            InputMaximum,
             SampleRate,
             Period,
             InputChannel,
             WasapiOutput,
             LeftChannel,
-            RightChannel
+            RightChannel,
+            TestSound,
+            Oversampling
         ]
     );
 }
@@ -154,8 +160,9 @@ fn window_texts(platform: Platform) -> Vec<String> {
     texts.extend([
         window_help(platform),
         refresh_help(platform),
-        note(platform, None),
-        note(platform, Some(&failed)),
+        note(platform, &[], None),
+        note(platform, std::slice::from_ref(&failed), None),
+        note(platform, std::slice::from_ref(&failed), Some(&failed)),
     ]);
     texts
 }
@@ -193,4 +200,34 @@ fn the_windows_window_keeps_its_texts() {
             "{expected}\n{texts:#?}"
         );
     }
+}
+
+#[test]
+fn the_note_starts_with_what_is_missing_and_what_to_do_about_it() {
+    let device = |name: &str, inputs: usize, outputs: usize| Device {
+        name: name.to_string(),
+        inputs: vec!["1".to_string(); inputs],
+        outputs: vec!["1".to_string(); outputs],
+        ..Device::default()
+    };
+    crate::text::with_locale("fr", || {
+        let start = |platform, devices: &[Device]| {
+            let note = note(platform, devices, None);
+            note[..note.find('.').expect("a sentence")].to_string()
+        };
+        assert_eq!(start(Platform::Windows, &[]), "Aucun pilote ASIO installé");
+        assert!(
+            start(Platform::Windows, &[device("FlexASIO", 2, 2)]).starts_with("Le pilote ASIO")
+        );
+        let speakers = device("Haut-parleurs", 0, 2);
+        assert!(start(Platform::Mac, &[]).starts_with("Aucun périphérique audio ne joue"));
+        assert_eq!(
+            start(Platform::Mac, std::slice::from_ref(&speakers)),
+            "Aucun périphérique audio n’enregistre sur ce Mac"
+        );
+        assert!(
+            start(Platform::Mac, &[speakers, device("Micro", 1, 0)])
+                .starts_with("Le périphérique d’entrée")
+        );
+    });
 }

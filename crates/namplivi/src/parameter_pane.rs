@@ -13,29 +13,24 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 use namplivi_core::chain::{Chain, Node, NodeId};
-use namplivi_core::parameters::{self, Descriptor, Kind};
+use namplivi_core::folder_models::{self, FolderModels};
+use namplivi_core::parameters::{self, Descriptor, Kind, Parameters};
 use namplivi_core::session::ParameterAddress;
 use namplivi_core::text::{fill, t};
 use wxdragon::prelude::*;
 use wxdragon::sizers::Sizer;
 use wxdragon::widgets::scrolled_window::ScrollBarConfig;
 
-use crate::value_field::ValueField;
-
-/// Where the focus goes once a typed value is accepted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Then {
-    Stay,
-    Next,
-    Previous,
-}
+use crate::relabel::{relabel_choice, relabel_control};
+use crate::value_field::{FieldKey, Then, ValueField};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PaneEvent {
     /// Up or Down for the fine step, Page Up or Page Down for the coarse one, in a field;
-    /// repeated while the key is held.
+    /// repeated while the key is held. The text typed is accepted first.
     Step {
         address: ParameterAddress,
+        text: String,
         direction: i32,
         coarse: bool,
     },
@@ -52,8 +47,29 @@ pub enum PaneEvent {
         address: ParameterAddress,
         value: f64,
     },
-    /// Escape: back to the block, the text typed given up.
-    Leave,
+    /// Escape in the setting at this address: back to the block, the text typed given up.
+    Leave(ParameterAddress),
+}
+
+impl PaneEvent {
+    /// What `key` asks in the field of the setting at `address`, which holds `text`.
+    pub fn of_key(key: FieldKey, address: ParameterAddress, text: String) -> PaneEvent {
+        match key {
+            FieldKey::Step { direction, coarse } => PaneEvent::Step {
+                address,
+                text,
+                direction,
+                coarse,
+            },
+            FieldKey::StepReleased => PaneEvent::StepReleased,
+            FieldKey::Accept(then) => PaneEvent::Commit {
+                address,
+                text,
+                then,
+            },
+            FieldKey::Leave => PaneEvent::Leave(address),
+        }
+    }
 }
 
 enum Control {
@@ -78,6 +94,16 @@ impl Row {
         }
         if let Some(label) = self.label {
             label.destroy();
+        }
+    }
+
+    /// Names the row as a node that holds `values` does. Only a name that differs changes.
+    fn name(&self, values: &Parameters) {
+        let label = self.descriptor.label_on(values);
+        match (&self.label, &self.control) {
+            (Some(text), _) => relabel_control(text, &label),
+            (None, Control::Toggle(toggle)) => relabel_control(toggle, &label),
+            (None, _) => {}
         }
     }
 
@@ -107,10 +133,7 @@ impl Row {
 
     fn focus(&self) {
         match &self.control {
-            Control::Field { field } => {
-                field.control.set_focus();
-                field.control.select_all();
-            }
+            Control::Field { field } => field.focus(),
             Control::Toggle(toggle) => toggle.set_focus(),
             Control::List { list } => list.set_focus(),
         }
@@ -126,6 +149,8 @@ type Handler = Rc<dyn Fn(PaneEvent)>;
 pub struct ParameterPane {
     pub panel: Panel,
     heading: StaticText,
+    /// The values the rows show, which some are named after.
+    values: RefCell<Parameters>,
     /// Holds the rows and scrolls them: a block may have more settings than the window shows.
     scroller: ScrolledWindow,
     /// The rows' own panel, recreated only when the selected node has other settings.
@@ -168,6 +193,7 @@ impl ParameterPane {
         Rc::new_cyclic(|me| ParameterPane {
             panel,
             heading,
+            values: RefCell::default(),
             scroller,
             rows_panel: RefCell::new(None),
             rows: RefCell::new(Vec::new()),
@@ -306,15 +332,7 @@ impl ParameterPane {
         };
         let rows = self.rows.borrow();
         if let Some(Control::Field { field }) = rows.get(index).map(|r| &r.control) {
-            match then {
-                Then::Stay => field.control.select_all(),
-                Then::Next => {
-                    field.control.navigate(true);
-                }
-                Then::Previous => {
-                    field.control.navigate(false);
-                }
-            }
+            field.navigate(then);
         }
     }
 
@@ -333,10 +351,16 @@ impl ParameterPane {
     /// not act with the node's other values is greyed, not removed. A field whose typed text waits
     /// keeps it while it still shows the same setting of the same node. A focused row now greyed
     /// gives the focus to the next active row, or with none after it to the previous one. `false`
-    /// when the focus was on a row that no longer exists: the caller puts it elsewhere.
-    pub fn sync(&self, chain: &Chain, selection: Option<NodeId>) -> bool {
+    /// when the focus was on a row that no longer exists: the caller puts it elsewhere. `models`:
+    /// what the selection offers.
+    pub fn sync(
+        &self,
+        chain: &Chain,
+        selection: Option<NodeId>,
+        models: Option<&FolderModels>,
+    ) -> bool {
         let node = selection.and_then(|id| chain.node(id));
-        let descriptors = node.map_or(&[][..], parameters::for_node);
+        let descriptors = node.map_or_else(Vec::new, |node| folder_models::shown(node, models));
         if self.node.get() != node.map(|n| n.id) {
             self.give_up_typed();
         }
@@ -348,8 +372,8 @@ impl ParameterPane {
         let common = {
             let rows = self.rows.borrow();
             rows.iter()
-                .zip(descriptors)
-                .take_while(|(r, d)| r.descriptor == *d)
+                .zip(&descriptors)
+                .take_while(|(r, d)| r.descriptor == **d)
                 .count()
         };
         let same = common == descriptors.len() && common == self.rows.borrow().len();
@@ -357,9 +381,9 @@ impl ParameterPane {
         if !same {
             kept = self.focused.get().is_none_or(|index| index < common);
             if common == 0 {
-                self.rebuild(descriptors);
+                self.rebuild(&descriptors);
             } else {
-                self.replace_after(common, descriptors);
+                self.replace_after(common, &descriptors);
             }
         }
         if let Some(node) = node {
@@ -375,7 +399,7 @@ impl ParameterPane {
                 self.focused.set(None);
                 self.give_up_typed();
             }
-            self.show_values(node);
+            self.show_values(node, models);
             if let Some(index) = greyed {
                 kept = self.focus_beside(node, index);
             }
@@ -452,7 +476,7 @@ impl ParameterPane {
         beside.is_some()
     }
 
-    fn rebuild(&self, descriptors: &'static [Descriptor]) {
+    fn rebuild(&self, descriptors: &[&'static Descriptor]) {
         self.focused.set(None);
         self.forget_left(0);
         self.rows.borrow_mut().clear();
@@ -478,7 +502,7 @@ impl ParameterPane {
     /// recreates the others after them. A destroyed control leaves its sizer, but not the line
     /// that held it with its label: that line stays, empty and without height, until the rows'
     /// panel is recreated.
-    fn replace_after(&self, common: usize, descriptors: &'static [Descriptor]) {
+    fn replace_after(&self, common: usize, descriptors: &[&'static Descriptor]) {
         self.forget_left(common);
         if self.focused.get().is_some_and(|index| index >= common) {
             self.focused.set(None);
@@ -507,12 +531,12 @@ impl ParameterPane {
         &self,
         rows_panel: &Panel,
         sizer: &Sizer,
-        descriptors: &'static [Descriptor],
+        descriptors: &[&'static Descriptor],
         first: usize,
     ) -> Vec<Row> {
         let mut rows = Vec::new();
         // Created in reading order, each label right before its control, which it names.
-        for (offset, descriptor) in descriptors.iter().enumerate() {
+        for (offset, &descriptor) in descriptors.iter().enumerate() {
             let index = first + offset;
             let (control, label) = match descriptor.kind {
                 Kind::Boolean => {
@@ -535,12 +559,15 @@ impl ParameterPane {
                     sizer.add_sizer(&line, 0, SizerFlag::Expand, 0);
                     (Control::Field { field }, Some(label))
                 }
-                Kind::Choice(values) => {
+                kind @ (Kind::Choice(_) | Kind::FolderModel) => {
                     let (line, label) = labelled(rows_panel, descriptor);
                     let list = Choice::builder(rows_panel).build();
                     crate::platform::keep_drop_down_from_a_still_pointer(list.get_handle());
-                    for value in values {
-                        list.append(&descriptor.choice_label(*value));
+                    // The models' names come with them (`sync`).
+                    if let Kind::Choice(values) = kind {
+                        for value in values {
+                            list.append(&descriptor.choice_label(*value));
+                        }
                     }
                     line.add(
                         &label,
@@ -564,10 +591,12 @@ impl ParameterPane {
         rows
     }
 
-    fn show_values(&self, node: &Node) {
+    fn show_values(&self, node: &Node, models: Option<&FolderModels>) {
         self.assigning.set(true);
+        *self.values.borrow_mut() = node.parameters.clone();
         let rows = self.rows.borrow();
         for (index, row) in rows.iter().enumerate() {
+            row.name(&node.parameters);
             row.set_active(parameters::is_active(node, row.descriptor));
             let value = node.parameters.value(row.descriptor);
             match &row.control {
@@ -580,6 +609,15 @@ impl ParameterPane {
                 Control::Toggle(toggle) => {
                     if toggle.get_value() != (value != 0.0) {
                         toggle.set_value(value != 0.0);
+                    }
+                }
+                Control::List { list } if row.descriptor.kind == Kind::FolderModel => {
+                    if let Some(models) = models {
+                        relabel_choice(list, &models.names());
+                        let at = models.current() as u32;
+                        if list.get_selection() != Some(at) {
+                            list.set_selection(at);
+                        }
                     }
                 }
                 Control::List { list } => {
@@ -622,9 +660,10 @@ impl ParameterPane {
             if let WindowEventData::Keyboard(key) = &event
                 && key.get_key_code() == Some(WXK_ESCAPE)
                 && let Some(pane) = me.upgrade()
+                && let Some(address) = pane.address(index)
             {
                 event.skip(false);
-                pane.emit(PaneEvent::Leave);
+                pane.emit(PaneEvent::Leave(address));
             }
         };
         match &row.control {
@@ -632,68 +671,13 @@ impl ParameterPane {
                 field.control.on_set_focus(focus_gained);
                 field.control.on_kill_focus(focus_lost);
                 let me = self.me.clone();
-                field.control.on_key_down(move |event| {
-                    let WindowEventData::Keyboard(key) = &event else {
-                        return;
-                    };
-                    let Some(pane) = me.upgrade() else { return };
-                    let raw = &key.event;
-                    let Some(code) = raw.get_key_code() else {
-                        return;
-                    };
-                    let Some(address) = pane.address(index) else {
-                        return;
-                    };
-                    let plain = !raw.control_down() && !raw.alt_down() && !raw.shift_down();
-                    let message = if let Some((direction, coarse)) = step_key(code)
-                        && plain
-                    {
-                        PaneEvent::Step {
-                            address,
-                            direction,
-                            coarse,
-                        }
-                    } else if code == WXK_TAB && !raw.control_down() && !raw.alt_down() {
-                        PaneEvent::Commit {
-                            address,
-                            text: pane.field_text(index),
-                            then: if raw.shift_down() {
-                                Then::Previous
-                            } else {
-                                Then::Next
-                            },
-                        }
-                    } else if code == WXK_ESCAPE {
-                        PaneEvent::Leave
-                    } else {
-                        return;
-                    };
-                    event.skip(false);
-                    pane.emit(message);
-                });
-                let me = self.me.clone();
-                field.control.on_key_up(move |event| {
-                    if let WindowEventData::Keyboard(key) = &event
-                        && key.get_key_code().and_then(step_key).is_some()
-                        && let Some(pane) = me.upgrade()
-                    {
-                        pane.emit(PaneEvent::StepReleased);
-                    }
-                    event.skip(true);
-                });
-                let me = self.me.clone();
-                field.control.on_text_enter(move |event| {
-                    event.skip(false);
+                field.on_key(move |key| {
                     if let Some(pane) = me.upgrade()
                         && let Some(address) = pane.address(index)
                     {
-                        let text = pane.field_text(index);
-                        pane.emit(PaneEvent::Commit {
-                            address,
-                            text,
-                            then: Then::Stay,
-                        });
+                        pane.emit(PaneEvent::of_key(key, address, pane.field_text(index)));
                     }
+                    true
                 });
             }
             Control::Toggle(toggle) => {
@@ -723,15 +707,14 @@ impl ParameterPane {
                     if let Some(pane) = me.upgrade()
                         && !pane.assigning.get()
                         && let Some(address) = pane.address(index)
-                        && let Kind::Choice(values) = descriptor.kind
-                        && let Some(value) = list_handle
-                            .get_selection()
-                            .and_then(|at| values.get(at as usize))
+                        && let Some(at) = list_handle.get_selection()
+                        && let Some(value) = match descriptor.kind {
+                            Kind::FolderModel => Some(f64::from(at)),
+                            Kind::Choice(values) => values.get(at as usize).copied(),
+                            _ => None,
+                        }
                     {
-                        pane.emit(PaneEvent::Choose {
-                            address,
-                            value: *value,
-                        });
+                        pane.emit(PaneEvent::Choose { address, value });
                     }
                 });
             }
@@ -761,24 +744,17 @@ impl crate::relabel::Relabel for ParameterPane {
     /// The rows' names and their lists' values; the heading and the fields' values, which the
     /// language formats, follow at the next [`ParameterPane::sync`].
     fn relabel(&self) {
-        use crate::relabel::{relabel_choice, relabel_control};
         self.assigning.set(true);
         for row in self.rows.borrow().iter() {
-            if let Some(label) = &row.label {
-                relabel_control(label, &row.descriptor.label());
-            }
-            match &row.control {
-                Control::Toggle(toggle) => relabel_control(toggle, &row.descriptor.label()),
-                Control::List { list } => {
-                    if let Kind::Choice(values) = row.descriptor.kind {
-                        let labels: Vec<String> = values
-                            .iter()
-                            .map(|value| row.descriptor.choice_label(*value))
-                            .collect();
-                        relabel_choice(list, &labels);
-                    }
-                }
-                Control::Field { .. } => {}
+            row.name(&self.values.borrow());
+            if let Control::List { list } = &row.control
+                && let Kind::Choice(values) = row.descriptor.kind
+            {
+                let labels: Vec<String> = values
+                    .iter()
+                    .map(|value| row.descriptor.choice_label(*value))
+                    .collect();
+                relabel_choice(list, &labels);
             }
         }
         self.assigning.set(false);
@@ -793,16 +769,4 @@ fn labelled(parent: &Panel, descriptor: &Descriptor) -> (BoxSizer, StaticText) {
         .build();
     label.set_min_size(Size::new(260, -1));
     (BoxSizer::builder(Orientation::Horizontal).build(), label)
-}
-
-/// The step a key makes in a field: its direction, 1 up or -1 down, and whether it is the coarse
-/// step. A posted key, or the keypad's without Num Lock, reads as the keypad's.
-pub(crate) fn step_key(code: i32) -> Option<(i32, bool)> {
-    match code {
-        WXK_UP | WXK_NUMPAD_UP => Some((1, false)),
-        WXK_DOWN | WXK_NUMPAD_DOWN => Some((-1, false)),
-        WXK_PAGEUP | WXK_NUMPAD_PAGEUP => Some((1, true)),
-        WXK_PAGEDOWN | WXK_NUMPAD_PAGEDOWN => Some((-1, true)),
-        _ => None,
-    }
 }

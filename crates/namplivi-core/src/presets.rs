@@ -6,20 +6,27 @@
 //!
 //! The presets folder holds one subfolder per type of block, named in English whatever the
 //! language: a change of language would otherwise leave the presets in the old one's folders.
+//!
+//! The lists also give the presets Namplivi comes with ([`supplied`]), after the user's. They are in
+//! no folder, so saving under the name of one replaces nothing.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::block_types::type_label;
 use crate::chain::{Chain, Node, NodeKind, Processor, checked_name};
 use crate::impulse::ImpulseResponseAsset;
+use crate::kept_files::{KeptFiles, read_unchanged};
 use crate::model::{Admission, CHAIN_SAMPLE_RATE, Consents, ModelAsset, ModelInfo, decimal};
 use crate::parameters::Parameters;
 use crate::project::{self, ProjectError};
 use crate::text::{fill, system_words, t};
+
+pub mod supplied;
+
+use supplied::Supplied;
 
 /// The extension of a preset file.
 pub const EXTENSION: &str = "namplivi-preset";
@@ -111,7 +118,10 @@ impl From<ProjectError> for PresetError {
             ProjectError::TooLarge => PresetError::TooLarge,
             ProjectError::TooOld => PresetError::TooOld,
             ProjectError::LaterVersion => PresetError::LaterVersion,
-            ProjectError::Damaged(e) => PresetError::Damaged(e),
+            // A preset holds no file: no reading of one gives the two last.
+            ProjectError::Damaged(e) | ProjectError::DamagedFile(e) | ProjectError::Copy(e) => {
+                PresetError::Damaged(e)
+            }
             ProjectError::Write(e) => PresetError::Write(e),
         }
     }
@@ -195,6 +205,9 @@ pub fn folder_of(root: &Path, processor: Processor) -> PathBuf {
         Processor::Compressor => "Compressor",
         Processor::NoiseGate => "Noise gate",
         Processor::Convolution => "Convolution",
+        Processor::Equalizer => "Equalizer",
+        Processor::StereoWidener => "Stereo widener",
+        Processor::Pitch => "Pitch",
     })
 }
 
@@ -219,50 +232,114 @@ pub fn checked_preset_name(name: &str) -> Result<String, String> {
         })
 }
 
-/// A preset of the presets folder: its type, as its folder says, its name and its file.
+/// A preset of the lists: its type, its name and where it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub processor: Processor,
     pub name: String,
-    pub path: PathBuf,
+    pub source: Source,
 }
 
-/// Every preset of `root`, by type in the order of the add dialog's list, then by name, case
-/// ignored. A folder that cannot be read has none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The user's, in this file of the presets folder, whose subfolder says its type.
+    File(PathBuf),
+    /// One Namplivi comes with.
+    Supplied(&'static Supplied),
+}
+
+impl Entry {
+    /// The preset, read and validated in full. The model of a supplied one is copied among `kept`.
+    pub fn read(&self, kept: &KeptFiles) -> Result<Preset, PresetError> {
+        match &self.source {
+            Source::File(path) => load(path),
+            Source::Supplied(supplied) => supplied.preset(kept),
+        }
+    }
+
+    /// Which preset this is, for the log.
+    pub fn described(&self) -> String {
+        match &self.source {
+            Source::File(path) => path.display().to_string(),
+            Source::Supplied(supplied) => format!("{supplied:?}"),
+        }
+    }
+
+    /// Its name as a list says it: a supplied one is marked.
+    fn marked(&self, text: String) -> String {
+        match self.source {
+            Source::File(_) => text,
+            // TRANSLATORS: A preset that comes with Namplivi, in the list of presets: {0} is its
+            // name, with its type of block when the list has every type.
+            Source::Supplied(_) => fill(&t("{0}, supplied"), &[&text]),
+        }
+    }
+}
+
+/// Every preset of `root`, then every supplied one, each by type in the order of the add dialog's
+/// list, then by name, case ignored. A folder that cannot be read has none.
 pub fn list(root: &Path) -> Vec<Entry> {
-    Processor::ALL
-        .into_iter()
-        .flat_map(|processor| of_type(root, processor))
-        .collect()
+    let each = |of: &dyn Fn(Processor) -> Vec<Entry>| -> Vec<Entry> {
+        Processor::ALL.into_iter().flat_map(of).collect()
+    };
+    let mut entries = each(&|processor| saved_of(root, processor));
+    entries.extend(each(&supplied_of));
+    entries
 }
 
-/// The presets of `processor` in `root`, by name, case ignored.
+/// The presets of `processor` in `root`, then the supplied ones, each by name, case ignored.
 pub fn of_type(root: &Path, processor: Processor) -> Vec<Entry> {
-    let Ok(read) = std::fs::read_dir(folder_of(root, processor)) else {
-        return Vec::new();
-    };
-    let mut entries: Vec<Entry> = read
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == EXTENSION))
-        .filter_map(|path| {
-            let name = path.file_stem()?.to_string_lossy().into_owned();
-            Some(Entry {
-                processor,
-                name,
-                path,
-            })
-        })
-        .collect();
+    let mut entries = saved_of(root, processor);
+    entries.extend(supplied_of(processor));
+    entries
+}
+
+fn by_name(mut entries: Vec<Entry>) -> Vec<Entry> {
     entries.sort_by_key(|e| e.name.to_lowercase());
     entries
 }
 
-/// The types of block `root` holds a preset of, in the add dialog's order.
+fn supplied_of(processor: Processor) -> Vec<Entry> {
+    by_name(
+        supplied::all()
+            .filter(|supplied| supplied.processor == processor)
+            .map(|supplied| Entry {
+                processor,
+                name: supplied.name(),
+                source: Source::Supplied(supplied),
+            })
+            .collect(),
+    )
+}
+
+fn saved_of(root: &Path, processor: Processor) -> Vec<Entry> {
+    let Ok(read) = std::fs::read_dir(folder_of(root, processor)) else {
+        return Vec::new();
+    };
+    by_name(
+        read.flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == EXTENSION))
+            .filter_map(|path| {
+                let name = path.file_stem()?.to_string_lossy().into_owned();
+                Some(Entry {
+                    processor,
+                    name,
+                    source: Source::File(path),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// The types of block there is a preset of, supplied or in `root`, in the add dialog's order.
 pub fn kinds(root: &Path) -> Vec<Processor> {
     Processor::ALL
         .into_iter()
-        .filter(|p| !of_type(root, *p).is_empty())
+        .filter(|p| {
+            supplied::all().any(|supplied| supplied.processor == *p)
+                || !saved_of(root, *p).is_empty()
+        })
         .collect()
 }
 
@@ -335,13 +412,7 @@ pub struct Checked {
 
 /// Whether the file at `path` still holds the content whose SHA-256 is `sha256`.
 fn unchanged(path: &str, sha256: &str) -> bool {
-    std::fs::read(path).is_ok_and(|bytes| {
-        Sha256::digest(&bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-            == sha256
-    })
+    read_unchanged(Path::new(path), sha256).is_some()
 }
 
 /// Checks the files `preset` names against their fingerprints.
@@ -509,13 +580,16 @@ pub fn no_convolution_text() -> String {
     )
 }
 
-/// An entry of a list of presets of every type: its name, then its type.
+/// An entry of a list of presets of every type: its name, its type, then its mark.
 pub fn entry_text(entry: &Entry) -> String {
-    fill(&t("{0}, {1}"), &[&entry.name, &type_label(entry.processor)])
+    entry.marked(fill(
+        &t("{0}, {1}"),
+        &[&entry.name, &type_label(entry.processor)],
+    ))
 }
 
 /// The "Type" list of "Add from preset…": "All" (`None`), then each of `playable` by its name in
-/// the menu, whether the folder holds a preset of it or not.
+/// the menu, whether there is a preset of it or not.
 pub fn type_choices(playable: &[Processor]) -> Vec<(Option<Processor>, String)> {
     std::iter::once((None, t("All")))
         .chain(playable.iter().map(|p| (Some(*p), type_label(*p))))
@@ -523,14 +597,14 @@ pub fn type_choices(playable: &[Processor]) -> Vec<(Option<Processor>, String)> 
 }
 
 /// The presets of `entries` that the type `choice` shows, in their order, each with its entry in
-/// the list: its name alone under one type, its name then its type under "All" (`None`).
+/// the list: its name under one type, its name then its type under "All" (`None`), a supplied one marked.
 pub fn shown(entries: &[Entry], choice: Option<Processor>) -> Vec<(Entry, String)> {
     entries
         .iter()
         .filter(|e| choice.is_none_or(|p| e.processor == p))
         .map(|e| {
             let text = match choice {
-                Some(_) => e.name.clone(),
+                Some(_) => e.marked(e.name.clone()),
                 None => entry_text(e),
             };
             (e.clone(), text)

@@ -5,6 +5,7 @@
 //!
 //! Reading a `.nam` file is the application's business; what is decided from it lives here.
 
+use crate::chain_details::ChainInfo;
 use crate::impulse::ImpulseResponseAsset;
 use crate::text::{fill, t};
 
@@ -361,6 +362,17 @@ pub fn consent_question(rate: u32) -> String {
     )
 }
 
+/// The question asked before a chain that plays the model `name`, of unknown rate, opens: its author
+/// agreed to `rate`, this user did not yet.
+pub fn chain_consent_question(name: &str, rate: u32) -> String {
+    fill(
+        &t(
+            "This chain plays the model {0}, which does not declare its sample rate. Try it at {1} Hz? This agreement is remembered only for this content and this sample rate. Without it, the chain is not opened.",
+        ),
+        &[name, &rate.to_string()],
+    )
+}
+
 /// Why a model of another rate than the chain's is refused.
 pub fn refusal_text(model_rate: f64) -> String {
     fill(
@@ -371,12 +383,13 @@ pub fn refusal_text(model_rate: f64) -> String {
     )
 }
 
-/// What a file the browser found says about itself: a model's metadata, or an impulse response's
-/// sound.
+/// What a file the browser found says about itself: a model's metadata, an impulse response's
+/// sound, or a project's chain.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Facts {
     Model(ModelInfo),
     Response(ImpulseResponseAsset),
+    Chain(ChainInfo),
 }
 
 impl Facts {
@@ -384,13 +397,14 @@ impl Facts {
         match self {
             Facts::Model(info) => info.details(),
             Facts::Response(asset) => crate::impulse::details(asset),
+            Facts::Chain(chain) => chain.details(),
         }
     }
 
     pub fn model(&self) -> Option<&ModelInfo> {
         match self {
             Facts::Model(info) => Some(info),
-            Facts::Response(_) => None,
+            Facts::Response(_) | Facts::Chain(_) => None,
         }
     }
 
@@ -398,6 +412,7 @@ impl Facts {
         match self {
             Facts::Model(info) => &info.path,
             Facts::Response(asset) => &asset.path,
+            Facts::Chain(chain) => &chain.path,
         }
     }
 }
@@ -406,35 +421,41 @@ impl Facts {
 /// in, and what the file says, or why it could not be read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CatalogEntry {
-    /// `Tone folder\model.nam`, as listed: the folder names belong to what is searched.
+    /// `Tone folder\model.nam`, with the system's separator: what leads to the file.
     pub relative: String,
     pub info: Result<Facts, String>,
 }
 
 impl CatalogEntry {
-    /// The line the list shows.
+    /// The line the list shows, its folders separated by `/` on every system.
     pub fn label(&self) -> String {
         match &self.info {
-            Ok(_) => self.relative.clone(),
-            Err(_) => fill(&t("{0} — unreadable file"), &[&self.relative]),
+            Ok(_) => self.shown(),
+            Err(_) => fill(&t("{0} — unreadable file"), &[&self.shown()]),
         }
+    }
+
+    /// `relative` as it is shown. A `\` in a Mac file's name is no separator: it stays.
+    fn shown(&self) -> String {
+        self.relative.replace(std::path::MAIN_SEPARATOR, "/")
     }
 
     /// The details pane's text.
     pub fn details(&self) -> String {
         match &self.info {
             Ok(info) => info.details(),
-            Err(error) => fill(&t("Unreadable file\n{0}\n{1}"), &[&self.relative, error]),
+            Err(error) => fill(&t("Unreadable file\n{0}\n{1}"), &[&self.shown(), error]),
         }
     }
 
     /// Whether `query` finds this entry: every word of it, ignoring case and accents, in the
-    /// relative path (folder names included) or the details.
+    /// relative path (folder names included) or the details. `/` and `\` find each other.
     pub fn matches(&self, query: &str) -> bool {
-        let haystack = fold(&format!("{}\n{}", self.label(), self.details()));
+        let compared = |text: &str| fold(text).replace('\\', "/");
+        let haystack = compared(&format!("{}\n{}", self.label(), self.details()));
         query
             .split_whitespace()
-            .all(|word| haystack.contains(&fold(word)))
+            .all(|word| haystack.contains(&compared(word)))
     }
 }
 
@@ -475,6 +496,11 @@ pub fn count_text(matches: usize) -> String {
 /// The line above the list of impulse responses, as [`count_text`] says it of models.
 pub fn response_count_text(matches: usize) -> String {
     listed_text(matches, &t("Impulse responses: {0} results"))
+}
+
+/// The line above the list of chains, as [`count_text`] says it of models.
+pub fn chain_count_text(matches: usize) -> String {
+    listed_text(matches, &t("Chains: {0} results"))
 }
 
 fn listed_text(matches: usize, found: &str) -> String {
@@ -883,6 +909,24 @@ mod tests {
                 ..info(Some(48_000.0))
             })),
         }
+    }
+
+    #[test]
+    fn a_file_in_a_subfolder_is_listed_with_slashes_and_found_by_either_separator() {
+        with_locale("en", || {
+            let system = |parts: &[&str]| parts.join(std::path::MAIN_SEPARATOR_STR);
+            let readable = entry(&system(&["Marshall", "Plexi", "crunch.nam"]), None);
+            let broken = CatalogEntry {
+                relative: system(&["Marshall", "broken.nam"]),
+                info: Err("Missing required NAM fields.".into()),
+            };
+            assert_eq!(readable.label(), "Marshall/Plexi/crunch.nam");
+            assert_eq!(broken.label(), "Marshall/broken.nam — unreadable file");
+            for query in ["plexi/crunch", r"plexi\crunch", r"MARSHALL\plexi/"] {
+                assert!(readable.matches(query), "{query}");
+                assert!(!broken.matches(query), "{query}");
+            }
+        });
     }
 
     #[test]

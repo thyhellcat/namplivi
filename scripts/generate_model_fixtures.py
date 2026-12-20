@@ -9,6 +9,7 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 import subprocess
 from pathlib import Path
 
@@ -63,6 +64,31 @@ linear("rate-zero", [.5], rate=0)
 linear("rate-negative", [.5], rate=-2)
 linear("stereo", [.5], channels=2)
 linear("modified", [.25])
+
+
+def taps(length, weights):
+    """The weights of a Linear model: `weights` by delay in frames, the others zero."""
+    return [weights.get(delay, 0) for delay in range(length)]
+
+
+def between_frames(length, delay):
+    """The taps of a delay of `delay` frames, whole or not: a sine cardinal under a Hann window."""
+    half = length / 2
+    weights = []
+    for tap in range(length):
+        x = tap - delay
+        window = .5 + .5 * math.cos(math.pi * x / half) if abs(x) < half else 0
+        weights.append(round(window * (math.sin(math.pi * x) / (math.pi * x) if x else 1), 12))
+    return weights
+
+
+# Models whose delay and polarity are known by construction. In "two-lobes" two arrivals of opposite
+# signs, under a millisecond apart, weigh almost the same; in "two-arrivals" they are further apart.
+linear("delayed", taps(32, {17: .8}))
+linear("delayed-inverted", taps(32, {17: -.8}))
+linear("delayed-between-frames", between_frames(40, 20.5))
+linear("two-lobes", taps(32, {5: .8, 10: -.77}))
+linear("two-arrivals", taps(256, {10: .8, 200: .6}))
 # Valid ConvNet whose process creates temporary Eigen matrices every block.
 # One 1->1 two-tap convolution + bias, then a 1->1 head + bias.
 allocating = {"version": "0.5.4", "architecture": "ConvNet", "metadata": {}, "sample_rate": 48000,
@@ -71,6 +97,16 @@ allocating = {"version": "0.5.4", "architecture": "ConvNet", "metadata": {}, "sa
 allocating_path = OUTPUT / "allocating-convnet.nam"
 allocating_path.write_bytes((json.dumps(allocating, sort_keys=True, separators=(",", ":")) + "\n").encode())
 register("allocating-convnet", allocating_path)
+# A WaveNet without memory, the hyperbolic tangent of twenty times its input: it saturates strongly,
+# and the harmonics it gives a tone are known.
+saturating = {"version": "0.5.4", "architecture": "WaveNet", "metadata": {}, "sample_rate": 48000,
+              "config": {"layers": [{"input_size": 1, "condition_size": 1, "head_size": 1, "channels": 1,
+                                     "kernel_size": 1, "dilations": [1], "activation": "Tanh", "gated": False,
+                                     "head_bias": False}], "head": None, "head_scale": 1},
+              "weights": [1, 20, 0, 0, 0, 0, 1, 1]}
+saturating_path = OUTPUT / "saturating.nam"
+saturating_path.write_bytes((json.dumps(saturating, sort_keys=True, separators=(",", ":")) + "\n").encode())
+register("saturating", saturating_path)
 upstream = SOURCE / EXAMPLES
 for name in ("wavenet", "my_model", "slimmable_wavenet", "A2"):
     register(name, upstream / (name + ".nam"))

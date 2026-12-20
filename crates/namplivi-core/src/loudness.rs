@@ -1,10 +1,12 @@
 //! The loudness of each NAM model on the engine's reference recording, by which Normalized corrects
-//! it, kept from one run to the next. It belongs to a content, not to a file: a model renamed or
+//! it, and its alignment, its delay and its polarity, by which a section aligns its lanes, kept from
+//! one run to the next. A measurement belongs to a content, not to a file: a model renamed or
 //! moved is not measured again, and each size of a container has its own.
 //!
 //! The file is a cache: what it lacks, or holds in a form this build does not know, is measured
-//! again. One line per measurement, added at the end as it is made, under a first line that names
-//! the format.
+//! again. One line per loudness and one per alignment, added at the end as they are made, under a
+//! first line that names the format. The alignment has a line of its own so that a build that does
+//! not know it still reads the loudness.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -72,7 +74,52 @@ impl Outcome {
     }
 }
 
-/// What is known of a model's loudness, for the plan that carries it.
+/// What the engine tells of how a model delays and inverts what it receives.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Response {
+    /// Its delay in frames at the chain's rate, whole or not, and whether it inverts the polarity.
+    Told { delay_frames: f64, inverted: bool },
+    /// Its output does not answer its input clearly enough to tell.
+    Unmeasurable,
+    /// Two arrivals weigh the same: its delay and its polarity would be picked at random.
+    Ambiguous,
+}
+
+impl Response {
+    /// The verdict, the delay and the polarity, as `engine/api.h` gives them.
+    pub fn codes(self) -> (u32, f64, bool) {
+        match self {
+            Response::Told {
+                delay_frames,
+                inverted,
+            } => (0, delay_frames, inverted),
+            Response::Unmeasurable => (1, 0.0, false),
+            Response::Ambiguous => (2, 0.0, false),
+        }
+    }
+
+    /// The response of those codes; none for a verdict this build does not know.
+    pub fn from_codes(verdict: u32, delay_frames: f64, inverted: bool) -> Option<Response> {
+        match verdict {
+            0 => Some(Response::Told {
+                delay_frames,
+                inverted,
+            }),
+            1 => Some(Response::Unmeasurable),
+            2 => Some(Response::Ambiguous),
+            _ => None,
+        }
+    }
+}
+
+/// A response, and the version of the method that gave it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Alignment {
+    pub method: u32,
+    pub response: Response,
+}
+
+/// What is known of a model's loudness and alignment, for the plan that carries it.
 pub type Known<'a> = dyn Fn(&ModelAsset) -> Option<Measurement> + 'a;
 
 /// An outcome, and the version of the recording and of the method that gave it.
@@ -80,6 +127,8 @@ pub type Known<'a> = dyn Fn(&ModelAsset) -> Option<Measurement> + 'a;
 pub struct Measurement {
     pub reference: u32,
     pub outcome: Outcome,
+    /// None for a model measured by a build that did not measure it.
+    pub alignment: Option<Alignment>,
 }
 
 /// The measurements known, and the file they are kept in.
@@ -121,11 +170,14 @@ impl Measurements {
         }
         let mut aside = 0;
         for line in lines {
-            match parse(line) {
-                Some((key, measurement)) => {
-                    measurements.known.insert(key, measurement);
-                }
-                None => aside += 1,
+            if let Some((key, measurement)) = parse(line) {
+                measurements.known.insert(key, measurement);
+            } else if let Some((key, alignment)) = parse_alignment(line)
+                && let Some(measurement) = measurements.known.get_mut(&key)
+            {
+                measurement.alignment = Some(alignment);
+            } else {
+                aside += 1;
             }
         }
         measurements.sound = aside == 0 && text.ends_with('\n');
@@ -133,12 +185,12 @@ impl Measurements {
         (measurements, reason)
     }
 
-    /// The measurement of `key` made with the version `reference`; one made with another is none.
-    pub fn get(&self, key: &ModelKey, reference: u32) -> Option<Measurement> {
-        self.known
-            .get(key)
-            .copied()
-            .filter(|m| m.reference == reference)
+    /// The measurement of `key` made with the version `reference`, with its alignment if it was made
+    /// with the version `method`; one made with another is none.
+    pub fn get(&self, key: &ModelKey, reference: u32, method: u32) -> Option<Measurement> {
+        let mut found = *self.known.get(key).filter(|m| m.reference == reference)?;
+        found.alignment = found.alignment.filter(|a| a.method == method);
+        Some(found)
     }
 
     /// Keeps `measurement`, in the file too when there is one. It is known for this run even when
@@ -178,41 +230,93 @@ impl Measurements {
     }
 }
 
-/// `<sha256> <size, or -> <reference> <decibels, silent or not-finite>`.
+/// `<sha256> <size, or -> <reference> <decibels, silent or not-finite>`, then the alignment's line,
+/// if there is one: `<sha256> <size, or -> alignment <method> <response>`, the response being
+/// `<frames> upright`, `<frames> inverted`, `unmeasurable` or `ambiguous`.
 fn line(key: &ModelKey, measurement: &Measurement) -> String {
     let size = key.size.map_or("-".to_string(), |size| size.to_string());
+    let alignment = measurement.alignment.map(|alignment| {
+        let response = match alignment.response {
+            Response::Told {
+                delay_frames,
+                inverted: false,
+            } => format!("{delay_frames} upright"),
+            Response::Told {
+                delay_frames,
+                inverted: true,
+            } => format!("{delay_frames} inverted"),
+            Response::Unmeasurable => "unmeasurable".into(),
+            Response::Ambiguous => "ambiguous".into(),
+        };
+        format!(
+            "{} {size} alignment {} {response}\n",
+            key.sha256, alignment.method
+        )
+    });
     let outcome = match measurement.outcome {
         Outcome::Loudness(decibels) => decibels.to_string(),
         Outcome::Silent => "silent".into(),
         Outcome::NotFinite => "not-finite".into(),
     };
     format!(
-        "{} {size} {} {outcome}\n",
-        key.sha256, measurement.reference
+        "{} {size} {} {outcome}\n{}",
+        key.sha256,
+        measurement.reference,
+        alignment.unwrap_or_default()
     )
+}
+
+fn parse_key(sha256: &str, size: &str) -> Option<ModelKey> {
+    if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(ModelKey {
+        sha256: sha256.to_ascii_lowercase(),
+        size: match size {
+            "-" => None,
+            size => Some(size.parse().ok()?),
+        },
+    })
+}
+
+fn parse_alignment(line: &str) -> Option<(ModelKey, Alignment)> {
+    let fields: Vec<_> = line.split(' ').collect();
+    let [sha256, size, "alignment", method, response @ ..] = &fields[..] else {
+        return None;
+    };
+    let response = match response {
+        ["unmeasurable"] => Response::Unmeasurable,
+        ["ambiguous"] => Response::Ambiguous,
+        [frames, polarity @ ("upright" | "inverted")] => Response::Told {
+            delay_frames: frames
+                .parse()
+                .ok()
+                .filter(|f: &f64| f.is_finite() && *f >= 0.0)?,
+            inverted: *polarity == "inverted",
+        },
+        _ => return None,
+    };
+    let method = method.parse().ok()?;
+    Some((parse_key(sha256, size)?, Alignment { method, response }))
 }
 
 fn parse(line: &str) -> Option<(ModelKey, Measurement)> {
     let [sha256, size, reference, outcome] = line.split(' ').collect::<Vec<_>>()[..] else {
         return None;
     };
-    if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let key = ModelKey {
-        sha256: sha256.to_ascii_lowercase(),
-        size: match size {
-            "-" => None,
-            size => Some(size.parse().ok()?),
-        },
-    };
+    let key = parse_key(sha256, size)?;
     let outcome = match outcome {
         "silent" => Outcome::Silent,
         "not-finite" => Outcome::NotFinite,
         decibels => Outcome::Loudness(decibels.parse().ok().filter(|d: &f64| d.is_finite())?),
     };
     let reference = reference.parse().ok()?;
-    Some((key, Measurement { reference, outcome }))
+    let measurement = Measurement {
+        reference,
+        outcome,
+        alignment: None,
+    };
+    Some((key, measurement))
 }
 
 /// The models the engine loads when it plays `chain`: those of the NAM blocks that nothing
@@ -345,6 +449,17 @@ mod tests {
         Measurement {
             reference: 1,
             outcome: Outcome::Loudness(decibels),
+            alignment: None,
+        }
+    }
+
+    fn aligned(decibels: f64, response: Response) -> Measurement {
+        Measurement {
+            alignment: Some(Alignment {
+                method: 1,
+                response,
+            }),
+            ..at(decibels)
         }
     }
 
@@ -362,19 +477,27 @@ mod tests {
         let (mut first, reason) = Measurements::open(Some(path.clone()));
         assert_eq!(reason, None, "no file yet is nothing to report");
         let silent = Measurement {
-            reference: 1,
             outcome: Outcome::Silent,
+            ..aligned(0.0, Response::Unmeasurable)
         };
         let broken = Measurement {
-            reference: 1,
             outcome: Outcome::NotFinite,
+            ..at(0.0)
         };
+        let whole = aligned(
+            -34.343_210_987,
+            Response::Told {
+                delay_frames: 16.515_625,
+                inverted: true,
+            },
+        );
         let key = |path, digit, size| ModelKey::of(&asset(path, digit, size));
+        first.insert(key("C:/a.nam", "a", None), whole).unwrap();
         first
-            .insert(key("C:/a.nam", "a", None), at(-34.343_210_987))
-            .unwrap();
-        first
-            .insert(key("C:/b.nam", "b", Some(0)), at(-20.0))
+            .insert(
+                key("C:/b.nam", "b", Some(0)),
+                aligned(-20.0, Response::Ambiguous),
+            )
             .unwrap();
         first.insert(key("C:/b.nam", "b", Some(1)), silent).unwrap();
         first.insert(key("C:/c.nam", "c", None), broken).unwrap();
@@ -383,18 +506,54 @@ mod tests {
         assert_eq!(reason, None);
         // The file renamed, its fingerprint in the other case.
         assert_eq!(
-            later.get(&key("D:/elsewhere/renamed.nam", "A", None), 1),
-            Some(at(-34.343_210_987))
+            later.get(&key("D:/elsewhere/renamed.nam", "A", None), 1, 1),
+            Some(whole)
         );
-        assert_eq!(later.get(&key("", "b", Some(0)), 1), Some(at(-20.0)));
-        assert_eq!(later.get(&key("", "b", Some(1)), 1), Some(silent));
-        assert_eq!(later.get(&key("", "c", None), 1), Some(broken));
-        assert_eq!(later.get(&key("", "b", None), 1), None, "another size");
         assert_eq!(
-            later.get(&key("", "a", None), 2),
+            later.get(&key("", "b", Some(0)), 1, 1),
+            Some(aligned(-20.0, Response::Ambiguous))
+        );
+        assert_eq!(later.get(&key("", "b", Some(1)), 1, 1), Some(silent));
+        assert_eq!(later.get(&key("", "c", None), 1, 1), Some(broken));
+        assert_eq!(later.get(&key("", "b", None), 1, 1), None, "another size");
+        assert_eq!(
+            later.get(&key("", "a", None), 2, 1),
             None,
             "another reference: to be measured again"
         );
+        assert_eq!(
+            later.get(&key("", "a", None), 1, 2),
+            Some(at(-34.343_210_987)),
+            "another method: the alignment alone to be measured again"
+        );
+    }
+
+    #[test]
+    fn an_alignment_completes_a_line_without_one_and_one_on_its_own_is_left_aside() {
+        let path = file("completed");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let (a, b) = ("a".repeat(64), "b".repeat(64));
+        std::fs::write(&path, format!("namplivi-loudness 1\n{a} - 1 -34.34\n")).unwrap();
+        let key = ModelKey::of(&asset("", "a", None));
+        let whole = aligned(
+            -34.34,
+            Response::Told {
+                delay_frames: 17.0,
+                inverted: false,
+            },
+        );
+        let (mut first, _) = Measurements::open(Some(path.clone()));
+        assert_eq!(first.get(&key, 1, 1), Some(at(-34.34)));
+        first.insert(key.clone(), whole).unwrap();
+        let (second, reason) = Measurements::open(Some(path.clone()));
+        assert_eq!(reason, None);
+        assert_eq!(second.get(&key, 1, 1), Some(whole));
+
+        let alone = format!("namplivi-loudness 1\n{b} - alignment 1 17 upright\n");
+        std::fs::write(&path, alone).unwrap();
+        let (third, reason) = Measurements::open(Some(path));
+        assert!(reason.unwrap().contains("1 lines unread"));
+        assert_eq!(third.get(&ModelKey::of(&asset("", "b", None)), 1, 1), None);
     }
 
     #[test]
@@ -410,7 +569,7 @@ mod tests {
         let (read, reason) = Measurements::open(Some(path));
         assert_eq!(reason, None);
         let outcome = |digit, size| {
-            read.get(&ModelKey::of(&asset("", digit, size)), 1)
+            read.get(&ModelKey::of(&asset("", digit, size)), 1, 1)
                 .map(|m| m.outcome)
         };
         assert_eq!(outcome("a", None), Some(Outcome::Loudness(-34.34)));
@@ -430,13 +589,13 @@ mod tests {
 
         let (mut second, reason) = Measurements::open(Some(path.clone()));
         assert!(reason.unwrap().contains("1 lines unread"));
-        assert_eq!(second.get(&key("a"), 1), Some(at(-30.0)));
+        assert_eq!(second.get(&key("a"), 1, 1), Some(at(-30.0)));
         second.insert(key("c"), at(-10.0)).unwrap();
 
         let (third, reason) = Measurements::open(Some(path));
         assert_eq!(reason, None);
-        assert_eq!(third.get(&key("a"), 1), Some(at(-30.0)));
-        assert_eq!(third.get(&key("c"), 1), Some(at(-10.0)));
+        assert_eq!(third.get(&key("a"), 1, 1), Some(at(-30.0)));
+        assert_eq!(third.get(&key("c"), 1, 1), Some(at(-10.0)));
     }
 
     #[test]
@@ -447,7 +606,7 @@ mod tests {
         std::fs::write(&path, format!("namplivi-loudness 9\n{a} - 1 -34.34\n")).unwrap();
         let (read, reason) = Measurements::open(Some(path));
         assert!(reason.is_some());
-        assert_eq!(read.get(&ModelKey::of(&asset("", "a", None)), 1), None);
+        assert_eq!(read.get(&ModelKey::of(&asset("", "a", None)), 1, 1), None);
     }
 
     #[test]
@@ -456,7 +615,7 @@ mod tests {
         assert_eq!(reason, None);
         let key = ModelKey::of(&asset("", "a", None));
         measurements.insert(key.clone(), at(-30.0)).unwrap();
-        assert_eq!(measurements.get(&key, 1), Some(at(-30.0)));
+        assert_eq!(measurements.get(&key, 1, 1), Some(at(-30.0)));
     }
 
     #[test]

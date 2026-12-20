@@ -1,4 +1,5 @@
 #include "state_package.h"
+#include "output_volume.h"
 #include "text.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <cstring>
@@ -40,6 +41,20 @@ void completeDelays(Json& nodes) {
         if(processor!=node.end() && *processor==DelayProcessor && parameters!=node.end() && parameters->is_object())
             for(const auto& setting:DelayDefaults)parameters->emplace(setting.id,setting.value);
         if(node.contains("children"))completeDelays(node["children"]);
+    }
+}
+// Before version 8 of the project, a section aligned none of what its models do to the sound: one
+// with a lane inverted by hand keeps the sound it had. The core does the same to the project
+// (crates/namplivi-core/src/project.rs), which the application then shows.
+constexpr int FirstAlignedProject=8,SectionKind=1;
+void keepInversions(Json& plan) {
+    for(auto& node:plan) {
+        if(!node.is_object() || !node.contains("kind") || node["kind"]!=SectionKind || !node.contains("children") || !node["children"].is_array())continue;
+        for(const auto& lane:node["children"]) {
+            if(!lane.is_object() || !lane.contains("parameters") || !lane["parameters"].is_object())continue;
+            const auto invert=lane["parameters"].find("lane.invert");
+            if(invert!=lane["parameters"].end() && *invert!=0)node["parameters"]["parallel.compensate"]=0;
+        }
     }
 }
 }
@@ -89,6 +104,13 @@ State readState(const void* data,size_t size) {
     else damaged(tr("unknown input mode"));
     if(!manifest.contains("plan") || !manifest["plan"].is_array())damaged(tr("manifest without a plan"));
     state.plan=manifest["plan"];completeDelays(state.plan);
+    // A session saved before the chain had a volume says nothing of it.
+    if(const auto volume=manifest.find("volumeDb");volume!=manifest.end()) {
+        if(!volume->is_number() || !namplivi::OutputVolume::valid(volume->get<double>()))damaged(tr("Invalid chain volume."));
+        state.volumeDb=volume->get<double>();
+    }
+    if(const auto project=manifest.find("project");project!=manifest.end() && project->is_object())
+        if(const auto version=project->find("version");version!=project->end() && version->is_number_integer() && *version<FirstAlignedProject)keepInversions(state.plan);
     if(!manifest.contains("files") || !manifest["files"].is_array())damaged(tr("manifest without files"));
     size_t offset=4+manifestLength;
     for(const auto& file:manifest["files"]) {

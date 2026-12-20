@@ -16,7 +16,7 @@ use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
 
 use crate::read_only_field::read_only_field;
-use crate::value_field::ValueField;
+use crate::value_field::{FieldKey, ValueField};
 
 /// How often the dialog reads the tuner, in milliseconds.
 const POLL_MS: i32 = 50;
@@ -334,46 +334,29 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
 }
 
 fn bind_number(state: &Rc<State>, index: usize) {
-    let field = state.numbers[index].field.control;
+    let field = &state.numbers[index].field;
     let me = Rc::downgrade(state);
-    field.on_key_down(move |event| {
-        let WindowEventData::Keyboard(key) = &event else {
-            return;
+    field.on_key(move |key| {
+        let Some(state) = me.upgrade() else {
+            return true;
         };
-        let Some(state) = me.upgrade() else { return };
         let number = &state.numbers[index];
-        let raw = &key.event;
-        let Some(code) = raw.get_key_code() else {
-            return;
-        };
-        let plain = !raw.control_down() && !raw.alt_down() && !raw.shift_down();
-        if let Some((direction, coarse)) = crate::parameter_pane::step_key(code)
-            && plain
-        {
-            event.skip(false);
-            state.step(number, direction, coarse);
-        } else if code == WXK_TAB && !raw.control_down() && !raw.alt_down() {
-            event.skip(false);
-            if state.commit(number) {
-                number.field.control.navigate(!raw.shift_down());
+        match key {
+            FieldKey::Step { direction, coarse } => state.step(number, direction, coarse),
+            FieldKey::StepReleased => {}
+            FieldKey::Accept(then) => {
+                if state.commit(number) {
+                    number.field.navigate(then);
+                }
             }
-        } else {
-            event.skip(true);
+            // The dialog's, which it closes.
+            FieldKey::Leave => return false,
         }
-    });
-    let me = Rc::downgrade(state);
-    field.on_text_enter(move |event| {
-        event.skip(false);
-        if let Some(state) = me.upgrade() {
-            let number = &state.numbers[index];
-            if state.commit(number) {
-                number.field.control.select_all();
-            }
-        }
+        true
     });
     let me = Rc::downgrade(state);
     // Text left without Enter or Tab: kept when it is a value, otherwise the value shown again.
-    field.on_kill_focus(move |event| {
+    field.control.on_kill_focus(move |event| {
         if let Some(state) = me.upgrade() {
             let number = &state.numbers[index];
             if number.field.has_typed() && !state.refusing.get() {

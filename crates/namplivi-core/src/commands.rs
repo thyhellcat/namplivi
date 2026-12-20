@@ -3,9 +3,12 @@
 //! is built for one platform: a command may carry chords of its own on a Mac, and there no chord
 //! may take a shortcut of macOS or one Mac users expect elsewhere.
 
+use std::cell::RefCell;
+
 use crate::announcements::Verbosity;
 use crate::chord::{Chord, Key};
 use crate::platform::Platform;
+use crate::project_files::RECENT;
 use crate::tabs::NUMBERED_TABS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -15,6 +18,13 @@ pub enum CommandId {
     NewChain,
     /// Ctrl+O: open a project, after protecting the changes; audio stops and stays stopped.
     OpenProject,
+    /// Open the recent project at this place, from 1, after protecting the changes. Its label is the
+    /// project's name, which the registry holds ([`Registry::set_recent_projects`]).
+    RecentProject(u8),
+    /// Open the next or previous project of the open one's folder, in alphabetical order, after
+    /// protecting the changes; refused at the ends, and for a chain that comes from no file.
+    NextProject,
+    PreviousProject,
     /// Ctrl+S: save the project where it was opened or last saved, or ask where.
     SaveProject,
     /// Ctrl+Shift+S: save the project in a file the user chooses.
@@ -44,6 +54,9 @@ pub enum CommandId {
     /// Choose an impulse response file and add a convolution block named after it: no name
     /// dialog.
     AddConvolution,
+    AddEqualizer,
+    AddStereoWidener,
+    AddPitch,
     /// Add a named block in a new parallel lane: around a first-level block, or in the
     /// selection's section.
     AddParallel,
@@ -74,6 +87,9 @@ pub enum CommandId {
     /// Ctrl+T, Command-T on a Mac: the tuner's modal dialog (`tuner`), the tuner running while it
     /// is open.
     Tuner,
+    /// Listens to the user playing hard, then says whether the input is too loud, right or too quiet
+    /// (`listening`). Changes no setting.
+    CheckInputLevel,
     /// Ctrl+M, Control-M on a Mac: the model browser, for the selected block.
     LoadModel,
     /// Ctrl+R: choose the selected block's impulse response, checked before it is set; it
@@ -104,6 +120,9 @@ pub enum CommandId {
     PanLeft,
     PanRight,
     CentrePan,
+    /// Ctrl+Shift+E: listens to the user playing, then gives each lane of the section that holds the
+    /// selection the volume that brings it to their mean level (`lane_levels`), in one undo step.
+    MatchLanes,
     /// Ctrl+Shift+Space, in the window and from any application: cuts the local tab and every
     /// linked instance of the plugin at once, or brings their sound back outside its delays
     /// (`emergency::EmergencyMute`).
@@ -131,6 +150,9 @@ pub enum CommandId {
     /// The manual of the interface's language, written to the data folder and opened in the
     /// browser (`manual`).
     Manual,
+    /// The two keys to the right of P: the volume of the whole chain, one large step down or up.
+    LowerVolume,
+    RaiseVolume,
     /// Ctrl+Tab and Ctrl+Shift+Tab: the next or previous tab, round (`tabs`).
     NextTab,
     PreviousTab,
@@ -216,6 +238,8 @@ pub enum MenuKind {
 /// them would stand. The palette and the help list them directly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Submenu {
+    /// The recent projects: its items change while the application runs, and it may be empty.
+    RecentProjects,
     Language,
     Verbosity,
 }
@@ -233,6 +257,8 @@ pub struct Command {
     pub id: CommandId,
     /// `None`: outside the menu bar, reached by its chord, the palette and the help only.
     pub menu: Option<Menu>,
+    /// Left out of the palette too: a pair of keys that is no command to look for.
+    pub outside_palette: bool,
     pub kind: MenuKind,
     pub submenu: Option<Submenu>,
     /// A separator stands before it in its menu.
@@ -264,6 +290,7 @@ impl Command {
         Command {
             id,
             menu: Some(menu),
+            outside_palette: false,
             kind: MenuKind::Normal,
             submenu: None,
             separated: false,
@@ -361,6 +388,11 @@ impl Command {
         self
     }
 
+    pub fn outside_palette(mut self) -> Self {
+        self.outside_palette = true;
+        self
+    }
+
     /// Puts a separator before the command in its menu.
     pub fn after_separator(mut self) -> Self {
         self.separated = true;
@@ -413,6 +445,8 @@ pub enum RegistryError {
 pub struct Registry {
     commands: Vec<Command>,
     platform: Platform,
+    /// The names of the recent projects, the latest first: one command each.
+    recent: RefCell<Vec<String>>,
 }
 
 impl Registry {
@@ -458,7 +492,11 @@ impl Registry {
                 seen.push((chord, command.id));
             }
         }
-        Ok(Registry { commands, platform })
+        Ok(Registry {
+            commands,
+            platform,
+            recent: RefCell::default(),
+        })
     }
 
     /// The application's commands, in menu order within each menu, with their chords on
@@ -473,6 +511,17 @@ impl Registry {
             Command::new(C::OpenProject, Menu::File, Everywhere)
                 .chord("Ctrl+O")
                 .after_separator(),
+        ];
+        for place in 1..=RECENT {
+            let place = u8::try_from(place).expect("nine recent projects");
+            commands.push(
+                Command::new(C::RecentProject(place), Menu::File, Everywhere)
+                    .in_submenu(Submenu::RecentProjects),
+            );
+        }
+        commands.extend([
+            Command::new(C::NextProject, Menu::File, Everywhere),
+            Command::new(C::PreviousProject, Menu::File, Everywhere),
             Command::new(C::SaveProject, Menu::File, Everywhere)
                 .chord("Ctrl+S")
                 .after_separator(),
@@ -515,6 +564,9 @@ impl Registry {
             Command::new(C::AddCompressor, Menu::Chain, Everywhere).chord("Ctrl+Shift+C"),
             Command::new(C::AddNoiseGate, Menu::Chain, Everywhere).chord("Ctrl+Shift+G"),
             Command::new(C::AddConvolution, Menu::Chain, Chain),
+            Command::new(C::AddEqualizer, Menu::Chain, Chain),
+            Command::new(C::AddStereoWidener, Menu::Chain, Chain),
+            Command::new(C::AddPitch, Menu::Chain, Chain),
             Command::new(C::MoveUp, Menu::Block, Chain).chord("Alt+Up"),
             Command::new(C::MoveDown, Menu::Block, Chain).chord("Alt+Down"),
             Command::new(C::MoveLeft, Menu::Block, Chain).chord("Alt+Left"),
@@ -544,10 +596,13 @@ impl Registry {
             Command::new(C::CentrePan, Menu::Block, Chain)
                 .chord("Ctrl+Shift+Home")
                 .mac("Ctrl+Shift+Home", &["Ctrl+Shift+Down"]),
+            // E: level, whose L is the meter's.
+            Command::new(C::MatchLanes, Menu::Block, Everywhere).chord("Ctrl+Shift+E"),
             Command::new(C::AudioToggle, Menu::Audio, Everywhere).chord("F5"),
             Command::new(C::Tuner, Menu::Audio, Everywhere)
                 .chord("Ctrl+T")
                 .after_separator(),
+            Command::new(C::CheckInputLevel, Menu::Audio, Everywhere),
             // One chord, the same: the system's answers wherever the focus is; the window's, which
             // the menu and the palette show, answers when the system's could not be registered.
             // Shift-Command-Space calls Siri.
@@ -570,7 +625,7 @@ impl Registry {
             Command::new(C::OpenImpulseResponsesFolder, Menu::Tone3000, Everywhere),
             Command::new(C::Palette, Menu::View, Everywhere).chord("Ctrl+Shift+P"),
             Command::new(C::Journal, Menu::View, Everywhere).chord("Ctrl+J"),
-        ];
+        ]);
         commands.push(
             Command::new(C::CompactSettings, Menu::Options, Everywhere)
                 .chord("Ctrl+E")
@@ -605,6 +660,16 @@ impl Registry {
         commands.push(Command::new(C::About, Menu::Help, Everywhere).role(Role::About));
         // Outside the menu bar: the check box of the block and its key, and the tabs' chords.
         commands.push(Command::unlisted(C::Bypass, Chain).chord("Space"));
+        commands.push(
+            Command::unlisted(C::LowerVolume, Everywhere)
+                .chord("AfterP")
+                .outside_palette(),
+        );
+        commands.push(
+            Command::unlisted(C::RaiseVolume, Everywhere)
+                .chord("SecondAfterP")
+                .outside_palette(),
+        );
         // Command-Tab switches applications.
         commands.push(
             Command::unlisted(C::NextTab, Everywhere)
@@ -634,14 +699,55 @@ impl Registry {
         &self.commands
     }
 
+    /// The commands there are now: all of them, less those of the places the recent projects leave
+    /// empty.
+    pub fn listed(&self) -> impl Iterator<Item = &Command> {
+        self.commands.iter().filter(|c| self.is_listed(c.id))
+    }
+
+    fn is_listed(&self, id: CommandId) -> bool {
+        match id {
+            CommandId::RecentProject(place) => usize::from(place) <= self.recent.borrow().len(),
+            _ => true,
+        }
+    }
+
+    /// Names the recent projects, the latest first. The menu bar, already built, is to be told.
+    pub fn set_recent_projects(&self, names: Vec<String>) {
+        *self.recent.borrow_mut() = names;
+    }
+
+    /// The name of the recent project at `place`, its `&` doubled as a label's.
+    fn recent_project(&self, place: u8) -> String {
+        usize::from(place)
+            .checked_sub(1)
+            .and_then(|at| self.recent.borrow().get(at).cloned())
+            .unwrap_or_default()
+            .replace('&', "&&")
+    }
+
+    /// The name of `id` where it stands alone, in the palette and the help.
+    pub fn label(&self, id: CommandId) -> String {
+        match id {
+            CommandId::RecentProject(place) => crate::text::fill(
+                &crate::text::t("Recent project: {0}"),
+                &[&self.recent_project(place)],
+            ),
+            _ => crate::text::command_label(id),
+        }
+    }
+
     /// The platform whose chords the registry holds.
     pub fn platform(&self) -> Platform {
         self.platform
     }
 
     /// The label of `id`'s menu item: on a Mac, the audio configuration is the application
-    /// menu's "Settings…".
+    /// menu's "Settings…". A recent project is its place, which is its letter, then its name.
     pub fn menu_label(&self, id: CommandId) -> String {
+        if let CommandId::RecentProject(place) = id {
+            return format!("&{place} {}", self.recent_project(place));
+        }
         match self.app_menu_role(id) {
             Some(Role::Preferences) => crate::text::t("Settings…"),
             _ => crate::text::menu_label(id),
@@ -695,15 +801,15 @@ impl Registry {
             .filter_map(|c| c.system.map(|chord| (chord, c.id)))
     }
 
-    /// The commands of `menu`, in registry order.
+    /// The commands of `menu` there are now, in registry order.
     pub fn in_menu(&self, menu: Menu) -> impl Iterator<Item = &Command> {
-        self.commands.iter().filter(move |c| c.menu == Some(menu))
+        self.listed().filter(move |c| c.menu == Some(menu))
     }
 
     /// The first level of `menu`: its commands outside any submenu, its submenus, and the
     /// separators between its groups.
     pub fn menu_entries(&self, menu: Menu) -> Vec<MenuEntry<'_>> {
-        entries_of(self.in_menu(menu))
+        self.entries_of(self.commands.iter().filter(|c| c.menu == Some(menu)))
     }
 
     /// A chain item's context menu: the menus of [`Menu::CONTEXT`], in order, each with the
@@ -713,9 +819,37 @@ impl Registry {
             .into_iter()
             .map(|menu| {
                 let commands = self.in_menu(menu).filter(|c| !c.outside_context_menu);
-                (menu, entries_of(commands))
+                (menu, self.entries_of(commands))
             })
             .collect()
+    }
+
+    /// The first level of a menu holding `commands`: those outside any submenu, the submenus, which
+    /// may be empty, and the separators between groups; never a separator first.
+    fn entries_of<'a>(&self, commands: impl Iterator<Item = &'a Command>) -> Vec<MenuEntry<'a>> {
+        let mut entries: Vec<MenuEntry<'a>> = Vec::new();
+        for command in commands {
+            if command.separated && !entries.is_empty() {
+                entries.push(MenuEntry::Separator);
+            }
+            let Some(submenu) = command.submenu else {
+                entries.push(MenuEntry::Command(command));
+                continue;
+            };
+            let at = entries
+                .iter()
+                .position(|entry| matches!(entry, MenuEntry::Submenu(s, _) if *s == submenu))
+                .unwrap_or_else(|| {
+                    entries.push(MenuEntry::Submenu(submenu, Vec::new()));
+                    entries.len() - 1
+                });
+            if let MenuEntry::Submenu(_, commands) = &mut entries[at]
+                && self.is_listed(command.id)
+            {
+                commands.push(command);
+            }
+        }
+        entries
     }
 }
 
@@ -788,30 +922,6 @@ pub const MAC_RESERVED: &[&str] = &[
     "Ctrl+Shift+5",
     "Ctrl+Shift+6",
 ];
-
-/// The first level of a menu holding `commands`: those outside any submenu, the submenus, and
-/// the separators between groups; never a separator first.
-fn entries_of<'a>(commands: impl Iterator<Item = &'a Command>) -> Vec<MenuEntry<'a>> {
-    let mut entries: Vec<MenuEntry<'a>> = Vec::new();
-    for command in commands {
-        if command.separated && !entries.is_empty() {
-            entries.push(MenuEntry::Separator);
-        }
-        let Some(submenu) = command.submenu else {
-            entries.push(MenuEntry::Command(command));
-            continue;
-        };
-        let open = entries.iter_mut().find_map(|entry| match entry {
-            MenuEntry::Submenu(s, commands) if *s == submenu => Some(commands),
-            _ => None,
-        });
-        match open {
-            Some(commands) => commands.push(command),
-            None => entries.push(MenuEntry::Submenu(submenu, vec![command])),
-        }
-    }
-    entries
-}
 
 #[cfg(test)]
 mod tests {
@@ -960,6 +1070,9 @@ mod tests {
                     "NewChain Ctrl+N",
                     "—",
                     "OpenProject Ctrl+O",
+                    "RecentProjects: ",
+                    "NextProject",
+                    "PreviousProject",
                     "—",
                     "SaveProject Ctrl+S",
                     "—",
@@ -994,6 +1107,9 @@ mod tests {
                     "AddCompressor Ctrl+Shift+C",
                     "AddNoiseGate Ctrl+Shift+G",
                     "AddConvolution",
+                    "AddEqualizer",
+                    "AddStereoWidener",
+                    "AddPitch",
                 ],
             ),
             (
@@ -1019,6 +1135,7 @@ mod tests {
                     "PanLeft Ctrl+Shift+Left",
                     "PanRight Ctrl+Shift+Right",
                     "CentrePan Ctrl+Shift+Home",
+                    "MatchLanes Ctrl+Shift+E",
                 ],
             ),
             (
@@ -1027,6 +1144,7 @@ mod tests {
                     "AudioToggle F5",
                     "—",
                     "Tuner Ctrl+T",
+                    "CheckInputLevel",
                     "—",
                     "EmergencyMute Ctrl+Shift+Space",
                     "—",
@@ -1103,6 +1221,34 @@ mod tests {
     }
 
     #[test]
+    fn the_recent_projects_are_the_items_of_their_submenu_under_their_names_and_digits() {
+        let registry = Registry::standard(2, Platform::Windows);
+        let all = registry.listed().count();
+        registry.set_recent_projects(vec!["Blues".into(), "Rock & roll".into()]);
+        assert_eq!(registry.listed().count(), all + 2);
+        let items = registry
+            .menu_entries(Menu::File)
+            .into_iter()
+            .find_map(|entry| match entry {
+                MenuEntry::Submenu(Submenu::RecentProjects, commands) => Some(commands),
+                _ => None,
+            })
+            .expect("the submenu");
+        let labels: Vec<String> = items.iter().map(|c| registry.menu_label(c.id)).collect();
+        assert_eq!(labels, ["&1 Blues", "&2 Rock && roll"]);
+        crate::text::with_locale("fr", || {
+            assert_eq!(
+                crate::text::plain(&registry.label(CommandId::RecentProject(2))),
+                "Projet récent : Rock & roll"
+            );
+        });
+
+        registry.set_recent_projects(vec!["Doom".into()]);
+        assert_eq!(registry.listed().count(), all + 1);
+        assert_eq!(registry.menu_label(CommandId::RecentProject(1)), "&1 Doom");
+    }
+
+    #[test]
     fn every_effect_chord_answers_where_add_a_block_answers() {
         let registry = Registry::standard(2, Platform::Windows);
         let add = registry.get(CommandId::Add).scope;
@@ -1172,6 +1318,7 @@ mod tests {
                     "PanLeft Ctrl+Shift+Left",
                     "PanRight Ctrl+Shift+Right",
                     "CentrePan Ctrl+Shift+Home",
+                    "MatchLanes Ctrl+Shift+E",
                 ],
             ),
             (
@@ -1197,6 +1344,9 @@ mod tests {
                     "AddCompressor Ctrl+Shift+C",
                     "AddNoiseGate Ctrl+Shift+G",
                     "AddConvolution",
+                    "AddEqualizer",
+                    "AddStereoWidener",
+                    "AddPitch",
                 ],
             ),
         ];
@@ -1218,6 +1368,16 @@ mod tests {
             .collect();
         let mut expected = vec![
             (CommandId::Bypass, Some("Space".to_string()), Scope::Chain),
+            (
+                CommandId::LowerVolume,
+                Some("AfterP".to_string()),
+                Scope::Everywhere,
+            ),
+            (
+                CommandId::RaiseVolume,
+                Some("SecondAfterP".to_string()),
+                Scope::Everywhere,
+            ),
             (
                 CommandId::NextTab,
                 Some("Ctrl+Tab".to_string()),
@@ -1400,6 +1560,7 @@ mod tests {
             "PanLeft: Shift-Command-Left Arrow",
             "PanRight: Shift-Command-Right Arrow",
             "CentrePan: Shift-Command-Home / Shift-Command-Down Arrow",
+            "MatchLanes: Shift-Command-E",
             "AudioToggle: F5",
             "Tuner: Command-T",
             "EmergencyMute: Control-Shift-Space bar / system Control-Shift-Space bar",
@@ -1411,6 +1572,8 @@ mod tests {
             "CompactSettings: Command-E",
             "Help: F1",
             "Bypass: Space bar",
+            "LowerVolume: the first key to the right of P",
+            "RaiseVolume: the key two places to the right of P",
             "NextTab: Control-Tab / Shift-Command-Right Bracket",
             "PreviousTab: Control-Shift-Tab / Shift-Command-Left Bracket",
         ]

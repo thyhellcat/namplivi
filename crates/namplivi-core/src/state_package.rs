@@ -6,15 +6,20 @@
 //! (u64), then the body as one zlib stream. The body is the length of the manifest (u32), the
 //! manifest (JSON), then the content of every file the manifest lists, in its order. The manifest
 //! holds the instance's identifier, the project's name, the input mode, the project document, the
-//! plan, and the files by fingerprint and size. The project document has its own version, which the
-//! plugin does not read: an earlier one is migrated as a project file's is. Each model and impulse response is stored once,
-//! however many blocks use it. The plan names its files by fingerprint only: its paths are empty,
-//! and the plugin points them at its own copies.
+//! plan, the chain's volume, 0 dB without one, and the files by fingerprint and size. The project document has its own version: an
+//! earlier one is migrated as a project file's is, and the plugin, which reads nothing else of the
+//! document, migrates the plan alike where the sound depends on it. Each model and impulse response
+//! is stored once, however many blocks use it. The plan names its files by fingerprint only: its paths are empty,
+//! and the plugin points them at its own copies. `listened`, true or absent, says that the plan and the
+//! volume are those of a chain listened to, not the document's: the application reads it and gives the
+//! instance the document's chain, the plugin passes over it.
 //!
 //! The plugin reads this layout in `plugin/state_package.h`; both change together, under a
-//! new format number, and both keep reading every earlier one.
+//! new format number, and both keep reading every earlier one. A key of the manifest that may be absent
+//! keeps the number: without it a package means what it meant before, and a reader that does not know
+//! it passes over it and still plays the whole plan, where a new number would have it refuse the chain.
 
-use std::collections::BTreeMap;
+use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::path::Path;
 
@@ -23,7 +28,8 @@ use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use serde_json::{Value, json};
 
-use crate::chain::Node;
+use crate::chain::{Chain, Node};
+use crate::kept_files::fingerprint;
 use crate::plan::plan_json;
 use crate::project::{self, Project};
 use crate::tabs::InstanceId;
@@ -105,6 +111,8 @@ pub struct Contents {
     pub instance: InstanceId,
     pub name: String,
     pub input_mode: InputMode,
+    /// The plan is a chain listened to, not the project's ([`build_listened`]).
+    pub listened: bool,
     /// The project document, as a project file holds it.
     pub project: Value,
     /// The plan, its paths empty.
@@ -126,39 +134,82 @@ pub fn build(
     input_mode: InputMode,
     read: &mut dyn FnMut(&str, &str) -> std::io::Result<Vec<u8>>,
 ) -> Result<Vec<u8>, PackageError> {
-    let mut paths = BTreeMap::new();
-    let mut order = Vec::new();
-    for node in project.chain.nodes() {
-        for (path, sha256) in assets(node) {
-            let key = sha256.to_ascii_lowercase();
-            if !paths.contains_key(&key) {
-                paths.insert(key.clone(), path.to_string());
-                order.push(key);
-            }
+    write(project, None, folder, name, instance, input_mode, read)
+}
+
+/// [`build`], the instance playing `listened` while its tab keeps `project`: the document stays the
+/// project's, so that a session the host saves meanwhile loses nothing of it. The project's files go
+/// too; one that cannot be read any more is left out, since `listened` plays without it.
+pub fn build_listened(
+    project: &Project,
+    listened: &Chain,
+    folder: &Path,
+    name: &str,
+    instance: &InstanceId,
+    input_mode: InputMode,
+    read: &mut dyn FnMut(&str, &str) -> std::io::Result<Vec<u8>>,
+) -> Result<Vec<u8>, PackageError> {
+    write(
+        project,
+        Some(listened),
+        folder,
+        name,
+        instance,
+        input_mode,
+        read,
+    )
+}
+
+fn write(
+    project: &Project,
+    listened: Option<&Chain>,
+    folder: &Path,
+    name: &str,
+    instance: &InstanceId,
+    input_mode: InputMode,
+    read: &mut dyn FnMut(&str, &str) -> std::io::Result<Vec<u8>>,
+) -> Result<Vec<u8>, PackageError> {
+    let played = listened.unwrap_or(&project.chain);
+    let mut stored = HashSet::new();
+    let mut files = Vec::new();
+    for (path, sha256) in played.nodes().into_iter().flat_map(assets) {
+        let key = sha256.to_ascii_lowercase();
+        if stored.insert(key.clone()) {
+            let bytes = read(path, sha256)
+                .map_err(|e| PackageError::Read(path.to_string(), e.to_string()))?;
+            files.push((key, bytes));
         }
     }
-    let mut files = Vec::with_capacity(order.len());
-    for sha256 in &order {
-        let path = &paths[sha256];
-        let bytes =
-            read(path, sha256).map_err(|e| PackageError::Read(path.clone(), e.to_string()))?;
-        files.push((sha256.clone(), bytes));
+    for (path, sha256) in project.chain.nodes().into_iter().flat_map(assets) {
+        let key = sha256.to_ascii_lowercase();
+        // The plugin refuses a whole package for one file that changed.
+        if !stored.contains(&key)
+            && let Ok(bytes) = read(path, sha256)
+            && fingerprint(&bytes) == key
+        {
+            stored.insert(key.clone());
+            files.push((key, bytes));
+        }
     }
     let document: Value = serde_json::from_slice(&project::to_json(project, folder))
         .expect("a project document is JSON");
-    let mut plan: Value = serde_json::from_str(&plan_json(&project.chain)).expect("a plan is JSON");
+    let mut plan: Value = serde_json::from_str(&plan_json(played)).expect("a plan is JSON");
     forget_paths(&mut plan);
-    let manifest = json!({
+    let mut manifest = json!({
         "instance": instance.0,
         "name": name,
         "inputMode": input_mode.as_str(),
         "project": document,
         "plan": plan,
+        "volumeDb": played.volume(),
         "files": files
             .iter()
             .map(|(sha256, bytes)| json!({ "sha256": sha256, "size": bytes.len() }))
             .collect::<Vec<_>>(),
     });
+    if listened.is_some() {
+        manifest["listened"] = json!(true);
+    }
     let manifest = serde_json::to_vec(&manifest).expect("a JSON value always writes");
     if manifest.len() > MAX_MANIFEST_BYTES {
         return Err(PackageError::TooLarge);
@@ -226,6 +277,7 @@ pub fn read(package: &[u8]) -> Result<Contents, PackageError> {
     };
     let (instance, name, input_mode) = (text("instance")?, text("name")?, text("inputMode")?);
     let input_mode = InputMode::parse(&input_mode).ok_or_else(|| damaged("manifest: inputMode"))?;
+    let listened = manifest.get("listened").and_then(Value::as_bool) == Some(true);
     let project = manifest
         .get("project")
         .filter(|p| p.is_object())
@@ -276,6 +328,7 @@ pub fn read(package: &[u8]) -> Result<Contents, PackageError> {
         instance: InstanceId(instance),
         name,
         input_mode,
+        listened,
         project,
         plan,
         files,
@@ -327,6 +380,8 @@ fn forget_paths(plan: &mut Value) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::chain::{Chain, Processor};
     use crate::impulse::ImpulseResponseAsset;
@@ -397,6 +452,63 @@ mod tests {
         assert_eq!(contents.files.len(), 1);
         let file = std::fs::read(fixture(&["models", "empty-prelu-wavenet.nam"]));
         assert_eq!(contents.files[0].1, file.unwrap());
+    }
+
+    #[test]
+    fn the_package_gives_the_plugin_the_general_volume_beside_the_plan() {
+        let quieter = Project {
+            chain: project(vec![amp("A", "fir.nam")]).chain.with_volume(-4.5),
+        };
+        let bytes = package(&quieter);
+        assert_eq!(manifest(&bytes)["volumeDb"], -4.5);
+        assert!(manifest(&bytes)["plan"].is_array());
+        let held = read(&bytes).unwrap().project;
+        assert_eq!(held["volumeDb"], -4.5);
+    }
+
+    /// What the host saves while a chain is listened to: the instance plays that one, the document and
+    /// its files are the tab's own. A file of the tab's that changed or went does not stop the listening.
+    #[test]
+    fn a_chain_listened_to_gives_the_plan_and_the_tab_s_own_stays_the_document() {
+        let mut gone = amp("Gone", "bias.nam");
+        gone.model.as_mut().unwrap().path = "nowhere.nam".into();
+        let mut changed = amp("Changed", "fir.nam");
+        changed.model.as_mut().unwrap().sha256 = "cd".repeat(32);
+        let own = project(vec![amp("Own", "fir.nam"), gone, changed]);
+        let listened = project(vec![amp("Tried", "half-scale.nam")])
+            .chain
+            .with_volume(-3.0);
+        let bytes = build_listened(
+            &own,
+            &listened,
+            Path::new(""),
+            "Essai",
+            &InstanceId("instance-1".into()),
+            InputMode::Average,
+            &mut |path, _| std::fs::read(path),
+        )
+        .unwrap();
+        let contents = read(&bytes).unwrap();
+        assert!(contents.listened);
+        assert_eq!(manifest(&bytes)["volumeDb"], -3.0);
+        let mut plan: Value = serde_json::from_str(&plan_json(&listened)).unwrap();
+        forget_paths(&mut plan);
+        assert_eq!(contents.plan, plan);
+        let document = serde_json::to_vec(&contents.project).unwrap();
+        assert_eq!(project::parse(&document, Path::new("")), Ok(own.clone()));
+        let files: Vec<&str> = contents.files.iter().map(|(s, _)| s.as_str()).collect();
+        assert_eq!(
+            files,
+            [model("half-scale.nam").sha256, model("fir.nam").sha256]
+        );
+        assert!(!read(&package(&own_readable(&own))).unwrap().listened);
+    }
+
+    /// `project` without the blocks whose file cannot be read.
+    fn own_readable(project: &Project) -> Project {
+        Project {
+            chain: Chain::new(project.chain.roots()[..1].to_vec()).unwrap(),
+        }
     }
 
     #[test]
@@ -534,6 +646,7 @@ mod tests {
             let document = &mut manifest["project"];
             assert_eq!(document["version"], project::VERSION);
             document["version"] = json!(6);
+            document.as_object_mut().unwrap().remove("volumeDb");
             for node in document["board"]["roots"].as_array_mut().unwrap() {
                 let node = node.as_object_mut().unwrap();
                 let chosen = node.remove("outputModeChosen").unwrap();

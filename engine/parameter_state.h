@@ -5,5 +5,6 @@
 
 namespace namplivi {
 // Entire frame is atomically snapshotted at a block boundary, not member-by-member.
-struct ParameterFrame { uint64_t sequence=0;std::array<NodeParameters,32> nodes{}; };
+// volumeDb: the whole chain's (OutputVolume).
+struct ParameterFrame { uint64_t sequence=0;std::array<NodeParameters,32> nodes{};double volumeDb=0; };
 }

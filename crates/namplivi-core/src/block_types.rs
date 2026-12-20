@@ -3,7 +3,7 @@
 //! [`Processor`] must say here how it is added before the code compiles, and then appears in the
 //! list and has its command.
 
-use crate::chain::Processor;
+use crate::chain::{MAX_NAME, Processor, checked_name};
 use crate::commands::CommandId;
 use crate::features::Features;
 use crate::text::t;
@@ -19,6 +19,9 @@ pub fn add_command(processor: Processor) -> CommandId {
         Processor::Compressor => CommandId::AddCompressor,
         Processor::NoiseGate => CommandId::AddNoiseGate,
         Processor::Convolution => CommandId::AddConvolution,
+        Processor::Equalizer => CommandId::AddEqualizer,
+        Processor::StereoWidener => CommandId::AddStereoWidener,
+        Processor::Pitch => CommandId::AddPitch,
     }
 }
 
@@ -41,12 +44,29 @@ pub fn type_label(processor: Processor) -> String {
         Processor::Compressor => t("Compressor"),
         Processor::NoiseGate => t("Noise gate"),
         Processor::Convolution => t("Convolution"),
+        Processor::Equalizer => t("Equalizer"),
+        Processor::StereoWidener => t("Stereo widener"),
+        // TRANSLATORS: A block that transposes the sound.
+        Processor::Pitch => t("Pitch"),
     }
 }
 
 /// The name the add dialog proposes for a new block of the kind `processor`: its type's.
 pub fn proposed_name(processor: Processor) -> String {
     type_label(processor)
+}
+
+/// The name a block of the kind `processor` takes from the file `path` it is added with: the file's
+/// name without its extension, cut to the longest name a block may have. A file named by its
+/// extension alone gives the type's name.
+pub fn name_from_file(path: &str, processor: Processor) -> String {
+    let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    let stem = match file.rfind('.') {
+        Some(dot) => &file[..dot],
+        None => file,
+    };
+    let name: String = stem.trim().chars().take(MAX_NAME).collect();
+    checked_name(&name).unwrap_or_else(|_| type_label(processor))
 }
 
 /// The kinds the "Type" list offers, in its order: every kind the chain can add, less those the
@@ -79,6 +99,9 @@ mod tests {
                 Processor::Compressor,
                 Processor::NoiseGate,
                 Processor::Convolution,
+                Processor::Equalizer,
+                Processor::StereoWidener,
+                Processor::Pitch,
             ]
         );
         // Every listed type has its command, which adds that type.
@@ -115,6 +138,9 @@ mod tests {
                 ("Compresseur", "Compresseur"),
                 ("Noise gate", "Noise gate"),
                 ("Convolution", "Convolution"),
+                ("Égaliseur", "Égaliseur"),
+                ("Élargisseur stéréo", "Élargisseur stéréo"),
+                ("Hauteur", "Hauteur"),
             ];
             assert_eq!(
                 entries,

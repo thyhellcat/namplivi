@@ -6,8 +6,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use namplivi_core::about;
@@ -15,6 +16,8 @@ use namplivi_core::announcements::{
     Announcement, AnnouncementPolicy, CheckToggle, DropReason, Event, EventKey, Front, Priority,
     QuietKey, SpeechGate, Utterance, Verbosity, check_state_said, due,
 };
+use namplivi_core::audio::first;
+use namplivi_core::audio::history::History;
 use namplivi_core::audio::{
     AudioConfiguration, ChordEffect, Outcome, Registration, Request, Say, State, Transport, Work,
     absent_driver_text, driver_reset_text, system_chord_effect,
@@ -32,20 +35,23 @@ use namplivi_core::features::Features;
 use namplivi_core::help::{HelpPress, HelpPresses, block_help, help_text};
 use namplivi_core::impulse::{self, ImpulseResponseAsset};
 use namplivi_core::journal::{self, entry_text, technical_text};
+use namplivi_core::kept_files::KeptFiles;
 use namplivi_core::key_fate::{self, Fate, Focus, Place};
+use namplivi_core::lane_levels;
 use namplivi_core::log::LogKind;
 use namplivi_core::manual;
 use namplivi_core::meter::{Accepted, AudioStatus, Context, Meter, Notice};
 use namplivi_core::model::Facts;
 use namplivi_core::model::{
-    Admission, Consents, ModelInfo, chosen_text, consent_question, refusal_text,
+    Admission, Consents, ModelAsset, ModelInfo, chosen_text, consent_question, refusal_text,
 };
 use namplivi_core::palette::{self, Target};
 use namplivi_core::parameters;
 use namplivi_core::platform::Platform;
-use namplivi_core::preview::Choices;
+use namplivi_core::preview::{Choices, Trial};
 use namplivi_core::session::{ParameterAddress, Session};
 use namplivi_core::settings::{NotSaved, Settings};
+use namplivi_core::sound_settings::SoundSettings;
 use namplivi_core::state_package::InputMode;
 use namplivi_core::tabs::{InstanceId, TabKind, project_name, window_title};
 use namplivi_core::text::t;
@@ -65,7 +71,7 @@ use crate::chain_outline::ChainTree;
 #[cfg(not(target_os = "macos"))]
 use crate::chain_tree::ChainTree;
 use crate::compact_row::CompactRow;
-use crate::engine::remote::{Incoming, Listener, Remote, RemoteEvent, RemoteWorker};
+use crate::engine::remote::{Incoming, Listener, Refusal, Remote, RemoteEvent, RemoteWorker};
 use crate::engine::{self, Contract, DeviceEvent, Devices, Engine, Job, Loudness, Reply, Worker};
 use crate::file_browser::{self, FileKind};
 use crate::journal_window::{self, JournalWindow};
@@ -74,28 +80,36 @@ use crate::palette_dialog;
 use crate::parameter_pane::{PaneEvent, ParameterPane};
 use crate::platform::{self, KeyFate};
 use crate::speech::{FAKE_VOICE, Speech, Voice};
+use crate::value_field::ValueField;
 
 mod compact_settings;
 mod focus_return;
 mod folders;
+mod global_settings;
 mod help;
 mod language;
+mod listening;
 mod meter;
+mod models_beside;
 mod pan;
 mod presets;
 mod preview;
+mod project_files;
 mod projects;
 mod remote_commands;
 mod sound;
 mod start;
+mod startup;
 #[cfg(target_os = "macos")]
 mod tab_strip;
 mod tabs;
 pub mod tone3000;
 mod tuner;
 mod updates;
+mod volume;
 
 use focus_return::Origin;
+use global_settings::{Global, GlobalSettings};
 pub(crate) use help::TextHelp;
 use preview::BrowsedBlock;
 use tabs::TabbedSession;
@@ -137,6 +151,9 @@ pub struct MainWindow {
     /// Where Help > Manual writes the manual; `None`: no data folder.
     data_folder: Option<PathBuf>,
     rescue_path: Option<PathBuf>,
+    session_path: Option<PathBuf>,
+    /// What this run keeps for the next start.
+    kept: startup::Kept,
     gate: RefCell<SpeechGate>,
     voice: RefCell<Option<Voice>>,
     /// `--fake-voice`: announcements go to the fake voice, and the interface sound stays off.
@@ -153,12 +170,16 @@ pub struct MainWindow {
     modal_depth: Cell<u32>,
     /// A start of the sound waits for the user's answer to macOS about the audio input.
     start_awaits_access: Cell<bool>,
+    /// The window closes once its last questions are answered.
+    closing: Cell<bool>,
     /// While a file browser's command runs, from its opening to its file applied: the browser's
     /// tab stays in front, as the file chosen goes to the block of that tab.
     browsing: Cell<u32>,
     /// Instances linked while a dialog or a browser's command ran, whose tabs come to the front
     /// once it ends.
     held_fronts: RefCell<Vec<InstanceId>>,
+    /// The general volume moves while one of its keys is held: its release ends the gesture.
+    volume_key_held: Cell<Option<CommandId>>,
     pulse_timer: Timer<Frame>,
     /// Namplivi's own update: the question of the start, and the flow while it runs.
     updates: RefCell<namplivi_core::updates::Updates>,
@@ -166,8 +187,19 @@ pub struct MainWindow {
     plugins: RefCell<Option<Receiver<Vec<platform::plugins::Outcome>>>>,
     /// The configuration applied in "Audio configuration…", kept in the settings.
     audio: RefCell<AudioConfiguration>,
+    /// Whether `audio` was applied, at this run or before it: otherwise it is what a first launch
+    /// proposes, and nothing plays on it.
+    applied: Cell<bool>,
+    /// "Audio configuration…" stands in for a start of the sound: applying it starts it.
+    starts_once_applied: Cell<bool>,
+    /// The machine's sound settings, kept in the settings and shared with every linked instance: the
+    /// channel's threads say them in each welcome.
+    sound: Arc<Mutex<SoundSettings>>,
     /// The project open: where Ctrl+S writes, and whether there are changes to protect.
     document: RefCell<namplivi_core::project::Document>,
+    /// The project opened as a neighbour whose name is still to be said, once its chain is loaded.
+    to_name: Cell<Option<PathBuf>>,
+    refused_neighbour: RefCell<Option<project_files::RefusedNeighbour>>,
     transport: RefCell<Transport>,
     /// The emergency mute's chord, its delays and whether it holds the linked instances cut,
     /// which the channel's welcomes say to a new instance.
@@ -180,6 +212,8 @@ pub struct MainWindow {
     last_telemetry: Cell<u64>,
     /// What each tab's sound did, the local one `None`, while its engine is read.
     sounds: RefCell<HashMap<Option<InstanceId>, sound::TabSound>>,
+    /// The listening under way, while a command listens to the user playing.
+    listening: RefCell<Option<listening::Underway>>,
     /// Device arrivals Windows announced, as last counted.
     arrivals: Cell<u64>,
     /// Why the last try at opening the device lost failed.
@@ -187,6 +221,15 @@ pub struct MainWindow {
     /// The agreements to try a model of unknown rate, for this session.
     consents: RefCell<Consents>,
     consents_path: Option<PathBuf>,
+    /// The files that came inside a project and are nowhere else on this computer.
+    kept_files: KeptFiles,
+    /// The folder of the TONE3000 files listened to and not kept, and of the files of the chains
+    /// listened to.
+    listened_tones: PathBuf,
+    /// When the arrows came on the chain listened to, until the engine plays it.
+    chain_awaited: Cell<Option<std::time::Instant>>,
+    /// The folder of the selected block's model, as it was read last.
+    models_beside: RefCell<models_beside::Beside>,
     /// Measures the loudness of the models listed, downloaded and played.
     loudness: Loudness,
     /// The blocks the user knows Normalized cannot correct, for each tab, the local one `None`.
@@ -226,7 +269,8 @@ pub struct MainWindow {
 }
 
 /// One tab's page: its chain and the selected node's settings, between the chain and the journal.
-/// A remote tab's page has its instance's input mode above its chain. The settings show in the
+/// The global settings are above the chain, and above them, in a remote tab's page, its instance's
+/// input mode. The settings show in the
 /// parameters pane, or in the compact row when the compact settings are on: the other is hidden,
 /// and both follow the selection.
 struct Page {
@@ -234,10 +278,22 @@ struct Page {
     input_mode: Option<Choice>,
     /// The labels that name the input mode and the chain.
     input_mode_label: Option<StaticText>,
+    global: GlobalSettings,
     chain_label: StaticText,
     chain: ChainTree,
+    /// Matches the lanes of the selected one's section: shown on a lane alone, the first control
+    /// after the chain, with the pane as with the compact row.
+    match_lanes: Button,
     pane: Rc<ParameterPane>,
     compact: Rc<CompactRow>,
+}
+
+/// What Namplivi says of a model set on a block.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Said {
+    Chosen,
+    /// Only a refusal or a failure: the screen reader read the choice in its list.
+    Nothing,
 }
 
 /// What the window asks of the view of the settings a page shows, the parameters pane or the
@@ -385,6 +441,7 @@ impl Page {
             sizer.add_sizer(&row, 0, SizerFlag::Expand, 0);
             choice
         });
+        let global = GlobalSettings::new(&panel, &sizer);
         let chain_label = StaticText::builder(&panel)
             .with_label(&chain_label_text())
             .build();
@@ -393,6 +450,10 @@ impl Page {
         // The tab's page is as tall as its content asks, and the window shares only what remains:
         // without a height of its own, the tree would shrink to a few rows under a long pane.
         chain.tree.set_min_size(Size::new(-1, TREE_MIN_HEIGHT));
+        let match_lanes = Button::builder(&panel)
+            .with_label(&lane_levels::button_text())
+            .build();
+        match_lanes.hide();
         let pane = ParameterPane::new(&panel);
         let compact_row = CompactRow::new(&panel);
         sizer.add(&chain_label, 0, SizerFlag::All, 8);
@@ -402,6 +463,7 @@ impl Page {
             SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right,
             8,
         );
+        sizer.add(&match_lanes, 0, SizerFlag::All, 8);
         // The pane shares the height with the tree and scrolls what it cannot show; the compact
         // row is one line.
         for (settings, proportion) in [(&pane.panel, 1), (&compact_row.panel, 0)] {
@@ -418,8 +480,10 @@ impl Page {
             panel,
             input_mode,
             input_mode_label,
+            global,
             chain_label,
             chain,
+            match_lanes,
             pane,
             compact: compact_row,
         });
@@ -441,6 +505,31 @@ impl Page {
         } else {
             &*self.pane
         }
+    }
+
+    /// The general volume's field, when `address` is the volume's: it stands apart from the settings.
+    fn volume_at(&self, address: ParameterAddress) -> Option<&ValueField> {
+        (address == ParameterAddress::VOLUME).then(|| self.global.volume_field())
+    }
+
+    /// The text typed in a setting or in the general volume that waits to be accepted, and where.
+    fn typed(&self) -> Option<(ParameterAddress, String)> {
+        let volume = self.global.typed_volume();
+        volume
+            .map(|text| (ParameterAddress::VOLUME, text))
+            .or_else(|| self.settings().typed())
+    }
+
+    /// Shows the button that matches the lanes, or hides it: its focus then goes to the chain.
+    fn show_match_lanes(&self, shown: bool) {
+        if self.match_lanes.is_shown() == shown {
+            return;
+        }
+        if !shown && self.match_lanes.has_focus() {
+            self.chain.tree.set_focus();
+        }
+        self.match_lanes.show(shown);
+        self.panel.layout();
     }
 
     fn input_mode_has_focus(&self) -> bool {
@@ -468,6 +557,8 @@ impl crate::relabel::Relabel for Page {
             let modes: Vec<String> = InputMode::ALL.iter().map(|mode| mode.label()).collect();
             relabel_choice(choice, &modes);
         }
+        self.global.relabel();
+        relabel_control(&self.match_lanes, &lane_levels::button_text());
         self.pane.relabel();
         self.compact.relabel();
         self.panel.layout();
@@ -497,15 +588,23 @@ pub struct Startup {
     /// in; `None`: no data folder, they last this run only.
     pub consents: Consents,
     pub consents_path: Option<PathBuf>,
+    pub kept_files: KeptFiles,
+    /// The folder of the TONE3000 files listened to and not kept (`launch::LISTENING`).
+    pub listening: PathBuf,
     /// What measures the loudness of the models, with the measurements of the runs before.
     pub loudness: Loudness,
     /// Where unsaved changes are kept when Namplivi leaves for an installation, and found again at
     /// the next start; `None`: no data folder, they are asked about as at any exit.
     pub rescue_path: Option<PathBuf>,
+    /// Where the local chain is kept while Namplivi runs, for a start after an unexpected stop;
+    /// `None`: no data folder, it is not.
+    pub session_path: Option<PathBuf>,
     /// `--fake-voice`: announcements go to the fake voice instead of Prism.
     pub fake_voice: bool,
     /// `--no-system-shortcut`: nothing is registered with the system.
     pub no_system_shortcut: bool,
+    /// `--no-first-launch`: nothing of a first launch is done.
+    pub no_first_launch: bool,
     /// The channel's discovery file, where the plugin finds this application; `None`: no channel.
     pub channel: Option<PathBuf>,
     /// Where TONE3000 is reached, and where its session is kept.
@@ -524,6 +623,9 @@ impl MainWindow {
     pub fn open(startup: Startup) -> Rc<MainWindow> {
         let languages = languages();
         let registry = Registry::standard(languages.len(), platform::current());
+        registry.set_recent_projects(
+            namplivi_core::project_files::RecentProjects::read(&startup.settings).names(),
+        );
         let frame = Frame::builder()
             .with_title(&window_title(&project_name(None)))
             // The tab strip takes the height of one row of the tree: the window gives it back.
@@ -541,6 +643,7 @@ impl MainWindow {
             compact,
             namplivi_core::clipping::announced(&startup.settings),
         ));
+        project_files::name_recent_projects(&frame, &registry);
 
         #[cfg(target_os = "macos")]
         platform::keep_the_focus_in_read_only_texts();
@@ -578,9 +681,17 @@ impl MainWindow {
                 }
             }
         };
-        let emergency = EmergencyMute::default();
+        // Before an instance links: it is told then whether the emergency mute holds it.
+        let emergency =
+            EmergencyMute::left(namplivi_core::last_session::Sound::read(&startup.settings).cut);
+        let sound = Arc::new(Mutex::new(SoundSettings::from_settings(&startup.settings)));
         let listener = startup.channel.as_deref().and_then(|path| {
-            Listener::start(path, emergency.shared())
+            let (muted, sound) = (emergency.shared(), sound.clone());
+            let held = move || channel::Held {
+                muted: muted.load(Ordering::Acquire),
+                sound: *lock_sound(&sound),
+            };
+            Listener::start(path, held)
                 .inspect(|listener| {
                     app_log::write(
                         LogKind::Event,
@@ -593,25 +704,17 @@ impl MainWindow {
                 .ok()
         });
         let (remote_sender, remote_events) = std::sync::mpsc::channel();
-        // The machine's, kept in the settings. A first launch takes the first ASIO driver the
-        // system lists, or on macOS the first device that records and one that plays. Only the
+        // The machine's, kept in the settings. A first launch proposes the likeliest of the ASIO
+        // drivers the system lists, or on macOS of the devices that record and play. Only the
         // system's lists are read: no driver is loaded, nothing opens here. F5 opens the device,
         // and says then whether it is absent.
-        let mut listed = None;
-        let mut installed = || {
-            listed
-                .get_or_insert_with(|| (platform::asio_drivers(), platform::recording_devices()))
-                .clone()
-        };
-        let audio = AudioConfiguration::from_settings(&startup.settings, platform::current())
-            .unwrap_or_else(|| {
-                let (outputs, inputs) = installed();
-                AudioConfiguration::first_launch(&outputs, &inputs)
-            });
-        let absent_driver = {
-            let (outputs, inputs) = installed();
-            audio.absent_device(&outputs, &inputs).map(str::to_string)
-        };
+        let applied = AudioConfiguration::from_settings(&startup.settings, platform::current());
+        let configured = applied.is_some();
+        let absent_driver = applied.as_ref().and_then(|applied| {
+            let (outputs, inputs) = (platform::asio_drivers(), platform::recording_devices());
+            applied.absent_device(&outputs, &inputs).map(str::to_string)
+        });
+        let audio = applied.unwrap_or_else(startup::proposed_configuration);
         let window = Rc::new(MainWindow {
             frame,
             language: RefCell::new(startup.language),
@@ -621,6 +724,9 @@ impl MainWindow {
             notebook,
             pages: RefCell::new(vec![page.clone()]),
             audio: RefCell::new(audio),
+            applied: Cell::new(configured),
+            starts_once_applied: Cell::new(false),
+            sound,
             tone3000_search: Rc::new(RefCell::new(
                 namplivi_core::tone3000::tones::SearchMemory::from_settings(&startup.settings),
             )),
@@ -634,6 +740,8 @@ impl MainWindow {
             log_path: startup.log_path,
             data_folder: startup.data_folder,
             rescue_path: startup.rescue_path,
+            session_path: startup.session_path,
+            kept: startup::Kept::default(),
             gate: RefCell::new(SpeechGate::default()),
             voice: RefCell::new(voice),
             fake_voice: startup.fake_voice,
@@ -646,12 +754,16 @@ impl MainWindow {
             menus_open: Cell::new(0),
             modal_depth: Cell::new(0),
             start_awaits_access: Cell::new(false),
+            closing: Cell::new(false),
             browsing: Cell::new(0),
             held_fronts: RefCell::new(Vec::new()),
+            volume_key_held: Cell::new(None),
             pulse_timer: Timer::new(&frame),
             updates: RefCell::new(namplivi_core::updates::Updates::new(startup.updates)),
             plugins: RefCell::new(startup.plugins),
             document: RefCell::new(namplivi_core::project::Document::default()),
+            to_name: Cell::new(None),
+            refused_neighbour: RefCell::new(None),
             transport: RefCell::new(Transport::default()),
             emergency: RefCell::new(emergency),
             engine: RefCell::new(None),
@@ -659,10 +771,15 @@ impl MainWindow {
             devices: RefCell::new(None),
             last_telemetry: Cell::new(0),
             sounds: RefCell::new(HashMap::new()),
+            listening: RefCell::new(None),
             arrivals: Cell::new(0),
             try_error: RefCell::new(String::new()),
             consents: RefCell::new(startup.consents),
             consents_path: startup.consents_path,
+            kept_files: startup.kept_files,
+            listened_tones: startup.listening,
+            models_beside: RefCell::default(),
+            chain_awaited: Cell::new(None),
             loudness: startup.loudness,
             told_uncorrected: RefCell::default(),
             documents: startup.documents,
@@ -683,14 +800,32 @@ impl MainWindow {
         *window.me.borrow_mut() = Rc::downgrade(&window);
         let registry = window.registry.clone();
         let frame_root = frame.get_handle() as usize;
+        let escape = Chord::parse("Escape").expect("a key");
         *window.key_watch.borrow_mut() = platform::KeyWatch::install(move |chord, root| {
             let place = if root == frame_root {
                 Place::Main(crate::with_window(|w| w.key_focus()).unwrap_or(Focus::Elsewhere))
             } else if crate::help_keys::has(root) {
-                Place::WithHelp
+                if crate::with_window(|w| w.dialog_open()) == Some(false) {
+                    Place::Beside
+                } else {
+                    Place::WithHelp {
+                        tabs: crate::dialog_tabs::has(root),
+                    }
+                }
             } else {
                 Place::Other
             };
+            if matches!(place, Place::Main(_))
+                && chord == escape
+                && !platform::in_menu_mode()
+                && crate::with_window(|w| w.listening.borrow().is_some()) == Some(true)
+            {
+                call_after(Box::new(|| {
+                    crate::with_window(|w| w.stop_listening());
+                }));
+                wake_up_idle();
+                return KeyFate::Taken;
+            }
             let fate = key_fate::fate(&registry, chord, place);
             match fate {
                 Fate::Pass => KeyFate::Pass,
@@ -700,6 +835,11 @@ impl MainWindow {
                     call_after(Box::new(move || {
                         crate::with_window(|w| w.help_key(root, at));
                     }));
+                    wake_up_idle();
+                    KeyFate::Taken
+                }
+                Fate::Turn { forward } => {
+                    call_after(Box::new(move || crate::dialog_tabs::turn(root, forward)));
                     wake_up_idle();
                     KeyFate::Taken
                 }
@@ -775,12 +915,15 @@ impl MainWindow {
                 w.come_to_front();
                 return;
             }
+            w.closing.set(true);
             if vetoable && !w.protect_changes() {
+                w.closing.set(false);
                 if let WindowEventData::General(e) = &event {
                     e.veto();
                 }
                 return;
             }
+            w.end_backup(vetoable);
             // Hidden first, so the screen reader does not follow the focus through the teardown.
             frame.show(false);
             w.close_meter(false);
@@ -826,7 +969,7 @@ impl MainWindow {
             window.journal(&fill(&t("Speech channel: {0}."), &[FAKE_VOICE]));
         }
         window.refresh_speech();
-        let rescue = window.restore_rescue(&startup.moves);
+        let start = window.reopen(&startup.moves, startup.no_first_launch);
         window.show_chain();
         frame.centre();
         frame.show(true);
@@ -834,12 +977,13 @@ impl MainWindow {
         // Once the event loop runs and the window is held: a failed installation is said in a
         // dialog.
         call_after(Box::new(move || {
-            crate::with_window(|w| w.updates_at_start(rescue));
+            crate::with_window(|w| w.after_the_window(start));
         }));
         window
     }
 
-    /// Binds the handlers of a tab's page: its input mode, its chain and its settings pane.
+    /// Binds the handlers of a tab's page: its input mode, its global settings, its chain and its
+    /// settings pane.
     fn bind_page(window: &Rc<MainWindow>, page: &Rc<Page>) {
         if let Some(choice) = &page.input_mode {
             let (w, handle) = (Rc::downgrade(window), *choice);
@@ -852,6 +996,34 @@ impl MainWindow {
                 }
             });
         }
+        let w = Rc::downgrade(window);
+        page.global.on_press(move |id| {
+            if let Some(w) = w.upgrade() {
+                w.run(id);
+            }
+        });
+        let w = Rc::downgrade(window);
+        page.global.on_volume_event(move |event| {
+            if let Some(w) = w.upgrade() {
+                w.parameter_event(event);
+            }
+        });
+        let w = Rc::downgrade(window);
+        page.match_lanes.on_click(move |_| {
+            if let Some(w) = w.upgrade() {
+                w.run(CommandId::MatchLanes);
+            }
+        });
+        let tree = page.chain.tree;
+        // Escape goes back to the chain, as from the settings after it.
+        page.match_lanes.on_key_down(move |event| {
+            let escape = matches!(&event, WindowEventData::Keyboard(key)
+                if key.event.get_key_code() == Some(WXK_ESCAPE));
+            if escape {
+                tree.set_focus();
+            }
+            event.skip(!escape);
+        });
         let (w, this) = (window.clone(), page.clone());
         page.chain.tree.on_selection_changed(move |_| {
             if !this.chain.syncing() {
@@ -1053,6 +1225,8 @@ impl MainWindow {
         match id {
             CommandId::NewChain => self.new_chain(),
             CommandId::OpenProject => self.open_project(),
+            CommandId::RecentProject(place) => self.open_recent(place),
+            CommandId::NextProject | CommandId::PreviousProject => self.open_neighbour(id),
             CommandId::SaveProject => {
                 self.save_project(false);
             }
@@ -1101,6 +1275,8 @@ impl MainWindow {
             CommandId::AudioSettings => self.ask_for_devices(),
             CommandId::AudioToggle => self.audio_toggle(),
             CommandId::Tuner => self.open_tuner(),
+            CommandId::CheckInputLevel => self.check_input_level(),
+            CommandId::MatchLanes => self.match_lanes(),
             CommandId::LoadModel => self.choose_model(),
             CommandId::ImpulseResponse => self.choose_impulse_response(),
             CommandId::RemoveImpulseResponse => self.remove_impulse_response(),
@@ -1113,6 +1289,7 @@ impl MainWindow {
             CommandId::CompactSettings => self.switch_compact_settings(),
             CommandId::AnnounceClipping => self.switch_clipping_announcements(),
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => self.pan(id),
+            CommandId::LowerVolume | CommandId::RaiseVolume => self.move_volume(id),
             CommandId::AudioStatus => self.show_audio_status(),
             CommandId::EmergencyMute => self.emergency_key(),
             CommandId::Add
@@ -1123,6 +1300,9 @@ impl MainWindow {
             | CommandId::AddCompressor
             | CommandId::AddNoiseGate
             | CommandId::AddConvolution
+            | CommandId::AddEqualizer
+            | CommandId::AddStereoWidener
+            | CommandId::AddPitch
             | CommandId::AddParallel
             | CommandId::Rename
             | CommandId::MoveUp
@@ -1207,9 +1387,14 @@ impl MainWindow {
     }
 
     /// The emergency mute's chord, or its menu item: cuts the local tab first, its own output,
-    /// then every linked instance, or brings the sound back to all of them (`EmergencyMute`).
+    /// then every linked instance, or brings the sound back to all of them (`EmergencyMute`). A start
+    /// the user asked for that still waits is given up. The sound of the run before comes back all the
+    /// same, cut or not as the chord leaves it, and is said then.
     fn emergency_key(&self) {
-        self.start_awaits_access.set(false);
+        let coming_back = self.sound_is_coming_back();
+        if !coming_back {
+            self.start_awaits_access.set(false);
+        }
         let local_cut = self.transport.borrow().is_cut();
         let press = self.emergency.borrow_mut().press(self.now(), local_cut);
         app_log::write(LogKind::Event, &format!("emergency {press:?}"));
@@ -1234,9 +1419,12 @@ impl MainWindow {
                     .request(Request::Restore, configured);
                 self.follow(outcome);
                 self.mute_instances(false);
-                self.say(Say::Restored);
+                if !coming_back {
+                    self.say(Say::Restored);
+                }
             }
         }
+        self.keep_emergency();
     }
 
     /// Sets the emergency mute of every linked instance, as `emergency` holds it for those that
@@ -1250,6 +1438,11 @@ impl MainWindow {
     /// F5: starts or stops the sound. A start the user is told of or gives up (`may_start`) leaves
     /// everything as it was, the emergency mute of the linked instances included.
     fn audio_toggle(&self) {
+        self.sound_taken_over();
+        if self.sound_awaits_a_configuration() {
+            self.configure_then_start();
+            return;
+        }
         if self.f5_opens_the_device() {
             self.once_input_access_is_known(|w| {
                 let configuration = w.audio.borrow().clone();
@@ -1264,7 +1457,33 @@ impl MainWindow {
 
     /// Whether the sound is stopped, with a device to open.
     fn f5_opens_the_device(&self) -> bool {
-        self.transport.borrow().state() == State::Stopped && self.audio.borrow().has_driver()
+        self.transport.borrow().state() == State::Stopped
+            && self.applied.get()
+            && self.audio.borrow().has_driver()
+    }
+
+    /// Whether the sound is stopped, no configuration was ever applied, and there is a device to
+    /// propose: nothing plays before one is applied, and "Audio configuration…" opens in place of a
+    /// start. With no device, the start says what to install or connect.
+    fn sound_awaits_a_configuration(&self) -> bool {
+        if self.transport.borrow().state() != State::Stopped || self.applied.get() {
+            return false;
+        }
+        self.propose_again();
+        self.audio.borrow().has_driver()
+    }
+
+    /// "Audio configuration…" opens, and the sound starts once it is applied.
+    fn configure_then_start(&self) {
+        self.ask_for_devices();
+        self.starts_once_applied.set(true);
+    }
+
+    /// While none was applied, proposes a configuration for the devices there are now.
+    fn propose_again(&self) {
+        if !self.applied.get() {
+            *self.audio.borrow_mut() = startup::proposed_configuration();
+        }
     }
 
     /// F5 once nothing stands in its way. Under the emergency mute, it lifts it whole: the linked
@@ -1274,6 +1493,7 @@ impl MainWindow {
         if self.emergency.borrow_mut().lift() {
             app_log::write(LogKind::Event, "emergency lifted by F5");
             self.mute_instances(false);
+            self.keep_emergency();
         }
     }
 
@@ -1286,6 +1506,15 @@ impl MainWindow {
     /// Hands the transport's work to the engine's worker, makes the emergency cut itself at once,
     /// and says what the transport says.
     fn follow(&self, outcome: Outcome) {
+        // The local tab's, whichever tab is in front: the work is the local engine's.
+        let heard = || {
+            let tabs = self.session.tabs().borrow();
+            tabs.local().session().heard().into_owned()
+        };
+        // The user stops the sound: one that fails by itself comes back at the next start.
+        if outcome.work == Some(Work::Stop) {
+            self.keep_sound(false);
+        }
         if outcome.work == Some(Work::Cut) {
             // At once, from here: the worker may be busy. With no engine loaded, nothing plays.
             let engine = self.engine.borrow().clone();
@@ -1300,9 +1529,8 @@ impl MainWindow {
             }
         } else if outcome.work == Some(Work::Parameters) {
             // Behind the work already queued: nothing is cancelled, nothing reloads.
-            let chain = self.session.borrow().heard().into_owned();
             if let Some(worker) = self.worker.borrow().as_ref() {
-                worker.update_parameters(chain);
+                worker.update_parameters(heard());
             }
         } else if let Some(work) = outcome.work {
             let generation = outcome.generation;
@@ -1316,17 +1544,16 @@ impl MainWindow {
             if !matches!(work, Work::Reopen { .. }) {
                 app_log::write(LogKind::Event, &format!("audio {work:?} #{generation}"));
             }
-            let chain = || self.session.borrow().heard().into_owned();
             let job = match work {
                 Work::Open { let_in } | Work::Reopen { let_in } => Job::Open {
                     generation,
                     configuration: self.audio.borrow().clone(),
-                    chain: chain(),
+                    chain: heard(),
                     let_in,
                 },
                 Work::Resume { let_in } => Job::Resume {
                     generation,
-                    chain: chain(),
+                    chain: heard(),
                     let_in,
                 },
                 Work::Stop => Job::Stop { generation },
@@ -1376,6 +1603,7 @@ impl MainWindow {
                 engine.features()
             ),
         );
+        worker.set_sound_settings(self.sound());
         *self.worker.borrow_mut() = Some(worker);
         *self.engine.borrow_mut() = Some(engine.clone());
         // An effect the engine cannot play is no longer offered.
@@ -1425,6 +1653,8 @@ impl MainWindow {
             update: self.update_state(),
             engine_missing: self.engine_missing.get(),
             presets: &presets,
+            sound: self.meter_sound(self.current_instance().as_ref()),
+            neighbours: &|| self.neighbours_of(tabs.current()),
         })
     }
 
@@ -1437,11 +1667,24 @@ impl MainWindow {
         self.hindrance(id).is_none()
     }
 
-    /// F4: the device list first, on the engine's worker; the dialog opens when it arrives.
+    /// The machine's sound settings.
+    fn sound(&self) -> SoundSettings {
+        *lock_sound(&self.sound)
+    }
+
+    /// F4: the device list first, on the engine's worker; the dialog opens when it arrives. In an
+    /// instance's tab, where the devices cannot be set, at once: listing them would load every ASIO
+    /// driver while the DAW plays through one.
     fn ask_for_devices(&self) {
+        if self.current_instance().is_some() {
+            self.show_audio_settings(None);
+            return;
+        }
         if self.devices.borrow().is_some() {
             return;
         }
+        self.starts_once_applied.set(false);
+        self.propose_again();
         match self.lister() {
             Ok(lister) => *self.devices.borrow_mut() = Some(lister.list()),
             Err(error) => self.say(Say::EngineUnavailable(error)),
@@ -1455,13 +1698,63 @@ impl MainWindow {
         Ok(worker.as_ref().expect("loaded with the engine").lister())
     }
 
-    fn show_audio_settings(&self, devices: Devices) {
-        let Ok(lister) = self.lister() else { return };
-        let current = self.audio.borrow().clone();
+    /// `devices`: those listed, or none in an instance's tab, whose sound settings alone are set.
+    fn show_audio_settings(&self, devices: Option<Devices>) {
+        let listed = match devices {
+            Some(devices) => match self.lister() {
+                Ok(lister) => Some((lister, devices)),
+                Err(_) => return,
+            },
+            None => None,
+        };
+        let local = listed.is_some();
+        let current = audio_dialog::Choices {
+            configuration: self.audio.borrow().clone(),
+            sound: self.sound(),
+        };
+        let history = History::from_settings(&self.settings.borrow(), platform::current());
         let origin = self.origin();
-        let applied = self.modal(|| audio_dialog::show(&self.frame, &lister, &current, &devices));
+        let applied = self.modal(|| audio_dialog::show(&self.frame, &current, history, listed));
         self.restore(origin);
+        let starts = self.starts_once_applied.take();
+        if local && first::keep_opened(&mut self.settings.borrow_mut()) {
+            self.save_unsaid();
+        }
         let Some(applied) = applied else { return };
+        let sound = applied.sound;
+        app_log::write(
+            LogKind::Event,
+            &format!("sound settings {}", sound.to_json()),
+        );
+        // A first launch's configuration was never applied: it is now, even if the sound settings
+        // alone changed.
+        let applied_before = self.applied.get();
+        let sound_alone = !local
+            || (applied_before
+                && sound != current.sound
+                && applied.configuration == current.configuration);
+        *lock_sound(&self.sound) = sound;
+        if let Some(worker) = self.worker.borrow().as_ref() {
+            worker.set_sound_settings(sound);
+        }
+        for worker in self.remotes.borrow().values() {
+            worker.remote().set_sound_settings(sound);
+        }
+        if sound_alone {
+            // The device goes on as it is.
+            SoundSettings::keep(&sound, &mut self.settings.borrow_mut(), platform::current());
+            if let Err(error) = self.save_settings() {
+                self.settings_not_saved(&error);
+            }
+            self.say(Say::Configured);
+            // The instances publish theirs themselves; the local chain does not wait for its tab.
+            if sound.oversampling != current.sound.oversampling {
+                let outcome = self.transport.borrow_mut().chain_changed();
+                self.follow(outcome);
+            }
+            return;
+        }
+        let applied = applied.configuration;
         app_log::write(
             LogKind::Event,
             &format!(
@@ -1474,10 +1767,14 @@ impl MainWindow {
             self.transport.borrow().state(),
             State::Stopped | State::Stopping
         );
-        let others = (applied.input(), &applied.driver) != (current.input(), &current.driver);
+        let others = {
+            let current = &current.configuration;
+            (applied.input(), &applied.driver) != (current.input(), &current.driver)
+        };
         let heard = !(opens && others) || self.may_start(&applied);
         // The machine's, not the project's: written at once, and no change to the chain.
         *self.audio.borrow_mut() = applied;
+        self.applied.set(true);
         self.keep_audio_configuration();
         let outcome = {
             let mut transport = self.transport.borrow_mut();
@@ -1488,6 +1785,10 @@ impl MainWindow {
             }
         };
         self.follow(outcome);
+        // Under the emergency mute, F5 alone brings the sound.
+        if starts && self.f5_opens_the_device() && !self.emergency.borrow().is_on() {
+            self.audio_toggle();
+        }
     }
 
     /// The worker's replies, the device list F4 asked for, and the engine's counters.
@@ -1541,9 +1842,17 @@ impl MainWindow {
                 self.say(say);
             }
             if started {
+                self.chain_heard();
+                if !matches!(
+                    self.transport.borrow().state(),
+                    State::Stopped | State::Stopping
+                ) {
+                    self.keep_sound(true);
+                }
                 self.say_uncorrected();
             }
         }
+        self.name_opened_project();
         let arrived = self
             .devices
             .borrow()
@@ -1559,7 +1868,7 @@ impl MainWindow {
                     call_after(Box::new(move || {
                         crate::with_window(|w| {
                             if w.modal_depth.get() == 0 {
-                                w.show_audio_settings(devices);
+                                w.show_audio_settings(Some(devices));
                             }
                         });
                     }));
@@ -1577,6 +1886,7 @@ impl MainWindow {
         if now.saturating_sub(self.last_telemetry.get()) >= TELEMETRY_MS {
             self.last_telemetry.set(now);
             self.read_sounds(open, now);
+            self.pulse_listening(now);
         }
     }
 
@@ -1618,9 +1928,11 @@ impl MainWindow {
 
     /// Writes the audio configuration to the settings and saves them; a failure is said.
     fn keep_audio_configuration(&self) {
-        self.audio
-            .borrow()
-            .write_to(&mut self.settings.borrow_mut());
+        self.audio.borrow().keep(
+            &self.sound(),
+            &mut self.settings.borrow_mut(),
+            platform::current(),
+        );
         if let Err(error) = self.save_settings() {
             self.settings_not_saved(&error);
         }
@@ -1655,10 +1967,15 @@ impl MainWindow {
         let before = selected_name().unwrap_or_else(|| t("Empty chain."));
         let plan = engine::snapshot(&self.session.borrow().heard());
         // Ctrl+Z and Ctrl+Y from a setting stay on it, as long as it is still there.
-        let in_setting =
-            || self.page().settings().setting_has_focus() || self.page().input_mode_has_focus();
+        let in_setting = || {
+            let page = self.page();
+            page.settings().setting_has_focus()
+                || page.input_mode_has_focus()
+                || page.global.focused().is_some()
+        };
         let origin = self.origin();
         let from_pane = in_setting() && matches!(id, CommandId::Undo | CommandId::Redo);
+        let chain_before = self.session.borrow().chain().clone();
         let done = match id {
             CommandId::AddConvolution => self.add_convolution(None, add_in_series),
             id if let Some(processor) = added_processor(id) => self
@@ -1746,6 +2063,9 @@ impl MainWindow {
                 }
             }
         }
+        if done && matches!(id, CommandId::Undo | CommandId::Redo) {
+            self.say_brought_back_missing(&chain_before);
+        }
         if !done {
             self.restore(origin);
         } else if !(from_pane && in_setting()) {
@@ -1770,28 +2090,46 @@ impl MainWindow {
     /// Publishes the chain again if what the engine plays changed since `plan`: a name does not
     /// count, a bypass or a model does. Changed parameter values only are sent in place.
     fn reload_if_changed(&self, plan: &engine::PlanSnapshot) {
+        self.reload(plan, Transport::chain_changed);
+    }
+
+    /// [`MainWindow::reload_if_changed`], another chain being loaded as `chain_changed` says.
+    fn reload(
+        &self,
+        plan: &engine::PlanSnapshot,
+        chain_changed: impl FnOnce(&mut Transport) -> Outcome,
+    ) {
         let now = engine::snapshot(&self.session.borrow().heard());
         if let Some(instance) = self.current_instance() {
             // A remote tab's instance hears every change at once: the host holds the sound.
             let chain = self.session.borrow().heard().into_owned();
             let own = self.session.borrow().chain().clone();
             let mode = self.session.borrow().input_mode();
+            let listened = (self.session.borrow().preview())
+                .is_some_and(|preview| matches!(preview.trial(), Trial::Chain { .. }));
             if let Some(worker) = self.remotes.borrow().get(&instance) {
                 // Another input mode is another plan for the instance's engine.
-                if worker.remote().input_mode() != mode {
-                    worker.remote().set_input_mode(mode);
-                    worker.publish(chain, &own);
-                } else if now.structure != plan.structure {
-                    worker.publish(chain, &own);
-                } else if now.parameters != plan.parameters {
-                    worker.update_parameters(chain, &own);
+                let another_mode = worker.remote().input_mode() != mode;
+                worker.remote().set_input_mode(mode);
+                let whole = another_mode || now.structure != plan.structure;
+                // The host keeps the chain listened to as such until it gets the tab's own, even one
+                // that sounds the same.
+                let ended = worker.listened() && !listened;
+                if whole || ended || now.parameters != plan.parameters {
+                    if listened {
+                        worker.listen(chain, &own, whole);
+                    } else if whole {
+                        worker.publish(chain, &own);
+                    } else {
+                        worker.update_parameters(chain, &own);
+                    }
                 }
             }
             self.say_uncorrected();
             return;
         }
         let outcome = if now.structure != plan.structure {
-            Some(self.transport.borrow_mut().chain_changed())
+            Some(chain_changed(&mut self.transport.borrow_mut()))
         } else if now.parameters != plan.parameters {
             Some(self.transport.borrow_mut().parameters_changed())
         } else {
@@ -1821,7 +2159,7 @@ impl MainWindow {
         // Chosen while the trial still plays: the model heard is the one set, and the chain
         // loads again only where the project's differs from what was heard.
         let set = match chosen {
-            Some(Facts::Model(info)) => self.admit_model(id, info),
+            Some(Facts::Model(info)) => self.admit_model(id, info, Said::Chosen),
             _ => false,
         };
         self.end_preview(&tab);
@@ -1846,6 +2184,8 @@ impl MainWindow {
                 .impulse_response
                 .as_ref()
                 .map(|r| PathBuf::from(&r.path)),
+            // No block plays a chain.
+            FileKind::Chain => None,
         });
         let tab = self.current_instance();
         let previewer = Rc::new(preview::WindowPreview {
@@ -1891,27 +2231,55 @@ impl MainWindow {
         gone
     }
 
-    /// The sample-rate rule on the model `info` chosen for the block `id`, then the model set on it:
-    /// whether the rule let it in.
-    fn admit_model(&self, id: namplivi_core::chain::NodeId, info: ModelInfo) -> bool {
+    /// The model `info` chosen for the block `id`, set on it if the sample-rate rule lets it in:
+    /// whether it did.
+    fn admit_model(&self, id: namplivi_core::chain::NodeId, info: ModelInfo, said: Said) -> bool {
+        let Some(asset) = self.admitted(&info) else {
+            return false;
+        };
+        if self.block_gone(id) {
+            return false;
+        }
+        let plan = engine::snapshot(&self.session.borrow().heard());
+        let file = std::path::Path::new(&asset.path)
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let text = chosen_text(&file, &asset, info.sample_rate, info.sizes.len());
+        if self
+            .session
+            .borrow_mut()
+            .set_model(id, asset, info.gear_type.as_deref())
+        {
+            self.show_chain();
+            match said {
+                Said::Chosen => {
+                    self.announce(Announcement::ModelChosen, &text, Priority::Ordinary);
+                    self.reload_if_changed(&plan);
+                }
+                Said::Nothing => {
+                    self.journal(&text);
+                    self.reload(&plan, Transport::chain_changed_quietly);
+                }
+            }
+        }
+        true
+    }
+
+    /// The sample-rate rule on the model `info` chosen: what a block then plays, the user asked
+    /// about a file of unknown rate. `None` when the rule refuses it, which is said, or the user
+    /// does.
+    fn admitted(&self, info: &ModelInfo) -> Option<ModelAsset> {
         let mut admission = info.admit(&self.consents.borrow());
         if let Admission::NeedsConsent { chain_rate } = admission {
-            if !self.agree_to_rate(&info.path, &info.sha256, chain_rate) {
-                return false;
+            let question = consent_question(chain_rate);
+            if !self.agree_to_rate(&question, &info.path, &info.sha256, chain_rate) {
+                return None;
             }
             admission = info.admit(&self.consents.borrow());
         }
         match admission {
             Admission::Admitted(asset) => {
-                if self.block_gone(id) {
-                    return false;
-                }
-                let plan = engine::snapshot(&self.session.borrow().heard());
-                let file = std::path::Path::new(&asset.path)
-                    .file_name()
-                    .map(|f| f.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let text = chosen_text(&file, &asset, info.sample_rate, info.sizes.len());
                 let size = asset
                     .submodel
                     .map(|s| format!(", size {} of {}", s + 1, info.sizes.len()))
@@ -1920,16 +2288,7 @@ impl MainWindow {
                     LogKind::Event,
                     &format!("model {} ({}){size}", asset.path, asset.sha256),
                 );
-                if self
-                    .session
-                    .borrow_mut()
-                    .set_model(id, asset, info.gear_type.as_deref())
-                {
-                    self.show_chain();
-                    self.announce(Announcement::ModelChosen, &text, Priority::Ordinary);
-                    self.reload_if_changed(&plan);
-                }
-                true
+                Some(asset)
             }
             Admission::Refused { model_rate } => {
                 let text = refusal_text(model_rate);
@@ -1943,17 +2302,23 @@ impl MainWindow {
                         .build()
                         .show_modal()
                 });
-                false
+                None
             }
-            Admission::NeedsConsent { .. } => false,
+            Admission::NeedsConsent { .. } => None,
         }
     }
 
-    /// Asks whether the model at `path`, of unknown rate, may be tried at `chain_rate`; the
-    /// agreement is kept for its content `sha256`. Whether the user agreed.
-    pub(super) fn agree_to_rate(&self, path: &str, sha256: &str, chain_rate: u32) -> bool {
+    /// Asks by `question` whether the model at `path`, of unknown rate, may be tried at `chain_rate`;
+    /// the agreement is kept for its content `sha256`. Whether the user agreed.
+    pub(super) fn agree_to_rate(
+        &self,
+        question: &str,
+        path: &str,
+        sha256: &str,
+        chain_rate: u32,
+    ) -> bool {
         let answer = self.modal(|| {
-            MessageDialog::builder(&self.frame, &consent_question(chain_rate), "Namplivi")
+            MessageDialog::builder(&self.frame, question, "Namplivi")
                 .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion)
                 .build()
                 .show_modal()
@@ -1998,34 +2363,42 @@ impl MainWindow {
             return;
         };
         let origin = self.origin();
-        let mut set = false;
         let (chosen, tab) = self.browse(FileKind::ImpulseResponse, BrowsedBlock::InChain(id));
         // Chosen while the trial still plays: the response heard is the one set.
-        if let Some(Facts::Response(asset)) = chosen {
-            app_log::write(
-                LogKind::Event,
-                &format!("impulse response {} ({})", asset.path, asset.sha256),
-            );
-            let plan = engine::snapshot(&self.session.borrow().heard());
-            let text = impulse::chosen_text(&asset);
-            set = !self.block_gone(id);
-            if set
-                && self
-                    .session
-                    .borrow_mut()
-                    .set_impulse_response(id, Some(asset))
-            {
-                self.show_chain();
-                self.announce(
-                    Announcement::ImpulseResponseChosen,
-                    &text,
-                    Priority::Ordinary,
-                );
-                self.reload_if_changed(&plan);
-            }
-        }
+        let set = match chosen {
+            Some(Facts::Response(asset)) => self.set_response(id, asset),
+            _ => false,
+        };
         self.end_preview(&tab);
         self.focus_after_choice(set, origin);
+    }
+
+    /// The impulse response `asset` chosen for the block `id`, set on it: whether the block is
+    /// still there.
+    fn set_response(&self, id: namplivi_core::chain::NodeId, asset: ImpulseResponseAsset) -> bool {
+        app_log::write(
+            LogKind::Event,
+            &format!("impulse response {} ({})", asset.path, asset.sha256),
+        );
+        if self.block_gone(id) {
+            return false;
+        }
+        let plan = engine::snapshot(&self.session.borrow().heard());
+        let text = impulse::chosen_text(&asset);
+        if self
+            .session
+            .borrow_mut()
+            .set_impulse_response(id, Some(asset))
+        {
+            self.show_chain();
+            self.announce(
+                Announcement::ImpulseResponseChosen,
+                &text,
+                Priority::Ordinary,
+            );
+            self.reload_if_changed(&plan);
+        }
+        true
     }
 
     /// The file and the name of a new convolution block: `name`, or the file's when `None` or
@@ -2049,27 +2422,8 @@ impl MainWindow {
     }
 
     fn add_convolution_browsing(&self, name: Option<String>, add: AddBlock) -> bool {
-        // A chain refuses a convolution block without a response, and the preview needs the
-        // whole chain `add` makes, a section around the selection included: the placeholder is
-        // never heard, each trial replacing it or muting its place.
-        let placeholder = ImpulseResponseAsset {
-            path: String::new(),
-            sha256: String::new(),
-            sample_rate: namplivi_core::model::CHAIN_SAMPLE_RATE,
-            channels: 1,
-            frames: 1,
-            cabinet: true,
-        };
         let proposed = proposed_name(Processor::Convolution);
-        let placed = proposed.clone();
-        let added = preview::Added::new(&self.session.borrow(), move |session| {
-            add(
-                session,
-                Processor::Convolution,
-                &placed,
-                Some(placeholder.clone()),
-            )
-        });
+        let added = preview::Added::of(&self.session.borrow(), Processor::Convolution, add);
         let Some(added) = added else {
             return false;
         };
@@ -2160,11 +2514,17 @@ impl MainWindow {
     /// The parameters pane brought up to the selection. A focus left on a row that went goes to
     /// the tree; one on a row now greyed stays in the pane, on a neighbour that acts.
     fn sync_pane(&self) {
+        self.read_models_beside();
         let kept = {
             let session = self.session.borrow();
             let page = self.page();
-            let pane = page.pane.sync(session.chain(), session.selection());
-            let compact = page.compact.sync(session.chain(), session.selection());
+            page.global.show_volume(session.chain().volume());
+            let models = session.selected().and_then(|node| self.models_beside(node));
+            let on_lane = session.selected().is_some_and(|n| n.kind == NodeKind::Lane);
+            page.show_match_lanes(on_lane);
+            let (chain, selection) = (session.chain(), session.selection());
+            let pane = page.pane.sync(chain, selection, models.as_ref());
+            let compact = page.compact.sync(chain, selection, models.as_ref());
             pane && compact
         };
         // The page's height follows the settings shown: the window shares the room again.
@@ -2197,7 +2557,12 @@ impl MainWindow {
 
     /// What has the focus in the window, as the fate of a key depends on it.
     fn key_focus(&self) -> Focus {
-        if self.page().settings().setting_has_focus() {
+        let page = self.page();
+        if page.global.focused() == Some(Global::Volume) {
+            Focus::Setting {
+                typed: page.global.typed_volume().is_some(),
+            }
+        } else if page.settings().setting_has_focus() {
             Focus::Setting {
                 typed: self.page().settings().has_typed(),
             }
@@ -2209,8 +2574,13 @@ impl MainWindow {
     /// Accepts the text typed in a setting, if any: `false` when it is refused, which is said and
     /// gives that setting the focus.
     fn accept_typed(&self) -> bool {
-        self.page()
-            .settings()
+        let page = self.page();
+        if let Some(text) = page.global.typed_volume()
+            && !self.commit_parameter(ParameterAddress::VOLUME, &text)
+        {
+            return false;
+        }
+        page.settings()
             .accept_typed(&|address, text| self.commit_parameter(address, text))
     }
 
@@ -2219,7 +2589,7 @@ impl MainWindow {
     /// for a correction.
     fn settle_typed(&self) {
         let page = self.page();
-        let Some((address, text)) = page.settings().typed() else {
+        let Some((address, text)) = page.typed() else {
             return;
         };
         if self
@@ -2228,8 +2598,17 @@ impl MainWindow {
         {
             self.accept_typed();
         } else {
-            page.settings().give_up_typed();
+            self.give_up_typed_at(address);
             self.sync_pane();
+        }
+    }
+
+    /// Gives up the text typed for the setting at `address`.
+    fn give_up_typed_at(&self, address: ParameterAddress) {
+        let page = self.page();
+        match page.volume_at(address) {
+            Some(volume) => volume.give_up_typed(),
+            None => page.settings().give_up_typed(),
         }
     }
 
@@ -2238,35 +2617,53 @@ impl MainWindow {
         let session = self.session.borrow();
         session
             .chain()
-            .node(address.node)
-            .and_then(|node| parameters::find(node, address.id))
+            .setting(address)
+            .map(|(descriptor, _)| descriptor)
     }
 
+    /// What a key or a choice asks of a setting, in the pane or in the general volume's field.
     fn parameter_event(&self, event: PaneEvent) {
+        self.end_the_volume_keys_gesture();
+        // The text typed, accepted first.
+        let accepted = |address: ParameterAddress, text: &str| {
+            let page = self.page();
+            let typed = match page.volume_at(address) {
+                Some(volume) => volume.has_typed(),
+                None => page.pane.has_typed(),
+            };
+            !typed || self.commit_parameter(address, text)
+        };
         match event {
             PaneEvent::Step {
                 address,
+                text,
                 direction,
                 coarse,
-            } => self.step_parameter(address, direction, coarse),
+            } => {
+                if accepted(address, &text) {
+                    self.step_parameter(address, direction, coarse);
+                }
+            }
             PaneEvent::StepReleased => self.session.borrow_mut().end_gesture(true),
             PaneEvent::Commit {
                 address,
                 text,
                 then,
             } => {
-                let accepted =
-                    !self.page().pane.has_typed() || self.commit_parameter(address, &text);
-                if accepted {
-                    self.page().pane.navigate(then);
+                if accepted(address, &text) {
+                    let page = self.page();
+                    match page.volume_at(address) {
+                        Some(volume) => volume.navigate(then),
+                        None => page.pane.navigate(then),
+                    }
                 }
             }
             PaneEvent::Choose { address, value } => self.choose_parameter(address, value),
-            PaneEvent::Leave => {
+            PaneEvent::Leave(address) => {
                 // A gesture still held is taken back; text typed is given up.
                 let plan = engine::snapshot(&self.session.borrow().heard());
                 self.session.borrow_mut().end_gesture(false);
-                self.page().pane.give_up_typed();
+                self.give_up_typed_at(address);
                 self.sync_pane();
                 self.reload_if_changed(&plan);
                 self.page().chain.tree.set_focus();
@@ -2288,20 +2685,13 @@ impl MainWindow {
     }
 
     /// Up or Down, Page Up or Page Down in a field: one step, fine or coarse, within the gesture
-    /// of a held key. Text typed is accepted first.
+    /// of a held key.
     fn step_parameter(&self, address: ParameterAddress, direction: i32, coarse: bool) {
-        if self.page().pane.has_typed() && !self.accept_typed() {
-            return;
-        }
         let next = {
             let session = self.session.borrow();
-            let Some(node) = session.chain().node(address.node) else {
+            let Some((descriptor, value)) = session.chain().setting(address) else {
                 return;
             };
-            let Some(descriptor) = parameters::find(node, address.id) else {
-                return;
-            };
-            let value = node.parameters.value(descriptor);
             let next = descriptor.step(value, direction, coarse);
             if next == value {
                 return;
@@ -2326,20 +2716,30 @@ impl MainWindow {
         match descriptor.parse(text) {
             Ok(value) => {
                 self.session.borrow_mut().end_gesture(true);
-                self.page().pane.give_up_typed();
+                self.give_up_typed_at(address);
                 self.set_parameter(address, value);
                 true
             }
             Err(_) => {
                 self.modal(|| refuse_typed_value(&self.frame, descriptor, text));
-                self.page().pane.focus_row(address);
+                let page = self.page();
+                match page.volume_at(address) {
+                    Some(volume) => volume.focus(),
+                    None => {
+                        page.pane.focus_row(address);
+                    }
+                }
                 false
             }
         }
     }
 
-    /// A box ticked or a choice made. A refused Normalized leaves the list on the mode in force.
+    /// A box ticked or a choice made. A refused Normalized leaves the list on the mode in force, and
+    /// a refused model on the block's.
     fn choose_parameter(&self, address: ParameterAddress, value: f64) {
+        if self.chosen_beside(address, value) {
+            return;
+        }
         if self.normalized_refused(address, value) {
             self.sync_pane();
             return;
@@ -2416,7 +2816,7 @@ impl MainWindow {
         }
         self.greyed.set(open);
         self.with_situation(|situation| {
-            for command in self.registry.commands().iter().filter(|c| c.menu.is_some()) {
+            for command in self.registry.listed().filter(|c| c.menu.is_some()) {
                 bar.enable_item(
                     menu_id(&self.registry, command.id),
                     !open || situation.available(command.id),
@@ -2980,11 +3380,14 @@ impl MainWindow {
             self.refresh_menu();
         }
         self.refresh_speech();
+        self.pulse_volume_key();
         self.sync_journal();
         self.pulse_audio();
         self.pulse_channel();
         self.pulse_meter(self.now());
         self.pulse_updates();
+        self.pulse_after_the_questions();
+        self.pulse_backup(self.now());
         self.pulse_plugins();
         // Read after the meter, which may announce: an announcement published later than the
         // `now` this pulse hands over with would be younger than zero, which the policy's
@@ -3171,6 +3574,7 @@ fn menu_bar(
         bar = bar.append(built, &menu_title(menu));
     }
     let bar = bar.build();
+    project_files::show_recent_projects(&bar, registry);
     if let Some(index) = languages.iter().position(|l| l.code == language) {
         let index = u8::try_from(index).expect("fewer than 256 languages");
         bar.check_item(menu_id(registry, CommandId::Language(index)), true);
@@ -3271,6 +3675,10 @@ pub fn name_label_text() -> String {
 /// The label of the field that names a preset.
 pub fn preset_name_label_text() -> String {
     t("Preset &name (1 to 120 characters)")
+}
+
+fn lock_sound(sound: &Mutex<SoundSettings>) -> std::sync::MutexGuard<'_, SoundSettings> {
+    sound.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Refuses `text`, typed for `descriptor`: the log records it and a message box over `parent`

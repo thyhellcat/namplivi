@@ -1,6 +1,6 @@
 // The tuner (tuner.h): the YIN estimate on known pitches, the note locked after its hysteresis,
 // the tone's pitch, layers and silence, the analysis thread end to end, and, in the workshop, the
-// measure on real guitar notes.
+// measure on real guitar and bass notes.
 #include "tuner.h"
 #include <algorithm>
 #include <chrono>
@@ -365,7 +365,7 @@ void theNotesPlayedAndTheChangesOfPitchAreToldOnceEach() {
 }
 
 #ifdef NAMPLIVI_TUNER_RECORDINGS
-// A recording of IDMT-SMT-Guitar, mono 16-bit PCM, with its annotation's MIDI pitch and onset.
+// A recorded note, mono PCM, with its MIDI pitch and its onset.
 struct Recording {
     std::string name;
     double rate=0,onset=0;
@@ -379,29 +379,40 @@ double annotation(const std::string& xml,const std::string& tag) {
     return std::stod(xml.substr(at+tag.size()+2));
 }
 
-Recording load(const std::filesystem::path& wav) {
+// The samples of `wav`, 16 or 24 bits.
+Recording loadSamples(const std::filesystem::path& wav) {
     Recording r;r.name=wav.parent_path().filename().string()+"/"+wav.filename().string();
     std::ifstream file(wav,std::ios::binary);
     const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});
     auto u16=[&](size_t i) { return uint32_t(bytes[i])|uint32_t(bytes[i+1])<<8; };
     auto u32=[&](size_t i) { return u16(i)|u16(i+2)<<16; };
     check(bytes.size()>12 && std::string(bytes.begin(),bytes.begin()+4)=="RIFF","a WAV file");
+    size_t width=2;
     for(size_t at=12;at+8<=bytes.size();) {
         const std::string id(bytes.begin()+long(at),bytes.begin()+long(at)+4);
         const uint32_t size=u32(at+4);
         if(id=="fmt ") {
-            check(u16(at+8)==1 && u16(at+10)==1 && u16(at+22)==16,"mono 16-bit PCM");
-            r.rate=u32(at+12);
+            check(u16(at+8)==1 && u16(at+10)==1 && (u16(at+22)==16 || u16(at+22)==24),"mono 16-bit or 24-bit PCM");
+            r.rate=u32(at+12);width=u16(at+22)/8;
         } else if(id=="data") {
-            for(size_t i=0;i+1<size;i+=2) r.samples.push_back(float(int16_t(uint16_t(u16(at+8+i))))/32768.f);
+            for(size_t i=at+8;i+width<=at+8+size;i+=width) {
+                const uint32_t high=width==2 ? u16(i)<<16 : (u16(i)|uint32_t(bytes[i+2])<<16)<<8;
+                r.samples.push_back(float(double(int32_t(high))/2147483648.0));
+            }
         }
         at+=8+size+(size&1);
     }
+    check(r.rate>0 && !r.samples.empty(),"a recording with samples");
+    return r;
+}
+
+// A note of IDMT-SMT-Guitar, its pitch and its onset read from its annotation.
+Recording load(const std::filesystem::path& wav) {
+    Recording r=loadSamples(wav);
     auto xmlPath=wav;xmlPath.replace_extension(".xml");
     std::ifstream xmlFile(xmlPath);
     const std::string xml((std::istreambuf_iterator<char>(xmlFile)),{});
     r.pitch=int(annotation(xml,"pitch"));r.onset=annotation(xml,"onsetSec");
-    check(r.rate>0 && !r.samples.empty(),"a recording with samples");
     return r;
 }
 
@@ -533,6 +544,105 @@ void aNewNoteLocksWithinTheHold() {
         check(lockedMs-onsetMs<=defaults().hysteresisMs+windowMs+hopMs,"locked within the hold once a window heard it");
     }
 }
+
+// The low E and A strings, open, of the three basses of IDMT-SMT-Bass, plucked and picked: the E
+// with its three pickup settings, the A with both pickups. The file's name gives the string; the
+// note starts where the sound first reaches a tenth of its peak.
+const std::vector<Recording>& bassRecordings() {
+    static const std::vector<Recording> all=[] {
+        std::vector<Recording> out;
+        for(const auto& entry : std::filesystem::directory_iterator(NAMPLIVI_TUNER_BASS_RECORDINGS)) {
+            if(entry.path().extension()!=".wav") continue;
+            auto r=loadSamples(entry.path());
+            r.pitch=r.name.ends_with("_1_0.wav") ? 28 : 33;
+            float peak=0;for(float x : r.samples) peak=std::max(peak,std::abs(x));
+            size_t at=0;while(std::abs(r.samples[at])<peak/10) ++at;
+            r.onset=double(at)/r.rate;
+            out.push_back(std::move(r));
+        }
+        std::sort(out.begin(),out.end(),[](const auto& a,const auto& b) { return a.name<b.name; });
+        return out;
+    }();
+    check(all.size()==24,"the 24 recorded bass notes");
+    return all;
+}
+
+// `r` played `semitones` lower, as a tape slowed down: windowed-sinc interpolation.
+Recording slowed(const Recording& r,int semitones) {
+    const double step=std::pow(2.0,-semitones/12.0);
+    Recording out=r;
+    out.pitch-=semitones;out.onset/=step;out.samples.assign(size_t(double(r.samples.size())/step),0.f);
+    constexpr int Half=24;
+    for(size_t i=0;i<out.samples.size();++i) {
+        const double at=double(i)*step;
+        const auto middle=int64_t(at);
+        double v=0;
+        for(int64_t k=std::max<int64_t>(0,middle-Half);k<=std::min<int64_t>(int64_t(r.samples.size())-1,middle+Half+1);++k) {
+            const double d=at-double(k),sinc=std::abs(d)<1e-9 ? 1 : std::sin(Pi*d)/(Pi*d);
+            v+=double(r.samples[size_t(k)])*sinc*(.5+.5*std::cos(Pi*d/(Half+1.5)));
+        }
+        out.samples[i]=float(v);
+    }
+    return out;
+}
+
+// Each note is told once as played, at its own name, and once more when it is struck again over the
+// first stopped by the hand. The distance told is the string's over the half second that follows,
+// and every measure of the second after it is right. The string's pitch is read here on its second
+// partial: the first, far weaker on a bass, strays by tens of cents as its own vibrations beat,
+// while the partials above it agree.
+void theBassNotesAreTold(const std::vector<Recording>& notes,const char* what) {
+    std::vector<double> errors,delays;
+    double worst=0;
+    for(const auto& r : notes) {
+        const double nominal=440*std::pow(2.0,(r.pitch-69)/12.0);
+        const FirstPartial second(r.samples,2*nominal,r.rate);
+        double toldMs=-1;
+        int played=0;
+        for(const auto& e : told(r.samples,r.rate,3)) {
+            if(!e.played) continue;
+            ++played;toldMs=e.ms;
+            check(e.note==r.pitch,"the recorded bass note is the one told");
+            delays.push_back(e.ms-r.onset*1000);
+            const size_t from=size_t(e.ms*r.rate/1000),to=std::min(r.samples.size(),from+size_t(r.rate/2));
+            errors.push_back(std::abs(e.cents-cents(second.hz(from,to),2*nominal)));
+        }
+        check(played==1,"a bass note that rings and fades is told once");
+        for(const auto& m : measures(r.samples,r.rate)) {
+            if(m.estimate.ms<toldMs || m.estimate.ms>toldMs+1000) continue;
+            check(m.reading.locked && m.reading.note==r.pitch && m.estimate.hz>0,"the bass note holds while it rings");
+            const auto end=m.estimate.end;
+            worst=std::max(worst,std::abs(cents(2*m.estimate.hz,second.hz(end-uint64_t(m.estimate.span),end))));
+        }
+        for(float gain : {1.f,.5f}) {
+            std::vector<float> both(r.samples.begin(),r.samples.begin()+long((r.onset+1.2)*r.rate));
+            const size_t join=both.size(),fade=size_t(.005*r.rate);
+            for(size_t i=0;i<fade;++i) both[join-1-i]*=float(i)/float(fade);
+            for(size_t i=size_t(std::max(0.0,r.onset-.005)*r.rate);i<r.samples.size();++i) both.push_back(gain*r.samples[i]);
+            int after=0;
+            for(const auto& e : told(both,r.rate,3)) after+=e.played && e.ms>1000.0*double(join)/r.rate;
+            if(after!=1) std::printf("tuner_tests: %s, struck again at %.1f, told %d times\n",r.name.c_str(),double(gain),after);
+            check(after==1,"a bass note struck again is told again, once");
+        }
+    }
+    std::sort(errors.begin(),errors.end());std::sort(delays.begin(),delays.end());
+    std::printf("tuner_tests: %s, %d notes, told %.0f ms after the strike (median), %.0f ms at most; distance told against the"
+        " string's next half second %.2f cents (median), %.2f at most; worst measure of the second after it %.2f cents\n",
+        what,int(notes.size()),delays[delays.size()/2],delays.back(),errors[errors.size()/2],errors.back(),worst);
+    near(errors.back(),0,4,"the distance told is the bass note's");
+    near(worst,0,1,"every measure of a ringing bass note is its second partial's");
+}
+
+void aBasssLowStringsAreTold() { theBassNotesAreTold(bassRecordings(),"bass E1 and A1"); }
+
+// Stands in for the low B of a five-string bass, which the recordings do not hold: the recorded low
+// E strings, slowed down by a fourth. Its partials, their beats and its decay are a real string's,
+// but longer by a third; a real low B is stiffer, and its first partial may be weaker still.
+void aLowBIsTold() {
+    std::vector<Recording> notes;
+    for(const auto& r : bassRecordings()) if(r.pitch==28) notes.push_back(slowed(r,5));
+    theBassNotesAreTold(notes,"a low E slowed down to B0");
+}
 #endif
 }
 
@@ -553,6 +663,8 @@ int main() {
         theTunerIsRightToOneCentOnRealGuitars();
         aNewNoteLocksWithinTheHold();
         theRecordedNotesAreToldAtEachStrike();
+        aBasssLowStringsAreTold();
+        aLowBIsTold();
 #endif
     } catch(const std::exception& e) {
         std::fprintf(stderr,"FAIL: %s\n",e.what());

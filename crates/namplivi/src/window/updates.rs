@@ -61,7 +61,6 @@ impl MainWindow {
             None => RescueFound::None,
             Some(Ok(found)) => {
                 let Rescue { project, origin } = found.follow(moves);
-                *self.session.borrow_mut() = Session::new(project.chain);
                 app_log::write(
                     LogKind::Landmark,
                     &format!(
@@ -71,8 +70,7 @@ impl MainWindow {
                             .map_or("none".to_string(), |p| p.display().to_string())
                     ),
                 );
-                *self.document.borrow_mut() = Document::restored(origin);
-                self.name_local_tab();
+                self.replace_local_chain(project.chain, Document::restored(origin));
                 if let Err(error) = std::fs::remove_file(path) {
                     app_log::write(
                         LogKind::Error,
@@ -82,7 +80,7 @@ impl MainWindow {
                 RescueFound::Restored
             }
             Some(Err(error)) => {
-                let kept = match rescue::set_aside(path) {
+                let kept = match rescue::set_aside(path, rescue::DAMAGED_NAME) {
                     Ok(aside) => format!("set aside as {}", aside.display()),
                     Err(e) => format!("left in place, not set aside: {e}"),
                 };

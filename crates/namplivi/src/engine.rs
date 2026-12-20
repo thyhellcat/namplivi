@@ -22,14 +22,15 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use namplivi_core::audio::{AudioConfiguration, stop_ramp};
-use namplivi_core::chain::Chain;
-use namplivi_core::levels::{self, Levels};
+use namplivi_core::chain::{Chain, NodeId};
+use namplivi_core::levels::{self, LaneLevel, Levels};
 use namplivi_core::loudness::{Uncorrected, played_models};
 use namplivi_core::meter::{
-    Availability, Channel, MeterReason, MeterState, Snapshot, SourceKind, Tap, TapResult,
+    Availability, BlockCost, Channel, MeterReason, MeterState, Snapshot, SourceKind, Tap, TapResult,
 };
-use namplivi_core::plan::measured_plan_json;
 pub use namplivi_core::plan::{PlanSnapshot, parameters_json, plan_json, snapshot};
+use namplivi_core::plan::{measured_plan_json, with_volume};
+use namplivi_core::sound_settings::SoundSettings;
 use namplivi_core::tuner::{Heard, Reading};
 use serde_json::Value;
 
@@ -41,6 +42,8 @@ pub mod contract;
 pub mod contract_suite;
 pub mod loudness;
 pub mod remote;
+#[cfg(test)]
+mod supplied_presets;
 
 pub use contract::Contract;
 pub use loudness::Loudness;
@@ -108,6 +111,16 @@ struct NativeLevels {
     played_seconds: f64,
 }
 
+/// `NampliviLaneLevel`, field for field.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+struct NativeLaneLevel {
+    size: u32,
+    abi: u32,
+    frames: u64,
+    energy: f64,
+}
+
 /// One reading of an engine, as the log's lines take it.
 pub fn reading(telemetry: &Telemetry, levels: Option<Levels>) -> levels::Reading {
     levels::Reading {
@@ -127,6 +140,7 @@ impl LevelReader {
     /// How many the engine holds peaks for.
     pub const COUNT: usize = 4;
     pub const LOG: LevelReader = LevelReader(0);
+    pub const LISTENING: LevelReader = LevelReader(1);
 }
 
 /// `NampliviTunerSettings`, field for field.
@@ -376,15 +390,21 @@ api! {
     plan = "namplivi_plan": unsafe extern "C" fn(u64, *const u8, u32, u64) -> i32,
     measure_model = "namplivi_measure_model": unsafe extern "C" fn(*const u8, u32, *mut loudness::ModelLoudness, u32) -> i32,
     loudness_reference = "namplivi_loudness_reference": unsafe extern "C" fn() -> u32,
+    measure_alignment = "namplivi_measure_alignment": unsafe extern "C" fn(*const u8, u32, *mut loudness::ModelAlignment, u32) -> i32,
+    alignment_method = "namplivi_alignment_method": unsafe extern "C" fn() -> u32,
     nam_output_info = "namplivi_nam_output_info": unsafe extern "C" fn(u64, *mut u8, u32, *mut u32) -> i32,
     parameters = "namplivi_parameters": unsafe extern "C" fn(u64, *const u8, u32, u64) -> i32,
     mute = "namplivi_mute": unsafe extern "C" fn(u64, u32) -> i32,
     tuner = "namplivi_tuner": unsafe extern "C" fn(u64, *const TunerSettings, u32) -> i32,
     tuner_poll = "namplivi_tuner_poll": unsafe extern "C" fn(u64, *mut TunerReading, u32) -> i32,
+    sound_test = "namplivi_sound_test": unsafe extern "C" fn(u64) -> i32,
     suspend = "namplivi_suspend": unsafe extern "C" fn(u64, u32) -> i32,
     poll = "namplivi_poll": unsafe extern "C" fn(u64, *mut Telemetry, u32) -> i32,
     levels = "namplivi_levels": unsafe extern "C" fn(u64, u32, *mut NativeLevels, u32) -> i32,
+    lane_level = "namplivi_lane_level": unsafe extern "C" fn(u64, *const u8, u32, *mut NativeLaneLevel, u32) -> i32,
+    block_costs = "namplivi_block_costs": unsafe extern "C" fn(u64, *mut u8, u32, *mut u32) -> i32,
     rate_info = "namplivi_rate_info": unsafe extern "C" fn(u64, *mut RateInfo, u32) -> i32,
+    sound_settings = "namplivi_sound_settings": unsafe extern "C" fn(u64, *const u8, u32) -> i32,
     parameter_poll = "namplivi_parameter_poll": unsafe extern "C" fn(u64, *mut ParameterTelemetry, u32) -> i32,
     meter_start = "namplivi_nam_meter_start": unsafe extern "C" fn(u64, *const u8, u32, u64, u64, *mut u64) -> i32,
     meter_cancel = "namplivi_nam_meter_cancel": unsafe extern "C" fn(u64, u64) -> i32,
@@ -488,9 +508,9 @@ pub struct Engine {
     /// A lock, not an atomic, so that a start checking it cannot let the sound in between the
     /// mute's check and its cut.
     muted_through: Mutex<u64>,
-    /// The rates read once the device or the bench opened. The engine changes them only on an
-    /// open, and `namplivi_rate_info` takes its control lock, which a publication holds while models
-    /// load: read on each Ctrl+I, it could stall the UI thread.
+    /// The rates read once the device or the bench opened, and again after each publication, which may
+    /// change the chain's delay. `namplivi_rate_info` takes the engine's control lock, which a publication
+    /// holds while models load: read on each Ctrl+I, it could stall the UI thread.
     rate: Mutex<Option<RateInfo>>,
 }
 
@@ -611,6 +631,21 @@ impl Engine {
         Ok(())
     }
 
+    /// Reads the rates again once a chain plays: its blocks may delay the sound more, or less. Nothing
+    /// once the device is closed. Takes the control lock, on the thread that publishes.
+    fn read_latency(&self) -> Result<(), Failure> {
+        let mut info = RateInfo::default();
+        // SAFETY: `info` is the `NampliviRateInfo` layout, of the size passed.
+        self.api.check(unsafe {
+            (self.api.rate_info)(self.handle, &mut info, size_of::<RateInfo>() as u32)
+        })?;
+        let mut rate = self.rate.lock().unwrap_or_else(PoisonError::into_inner);
+        if rate.is_some() {
+            *rate = Some(info);
+        }
+        Ok(())
+    }
+
     #[cfg(test)]
     /// Replaces the device by the offline bench: `namplivi_process` drives time, nothing is heard.
     pub fn offline(&self, sample_rate: f64, block: u32) -> Result<(), String> {
@@ -714,6 +749,24 @@ impl Engine {
         self.api.check(unsafe { (self.api.mute)(self.handle, 1) })
     }
 
+    /// Plays the test sound on the left output, then on the right one, over what the open device
+    /// plays. Never blocks.
+    pub fn play_the_test_sound(&self) -> Result<(), String> {
+        // SAFETY: plain value.
+        self.api
+            .check(unsafe { (self.api.sound_test)(self.handle) })
+    }
+
+    /// Takes the machine's sound settings, kept by the engine whatever opens. May wait for a chain
+    /// being loaded.
+    pub fn set_sound_settings(&self, settings: &SoundSettings) -> Result<(), String> {
+        let json = settings.to_json().to_string();
+        // SAFETY: `json` outlives the call.
+        self.api.check(unsafe {
+            (self.api.sound_settings)(self.handle, json.as_ptr(), json.len() as u32)
+        })
+    }
+
     /// Closes the device and releases the audio objects.
     pub fn stop(&self) -> Result<(), String> {
         self.cancel();
@@ -774,6 +827,7 @@ impl Contract for Engine {
             }
             None => plan_json(chain),
         };
+        let plan = with_volume(chain, &plan);
         // SAFETY: a buffer of that length.
         let status =
             unsafe { (self.api.plan)(self.handle, plan.as_ptr(), plan.len() as u32, revision) };
@@ -802,7 +856,7 @@ impl Contract for Engine {
         if !applied {
             return Err("the audio callback did not apply the chain".into());
         }
-        let parameters = parameters_json(chain);
+        let parameters = with_volume(chain, &parameters_json(chain));
         // SAFETY: a buffer of that length.
         let status = unsafe {
             (self.api.parameters)(
@@ -819,7 +873,7 @@ impl Contract for Engine {
         self.published.store(revision, Ordering::Release);
         self.read_uncorrected();
         self.free_the_replaced(revision)?;
-        Ok(())
+        self.read_latency()
     }
 
     fn uncorrected(&self) -> Vec<Uncorrected> {
@@ -837,7 +891,7 @@ impl Contract for Engine {
         if revision == 0 || self.published.load(Ordering::Acquire) != revision {
             return Ok(false);
         }
-        let parameters = parameters_json(chain);
+        let parameters = with_volume(chain, &parameters_json(chain));
         // SAFETY: a buffer of that length.
         let status = unsafe {
             (self.api.parameters)(
@@ -888,6 +942,35 @@ impl Contract for Engine {
             busy_seconds: levels.busy_seconds,
             played_seconds: levels.played_seconds,
         })
+    }
+
+    fn lane_level(&self, lane: NodeId) -> Option<LaneLevel> {
+        let id = lane.to_string();
+        let mut level = NativeLaneLevel::default();
+        // SAFETY: `id` is read for its length, and `level` is the `NampliviLaneLevel` layout, of the
+        // size passed.
+        let status = unsafe {
+            (self.api.lane_level)(
+                self.handle,
+                id.as_ptr(),
+                id.len() as u32,
+                &mut level,
+                size_of::<NativeLaneLevel>() as u32,
+            )
+        };
+        (status == NAMPLIVI_OK).then_some(LaneLevel {
+            energy: level.energy,
+            frames: level.frames,
+        })
+    }
+
+    fn block_costs(&self) -> Vec<BlockCost> {
+        let costs = read_text(|out, capacity, needed| {
+            // SAFETY: `out` holds `capacity` bytes, or is null with a capacity of 0.
+            unsafe { (self.api.block_costs)(self.handle, out, capacity, needed) }
+        });
+        let costs = costs.ok().and_then(|text| serde_json::from_str(&text).ok());
+        BlockCost::listed(costs.as_ref())
     }
 
     /// The rates read when the device opened; `None` before a successful open.
@@ -1224,6 +1307,8 @@ pub enum Job {
     },
     /// Send the latest parameter values ([`Worker::update_parameters`]) to the plan in place.
     Parameters,
+    /// Give the engine the machine's sound settings: no generation, nothing cancelled.
+    Sound(SoundSettings),
     /// List the devices, sent where asked: no generation, nothing cancelled.
     Devices(Sender<Result<Devices, String>>),
     /// Show an ASIO driver's panel, answered where asked once it is closed.
@@ -1368,6 +1453,10 @@ impl Worker {
                 loop {
                     let reply = match inbox.recv_timeout(PUMP) {
                         Ok(Job::Parameters) => send_parameters(&engine, &latest),
+                        Ok(Job::Sound(settings)) => engine
+                            .set_sound_settings(&settings)
+                            .err()
+                            .map(|error| Reply::ParametersRefused { error }),
                         Ok(Job::Devices(sender)) => {
                             let _ = sender.send(engine.devices().map(listed));
                             None
@@ -1439,10 +1528,10 @@ impl Worker {
             | Job::Stop { generation } => *generation,
             #[cfg(test)]
             Job::Hold(_) => 0,
-            Job::Parameters | Job::Devices(_) | Job::Panel(..) => {
+            Job::Parameters | Job::Sound(_) | Job::Devices(_) | Job::Panel(..) => {
                 debug_assert!(
                     false,
-                    "parameters, lists and panels go through their own calls"
+                    "parameters, sound settings, lists and panels go through their own calls"
                 );
                 return;
             }
@@ -1466,6 +1555,14 @@ impl Worker {
             .unwrap_or_else(PoisonError::into_inner) = Some(chain);
         if let Some(jobs) = &self.jobs {
             let _ = jobs.send(Job::Parameters);
+        }
+    }
+
+    /// Gives the engine the machine's sound settings, behind the work already queued: a chain
+    /// published later takes them, the one that plays follows them at once.
+    pub fn set_sound_settings(&self, settings: SoundSettings) {
+        if let Some(jobs) = &self.jobs {
+            let _ = jobs.send(Job::Sound(settings));
         }
     }
 
@@ -1581,7 +1678,9 @@ fn send_parameters(engine: &Engine, latest: &Mutex<Option<Chain>>) -> Option<Rep
 
 fn run(engine: &Engine, wanted: &Mutex<u64>, job: Job) -> Reply {
     match job {
-        Job::Parameters | Job::Devices(_) | Job::Panel(..) => unreachable!("answered before run"),
+        Job::Parameters | Job::Sound(_) | Job::Devices(_) | Job::Panel(..) => {
+            unreachable!("answered before run")
+        }
         #[cfg(test)]
         Job::Hold(_) => unreachable!("answered before run"),
         Job::Open {
@@ -1749,6 +1848,10 @@ mod tests {
 
         fn render(&self, input: &[f32]) -> Vec<f32> {
             self.0.process(input).unwrap()
+        }
+
+        fn set_sound_settings(&self, settings: SoundSettings) {
+            self.0.set_sound_settings(&settings).unwrap();
         }
 
         fn meter_source(&self) -> SourceKind {
@@ -1922,7 +2025,8 @@ mod tests {
         let nam = json!({
             "gain.db": 0.0,
             "nam.tone.bass": 5.0, "nam.tone.middle": 5.0,
-            "nam.tone.treble": 5.0, "nam.output.mode": 0.0, "nam.output.gain.db": 0.0
+            "nam.tone.treble": 5.0, "nam.output.mode": 0.0, "nam.output.gain.db": 0.0,
+            "nam.mix.percent": 100.0
         });
         // Latency compensation is on by default.
         let compensated = json!({ "parallel.compensate": 1.0 });
@@ -2012,6 +2116,36 @@ mod tests {
     }
 
     #[test]
+    fn a_pitch_blocks_window_alone_loads_the_chain_again_and_its_delay_is_in_the_engines_total() {
+        let engine = engine!();
+        let block = effect(Processor::Pitch, &[]);
+        let with = |id: &str, value: f64| {
+            Chain::new(vec![effect_on(block.clone(), &[(id, value)])]).unwrap()
+        };
+        let chain = with(parameters::PITCH_SHIFT, 0.0);
+        let longer = with(parameters::PITCH_WINDOW, 60.0);
+        assert_ne!(structure_json(&longer), structure_json(&chain));
+        for (id, value) in [
+            (parameters::PITCH_SHIFT, -5.0),
+            (parameters::PITCH_MIX, 50.0),
+        ] {
+            assert_eq!(structure_json(&with(id, value)), structure_json(&chain));
+        }
+        engine.offline(RATE, BLOCK).unwrap();
+        let total = || engine.rate().unwrap().total_latency;
+        let empty = total();
+        // Halfway between 2 ms and the window, at 48 kHz.
+        for (chain, frames) in [
+            (chain, 768),
+            (longer, 1488),
+            (Chain::new(vec![]).unwrap(), 0),
+        ] {
+            engine.publish(&chain).unwrap();
+            assert_eq!(total() - empty, frames);
+        }
+    }
+
+    #[test]
     fn a_modulation_type_change_loads_the_chain_again_and_its_other_settings_do_not() {
         let modulation = Node::block_of(Processor::Modulation, "Modulation");
         let chain = Chain::new(vec![modulation.clone()]).unwrap();
@@ -2072,6 +2206,45 @@ mod tests {
         let output = render_input(&engine, &Chain::new(vec![phaser]).unwrap(), &sine);
         assert!(output.iter().all(|s| s.is_finite()));
         assert!(rms(&output[2048..]) > 0.01, "the phaser plays");
+    }
+
+    #[test]
+    fn a_new_equalizer_changes_nothing_and_a_band_raised_is_heard_at_its_frequency() {
+        let engine = engine!();
+        let sine: Vec<f32> = (0..8192)
+            .map(|i| (0.02 * (i as f64 * 650.0 * std::f64::consts::TAU / 48_000.0).sin()) as f32)
+            .collect();
+        let played = |settings: &[(&str, f64)]| {
+            let block = effect(Processor::Equalizer, settings);
+            render_input(&engine, &Chain::new(vec![block]).unwrap(), &sine)
+        };
+        let flat = played(&[]);
+        assert_eq!(
+            flat,
+            render_input(&engine, &Chain::new(vec![]).unwrap(), &sine)
+        );
+        let raised = played(&[(parameters::EQUALIZER_GAIN[2], 12.0)]);
+        let gain = 20.0 * (rms(&raised[4096..]) / rms(&flat[4096..])).log10();
+        assert!((gain - 12.0).abs() < 0.1, "{gain} dB");
+    }
+
+    #[test]
+    fn a_new_stereo_widener_plays_and_its_width_at_zero_changes_nothing() {
+        let engine = engine!();
+        let sine: Vec<f32> = (0..8192)
+            .map(|i| (0.1 * (i as f64 * 650.0 * std::f64::consts::TAU / 48_000.0).sin()) as f32)
+            .collect();
+        let played = |chain: Vec<Node>| render_input(&engine, &Chain::new(chain).unwrap(), &sine);
+        let plain = played(vec![]);
+        let wide = played(vec![effect(Processor::StereoWidener, &[])]);
+        let level = rms(&wide[4096..]) / rms(&plain[4096..]);
+        assert!((level - 1.0).abs() < 0.02, "the left side's level: {level}");
+        assert_ne!(wide, plain);
+        let closed = effect(
+            Processor::StereoWidener,
+            &[(parameters::WIDENER_WIDTH, 0.0)],
+        );
+        assert_eq!(played(vec![closed]), plain);
     }
 
     #[test]
@@ -2163,7 +2336,8 @@ mod tests {
     fn the_engine_plays_every_effect() {
         let engine = engine!();
         // NAMPLIVI_FEATURE_DELAY, NAMPLIVI_FEATURE_REVERB, NAMPLIVI_FEATURE_COMPRESSOR, NAMPLIVI_FEATURE_NOISE_GATE,
-        // NAMPLIVI_FEATURE_PEDAL_COMPRESSOR, NAMPLIVI_FEATURE_MODULATION.
+        // NAMPLIVI_FEATURE_PEDAL_COMPRESSOR, NAMPLIVI_FEATURE_MODULATION, NAMPLIVI_FEATURE_EQUALIZER,
+        // NAMPLIVI_FEATURE_STEREO_WIDENER, NAMPLIVI_FEATURE_PITCH.
         let features = namplivi_core::features::Features(engine.features());
         for processor in [
             Processor::Delay,
@@ -2172,6 +2346,9 @@ mod tests {
             Processor::Compressor,
             Processor::NoiseGate,
             Processor::Convolution,
+            Processor::Equalizer,
+            Processor::StereoWidener,
+            Processor::Pitch,
         ] {
             assert!(features.plays(processor), "{processor:?}");
         }

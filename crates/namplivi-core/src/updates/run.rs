@@ -177,6 +177,12 @@ impl Updates {
         self.found.is_some() && !self.running
     }
 
+    /// Whether the start still has something to ask of an update: a flow runs, a version found waits
+    /// to be offered, or, while `awaited`, the releases have not answered.
+    pub fn asks_at_start(&self, awaited: bool) -> bool {
+        self.running || self.found.is_some() || (awaited && self.asking)
+    }
+
     /// Offers the version the start found, if one [`Updates::waits`]: the flow starts. The window
     /// calls it with none of its dialogs open. While the sound plays it is not offered: the offer
     /// never interrupts playing, and comes again at the next start.

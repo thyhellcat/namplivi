@@ -1,5 +1,5 @@
-//! Measures the models on the engine's reference recording, on threads of its own, and keeps what
-//! it finds (`namplivi_core::loudness`).
+//! Measures the models, their loudness on the engine's reference recording and their alignment, on
+//! threads of its own, and keeps what it finds (`namplivi_core::loudness`).
 //!
 //! The files a folder lists or a download brings are measured in the background; a chain about to
 //! be published waits for its own models, which go first. The engine's library is opened here apart
@@ -13,7 +13,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use namplivi_core::log::LogKind;
-use namplivi_core::loudness::{Measurement, Measurements, ModelKey, Outcome, to_measure};
+use namplivi_core::loudness::{
+    Alignment, Measurement, Measurements, ModelKey, Outcome, Response, to_measure,
+};
 use namplivi_core::model::ModelAsset;
 
 use super::{ABI, Api, read_text};
@@ -33,11 +35,24 @@ pub(super) struct ModelLoudness {
     loudness_db: f64,
 }
 
+/// `NampliviModelAlignment`, field for field.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct ModelAlignment {
+    size: u32,
+    method: u32,
+    verdict: u32,
+    inverted: u32,
+    delay_frames: f64,
+}
+
 /// The engine's library, opened to measure.
 struct Gauge {
     api: Api,
-    /// The version of the reference recording and of the method this engine measures by.
+    /// The version of the reference recording and of the method this engine measures loudness by.
     reference: u32,
+    /// The version of the method it measures alignment by.
+    method: u32,
 }
 
 impl Gauge {
@@ -45,16 +60,37 @@ impl Gauge {
         let api = Api::load_speaking(path, ABI)?;
         // SAFETY: no argument.
         let reference = unsafe { (api.loudness_reference)() };
-        Ok(Gauge { api, reference })
+        // SAFETY: no argument.
+        let method = unsafe { (api.alignment_method)() };
+        Ok(Gauge {
+            api,
+            reference,
+            method,
+        })
     }
 
-    /// Measures `model`; the error is the engine's, in English, for the log.
-    fn measure(&self, model: &ModelAsset) -> Result<Measurement, String> {
+    /// Measures what `known` lacks of `model`; the error is the engine's, in English, for the log.
+    fn measure(
+        &self,
+        model: &ModelAsset,
+        known: Option<Measurement>,
+    ) -> Result<Measurement, String> {
         let mut asset = serde_json::json!({ "path": model.path, "sha256": model.sha256 });
         if let Some(size) = model.submodel {
             asset["submodel"] = size.into();
         }
         let asset = asset.to_string();
+        let mut measurement = match known {
+            Some(measurement) => measurement,
+            None => self.loudness(&asset)?,
+        };
+        if measurement.alignment.is_none() {
+            measurement.alignment = Some(self.alignment(&asset)?);
+        }
+        Ok(measurement)
+    }
+
+    fn loudness(&self, asset: &str) -> Result<Measurement, String> {
         let mut out = ModelLoudness::default();
         // SAFETY: a buffer of that length, and the `NampliviModelLoudness` layout of the size
         // passed; the call takes no handle and runs on any thread.
@@ -66,20 +102,52 @@ impl Gauge {
                 size_of::<ModelLoudness>() as u32,
             )
         };
-        if status != super::NAMPLIVI_OK {
-            return Err(read_text(|text, capacity, needed| {
-                // SAFETY: `text` holds `capacity` bytes, or is null with a capacity of 0.
-                unsafe { (self.api.error)(text, capacity, needed) }
-            })
-            .unwrap_or_else(|_| "unknown engine error".into()));
-        }
+        self.accepted(status)?;
         let outcome = Outcome::from_codes(out.failure, out.loudness_db)
             .ok_or_else(|| format!("unknown measurement failure {}", out.failure))?;
         Ok(Measurement {
             reference: out.reference,
             outcome,
+            alignment: None,
         })
     }
+
+    fn alignment(&self, asset: &str) -> Result<Alignment, String> {
+        let mut out = ModelAlignment::default();
+        // SAFETY: as in `loudness`, with the `NampliviModelAlignment` layout.
+        let status = unsafe {
+            (self.api.measure_alignment)(
+                asset.as_ptr(),
+                asset.len() as u32,
+                &mut out,
+                size_of::<ModelAlignment>() as u32,
+            )
+        };
+        self.accepted(status)?;
+        let response = Response::from_codes(out.verdict, out.delay_frames, out.inverted != 0)
+            .ok_or_else(|| format!("unknown alignment verdict {}", out.verdict))?;
+        Ok(Alignment {
+            method: out.method,
+            response,
+        })
+    }
+
+    /// The engine's error, unless `status` is a success.
+    fn accepted(&self, status: i32) -> Result<(), String> {
+        if status == super::NAMPLIVI_OK {
+            return Ok(());
+        }
+        Err(read_text(|text, capacity, needed| {
+            // SAFETY: `text` holds `capacity` bytes, or is null with a capacity of 0.
+            unsafe { (self.api.error)(text, capacity, needed) }
+        })
+        .unwrap_or_else(|_| "unknown engine error".into()))
+    }
+}
+
+/// Whether nothing is left to measure of a model of which `known` is known.
+fn complete(known: Option<Measurement>) -> bool {
+    known.is_some_and(|measurement| measurement.alignment.is_some())
 }
 
 /// One model to measure.
@@ -208,7 +276,7 @@ impl Loudness {
     pub fn wait(&self, models: &[&ModelAsset], stale: impl Fn() -> bool) -> bool {
         let unknown: Vec<_> = models
             .iter()
-            .filter(|model| self.known(model).is_none())
+            .filter(|model| !complete(self.known(model)))
             .collect();
         let mut queue = lock(&self.0.queue);
         if queue.closed {
@@ -239,10 +307,10 @@ impl Loudness {
         ready
     }
 
-    /// What is known of `model`, measured by this engine's reference.
+    /// What is known of `model`, measured as this engine does.
     pub fn known(&self, model: &ModelAsset) -> Option<Measurement> {
-        let reference = self.gauge()?.reference;
-        lock(&self.0.measurements).get(&ModelKey::of(model), reference)
+        let gauge = self.gauge()?;
+        lock(&self.0.measurements).get(&ModelKey::of(model), gauge.reference, gauge.method)
     }
 
     /// Drops what waits, and waits at most `limit` for the measurements under way: past it, the
@@ -317,7 +385,8 @@ impl Loudness {
     }
 
     fn measure_one(&self, model: &ModelAsset) {
-        if self.known(model).is_some() {
+        let known = self.known(model);
+        if complete(known) {
             return;
         }
         let Some(gauge) = self.gauge() else { return };
@@ -326,16 +395,17 @@ impl Loudness {
             let size = model
                 .submodel
                 .map_or(String::new(), |size| format!(", size {}", size + 1));
-            format!("loudness of {}{size}", model.path)
+            format!("loudness and alignment of {}{size}", model.path)
         };
-        match gauge.measure(model) {
+        match gauge.measure(model, known) {
             Ok(measurement) => {
                 app_log::write(
                     LogKind::Event,
                     &format!(
-                        "{}: {:?} in {} ms",
+                        "{}: {:?}, {:?} in {} ms",
                         name(),
                         measurement.outcome,
+                        measurement.alignment.map(|alignment| alignment.response),
                         started.elapsed().as_millis()
                     ),
                 );
@@ -354,7 +424,7 @@ mod tests {
     use super::super::contract_suite::{BLOCK, RATE, block, fixture, rms, sine};
     use super::super::{Contract, Engine, Failure};
     use super::*;
-    use namplivi_core::chain::Chain;
+    use namplivi_core::chain::{Chain, Node};
     use namplivi_core::loudness::FILE_NAME;
     use namplivi_core::parameters;
 
@@ -462,6 +532,42 @@ mod tests {
         assert_eq!(measured.reference, current);
         assert_ne!(decibels(measured), -1.5);
         assert_eq!(run(&dll, &folder).known(&fir), Some(measured), "kept");
+    }
+
+    /// A loudness kept by a build that did not measure the alignment stays; the alignment is measured
+    /// once, then known in the next run without the file.
+    #[test]
+    fn a_loudness_kept_without_an_alignment_has_the_alignment_alone_measured() {
+        let dll = dll!();
+        let folder = folder("alignment");
+        let path = folder.join("delayed.nam");
+        std::fs::copy(fixture("delayed-inverted.nam"), &path).unwrap();
+        let delayed = model(&path);
+        let gauge = Gauge::open(&dll).unwrap();
+        let kept = format!(
+            "namplivi-loudness 1\n{} - {} -1.5\n",
+            delayed.sha256, gauge.reference
+        );
+        std::fs::write(folder.join(FILE_NAME), kept).unwrap();
+        let wanted = Measurement {
+            reference: gauge.reference,
+            outcome: Outcome::Loudness(-1.5),
+            alignment: Some(Alignment {
+                method: gauge.method,
+                response: Response::Told {
+                    delay_frames: 17.0,
+                    inverted: true,
+                },
+            }),
+        };
+        let first = run(&dll, &folder);
+        assert_eq!(first.known(&delayed).unwrap().alignment, None);
+        assert!(first.wait(&[&delayed], || false));
+        assert_eq!(first.known(&delayed), Some(wanted));
+        std::fs::remove_file(&path).unwrap();
+        let next = run(&dll, &folder);
+        assert!(next.wait(&[&delayed], || false));
+        assert_eq!(next.known(&delayed), Some(wanted));
     }
 
     #[test]
@@ -591,6 +697,36 @@ mod tests {
         until("the measurement goes on and is kept", || {
             loudness.known(&asset).is_some()
         });
+    }
+
+    /// The inversion stored for the model, which no measurement gives, is the one the section
+    /// corrects: the lane at half the level of the direct one takes from the sum instead of adding.
+    #[test]
+    fn the_engine_aligns_a_section_by_the_stored_alignment() {
+        let dll = dll!();
+        let folder = folder("aligned");
+        let amp = block(&fixture("half-scale.nam"), None);
+        let asset = amp.model.clone().unwrap();
+        let lanes = vec![Node::lane("amp", vec![amp]), Node::lane("direct", vec![])];
+        let chain = Chain::new(vec![Node::section("section", lanes)]).unwrap();
+        let gauge = Gauge::open(&dll).unwrap();
+        let level = |response: &str| {
+            let text = format!(
+                "namplivi-loudness 1\n{0} - {1} -18\n{0} - alignment {2} {response}\n",
+                asset.sha256, gauge.reference, gauge.method
+            );
+            std::fs::write(folder.join(FILE_NAME), text).unwrap();
+            let engine = bench(&dll, &run(&dll, &folder));
+            engine.publish(&chain).unwrap();
+            engine.let_in().unwrap();
+            rms(&engine.process(&sine(8192)).unwrap()[4096..])
+        };
+        let (upright, inverted) = (level("0 upright"), level("0 inverted"));
+        assert!(
+            (upright / inverted - 3.0).abs() < 1e-3,
+            "{upright} {inverted}"
+        );
+        assert_eq!(level("ambiguous"), upright, "left as it is");
     }
 
     #[test]

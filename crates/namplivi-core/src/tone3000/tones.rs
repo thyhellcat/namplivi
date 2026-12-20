@@ -5,7 +5,8 @@
 //! The service does not filter every list by every parameter (`/tones/trending` ignores
 //! `architecture`, and the lists other than the search take a single category of gear): each page
 //! is filtered again here, by the same choices, so that a list never shows a tone of another type,
-//! of a category not checked, or without a model of the chosen architecture.
+//! of a category not checked, without a model of the chosen architecture, or of a creator who is not
+//! verified when only those are asked for.
 
 use serde_json::Value;
 
@@ -59,6 +60,7 @@ choice!(List, [
     Trending => "trending",
     Latest => "latest",
     Downloaded => "downloaded",
+    Created => "created",
 ]);
 
 choice!(Kind, "tone3000_kind", [#[default] Nam => "nam", Ir => "ir", All => "all"]);
@@ -89,6 +91,8 @@ impl List {
             // TRANSLATORS: A list of TONE3000: the tones published last.
             List::Latest => t("New"),
             List::Downloaded => t("My downloads on TONE3000"),
+            // TRANSLATORS: A list of TONE3000: the tones the user published there.
+            List::Created => t("My tones"),
         }
     }
 
@@ -99,12 +103,13 @@ impl List {
             List::Trending => "/tones/trending",
             List::Latest => "/tones/latest",
             List::Downloaded => "/tones/downloaded",
+            List::Created => "/tones/created",
         }
     }
 
     /// Whether the service filters this list by text (`query`).
     pub fn filters_text(self) -> bool {
-        matches!(self, List::Search | List::Favorited | List::Downloaded)
+        self.paged()
     }
 
     /// Whether the list is sorted as the user chooses (`sort`).
@@ -114,7 +119,7 @@ impl List {
 
     /// Whether the list comes in pages; trending and new tones are a single page of ten.
     fn paged(self) -> bool {
-        matches!(self, List::Search | List::Favorited | List::Downloaded)
+        !matches!(self, List::Trending | List::Latest)
     }
 }
 
@@ -224,15 +229,24 @@ impl Gear {
     }
 }
 
-/// The categories of gear checked in the dialog; none checked lets every category through.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The categories of gear checked in the dialog, below "All", which is checked when they all are.
+/// All checked, and none checked, let every category through, and a tone without one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gears(u8);
+
+impl Default for Gears {
+    fn default() -> Gears {
+        Gears::of(Gear::ALL)
+    }
+}
 
 impl Gears {
     const SETTING: &str = "tone3000_gears";
 
+    pub const NONE: Gears = Gears(0);
+
     pub fn of(gears: &[Gear]) -> Gears {
-        let mut set = Gears::default();
+        let mut set = Gears::NONE;
         for gear in gears {
             set.0 |= Gears::bit(*gear);
         }
@@ -247,13 +261,30 @@ impl Gears {
         self.0 & Gears::bit(gear) != 0
     }
 
-    /// Checks `gear` if it is not, unchecks it if it is.
-    pub fn toggle(&mut self, gear: Gear) {
-        self.0 ^= Gears::bit(gear);
+    /// The rows of the dialog's list, each checked or not: "All", then each category.
+    pub fn rows(self) -> Vec<(String, bool)> {
+        let gears = Gear::ALL
+            .iter()
+            .map(|gear| (gear.label(), self.contains(*gear)));
+        std::iter::once((t("All"), self == Gears::default()))
+            .chain(gears)
+            .collect()
     }
 
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
+    /// Checks the row at `row` of [`Gears::rows`] if it is not, unchecks it if it is: "All" does so
+    /// to every category.
+    pub fn toggle_row(&mut self, row: usize) {
+        match row.checked_sub(1).map(|at| Gear::ALL.get(at)) {
+            None if *self == Gears::default() => *self = Gears::NONE,
+            None => *self = Gears::default(),
+            Some(Some(gear)) => self.0 ^= Gears::bit(*gear),
+            Some(None) => {}
+        }
+    }
+
+    /// Whether every category is let through.
+    pub fn lets_all(self) -> bool {
+        self == Gears::NONE || self == Gears::default()
     }
 
     /// The gears checked, in the order of [`Gear::ALL`].
@@ -274,17 +305,26 @@ impl Gears {
     /// does not give is kept: it is never hidden on an assumption.
     fn admits(self, given: Option<&str>) -> bool {
         match given {
-            Some(given) if !self.is_empty() => self.iter().any(|g| g.key() == given),
+            Some(given) if !self.lets_all() => self.iter().any(|g| g.key() == given),
             _ => true,
         }
     }
 
+    /// The categories remembered; without any, all of them.
     fn from_setting(text: &str) -> Gears {
         let found: Vec<Gear> = text.split(',').filter_map(Gear::from_key).collect();
-        Gears::of(&found)
+        if found.is_empty() {
+            Gears::default()
+        } else {
+            Gears::of(&found)
+        }
     }
 
+    /// Nothing when every category is let through, as a later version may know more of them.
     fn to_setting(self) -> String {
+        if self.lets_all() {
+            return String::new();
+        }
         self.iter().map(Gear::key).collect::<Vec<_>>().join(",")
     }
 }
@@ -299,9 +339,19 @@ pub struct Choices {
     /// Of the search alone.
     pub sort: Sort,
     pub gears: Gears,
+    /// Only the tones of verified creators.
+    pub verified: bool,
+    /// Only the tones with a calibrated model, where [`Choices::offers_calibrated`].
+    pub calibrated: bool,
 }
 
+/// How a box checked is remembered.
+const CHECKED: &str = "1";
+
 impl Choices {
+    const VERIFIED: &str = "tone3000_verified";
+    const CALIBRATED: &str = "tone3000_calibrated";
+
     /// As remembered, on the search; a choice missing, or of a later version, is its default. A
     /// list an earlier version remembered is not read.
     pub fn from_settings(settings: &Settings) -> Choices {
@@ -312,6 +362,8 @@ impl Choices {
             architecture: Architecture::from_key(&read(Architecture::SETTING)).unwrap_or_default(),
             sort: Sort::from_key(&read(Sort::SETTING)).unwrap_or_default(),
             gears: Gears::from_setting(&read(Gears::SETTING)),
+            verified: read(Choices::VERIFIED) == CHECKED,
+            calibrated: read(Choices::CALIBRATED) == CHECKED,
         }
     }
 
@@ -320,12 +372,40 @@ impl Choices {
         settings.set_value(Architecture::SETTING, self.architecture.key());
         settings.set_value(Sort::SETTING, self.sort.key());
         settings.set_value(Gears::SETTING, &self.gears.to_setting());
+        let checked = |checked: bool| if checked { CHECKED } else { "" };
+        settings.set_value(Choices::VERIFIED, checked(self.verified));
+        settings.set_value(Choices::CALIBRATED, checked(self.calibrated));
+    }
+
+    /// Whether the calibrated models can be asked for alone: the search takes that filter, and no
+    /// field of a tone says it, so that the other lists cannot be filtered here. An impulse response
+    /// is not calibrated.
+    pub fn offers_calibrated(&self) -> bool {
+        self.list == List::Search && self.kind != Kind::Ir
+    }
+
+    /// These choices as their list is asked for: two that ask for the same list are then equal. The
+    /// order and the calibrated models are the search's alone, and no gear checked asks for what they all do.
+    pub fn as_asked(&self) -> Choices {
+        Choices {
+            sort: if self.list.sorts() {
+                self.sort
+            } else {
+                Sort::default()
+            },
+            gears: if self.gears.lets_all() {
+                Gears::default()
+            } else {
+                self.gears
+            },
+            calibrated: self.calibrated && self.offers_calibrated(),
+            ..*self
+        }
     }
 
     /// The place of `field`'s value among its values.
     pub fn index(&self, field: Field) -> usize {
         match field {
-            Field::List => self.list.index(),
             Field::Kind => self.kind.index(),
             Field::Architecture => self.architecture.index(),
             Field::Sort => self.sort.index(),
@@ -335,7 +415,6 @@ impl Choices {
     /// The values of `field`, in the order the dialog offers them.
     pub fn labels(field: Field) -> Vec<String> {
         match field {
-            Field::List => List::ALL.iter().map(|v| v.label()).collect(),
             Field::Kind => Kind::ALL.iter().map(|v| v.label()).collect(),
             Field::Architecture => Architecture::ALL.iter().map(|v| v.label()).collect(),
             Field::Sort => Sort::ALL.iter().map(|v| v.label()).collect(),
@@ -356,7 +435,6 @@ impl Choices {
             }
         }
         match field {
-            Field::List => set(&mut self.list, List::ALL, index),
             Field::Kind => set(&mut self.kind, Kind::ALL, index),
             Field::Architecture => set(&mut self.architecture, Architecture::ALL, index),
             Field::Sort => set(&mut self.sort, Sort::ALL, index),
@@ -367,14 +445,13 @@ impl Choices {
 /// One of the choices, as the dialog offers it in a drop-down list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
-    List,
     Kind,
     Architecture,
     Sort,
 }
 
 impl Field {
-    pub const ALL: [Field; 4] = [Field::List, Field::Kind, Field::Architecture, Field::Sort];
+    pub const ALL: [Field; 3] = [Field::Kind, Field::Architecture, Field::Sort];
 }
 
 /// What the dialog keeps of the search: the text searched last, remembered from one launch to the
@@ -466,7 +543,7 @@ impl SearchMemory {
         }
         match &self.results {
             Some(results) if results.query.filter.trim() == self.text => {
-                if results.query.choices == *choices {
+                if results.query.choices.as_asked() == choices.as_asked() {
                     Arrival::Kept {
                         text: &self.text,
                         results,
@@ -517,7 +594,9 @@ impl Query {
             architecture,
             sort,
             gears,
-        } = self.choices;
+            verified,
+            calibrated,
+        } = self.choices.as_asked();
         let page = page.to_string();
         let page_size = PAGE_SIZE.to_string();
         let mut pairs: Vec<(&str, &str)> = Vec::new();
@@ -543,13 +622,42 @@ impl Query {
         // and are filtered here when more are checked.
         let several = gears.iter().map(Gear::key).collect::<Vec<_>>().join("_");
         if list == List::Search {
-            if !gears.is_empty() {
+            if !gears.lets_all() {
                 pairs.push(("gears", &several));
+            }
+            if verified {
+                pairs.push(("verified", "true"));
+            }
+            if calibrated {
+                pairs.push(("calibrated", "true"));
             }
         } else if let Some(gear) = gears.single() {
             pairs.push(("gear", gear.key()));
         }
         format!("{}?{}", list.endpoint(), super::form_encode(&pairs))
+    }
+}
+
+/// The page of a tone on TONE3000's site. That of a private tone carries a key that shares it: no
+/// text made for a log shows it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TonePage(String);
+
+impl TonePage {
+    /// `url` if it is a page of the site (`on_site`).
+    fn of(url: String) -> Option<TonePage> {
+        super::on_site(&url).then_some(TonePage(url))
+    }
+
+    /// For the browser alone.
+    pub fn address(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for TonePage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TonePage(…)")
     }
 }
 
@@ -560,10 +668,16 @@ pub struct Tone {
     pub title: Option<String>,
     /// The creator's display name, which only verified creators have, otherwise the username.
     pub creator: Option<String>,
+    /// Whether TONE3000 verified the creator.
+    pub verified: Option<bool>,
     /// `nam`, `ir`, or another format of the service, as it gives it.
     pub format: Option<String>,
     /// The category of gear, as the service gives it: one of [`Gear`] or another word.
     pub gear: Option<String>,
+    /// The brands of the gear captured, as the service names them.
+    pub makes: Vec<String>,
+    pub tags: Vec<String>,
+    pub page: Option<TonePage>,
     /// As the service gives it, never rewritten.
     pub license: Option<String>,
     pub a1: Option<u64>,
@@ -590,8 +704,12 @@ impl Tone {
             id: number("id").ok_or_else(|| super::missing("id"))?,
             title: text(value, "title"),
             creator: text(user, "display_name").or_else(|| text(user, "username")),
+            verified: user.get("is_verified").and_then(Value::as_bool),
             format: text(value, "format"),
             gear: text(value, "gear"),
+            makes: names(value, "makes"),
+            tags: names(value, "tags"),
+            page: text(value, "url").and_then(TonePage::of),
             license: text(value, "license"),
             a1: number("a1_models_count"),
             a2: number("a2_models_count"),
@@ -641,14 +759,29 @@ impl Tone {
 
     /// Whether the tone belongs to a list of these choices. What the service does not say keeps
     /// the tone: it is never hidden on an assumption.
-    fn fits(&self, kind: Kind, architecture: Architecture, gears: Gears) -> bool {
+    fn fits(&self, choices: &Choices) -> bool {
         let format = self.format.as_deref();
-        let of_kind = match kind.format() {
+        let of_kind = match choices.kind.format() {
             Some(wanted) => format.is_none_or(|f| f == wanted),
             None => true,
         };
-        let has_models = !self.is("nam") || self.count(architecture).is_none_or(|n| n > 0);
-        of_kind && has_models && gears.admits(self.gear.as_deref())
+        let models = self.count(choices.architecture);
+        let has_models = !self.is("nam") || models.is_none_or(|n| n > 0);
+        of_kind
+            && has_models
+            && choices.gears.admits(self.gear.as_deref())
+            && !(choices.verified && self.verified == Some(false))
+    }
+
+    /// The creator, with the mention of one TONE3000 verified.
+    fn creator_text(&self) -> Option<String> {
+        let creator = self.creator.clone()?;
+        Some(if self.verified == Some(true) {
+            // TRANSLATORS: {0} is the name of a tone's creator, whom TONE3000 verified.
+            fill(&t("{0}, verified"), &[&creator])
+        } else {
+            creator
+        })
     }
 
     /// The list's row: the title, the category of gear when the service gives one, the creator,
@@ -656,7 +789,7 @@ impl Tone {
     pub fn row(&self, architecture: Architecture) -> String {
         let unknown = t("unknown");
         let title = self.title.clone().unwrap_or_else(|| unknown.clone());
-        let creator = self.creator.clone().unwrap_or_else(|| t("creator unknown"));
+        let creator = self.creator_text().unwrap_or_else(|| t("creator unknown"));
         let count = match (self.count(architecture), self.is("ir")) {
             (None, _) => t("number of models unknown"),
             (Some(0), false) => t("no models"),
@@ -676,8 +809,8 @@ impl Tone {
         }
     }
 
-    /// The tone's sheet, one field per line; the category of gear only when the service gives
-    /// one.
+    /// The tone's sheet, one field per line; the category of gear, the brands and the tags only when
+    /// the service gives some.
     pub fn sheet(&self, architecture: Architecture) -> String {
         let unknown = t("unknown");
         let or_unknown = |v: Option<String>| v.unwrap_or_else(|| unknown.clone());
@@ -693,14 +826,21 @@ impl Tone {
         let gear = self
             .gear_label()
             .map(|gear| fill(&t("Gear: {0}"), &[&gear]));
+        let list = |names: &[String]| (!names.is_empty()).then(|| names.join(", "));
+        // TRANSLATORS: A line of a tone's sheet on TONE3000: {0} is the brands of the gear captured.
+        let makes = list(&self.makes).map(|names| fill(&t("Brands: {0}"), &[&names]));
+        // TRANSLATORS: A line of a tone's sheet on TONE3000: {0} is the tags its creator gave it.
+        let tags = list(&self.tags).map(|names| fill(&t("Tags: {0}"), &[&names]));
         [
             Some(fill(&t("Title: {0}"), &[&or_unknown(self.title.clone())])),
             Some(fill(
                 &t("Creator: {0}"),
-                &[&or_unknown(self.creator.clone())],
+                &[&or_unknown(self.creator_text())],
             )),
             Some(fill(&t("Type: {0}"), &[&or_unknown(kind)])),
             gear,
+            makes,
+            tags,
             Some(fill(
                 &t("License: {0}"),
                 &[&or_unknown(self.license.clone())],
@@ -723,6 +863,19 @@ impl Tone {
         .collect::<Vec<_>>()
         .join("\n")
     }
+}
+
+/// The names of the list `field` of `value`, each given as a text or as an object with its `name`.
+fn names(value: &Value, field: &str) -> Vec<String> {
+    let given = value.get(field).and_then(Value::as_array);
+    given
+        .into_iter()
+        .flatten()
+        .filter_map(|one| one.as_str().or_else(|| one.get("name")?.as_str()))
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// A date of the service, `2025-03-15` with or without its time of day, in the short format of
@@ -749,10 +902,7 @@ fn short_date(given: &str) -> String {
     if !readable {
         return given.to_string();
     }
-    // TRANSLATORS: A date in the language's short format, without the time: {0} is the year in
-    // four digits, {1} the month in two, {2} the day in two. Order them and write the separators
-    // of the language.
-    fill(&t("{1}/{2}/{0}"), &[parts[0], parts[1], parts[2]])
+    crate::text::short_date(parts[0], parts[1], parts[2])
 }
 
 /// One page of a list, its tones filtered by the query's choices.
@@ -786,18 +936,12 @@ impl Page {
             }
             _ => return Err(Error::Unreadable("neither a page nor a list".into())),
         };
-        let Choices {
-            kind,
-            architecture,
-            gears,
-            ..
-        } = query.choices;
         let tones = items
             .iter()
             .map(Tone::from_value)
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
-            .filter(|tone| tone.fits(kind, architecture, gears))
+            .filter(|tone| tone.fits(&query.choices))
             .collect();
         Ok(Page {
             tones,
@@ -840,8 +984,14 @@ impl Listing {
         self.received =
             u64::from(page.page.saturating_sub(1)) * u64::from(PAGE_SIZE) + page.received as u64;
         self.total = page.total;
+        // A service that gives again a page already received has no other: the pages that follow
+        // each other by themselves would ask for it without end.
+        self.total_pages = if page.page <= self.page && self.removed == 0 {
+            page.page
+        } else {
+            page.total_pages
+        };
         self.page = page.page;
-        self.total_pages = page.total_pages;
         self.removed = 0;
         for tone in page.tones {
             if !self.tones.iter().any(|held| held.id == tone.id) {

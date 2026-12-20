@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use namplivi_core::text::t;
-use namplivi_core::tone3000::tones::List;
 use namplivi_core::tone3000::{
     ACTIVATE, DeviceCode, Error, Keeper, Kept, Pages, RANDOM_BYTES, Service, Session, Tokens,
 };
@@ -230,21 +229,23 @@ impl SignIn {
                 }
                 Message::SignedIn(kept) => {
                     self.known_session.set(true);
-                    self.browse.borrow_mut().session = Some(Arc::new(Session::kept_by(
-                        kept.tokens.clone(),
-                        self.keeper.clone(),
-                    )));
+                    {
+                        let mut state = self.browse.borrow_mut();
+                        state.session = Some(Arc::new(Session::kept_by(
+                            kept.tokens.clone(),
+                            self.keeper.clone(),
+                        )));
+                        // Maybe another account's.
+                        state.tabs.forget_all();
+                    }
                     self.controls.show_signed_in(&kept.account);
                     (self.on)(&Outcome::SignedIn(kept));
-                    self.lists.open(false);
+                    self.lists.open();
                 }
                 Message::Checked(kept) => {
                     self.controls.show_signed_in(&kept.account);
                     (self.on)(&Outcome::Checked(kept));
-                    // The search was shown at opening, with nothing asked.
-                    if self.browse.borrow().choices.list != List::Search {
-                        self.lists.request(None);
-                    }
+                    self.lists.session_checked();
                 }
                 Message::Failed(Error::Cancelled) => {}
                 Message::Failed(Error::SessionEnded) => {
@@ -253,7 +254,7 @@ impl SignIn {
                 }
                 Message::Failed(error) => {
                     if !self.known_session.get() {
-                        let listed = self.browse.borrow().listing.is_some();
+                        let listed = self.browse.borrow().listed;
                         self.controls.show_signed_out(&not_signed_in_text(), listed);
                     }
                     (self.on)(&Outcome::Failed(error));
@@ -268,14 +269,14 @@ impl SignIn {
     }
 }
 
-/// The service refused the session: it is forgotten, sign-in is offered again, and a list shown
-/// stays.
+/// The service refused the session: it is forgotten, sign-in is offered again, and the lists stay
+/// once one was shown.
 pub(super) fn session_ended(controls: &Controls, browse: &RefCell<Browse>, on: &dyn Fn(&Outcome)) {
     let listed = {
         let mut state = browse.borrow_mut();
         state.session = None;
         state.loading = false;
-        state.listing.is_some()
+        state.listed
     };
     controls.show_signed_out(&not_signed_in_text(), listed);
     on(&Outcome::Ended(Error::SessionEnded));

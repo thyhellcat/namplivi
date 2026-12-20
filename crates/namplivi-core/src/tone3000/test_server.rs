@@ -16,7 +16,7 @@ use super::wire::read_request;
 #[derive(Clone, Debug)]
 pub struct Reply {
     pub status: u16,
-    pub body: String,
+    pub body: Vec<u8>,
     /// Set for a body sent in two halves: the second waits until this is true.
     pub hold: Option<Arc<AtomicBool>>,
     /// Set for a body sent in this many pieces, this long apart.
@@ -33,9 +33,17 @@ impl Reply {
     pub fn json(status: u16, body: &str) -> Reply {
         Reply {
             status,
-            body: body.to_string(),
+            body: body.as_bytes().to_vec(),
             hold: None,
             trickle: None,
+        }
+    }
+
+    /// A 200 that gives the file `content`.
+    pub fn file(content: &[u8]) -> Reply {
+        Reply {
+            body: content.to_vec(),
+            ..Reply::json(200, "")
         }
     }
 
@@ -52,7 +60,7 @@ impl Reply {
     pub fn held(body: &str, release: Arc<AtomicBool>) -> Reply {
         Reply {
             status: 200,
-            body: body.to_string(),
+            body: body.as_bytes().to_vec(),
             hold: Some(release),
             trickle: None,
         }
@@ -223,7 +231,7 @@ fn write_reply(mut stream: &TcpStream, reply: &Reply) {
         reply.body.len()
     );
     let _ = stream.write_all(head.as_bytes());
-    let body = reply.body.as_bytes();
+    let body = reply.body.as_slice();
     match (&reply.hold, reply.trickle) {
         (_, Some((pieces, pause))) => {
             for piece in body.chunks(body.len().div_ceil(pieces).max(1)) {

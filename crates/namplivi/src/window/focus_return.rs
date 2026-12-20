@@ -1,5 +1,6 @@
 //! Where the focus comes back in the main window once a window opened over it, or beside it, closes.
 
+use super::global_settings::Global;
 use super::*;
 
 /// A control of the main window the focus can come back to.
@@ -10,6 +11,10 @@ pub(super) enum Origin {
     Setting(ParameterAddress),
     /// A remote tab's input mode.
     InputMode,
+    /// One of the global settings.
+    Global(Global),
+    /// The button that matches the lanes, on a lane.
+    MatchLanes,
     HelpButton,
     /// The tab strip.
     Tabs,
@@ -24,6 +29,10 @@ impl MainWindow {
             Origin::Tabs
         } else if self.page().input_mode_has_focus() {
             Origin::InputMode
+        } else if let Some(global) = self.page().global.focused() {
+            Origin::Global(global)
+        } else if self.page().match_lanes.has_focus() {
+            Origin::MatchLanes
         } else if let Some(address) = self.page().settings().focused_setting() {
             Origin::Setting(address)
         } else if self.page().chain.tree.has_focus() {
@@ -58,6 +67,15 @@ impl MainWindow {
                 Some(choice) => choice.set_focus(),
                 None => self.page().chain.tree.set_focus(),
             },
+            Origin::Global(global) => self.page().global.focus(global),
+            Origin::MatchLanes => {
+                let page = self.page();
+                if page.match_lanes.is_shown() {
+                    page.match_lanes.set_focus();
+                } else {
+                    page.chain.tree.set_focus();
+                }
+            }
             Origin::HelpButton => self.help_button.set_focus(),
             #[cfg(target_os = "macos")]
             Origin::Tabs => {

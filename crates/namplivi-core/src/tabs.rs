@@ -105,26 +105,33 @@ impl<F> Tab<F> {
         }
     }
 
-    /// Writes a copy of the tab's chain to `path` as a project. Ctrl+S rewrites that file from
-    /// then on.
-    pub fn save_copy(&mut self, path: &Path) -> Result<(), ProjectError> {
+    /// The project file a remote tab's chain was opened from or copied to, the later of the two.
+    pub fn file(&self) -> Option<&Path> {
+        self.opened.as_deref().or(self.copy.as_deref())
+    }
+
+    /// Writes a copy of the tab's chain to `path` as a project, with its files; `elsewhere` and what
+    /// is returned are those of [`project::save`]. Ctrl+S rewrites that file from then on.
+    pub fn save_copy(
+        &mut self,
+        path: &Path,
+        elsewhere: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Result<Vec<String>, ProjectError> {
         let copy = Project {
             chain: self.session.chain().clone(),
         };
-        project::save(path, &copy)?;
+        let missing = project::save(path, &copy, elsewhere)?;
         self.copy = Some(path.to_path_buf());
         self.opened = None;
-        Ok(())
+        Ok(missing)
     }
 
-    /// Replaces the tab's chain by the project at `path`, read and validated in full first, as one
-    /// undo step: a refused file leaves the chain as it was. The next Ctrl+S proposes that file.
-    pub fn open_copy(&mut self, path: &Path) -> Result<(), ProjectError> {
-        let opened = project::load(path)?;
-        self.session.replace(opened.chain);
+    /// Replaces the tab's chain by `project`, opened from `path`, as one undo step. The next Ctrl+S
+    /// proposes that file.
+    pub fn open_copy(&mut self, path: &Path, project: Project) {
+        self.session.replace(project.chain);
         self.copy = None;
         self.opened = Some(path.to_path_buf());
-        Ok(())
     }
 
     /// Empties the tab's chain as one undo step, and forgets the files its copy went to or came
@@ -146,7 +153,7 @@ pub fn remote_refusal(id: CommandId) -> Option<String> {
 
 /// Whether `id` is a command of the local audio, which a remote tab refuses.
 pub fn held_by_the_daw(id: CommandId) -> bool {
-    matches!(id, CommandId::AudioSettings | CommandId::AudioToggle)
+    id == CommandId::AudioToggle
 }
 
 /// What a command of the local audio says in a remote tab.
@@ -770,14 +777,14 @@ mod tests {
         assert_eq!(tab.copy_target(false), CopyTarget::Ask { proposed: None });
 
         let path = dir.join("Rhythm.namplivi");
-        tab.save_copy(&path).unwrap();
+        tab.save_copy(&path, &|_| None).unwrap();
         let written = project::load(&path).unwrap();
         assert_eq!(&written.chain, tab.session().chain(), "a copy of the chain");
 
         // Then no question: the same file, rewritten with the chain as it is now.
         tab.session_mut().add("Cab").unwrap();
         assert_eq!(tab.copy_target(false), CopyTarget::Write(path.clone()));
-        tab.save_copy(&path).unwrap();
+        tab.save_copy(&path, &|_| None).unwrap();
         assert_eq!(&project::load(&path).unwrap().chain, tab.session().chain());
         // Save as asks again, offering that file.
         assert_eq!(
@@ -803,13 +810,13 @@ mod tests {
         let mut tabs = three_tabs();
         tabs.local_mut().session_mut().add("Clean").unwrap();
         let path = dir.join("Clean.namplivi");
-        tabs.local_mut().save_copy(&path).unwrap();
+        tabs.local_mut().save_copy(&path, &|_| None).unwrap();
         tabs.next(None);
         let tab = tabs.current_mut();
         tab.session_mut().add("Drive").unwrap();
         tab.session_mut().add("Fuzz").unwrap();
 
-        tab.open_copy(&path).unwrap();
+        tab.open_copy(&path, project::load(&path).unwrap());
         assert_eq!(roots(tab), ["Clean"]);
         assert_eq!(
             with_locale("fr", remote_opened_text),
@@ -839,42 +846,17 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_file_is_refused_and_the_remote_chain_stays_intact() {
-        let dir = scratch("damaged");
-        let damaged = dir.join("damaged.namplivi");
-        std::fs::write(&damaged, b"{\"version\": 5, \"board\": ").unwrap();
-        let mut tabs = three_tabs();
-        tabs.next(None);
-        let tab = tabs.current_mut();
-        tab.session_mut().add("Drive").unwrap();
-        let before = tab.session().chain().clone();
-
-        assert!(matches!(
-            tab.open_copy(&damaged),
-            Err(ProjectError::Damaged(_))
-        ));
-        assert_eq!(tab.session().chain(), &before);
-        assert!(tab.session_mut().undo(), "the history holds \"Drive\" only");
-        assert!(tab.session().chain().roots().is_empty());
-        assert!(!tab.session_mut().undo());
-        assert_eq!(tab.copy_target(false), CopyTarget::Ask { proposed: None });
-    }
-
-    #[test]
-    fn f4_and_f5_are_refused_in_a_remote_tab_as_the_daw_holds_the_sound() {
-        let refused = [CommandId::AudioSettings, CommandId::AudioToggle];
+    fn f5_is_refused_in_a_remote_tab_as_the_daw_holds_the_sound() {
         with_locale("fr", || {
-            for id in refused {
-                assert_eq!(
-                    remote_refusal(id).as_deref(),
-                    Some(
-                        "Le logiciel de MAO tient le son de cette instance : le démarrage, l’arrêt et les périphériques audio se règlent dans le logiciel de MAO."
-                    ),
-                    "{id:?}"
-                );
-            }
+            assert_eq!(
+                remote_refusal(CommandId::AudioToggle).as_deref(),
+                Some(
+                    "Le logiciel de MAO tient le son de cette instance : le démarrage, l’arrêt et les périphériques audio se règlent dans le logiciel de MAO."
+                )
+            );
         });
         for id in [
+            CommandId::AudioSettings,
             CommandId::EmergencyMute,
             CommandId::SaveProject,
             CommandId::Undo,

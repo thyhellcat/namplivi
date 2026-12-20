@@ -5,8 +5,10 @@
 use std::path::{Path, PathBuf};
 
 use namplivi_core::project;
+use namplivi_core::project_files::named_opened_text;
 use namplivi_core::tabs::{CopyTarget, instance_closed_text, remote_opened_text};
 
+use super::projects::Opening;
 use super::*;
 
 impl MainWindow {
@@ -41,61 +43,48 @@ impl MainWindow {
         );
     }
 
-    /// "Open a chain…" in a remote tab: the file, validated in full, replaces the instance's chain
-    /// as one undo step, without a question, as Ctrl+Z gives it back. The instance hears it at
-    /// once.
+    /// "Open a chain…" in a remote tab: [`MainWindow::open_into_instance_at`] on the file chosen.
     fn open_into_instance(&self) {
-        let origin = self.origin();
         let folder = self.copy_folder();
-        let path = self.modal(|| {
-            let picker = FileDialog::builder(&self.frame)
-                .with_message(&plain(&command_label(CommandId::OpenProject)))
-                .with_default_dir(&folder)
-                .with_wildcard(&project::filter())
-                .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist)
-                .build();
-            (picker.show_modal() == ID_OK)
-                .then(|| picker.get_path())
-                .flatten()
-        });
-        let Some(path) = path.map(PathBuf::from) else {
+        let own = self.copy_source();
+        self.choose_chain(&folder, own.as_deref());
+    }
+
+    /// The project at `path`, validated in full, replaces the instance's chain as one undo step,
+    /// without a question, as Ctrl+Z gives it back. The instance hears it at once. Refused, the
+    /// focus goes back to `origin`. Whether it was opened.
+    pub(super) fn open_into_instance_at(
+        &self,
+        path: &Path,
+        origin: Origin,
+        opening: Opening,
+    ) -> bool {
+        let Some(opened) = self.read_project(path) else {
+            self.pass_over(path, opening);
             self.restore(origin);
-            return;
+            return false;
         };
         let plan = engine::snapshot(&self.session.borrow().heard());
-        let opened = self
-            .session
+        self.session
             .tabs()
             .borrow_mut()
             .current_mut()
-            .open_copy(&path);
-        if let Err(error) = opened {
-            app_log::write(
-                LogKind::Error,
-                &format!(
-                    "project {} refused in a remote tab: {error:?}",
-                    path.display()
-                ),
-            );
-            self.warn(&project::refused_text(&error));
-            self.restore(origin);
-            return;
-        }
+            .open_copy(path, opened.project);
         app_log::write(
             LogKind::Event,
             &format!("project {} opened in a remote tab", path.display()),
         );
-        if let Some(dir) = path.parent() {
-            self.remember_folder(folders::Kind::Project, dir);
-        }
+        self.remember_project(path);
         self.reload_if_changed(&plan);
         self.show_chain();
         self.page().chain.tree.set_focus();
-        self.announce(
-            Announcement::InstanceChainOpened,
-            &remote_opened_text(),
-            Priority::Ordinary,
-        );
+        let (announcement, text) = match opening {
+            Opening::Chosen => (Announcement::InstanceChainOpened, remote_opened_text()),
+            Opening::Neighbour(_) => (Announcement::NeighbourOpened, named_opened_text(path)),
+        };
+        self.announce(announcement, &text, Priority::Ordinary);
+        self.say_missing(&opened.missing);
+        true
     }
 
     /// Ctrl+S in a remote tab, or Ctrl+Shift+S with `choose`: a copy of the instance's chain in a
@@ -145,21 +134,15 @@ impl MainWindow {
             .tabs()
             .borrow_mut()
             .current_mut()
-            .save_copy(&path);
+            .save_copy(&path, &|sha256| self.content_elsewhere(sha256));
         match saved {
-            Ok(()) => {
+            Ok(missing) => {
                 app_log::write(
                     LogKind::Event,
                     &format!("remote tab's copy {} saved", path.display()),
                 );
-                if let Some(dir) = path.parent() {
-                    self.remember_folder(folders::Kind::Project, dir);
-                }
-                self.announce(
-                    Announcement::ProjectSaved,
-                    &project::saved_text(&path),
-                    Priority::Ordinary,
-                );
+                self.remember_project(&path);
+                self.say_saved(&path, &missing);
             }
             Err(error) => {
                 app_log::write(
@@ -171,19 +154,24 @@ impl MainWindow {
         }
     }
 
-    /// The folder a remote tab's file dialogs start in: that of the file its copy goes to or its
-    /// chain came from, otherwise the local project's, otherwise as for the local tab.
-    fn copy_folder(&self) -> String {
+    /// The file the copy of the remote tab in front goes to, or its chain came from.
+    fn copy_source(&self) -> Option<PathBuf> {
         let tabs = self.session.tabs().borrow();
         let CopyTarget::Ask { proposed } = tabs.current().copy_target(true) else {
             unreachable!("a chosen copy always asks");
         };
-        let own = proposed
+        proposed
+    }
+
+    /// The folder a remote tab's file dialogs start in: that of the file its copy goes to or its
+    /// chain came from, otherwise the local project's, otherwise as for the local tab.
+    fn copy_folder(&self) -> String {
+        let own = self
+            .copy_source()
             .or_else(|| self.document.borrow().path().map(Path::to_path_buf))
             .as_deref()
             .and_then(Path::parent)
             .map(Path::to_path_buf);
-        drop(tabs);
         self.start_folder(folders::Kind::Project, own.as_deref())
             .display()
             .to_string()

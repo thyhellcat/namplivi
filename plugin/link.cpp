@@ -256,6 +256,7 @@ void Link::run() {
         if(type!="welcome")throw std::runtime_error("unexpected answer");
         // Before anything else: an instance linked during the emergency mute starts cut.
         instance.emergencyMute(answer.body.value("muted",false));
+        if(const auto sound=answer.body.find("soundSettings");sound!=answer.body.end())instance.soundSettings(*sound);
         changed(State::Linked);
         converse(socket);
         changed(State::Unlinked);
@@ -295,6 +296,11 @@ void Link::converse(juce::StreamingSocket& socket) {
                 std::unique_lock lock(queueLock);
                 queued.wait_for(lock,std::chrono::milliseconds(50),[&] {return !requests.empty() || broken;});
                 if(!requests.empty()) {request=std::move(requests.front());requests.pop_front();}
+            }
+            if(request && request->body.value("type",std::string())=="soundSettings") {
+                // It asks for no reply.
+                if(const auto settings=request->body.find("settings");settings!=request->body.end())instance.soundSettings(*settings);
+                request.reset();
             }
             if(request) {
                 if(const auto reply=instance.answer(*request)) {

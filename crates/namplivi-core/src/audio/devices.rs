@@ -6,6 +6,8 @@
 //! keeps private. The channel lists follow: the input channel among the input device's, the left
 //! and right among the output device's.
 
+use super::Say;
+use crate::parameters::INPUT_MAXIMUM;
 use crate::platform::Platform;
 use crate::text::{fill, t};
 
@@ -84,6 +86,9 @@ pub enum Field {
     DriverPanel,
     /// macOS: the device the guitar comes in on.
     InputDevice,
+    /// The level that reaches the interface's maximum: a text field. Every tab can set it, as it can
+    /// `Oversampling` (`sound_settings`), unlike the others.
+    InputMaximum,
     /// macOS: the device the sound goes to.
     OutputDevice,
     SampleRate,
@@ -93,6 +98,10 @@ pub enum Field {
     WasapiOutput,
     LeftChannel,
     RightChannel,
+    /// The button that plays a sound on the left output, then on the right one.
+    TestSound,
+    /// How many times the chain's rate the NAM models are computed at.
+    Oversampling,
 }
 
 /// The fields of the window, in reading order, before its buttons.
@@ -102,21 +111,27 @@ pub fn fields(platform: Platform) -> &'static [Field] {
         Platform::Windows => &[
             Driver,
             DriverPanel,
+            InputMaximum,
             SampleRate,
             Period,
             InputChannel,
             WasapiOutput,
             LeftChannel,
             RightChannel,
+            TestSound,
+            Oversampling,
         ],
         Platform::Mac => &[
             InputDevice,
+            InputMaximum,
             OutputDevice,
             SampleRate,
             Period,
             InputChannel,
             LeftChannel,
             RightChannel,
+            TestSound,
+            Oversampling,
         ],
     }
 }
@@ -127,12 +142,15 @@ pub fn label(field: Field) -> String {
         Field::Driver => t("ASIO dri&ver"),
         Field::DriverPanel => t("Driver control pa&nel…"),
         Field::InputDevice => t("&Input device"),
+        Field::InputMaximum => t("&Maximum input level in dBu"),
         Field::OutputDevice | Field::WasapiOutput => t("&Output device"),
         Field::SampleRate => t("Sample &rate in hertz"),
         Field::Period => t("Requested &period in samples"),
         Field::InputChannel => t("Input &channel"),
         Field::LeftChannel => t("&Left output channel"),
         Field::RightChannel => t("Ri&ght output channel"),
+        Field::TestSound => t("&Test sound"),
+        Field::Oversampling => t("NAM model over&sampling"),
     }
 }
 
@@ -151,6 +169,15 @@ pub fn help(field: Field, platform: Platform) -> String {
         ),
         Field::InputDevice => t(
             "The device the guitar comes in on, such as an audio interface. Choosing it sets the output device to the same one when that device plays.",
+        ),
+        Field::InputMaximum => fill(
+            &t(
+                "The level, in dBu, that reaches the maximum of your interface's input. Its data sheet gives it for the instrument input, usually with the gain at its minimum, and it holds for that position of the gain knob only. With it, a model that declares its own input level receives the guitar at the level it was captured for. Empty, nothing is corrected: set your level with the interface's gain knob. From {0} to {1}. It also applies to the instances of the plugin, and is remembered for each interface.",
+            ),
+            &[
+                &INPUT_MAXIMUM.format(INPUT_MAXIMUM.minimum),
+                &INPUT_MAXIMUM.format(INPUT_MAXIMUM.maximum),
+            ],
         ),
         Field::OutputDevice => t(
             "The device the sound goes to. A device other than the input one adds latency; Namplivi keeps the two devices in step.",
@@ -180,6 +207,12 @@ pub fn help(field: Field, platform: Platform) -> String {
             t("The output device's channel that plays the right side of the sound.")
         }
         Field::RightChannel => t("The driver's channel that plays the right side of the sound."),
+        Field::TestSound => t(
+            "Plays a short sound on the left output, then on the right one. The sound must be started, with the choices shown here applied.",
+        ),
+        Field::Oversampling => t(
+            "Computes the NAM models at 2, 4 or 8 times the chain's rate. A strong distortion makes frequencies that the normal rate cannot hold and that come back as wrong notes: the higher the number, the fewer remain. The processor works about as many times more for each model. Models of the LSTM type stay at the normal rate. It also applies to the instances of the plugin.",
+        ),
     }
 }
 
@@ -223,8 +256,63 @@ pub fn refresh_help(platform: Platform) -> String {
     }
 }
 
-/// The note above the lists, with why the device chosen did not load, if it did not.
-pub fn note(platform: Platform, failed: Option<&Device>) -> String {
+/// What the note says of the interface's maximum, in every tab.
+fn input_maximum_note() -> String {
+    t(
+        "Maximum input level: your interface's data sheet gives it for the instrument input, usually with the gain at its minimum. If you do not know it, leave the field empty.",
+    )
+}
+
+/// The window's title in an instance's tab, where the user hears at once why Tab goes to so few
+/// controls.
+pub fn instance_title() -> String {
+    t("Audio configuration (the interface's settings are for the local tab only)")
+}
+
+/// The note above the lists in an instance's tab, where they are unavailable.
+pub fn instance_note() -> String {
+    format!(
+        "{} {} {}",
+        t(
+            "The interface and its channels are unavailable here: they belong to the local tab, and your music software holds this instance's sound.",
+        ),
+        instance_settings(),
+        input_maximum_note()
+    )
+}
+
+/// What F1 says in the window in an instance's tab, on a control without a help of its own.
+pub fn instance_help() -> String {
+    format!(
+        "{} {}",
+        instance_settings(),
+        t("Apply uses them; Cancel closes the window.")
+    )
+}
+
+/// What can be set for an instance: in its tab's window, and in the help of the command that opens it.
+pub fn instance_settings() -> String {
+    t(
+        "For an instance of the plugin, only the maximum input level and the NAM model oversampling can be set: Namplivi and every instance share them.",
+    )
+}
+
+/// What is missing among `devices` for a guitar to be heard, and what to do about it.
+fn missing(platform: Platform, devices: &[Device]) -> Option<String> {
+    if output_devices(platform, devices).is_empty() {
+        return Some(Say::NoDriver.text(platform));
+    }
+    // On Windows a driver that plays is the input too.
+    input_devices(platform, devices).is_empty().then(|| {
+        t(
+            "No audio device records on this Mac. Connect your audio interface, then choose it in Audio configuration.",
+        )
+    })
+}
+
+/// The note above the lists: what is missing among the `devices` they show, if anything is, then
+/// what the lists are, and why the device chosen did not load, if it did not.
+pub fn note(platform: Platform, devices: &[Device], failed: Option<&Device>) -> String {
     let note = match platform {
         Platform::Windows => t(
             "The ASIO driver is the input and names its channels; the sound goes to its outputs or to a Windows output device. Capabilities are checked again when starting.",
@@ -232,6 +320,11 @@ pub fn note(platform: Platform, failed: Option<&Device>) -> String {
         Platform::Mac => t(
             "The input device names the input channels, the output device the output channels. Capabilities are checked again when starting.",
         ),
+    };
+    let note = format!("{note} {}", input_maximum_note());
+    let note = match missing(platform, devices) {
+        Some(missing) => format!("{missing} {note}"),
+        None => note,
     };
     match failed.filter(|d| !d.loaded()) {
         Some(device) => {

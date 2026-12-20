@@ -73,6 +73,9 @@ struct LinkInstance {
     // The application's emergency mute, as its welcome or a "mute" message says it. Called on
     // the link's reader, which takes it even while the link answers a long request.
     virtual void emergencyMute(bool muted)=0;
+    // The machine's sound settings, the object namplivi_sound_settings takes, as the application's
+    // welcome or a "soundSettings" message gives it.
+    virtual void soundSettings(const nlohmann::json& settings)=0;
     // The link's state changed: `text` for the window's state line, empty when no
     // link is made or being made; `error` for its errors field.
     virtual void linkChanged(const juce::String& text,const juce::String& error)=0;

@@ -182,9 +182,10 @@ public:
 
     // With a loop model, a whole block is read before the model plays it and it is written: the
     // time is then at least a block, so that no read lands on what this block writes.
+    // What the model delays the sound by is taken off it.
     double playedMs(const NodeParameters& values,double tempo) const noexcept {
         const double ms=delayTimeMs(values,tempo);
-        return loop ? std::max(ms,1000.*spec.maxBlockFrames/spec.sampleRate) : ms;
+        return loop ? std::max(ms-1000.*loop->latencyFrames()/spec.sampleRate,1000.*spec.maxBlockFrames/spec.sampleRate) : ms;
     }
 
     // A delay of another channel count, or another loop model, keeps the echoes.
@@ -223,7 +224,7 @@ public:
         const double trims=loop ? decibels(values[DelayModelInputDb]+values[DelayModelOutputDb]) : 1;
         const double gain=std::abs(values[DelayFeedbackPercent])/100*eqPass.gain*trims;
         const double fall=query.fallDb+tailDecibels(wet*eqPass.gain*trims);
-        double pass=playedMs(values,query.tempoBpm)/1000+eqPass.seconds;
+        double pass=playedMs(values,query.tempoBpm)/1000+eqPass.seconds+(loop ? loop->latencyFrames()/spec.sampleRate : 0);
         if(spec.channels==2 && values[DelayModeIndex]==DelayOffset)pass+=delaySpreadMs(values)/1000;
         // The first echo comes whole, even without feedback.
         result.seconds=std::max(pass,loopSeconds(gain,pass,fall))+(loop ? loop->tail(values,query).seconds : 0);

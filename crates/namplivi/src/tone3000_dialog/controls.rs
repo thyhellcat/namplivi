@@ -1,19 +1,26 @@
 //! The dialog's controls, made zone by zone in reading order: the session's line, the sign-in, the
-//! filters, the tones with the sheet of the selected one, and the foot. Windows read, and Tab
+//! tabs and the filters, the tones with the sheet of the selected one, what acts on it, and the foot. Windows read, and Tab
 //! goes, in the order the controls are made.
 //!
 //! A zone makes its controls, places them, and knows what shows and hides them, whether one has
 //! the focus, and the help of each: a control added to a zone is written in that zone alone.
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use namplivi_core::log::LogKind;
 use namplivi_core::text::{fill, t};
-use namplivi_core::tone3000::tones::{Choices, Field, Gear, List, Listing};
+use namplivi_core::tone3000::download::{Files, Stock};
+use namplivi_core::tone3000::tones::{Architecture, Choices, Field, List, Tone, TonePage};
 use namplivi_core::tone3000::{ACTIVATE, DeviceCode, SITE};
 use wxdragon::prelude::*;
 
 use super::check_list::CheckList;
 use super::download::ModelsView;
+use super::listing::Browse;
+use super::tabs::TabStrip;
 use super::texts::{self, Labels, signed_in_text};
+use super::{ChainSide, Place};
 use crate::app_log;
 use crate::platform;
 use crate::read_only_field::read_only_field;
@@ -26,21 +33,51 @@ pub(super) struct Group(Vec<Member>);
 struct Member {
     window: Box<dyn WxWidget>,
     help: Option<fn() -> String>,
+    /// Binds what hears each key pressed on it; none for a caption, or a list that hears its keys
+    /// itself.
+    keys: Option<Box<dyn Fn(Pressed)>>,
 }
+
+/// What hears a key pressed.
+pub(super) type Pressed = Rc<dyn Fn(WindowEventData)>;
 
 impl Group {
     pub(super) fn caption(&mut self, caption: StaticText) {
         self.0.push(Member {
             window: Box::new(caption),
             help: None,
+            keys: None,
         });
     }
 
-    pub(super) fn control(&mut self, control: impl WxWidget, help: fn() -> String) {
+    pub(super) fn control(
+        &mut self,
+        control: impl WxWidget + WindowEvents + Copy + 'static,
+        help: fn() -> String,
+    ) {
         self.0.push(Member {
             window: Box::new(control),
             help: Some(help),
+            keys: Some(Box::new(move |pressed| {
+                control.on_key_down(move |event| pressed(event));
+            })),
         });
+    }
+
+    /// A list of check boxes, whose keys `CheckList::bind` hears.
+    pub(super) fn check_list(&mut self, list: &CheckList, help: fn() -> String) {
+        self.0.push(Member {
+            window: Box::new(list.control()),
+            help: Some(help),
+            keys: None,
+        });
+    }
+
+    /// `pressed` hears each key of these controls.
+    pub(super) fn on_key_down(&self, pressed: &Pressed) {
+        for keys in self.0.iter().filter_map(|member| member.keys.as_ref()) {
+            keys(pressed.clone());
+        }
     }
 
     pub(super) fn show(&self, shown: bool) {
@@ -65,6 +102,14 @@ impl Group {
 fn caption(panel: &Panel, text: &str) -> StaticText {
     StaticText::builder(panel).with_label(text).build()
 }
+
+/// The least size of a list or a text that scrolls: several rows, whatever the others take. A list
+/// lower than a row does not show the one selected, and a screen reader then gets the list in place
+/// of the tone.
+pub(super) const SCROLLED_MIN: Size = Size {
+    width: 150,
+    height: 80,
+};
 
 /// The flags of a control that takes the dialog's width.
 fn grow() -> SizerFlag {
@@ -144,17 +189,20 @@ impl SignInZone {
     }
 }
 
-/// What chooses the tones shown: the list, the type, the gears, the architecture, the filter and
-/// the search's order, each beside its caption.
+/// What chooses the tones shown: the tabs, a list each, then the type, the gears, the architecture,
+/// the filter and the search's order, each beside its caption, then the verified creators and the calibrated
+/// models alone.
 pub(super) struct FiltersZone {
     panel: Panel,
-    list: Choice,
+    pub(super) tabs: TabStrip,
     kind: Choice,
     pub(super) gears: CheckList,
     architecture: Choice,
     filter_caption: StaticText,
     pub(super) filter: TextCtrl,
     sort: Choice,
+    pub(super) verified: CheckBox,
+    pub(super) calibrated: CheckBox,
     all: Group,
 }
 
@@ -168,23 +216,20 @@ impl FiltersZone {
             choice.set_selection(selected as u32);
             choice
         };
-        let grid = FlexGridSizer::builder(0, 2)
+        let grid = FlexGridSizer::builder(0, 4)
             .with_gap(Size::new(8, 4))
             .build();
         grid.add_growable_col(1, 1);
+        grid.add_growable_col(3, 1);
         let centred = SizerFlag::AlignCenterVertical;
         let mut all = Group::default();
 
-        let list_caption = caption(panel, &labels.list);
-        let list = filled(Choices::labels(Field::List), choices.list.index());
-        place(
-            &grid,
-            &mut all,
-            list_caption,
-            centred,
-            list,
-            texts::list_help,
-        );
+        let tabs_caption = caption(panel, &labels.list);
+        let tabs = TabStrip::new(panel, labels, choices.list);
+        all.caption(tabs_caption);
+        all.control(tabs.control(), TabStrip::help);
+        sizer.add(&tabs_caption, 0, SizerFlag::Left | SizerFlag::Right, 8);
+        sizer.add(&tabs.control(), 0, grow(), 8);
 
         let kind_caption = caption(panel, &labels.kind);
         let kind = filled(Choices::labels(Field::Kind), choices.kind.index());
@@ -201,20 +246,12 @@ impl FiltersZone {
         let gears = CheckList::new(panel);
         #[cfg(target_os = "macos")]
         gears.set_label(&namplivi_core::text::plain(&labels.gears));
-        gears.set_rows(
-            &Gear::ALL
-                .iter()
-                .map(|gear| (gear.label(), choices.gears.contains(*gear)))
-                .collect::<Vec<_>>(),
-        );
-        place(
-            &grid,
-            &mut all,
-            gears_caption,
-            SizerFlag::Top,
-            gears.control(),
-            texts::gears_help,
-        );
+        gears.set_rows(&choices.gears.rows());
+        gears.control().set_min_size(SCROLLED_MIN);
+        grid.add(&gears_caption, 0, SizerFlag::Top, 0);
+        grid.add(&gears.control(), 0, SizerFlag::Expand, 0);
+        all.caption(gears_caption);
+        all.check_list(&gears, texts::gears_help);
 
         let architecture_caption = caption(panel, &labels.architecture);
         let architecture = filled(
@@ -255,22 +292,40 @@ impl FiltersZone {
         );
 
         sizer.add_sizer(&grid, 0, SizerFlag::All | SizerFlag::Expand, 8);
+        let boxes = BoxSizer::builder(Orientation::Horizontal).build();
+        let mut check_box = |label: &str, checked: bool, help: fn() -> String| {
+            let made = CheckBox::builder(panel)
+                .with_label(label)
+                .with_value(checked)
+                .build();
+            all.control(made, help);
+            boxes.add(&made, 0, SizerFlag::Left | SizerFlag::Right, 8);
+            made
+        };
+        let verified = check_box(&labels.verified, choices.verified, texts::verified_help);
+        let calibrated = check_box(
+            &labels.calibrated,
+            choices.calibrated,
+            texts::calibrated_help,
+        );
+        sizer.add_sizer(&boxes, 0, SizerFlag::Bottom, 8);
         FiltersZone {
             panel: *panel,
-            list,
+            tabs,
             kind,
             gears,
             architecture,
             filter_caption,
             filter,
             sort,
+            verified,
+            calibrated,
             all,
         }
     }
 
     pub(super) fn list_of(&self, field: Field) -> Choice {
         match field {
-            Field::List => self.list,
             Field::Kind => self.kind,
             Field::Architecture => self.architecture,
             Field::Sort => self.sort,
@@ -278,8 +333,16 @@ impl FiltersZone {
     }
 
     /// The filter is offered only for a list the service filters by text, and is the search's
-    /// text for the search; the order is offered for the search alone.
-    pub(super) fn offer_filter(&self, list: List) {
+    /// text for the search; the order and the calibrated models are offered for the search alone.
+    /// A control that has the focus and is not offered any more leaves it to the tabs.
+    pub(super) fn offer(&self, choices: &Choices) {
+        let (list, calibrated) = (choices.list, choices.offers_calibrated());
+        let loses_the_focus = (!list.filters_text() && self.filter.has_focus())
+            || (!list.sorts() && self.sort.has_focus())
+            || (!calibrated && self.calibrated.has_focus());
+        if loses_the_focus {
+            self.tabs.take_the_focus();
+        }
         self.filter.enable(list.filters_text());
         let labels = Labels::new();
         let caption = if list == List::Search {
@@ -292,11 +355,12 @@ impl FiltersZone {
             self.panel.layout();
         }
         self.sort.enable(list.sorts());
+        self.calibrated.enable(calibrated);
     }
 }
 
 /// Adds a filter to its zone: its caption, set against it by `aligned`, the control and its help.
-fn place<W: WxWidget + Copy>(
+fn place<W: WxWidget + WindowEvents + Copy + 'static>(
     grid: &FlexGridSizer,
     zone: &mut Group,
     caption: StaticText,
@@ -310,46 +374,175 @@ fn place<W: WxWidget + Copy>(
     zone.control(control, help);
 }
 
-/// The tones of the list, and the sheet of the selected one, which stays with a tone open.
+/// A button that acts on some tones alone. It is unavailable for the others, but not while it has the
+/// focus, which a disabled control loses: it then says why it does nothing.
+pub(super) struct Offered {
+    pub(super) button: Button,
+    available: Cell<bool>,
+}
+
+impl Offered {
+    fn new(panel: &Panel, label: &str) -> Offered {
+        let button = Button::builder(panel).with_label(label).build();
+        button.enable(false);
+        Offered {
+            button,
+            available: Cell::new(false),
+        }
+    }
+
+    fn offer(&self, available: bool) {
+        self.available.set(available);
+        self.settle();
+    }
+
+    /// Follows the focus, read by the dialog's timer: left, the button is unavailable at last.
+    fn settle(&self) {
+        let enabled = self.available.get() || self.button.has_focus();
+        if self.button.is_enabled() != enabled {
+            self.button.enable(enabled);
+        }
+    }
+}
+
+/// What acts on the tone selected, or on the one opened: its buttons download it, play it and load it
+/// into the chain.
+pub(super) struct ActionsZone {
+    chain: Rc<dyn ChainSide>,
+    pub(super) download: Offered,
+    pub(super) listen: Offered,
+    pub(super) load: Offered,
+    pub(super) add: Offered,
+    /// Shown only once a download runs.
+    pub(super) progress: StaticText,
+    buttons: Group,
+}
+
+impl ActionsZone {
+    fn new(panel: &Panel, sizer: &BoxSizer, chain: Rc<dyn ChainSide>) -> ActionsZone {
+        let mut buttons = Group::default();
+        let download = Offered::new(panel, &Stock::Nothing.button_text(Files::Models));
+        buttons.control(download.button, texts::download_help);
+        let listen = Offered::new(panel, &texts::listen_text(false));
+        buttons.control(listen.button, texts::listen_help);
+        let load = Offered::new(panel, &texts::load_text());
+        buttons.control(load.button, texts::load_help);
+        let add = Offered::new(panel, &texts::add_text());
+        buttons.control(add.button, texts::add_help);
+        let progress = caption(panel, "");
+
+        let row = BoxSizer::builder(Orientation::Horizontal).build();
+        for button in [&download, &listen, &load, &add] {
+            row.add(&button.button, 0, SizerFlag::All, 4);
+        }
+        sizer.add_sizer(&row, 0, SizerFlag::All, 4);
+        sizer.add(&progress, 0, SizerFlag::All | SizerFlag::Expand, 8);
+        ActionsZone {
+            chain,
+            download,
+            listen,
+            load,
+            add,
+            progress,
+            buttons,
+        }
+    }
+
+    /// The buttons alone: the progress waits for a download.
+    fn show(&self, shown: bool) {
+        self.buttons.show(shown);
+        self.progress.show(false);
+    }
+
+    /// Offers the buttons for a tone of `files`, or for none.
+    fn offer(&self, files: Option<Files>) {
+        let takes = |place| files.is_some_and(|files| self.chain.hindrance(files, place).is_none());
+        self.download.offer(files.is_some());
+        self.listen
+            .offer(takes(Place::SelectedBlock) || takes(Place::NewBlock));
+        self.load.offer(takes(Place::SelectedBlock));
+        self.add.offer(takes(Place::NewBlock));
+    }
+}
+
+/// Sets the label of `button` if it changes: the screen reader says the one set on a button that
+/// has the focus.
+pub(super) fn relabel(button: &Button, label: &str) {
+    if button.get_label() != label {
+        button.set_label(label);
+        // As wide as its new text.
+        if let Some(panel) = button.get_parent() {
+            panel.layout();
+        }
+    }
+}
+
+/// The tones of the list, the sheet of the selected one and what opens its page on the site, which
+/// both stay with a tone open.
 pub(super) struct TonesZone {
     pub(super) list: ListBox,
     sheet: TextCtrl,
+    pub(super) open_on_site: Offered,
+    /// The page that button opens.
+    page: RefCell<Option<TonePage>>,
+    /// What the sheet says first: how the tone heard plays.
+    note: RefCell<Option<String>>,
     tones: Group,
     sheet_controls: Group,
 }
 
 impl TonesZone {
     /// Made with the controls of an opened tone, which stand around the sheet.
-    fn new(panel: &Panel, labels: &Labels, sizer: &BoxSizer) -> (TonesZone, ModelsView) {
+    fn new(
+        panel: &Panel,
+        labels: &Labels,
+        sizer: &BoxSizer,
+        chain: Rc<dyn ChainSide>,
+    ) -> (TonesZone, ModelsView, ActionsZone) {
         let mut tones = Group::default();
         let tones_caption = caption(panel, &labels.tones);
         tones.caption(tones_caption);
         let list = ListBox::builder(panel).build();
         tones.control(list, texts::tones_help);
         let mut sheet_controls = Group::default();
-        let (models_view, (sheet_caption, sheet)) = ModelsView::new(panel, labels, || {
-            let sheet_caption = caption(panel, &labels.sheet);
-            sheet_controls.caption(sheet_caption);
-            let sheet = TextCtrl::builder(panel)
-                .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly)
-                .build();
-            sheet_controls.control(sheet, texts::sheet_help);
-            (sheet_caption, sheet)
-        });
+        let (models_view, (sheet_caption, sheet, open_on_site)) =
+            ModelsView::new(panel, labels, || {
+                let sheet_caption = caption(panel, &labels.sheet);
+                sheet_controls.caption(sheet_caption);
+                let sheet = TextCtrl::builder(panel)
+                    .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly)
+                    .build();
+                sheet_controls.control(sheet, texts::sheet_help);
+                let open_on_site = Offered::new(panel, &texts::open_on_site());
+                sheet_controls.control(open_on_site.button, texts::open_on_site_help);
+                (sheet_caption, sheet, open_on_site)
+            });
 
+        list.set_min_size(SCROLLED_MIN);
+        sheet.set_min_size(SCROLLED_MIN);
         sizer.add(&tones_caption, 0, SizerFlag::Left | SizerFlag::Right, 8);
         sizer.add(&list, 1, grow(), 8);
         models_view.add_models_to(sizer);
         sizer.add(&sheet_caption, 0, SizerFlag::Left | SizerFlag::Right, 8);
         sizer.add(&sheet, 1, grow(), 8);
-        models_view.add_buttons_to(sizer);
+        sizer.add(
+            &open_on_site.button,
+            0,
+            SizerFlag::Left | SizerFlag::Right,
+            8,
+        );
+        models_view.add_favorite_to(sizer);
+        let actions = ActionsZone::new(panel, sizer, chain);
         let zone = TonesZone {
             list,
             sheet,
+            open_on_site,
+            page: RefCell::new(None),
+            note: RefCell::new(None),
             tones,
             sheet_controls,
         };
-        (zone, models_view)
+        (zone, models_view, actions)
     }
 
     fn show(&self, shown: bool) {
@@ -365,26 +558,32 @@ impl TonesZone {
         self.tones.help().or_else(|| self.sheet_controls.help())
     }
 
-    /// No list: the search before its text is typed.
-    pub(super) fn show_nothing(&self) {
-        self.list.clear();
-        self.sheet.set_value("");
-    }
-
     /// The selected tone's sheet, or nothing without one.
-    pub(super) fn show_sheet(&self, listing: Option<&Listing>) {
-        let text = listing
-            .and_then(|listing| {
-                let tone = listing.tones.get(self.list.get_selection()? as usize)?;
-                Some(tone.sheet(listing.query.choices.architecture))
+    fn show_sheet(&self, selected: Option<(&Tone, Architecture)>) {
+        let text = selected
+            .map(|(tone, architecture)| {
+                let sheet = tone.sheet(architecture);
+                match self.note.borrow().as_deref() {
+                    Some(note) => [note, &sheet].join("\n"),
+                    None => sheet,
+                }
             })
             .unwrap_or_default();
         self.sheet.set_value(&text.replace('\n', "\r\n"));
+        let page = selected.and_then(|(tone, _)| tone.page.clone());
+        self.open_on_site.offer(page.is_some());
+        *self.page.borrow_mut() = page;
     }
 
-    /// `pressed` hears each key of the controls that stay with a tone open.
-    fn on_key_down_of_opened(&self, pressed: impl Fn(WindowEventData) + Clone + 'static) {
-        self.sheet.on_key_down(pressed);
+    /// Opens the page of the tone: whether it has one.
+    pub(super) fn open_the_page(&self) -> bool {
+        let page = self.page.borrow();
+        if let Some(page) = page.as_ref()
+            && !platform::open_in_browser(page.address())
+        {
+            app_log::write(LogKind::Error, "browser refused the page of a tone");
+        }
+        page.is_some()
     }
 }
 
@@ -427,8 +626,8 @@ fn site_link(panel: &Panel) -> Link {
 
 /// The mention TONE3000's terms ask for, and Close: always shown.
 pub(super) struct FooterZone {
-    powered: Link,
     close: Button,
+    /// The link alone has a help of its own.
     helped: Group,
 }
 
@@ -448,17 +647,14 @@ impl FooterZone {
 
         sizer.add(&powered, 0, SizerFlag::All, 8);
         sizer.add(&close, 0, SizerFlag::AlignRight | SizerFlag::All, 8);
-        FooterZone {
-            powered,
-            close,
-            helped,
-        }
+        FooterZone { close, helped }
     }
 
     /// `pressed` hears each key of the zone's controls.
-    fn on_key_down(&self, pressed: impl Fn(WindowEventData) + Clone + 'static) {
-        self.powered.on_key_down(pressed.clone());
-        self.close.on_key_down(pressed);
+    fn on_key_down(&self, pressed: &Pressed) {
+        self.helped.on_key_down(pressed);
+        let pressed = pressed.clone();
+        self.close.on_key_down(move |event| pressed(event));
     }
 }
 
@@ -469,19 +665,28 @@ pub(super) struct Controls {
     pub(super) sign_in: SignInZone,
     pub(super) filters: FiltersZone,
     pub(super) tones: TonesZone,
+    pub(super) actions: ActionsZone,
     footer: FooterZone,
+    /// The tone open, if one is: the sheet, its page and the buttons are then its own, whatever the
+    /// list behind it does.
+    opened: RefCell<Option<(Tone, Architecture)>>,
 }
 
 impl Controls {
     /// Makes the dialog's controls in `panel`, and those of an opened tone.
-    pub(super) fn new(dialog: &Dialog, panel: &Panel, choices: &Choices) -> (Controls, ModelsView) {
+    pub(super) fn new(
+        dialog: &Dialog,
+        panel: &Panel,
+        choices: &Choices,
+        chain: Rc<dyn ChainSide>,
+    ) -> (Controls, ModelsView) {
         let labels = Labels::new();
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
         let status = caption(panel, "");
         sizer.add(&status, 0, SizerFlag::All | SizerFlag::Expand, 8);
         let sign_in = SignInZone::new(panel, &labels, &sizer);
         let filters = FiltersZone::new(panel, &labels, choices, &sizer);
-        let (tones, models_view) = TonesZone::new(panel, &labels, &sizer);
+        let (tones, models_view, actions) = TonesZone::new(panel, &labels, &sizer, chain);
         let footer = FooterZone::new(dialog, panel, &sizer);
         panel.set_sizer(sizer, true);
         let controls = Controls {
@@ -490,9 +695,33 @@ impl Controls {
             sign_in,
             filters,
             tones,
+            actions,
             footer,
+            opened: RefCell::new(None),
         };
+        // No tone yet.
+        controls.show_actions(None);
         (controls, models_view)
+    }
+
+    /// The keys of the tabs that a Mac leaves to the application.
+    #[cfg(target_os = "macos")]
+    pub(super) fn bind_tab_keys(&self) {
+        let (with_code, open_page) = (self.sign_in.with_code, self.sign_in.open_page);
+        let close = self.footer.close;
+        self.filters.tabs.bind_keys(
+            &self.panel,
+            move || {
+                if open_page.is_shown() {
+                    open_page.has_focus()
+                } else if with_code.is_shown() {
+                    with_code.has_focus()
+                } else {
+                    close.has_focus()
+                }
+            },
+            self.filters.kind,
+        );
     }
 
     /// The help of the control that has the focus, if it has one of its own.
@@ -501,6 +730,7 @@ impl Controls {
             .help()
             .or_else(|| self.filters.all.help())
             .or_else(|| self.tones.help())
+            .or_else(|| self.actions.buttons.help())
             .or_else(|| self.footer.helped.help())
     }
 
@@ -532,27 +762,95 @@ impl Controls {
     }
 
     fn browsing_has_focus(&self) -> bool {
-        self.filters.all.has_focus() || self.tones.has_focus()
+        self.filters.all.has_focus() || self.tones.has_focus() || self.actions.buttons.has_focus()
     }
 
-    /// The filters, the tones and their sheet.
+    /// The filters, the tones, their sheet and what acts on them.
     pub(super) fn show_browsing(&self, shown: bool) {
         self.filters.all.show(shown);
         self.tones.show(shown);
+        self.actions.show(shown);
+        *self.opened.borrow_mut() = None;
     }
 
-    /// A tone opened: of the lists, only its sheet stays.
-    pub(super) fn show_opened(&self) {
+    /// `tone` opened: of the lists, only its sheet and what acts on it stay.
+    pub(super) fn show_opened(&self, tone: &Tone, architecture: Architecture) {
         self.show_browsing(false);
         self.tones.sheet_controls.show(true);
+        self.actions.show(true);
+        self.actions.offer(Some(Files::of(tone)));
+        self.tones.show_sheet(Some((tone, architecture)));
+        *self.opened.borrow_mut() = Some((tone.clone(), architecture));
     }
 
-    /// `pressed` hears each key of these controls that the focus can reach with a tone open.
-    pub(super) fn on_key_down_of_opened(
-        &self,
-        pressed: impl Fn(WindowEventData) + Clone + 'static,
-    ) {
-        self.tones.on_key_down_of_opened(pressed.clone());
+    /// No tone: no list, or the search before its text is typed.
+    pub(super) fn show_nothing(&self) {
+        self.tones.list.clear();
+        self.tones.show_sheet(None);
+        self.show_actions(None);
+    }
+
+    /// What the sheet says first, above what TONE3000 says of the tone selected.
+    pub(super) fn note(&self, note: Option<String>, state: &Browse) {
+        if *self.tones.note.borrow() == note {
+            return;
+        }
+        *self.tones.note.borrow_mut() = note;
+        if let Some((tone, architecture)) = self.opened.borrow().as_ref() {
+            return self.tones.show_sheet(Some((tone, *architecture)));
+        }
+        let selected = state.selected(&self.tones.list);
+        self.tones
+            .show_sheet(selected.map(|(tone, architecture, _)| (tone, architecture)));
+    }
+
+    /// The sheet of the tone selected in the list, and what its buttons do, unless one is open.
+    pub(super) fn show_selected(&self, state: &Browse) {
+        if self.opened.borrow().is_some() {
+            return;
+        }
+        let selected = state.selected(&self.tones.list);
+        self.tones
+            .show_sheet(selected.map(|(tone, architecture, _)| (tone, architecture)));
+        self.show_actions(selected);
+    }
+
+    /// The buttons that do not act and that the focus left are unavailable at last.
+    pub(super) fn settle(&self) {
+        let actions = &self.actions;
+        for button in [
+            &self.tones.open_on_site,
+            &actions.download,
+            &actions.listen,
+            &actions.load,
+            &actions.add,
+        ] {
+            button.settle();
+        }
+    }
+
+    /// The buttons of the tone selected in the list, unless one is open.
+    pub(super) fn show_actions(&self, selected: Option<(&Tone, Architecture, Stock)>) {
+        if self.opened.borrow().is_some() {
+            return;
+        }
+        let files = selected.map(|(tone, ..)| Files::of(tone));
+        let stock = selected.map(|(_, _, stock)| stock).unwrap_or_default();
+        relabel(
+            &self.actions.download.button,
+            &stock.button_text(files.unwrap_or(Files::Models)),
+        );
+        self.actions.offer(files);
+    }
+
+    /// `pressed` hears each key of these controls, but those of the list of gears.
+    pub(super) fn on_key_down(&self, pressed: &Pressed) {
+        self.sign_in.ways.on_key_down(pressed);
+        self.sign_in.code_controls.on_key_down(pressed);
+        self.filters.all.on_key_down(pressed);
+        self.tones.tones.on_key_down(pressed);
+        self.tones.sheet_controls.on_key_down(pressed);
+        self.actions.buttons.on_key_down(pressed);
         self.footer.on_key_down(pressed);
     }
 

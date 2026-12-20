@@ -18,26 +18,38 @@ pub enum DialogKey {
     ReadAgain,
     /// TONE3000's list of tones: the selected tone into the favorites or out of them.
     Favorite,
+    /// TONE3000's list of the account's downloads: the files of the selected tone deleted.
+    DeleteDownload,
+    /// TONE3000's tabs: to the next one, and to the previous one, from anywhere in the window.
+    NextTab,
+    PreviousTab,
     /// A read-only text: the selection copied.
     Copy,
 }
 
 impl DialogKey {
-    /// The chord, Ctrl standing for Command on a Mac.
-    pub fn chord(self) -> Chord {
+    /// The chord on `platform`, Ctrl standing for Command on a Mac, where the tabs keep Control.
+    pub fn chord(self, platform: Platform) -> Chord {
         let text = match self {
             DialogKey::PreviousControl => "Shift+Tab",
             DialogKey::FolderField => "Ctrl+L",
             DialogKey::Search => "Ctrl+F",
             DialogKey::ReadAgain => "Ctrl+R",
             DialogKey::Favorite => "Ctrl+D",
+            // The key a Mac calls Delete is the one Windows calls Backspace.
+            DialogKey::DeleteDownload if platform == Platform::Mac => "Back",
+            DialogKey::DeleteDownload => "Delete",
+            DialogKey::NextTab if platform == Platform::Mac => "RawCtrl+Tab",
+            DialogKey::PreviousTab if platform == Platform::Mac => "RawCtrl+Shift+Tab",
+            DialogKey::NextTab => "Ctrl+Tab",
+            DialogKey::PreviousTab => "Ctrl+Shift+Tab",
             DialogKey::Copy => "Ctrl+C",
         };
         Chord::parse(text).expect("a dialog chord")
     }
 
     pub fn written(self, platform: Platform) -> String {
-        self.chord().written(platform)
+        self.chord(platform).written(platform)
     }
 }
 
@@ -122,6 +134,11 @@ mod tests {
                 DialogKey::PreviousControl.written(Platform::Mac),
                 "Shift-Tab"
             );
+            assert_eq!(
+                DialogKey::PreviousTab.written(Platform::Windows),
+                "Ctrl+Shift+Tab"
+            );
+            assert_eq!(DialogKey::NextTab.written(Platform::Mac), "Control-Tab");
         });
         with_locale("fr", || {
             assert_eq!(DialogKey::Copy.written(Platform::Windows), "Ctrl+C");

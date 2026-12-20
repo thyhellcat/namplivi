@@ -4,8 +4,8 @@
 //! Reading the file and its fingerprint is the application's business; what makes a WAV usable,
 //! and what is said about it, lives here.
 
-use crate::block_types::type_label;
-use crate::chain::{MAX_NAME, Processor, checked_name};
+use crate::block_types::name_from_file;
+use crate::chain::Processor;
 use crate::model::decimal;
 use crate::text::{fill, t};
 
@@ -278,20 +278,9 @@ pub fn details(asset: &ImpulseResponseAsset) -> String {
     )
 }
 
-/// The name a convolution block takes from the file `path` it plays: the file's name without its
-/// extension, cut to the longest name a block may have. A file named by its extension alone
-/// gives the type's name.
+/// The name a convolution block takes from the file `path` it plays.
 pub fn block_name(path: &str) -> String {
-    let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
-    let stem = match file.rfind('.') {
-        Some(dot) => &file[..dot],
-        None => file,
-    };
-    let name: String = stem.trim().chars().take(MAX_NAME).collect();
-    match checked_name(&name) {
-        Ok(name) => name,
-        Err(_) => type_label(Processor::Convolution),
-    }
+    name_from_file(path, Processor::Convolution)
 }
 
 /// What the application says once the impulse response is taken off a block.

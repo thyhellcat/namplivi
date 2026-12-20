@@ -121,6 +121,9 @@ const NAMED: [(u16, Key); 32] = [
     (106, Key::F(16)),
 ];
 
+/// The keys a chord names by their place, with the virtual key code of that place.
+const PLACED: [(u16, Key); 2] = [(33, Key::AfterP), (30, Key::SecondAfterP)];
+
 /// The keypad's keys, by their virtual key code.
 const KEYPAD: [u16; 18] = [
     65, 67, 69, 71, 75, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 64,
@@ -303,7 +306,10 @@ fn to_control(event: Id, window: Id, chord: Chord) {
 fn chord_of(event: Id, flags: u64) -> Option<Chord> {
     // SAFETY: a key event answers its virtual key code.
     let code: u16 = unsafe { send(event, c"keyCode") };
-    let key = if let Some(&(_, key)) = NAMED.iter().find(|(c, _)| *c == code) {
+    let alone = flags & (COMMAND | CONTROL | OPTION | SHIFT) == 0;
+    let key = if let Some(&(_, key)) = PLACED.iter().find(|(c, _)| alone && *c == code) {
+        key
+    } else if let Some(&(_, key)) = NAMED.iter().find(|(c, _)| *c == code) {
         key
     } else if KEYPAD.contains(&code) {
         Key::Numpad
@@ -362,6 +368,7 @@ pub fn chord_held(chord: Chord) -> bool {
     }
     NAMED
         .iter()
+        .chain(&PLACED)
         .find(|(_, key)| *key == chord.key)
         // SAFETY: as above.
         .is_some_and(|&(code, _)| unsafe { CGEventSourceKeyState(SESSION, code) })

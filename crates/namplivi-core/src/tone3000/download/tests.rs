@@ -34,7 +34,7 @@ fn models(server: &TestServer) -> Vec<Model> {
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|m| Model::from_value(m).unwrap())
+                .map(|m| Model::from_value(m, Some(Architecture::A2)).unwrap())
                 .collect::<Vec<_>>()
         })
         .collect()
@@ -304,6 +304,7 @@ fn the_end_of_a_download_of_impulse_responses_counts_impulse_responses() {
                     id,
                     name: None,
                     size: None,
+                    architecture: None,
                     url: String::new(),
                 };
                 (model, Error::Network("reset".into()))
@@ -462,11 +463,11 @@ fn the_record_of_a_tone_folder_is_written_and_read_back() {
     assert_eq!(
         value,
         json!({
-            "version": 1,
+            "version": 2,
             "tone_id": 97208,
             "models": [
-                { "id": 300001, "file": "Gain 3.nam" },
-                { "id": 300002, "file": "Gain 5.nam" },
+                { "id": 300001, "file": "Gain 3.nam", "architecture": "2" },
+                { "id": 300002, "file": "Gain 5.nam", "architecture": "2" },
             ],
         })
     );
@@ -477,11 +478,13 @@ fn the_record_of_a_tone_folder_is_written_and_read_back() {
             models: vec![
                 Kept {
                     id: 300001,
-                    file: "Gain 3.nam".into()
+                    file: "Gain 3.nam".into(),
+                    architecture: Some(Architecture::A2),
                 },
                 Kept {
                     id: 300002,
-                    file: "Gain 5.nam".into()
+                    file: "Gain 5.nam".into(),
+                    architecture: Some(Architecture::A2),
                 },
             ],
         })
@@ -495,11 +498,12 @@ fn the_record_of_a_tone_folder_is_written_and_read_back() {
         .models,
         [Kept {
             id: 3,
-            file: "a.nam".into()
+            file: "a.nam".into(),
+            architecture: None,
         }]
     );
     assert_eq!(
-        Record::parse(r#"{"version":2,"tone_id":1,"models":[]}"#),
+        Record::parse(r#"{"version":3,"tone_id":1,"models":[]}"#),
         None
     );
 }
@@ -527,7 +531,11 @@ fn what_is_downloaded_is_recognized_even_when_the_tone_was_renamed() {
     let found = ToneFolder::find(&root, renamed.id).expect("the tone's folder");
     assert_eq!(found.name(), "Amp Lab - JCM800 Crunch");
     assert_eq!(found.present(), HashSet::from([300001, 300002]));
-    assert_eq!(on_disk(&root), HashMap::from([(97208, 2)]));
+    let held = |root: &Path| on_disk(root).remove(&97208).unwrap_or_default();
+    assert_eq!(
+        held(&root).stock(&renamed, Architecture::A2),
+        Stock::Part(2)
+    );
     with_locale("en", || {
         assert_eq!(
             downloaded_text(2, renamed.count(Architecture::A2), Files::Models),
@@ -835,4 +843,153 @@ fn only_an_explicit_refusal_of_the_session_ends_a_download() {
         );
         std::fs::remove_dir_all(&root).unwrap();
     }
+}
+
+/// A folder of `jcm800`, its record as `models` of it say, each file there.
+fn kept(name: &str, version: u64, models: Value) -> PathBuf {
+    let root = folder(name);
+    let dir = root.join("Amp Lab - JCM800 Crunch");
+    std::fs::create_dir(&dir).unwrap();
+    for model in models.as_array().unwrap() {
+        std::fs::write(dir.join(model["file"].as_str().unwrap()), "{}").unwrap();
+    }
+    let record = json!({ "version": version, "tone_id": 97208, "models": models });
+    std::fs::write(dir.join(RECORD), record.to_string()).unwrap();
+    root
+}
+
+/// What the row of `tone` adds, and the name of its button in the list.
+fn said(root: &Path, tone: &Tone, architecture: Architecture) -> (Option<String>, String) {
+    let held = on_disk(root).remove(&tone.id).unwrap_or_default();
+    let stock = held.stock(tone, architecture);
+    (
+        stock.row_text(tone.count(architecture), Files::of(tone)),
+        stock.button_text(Files::of(tone)),
+    )
+}
+
+#[test]
+fn files_of_another_architecture_do_not_count_for_the_chosen_one() {
+    let root = kept(
+        "architectures",
+        2,
+        json!([
+            { "id": 1, "file": "a.nam", "architecture": "1" },
+            { "id": 2, "file": "b.nam", "architecture": "1" },
+        ]),
+    );
+    let tone = Tone {
+        a1: Some(2),
+        a2: Some(3),
+        ..jcm800()
+    };
+    with_locale("en", || {
+        assert_eq!(
+            said(&root, &tone, Architecture::A2),
+            (None, "Download".into())
+        );
+        assert_eq!(
+            said(&root, &tone, Architecture::A1),
+            (Some("downloaded".into()), "Download again".into())
+        );
+    });
+}
+
+#[test]
+fn the_button_of_the_list_says_what_is_missing_on_the_disk() {
+    let names = |files| {
+        [Stock::Nothing, Stock::Part(1), Stock::All, Stock::Unsure(2)]
+            .map(|stock| stock.button_text(files))
+    };
+    with_locale("en", || {
+        assert_eq!(
+            names(Files::Models),
+            [
+                "Download",
+                "Download the missing models",
+                "Download again",
+                "Download"
+            ]
+        );
+        assert_eq!(
+            replace_question(Files::Models),
+            "These models are already on your disk. Replace them?"
+        );
+    });
+    with_locale("fr", || {
+        assert_eq!(
+            names(Files::Models),
+            [
+                "Télécharger",
+                "Télécharger les modèles manquants",
+                "Retélécharger",
+                "Télécharger"
+            ]
+        );
+        assert_eq!(
+            names(Files::ImpulseResponses)[1],
+            "Télécharger les réponses impulsionnelles manquantes"
+        );
+        assert_eq!(
+            replace_question(Files::Models),
+            "Ces modèles sont déjà sur votre disque. Les remplacer ?"
+        );
+        assert_eq!(
+            replace_question(Files::ImpulseResponses),
+            "Ces réponses impulsionnelles sont déjà sur votre disque. Les remplacer ?"
+        );
+    });
+}
+
+#[test]
+fn a_record_without_architectures_never_passes_for_the_chosen_one_until_its_models_are_listed() {
+    let root = kept(
+        "old-record",
+        1,
+        json!([{ "id": 300001, "file": "a.nam" }, { "id": 9, "file": "b.nam" }]),
+    );
+    let both = Tone {
+        a1: Some(2),
+        a2: Some(2),
+        ..jcm800()
+    };
+    with_locale("en", || {
+        assert_eq!(
+            said(&root, &both, Architecture::A2),
+            (Some("2 models downloaded".into()), "Download".into())
+        );
+        // A tone of one architecture alone leaves no doubt.
+        assert_eq!(
+            said(&root, &jcm800(), Architecture::A2).0.unwrap(),
+            "2 models out of 3 downloaded"
+        );
+    });
+
+    let server = serve(|_, _| Reply::json(404, "{}"));
+    let mut folder = ToneFolder::find(&root, 97208).unwrap();
+    folder.learn(&models(&server)).unwrap();
+    let read = ToneFolder::find(&root, 97208).unwrap().record;
+    let architectures: Vec<_> = read.models.iter().map(|m| m.architecture).collect();
+    assert_eq!(architectures, [Some(Architecture::A2), None]);
+}
+
+#[test]
+fn a_file_to_listen_to_is_whole_or_absent_and_is_fetched_once() {
+    let root = folder("listen");
+    let server = serve(|id, _| Reply::json(200, &body(id, 200_000)));
+    let tokens = Session::new(session());
+    let service = Service::new(&server.base);
+    let model = &models(&server)[0];
+    let fetch = |cancelled| service.fetch_into(&tokens, &root, model, &AtomicBool::new(cancelled));
+    assert!(matches!(fetch(true), Err(Error::Cancelled)));
+    assert!(files(&root.join("300001")).is_empty(), "nothing is left");
+    let path = fetch(false).unwrap();
+    assert_eq!(path, root.join("300001").join("Gain 3.nam"));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        body(300001, 200_000)
+    );
+    let asked = server.requests().len();
+    assert_eq!(fetch(false).unwrap(), path);
+    assert_eq!(server.requests().len(), asked);
 }

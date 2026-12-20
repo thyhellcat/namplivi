@@ -2,15 +2,23 @@
 //! with the fields of the system (`namplivi_core::audio::devices::fields`). Windows: the ASIO
 //! driver, its panel, and the output device, its outputs or a WASAPI endpoint. macOS: an input
 //! device and an output device. Each choice is a native drop-down list. Controls are created in
-//! reading order, each label just before the list it names.
+//! reading order, each label just before the control it names.
+//!
+//! In an instance's tab, the sound settings alone (`namplivi_core::sound_settings`) can be set: the
+//! devices' controls are there, unavailable, and the window's title and its note say why.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 
 use namplivi_core::audio::devices::{self, Field};
+use namplivi_core::audio::history::History;
 use namplivi_core::audio::{AudioConfiguration, Say, asio_period_choices, asio_rate_choices};
+use namplivi_core::parameters::INPUT_MAXIMUM;
 use namplivi_core::platform::Platform;
+use namplivi_core::sound_settings::{
+    Oversampling, SoundSettings, input_maximum_text, parse_input_maximum,
+};
 use namplivi_core::text::{fill, t};
 use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
@@ -47,6 +55,13 @@ fn labels(platform: Platform) -> Vec<String> {
 
 fn apply_help() -> String {
     t("Uses these choices and closes the window.")
+}
+
+/// What the window shows chosen, and what it applies.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choices {
+    pub configuration: AudioConfiguration,
+    pub sound: SoundSettings,
 }
 
 /// The output list's first item: the sound goes to the ASIO driver's own outputs.
@@ -121,6 +136,9 @@ struct Lists {
     rate: Choice,
     period: Choice,
     input_channel: Choice,
+    input_maximum: TextCtrl,
+    /// Shows `Oversampling::ALL`, in its order.
+    oversampling: Choice,
     /// Windows: the ASIO driver's outputs first, then the WASAPI endpoints.
     output: Option<Choice>,
     left: Choice,
@@ -135,8 +153,12 @@ struct Lists {
     rates: RefCell<Vec<u32>>,
     periods: RefCell<Vec<u32>>,
     /// What the user chose, or the configuration held, list by list: a rate or a period `None`
-    /// is the driver's own. Kept across drivers that do not offer it.
+    /// is the driver's own. Kept when the device does not offer it.
     choice: RefCell<AudioConfiguration>,
+    /// The interface's maximum last shown: the field is written again only when it changes.
+    maximum_shown: Cell<Option<f64>>,
+    /// What the devices were last used with.
+    history: History,
 }
 
 impl Lists {
@@ -221,14 +243,31 @@ impl Lists {
     }
 
     /// Fills the lists that depend on the devices chosen with what they offer, the user's choices
-    /// shown where they take them.
+    /// shown where they take them. A device just chosen brings what it was last used with.
     fn follow(&self) {
         let (input, output) = (self.input_device(), self.output_device());
         let failed = [&output, &input]
             .into_iter()
             .flatten()
             .find(|d| !d.loaded());
-        self.note.set_label(&devices::note(self.platform, failed));
+        let listed = self.devices.borrow();
+        let note = devices::note(self.platform, &listed.drivers, failed);
+        drop(listed);
+        self.note.set_label(&note);
+        if let (Some(input), Some(output)) = (&input, &output) {
+            let mut choice = self.choice.borrow_mut();
+            let mut sound = SoundSettings {
+                input_maximum: self.maximum_shown.get(),
+                oversampling: self.oversampling_chosen(),
+            };
+            let another = input.name != choice.input();
+            self.history
+                .choose(&mut choice, &mut sound, &input.name, &output.name);
+            // The same interface keeps the text typed for it.
+            if another {
+                self.show_maximum(sound.input_maximum);
+            }
+        }
         let choice = self.choice.borrow().clone();
         let offer = offer(
             output.as_ref(),
@@ -246,17 +285,38 @@ impl Lists {
         self.panel.layout();
     }
 
-    /// Another device that plays keeps the channels chosen; its rate and period are the
-    /// configuration's when it is the configuration's device, otherwise its own.
-    fn output_changed(&self, original: &AudioConfiguration) {
-        let output = self.output_device().map(|d| d.name).unwrap_or_default();
-        {
-            let mut choice = self.choice.borrow_mut();
-            let configured = output == original.driver;
-            choice.sample_rate = original.sample_rate.filter(|_| configured);
-            choice.requested_frames = original.requested_frames.filter(|_| configured);
+    fn show_maximum(&self, value: Option<f64>) {
+        self.maximum_shown.set(value);
+        let text = input_maximum_text(value);
+        if self.input_maximum.get_value() != text {
+            self.input_maximum.change_value(&text);
         }
-        self.follow();
+    }
+
+    fn oversampling_chosen(&self) -> Oversampling {
+        let at = self.oversampling.get_selection().unwrap_or_default();
+        Oversampling::ALL
+            .get(at as usize)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// The sound settings to apply, or `None` once their limits are said, the focus back on the text
+    /// refused.
+    fn sound_chosen(&self, dialog: &Dialog) -> Option<SoundSettings> {
+        let text = self.input_maximum.get_value();
+        match parse_input_maximum(&text) {
+            Ok(input_maximum) => Some(SoundSettings {
+                input_maximum,
+                oversampling: self.oversampling_chosen(),
+            }),
+            Err(_) => {
+                crate::window::refuse_typed_value(dialog, &INPUT_MAXIMUM, &text);
+                self.input_maximum.set_focus();
+                self.input_maximum.select_all();
+                None
+            }
+        }
     }
 
     /// The configuration to apply, or why there is none: no device that plays. A rate or a period
@@ -292,6 +352,38 @@ impl Lists {
         choice.requested_frames = None;
     }
 
+    /// In an instance's tab: nothing of the devices can be set. The lists show the names the local
+    /// tab's configuration holds, and nothing a device would have to be loaded for.
+    fn show_unavailable(&self, input: &str, configuration: &AudioConfiguration) {
+        self.note.set_label(&devices::instance_note());
+        fill_choice(&self.device, &[input.to_string()], input);
+        if let Some(list) = &self.output_device {
+            let output = &configuration.driver;
+            fill_choice(list, std::slice::from_ref(output), output);
+        }
+        if let Some(list) = &self.output {
+            let output = configuration.wasapi_output.as_deref();
+            list.append(&output.map_or_else(asio_outputs, windows_output));
+            list.set_selection(0);
+        }
+        let lists = [
+            Some(self.device),
+            self.output_device,
+            Some(self.rate),
+            Some(self.period),
+            Some(self.input_channel),
+            self.output,
+            Some(self.left),
+            Some(self.right),
+        ];
+        for list in lists.into_iter().flatten() {
+            list.enable(false);
+        }
+        if let Some(button) = self.driver_panel {
+            button.enable(false);
+        }
+    }
+
     /// The names the device lists show chosen.
     fn shown(&self) -> (String, String) {
         let at = |list: &Choice| list.get_string_selection().unwrap_or_default();
@@ -301,46 +393,37 @@ impl Lists {
     }
 }
 
-/// Shows the dialog over `parent`, with `devices` listed. Returns the configuration applied, or
-/// `None` when the user cancels.
+/// Shows the dialog over `parent`, with the devices `listed` and what they were last used with in
+/// `history`; without them, in an instance's tab, where only the sound settings can be set. Returns
+/// the choices applied, or `None` when the user cancels.
 pub fn show(
     parent: &Frame,
-    lister: &Lister,
-    configuration: &AudioConfiguration,
-    devices: &Devices,
-) -> Option<AudioConfiguration> {
+    current: &Choices,
+    mut history: History,
+    listed: Option<(Lister, Devices)>,
+) -> Option<Choices> {
+    let configuration = &current.configuration;
+    // Going back to the device in use finds its settings again, a first launch's included.
+    history.remember(configuration, &current.sound);
     let platform = crate::platform::current();
-    let dialog = Dialog::builder(parent, &title())
-        .with_size(560, 560)
-        .build();
+    let local = listed.is_some();
+    let title = if local {
+        title()
+    } else {
+        devices::instance_title()
+    };
+    let dialog = Dialog::builder(parent, &title).with_size(560, 600).build();
     crate::window::answer_emergency_mute(&dialog);
     let panel = Panel::builder(&dialog).build();
     panel.set_label("");
     let note = StaticText::builder(&panel).with_label("").build();
     let sizer = BoxSizer::builder(Orientation::Vertical).build();
     sizer.add(&note, 0, SizerFlag::All | SizerFlag::Expand, 8);
-    // A list and its label, the label just before it.
-    let labelled = |field: Field| {
-        let row = BoxSizer::builder(Orientation::Horizontal).build();
-        let caption = StaticText::builder(&panel)
+    // A control's label, made just before it.
+    let caption = |field: Field| {
+        StaticText::builder(&panel)
             .with_label(&devices::label(field))
-            .build();
-        let choice = Choice::builder(&panel).build();
-        crate::platform::keep_drop_down_from_a_still_pointer(choice.get_handle());
-        row.add(
-            &caption,
-            1,
-            SizerFlag::AlignCenterVertical | SizerFlag::Right,
-            8,
-        );
-        row.add(&choice, 2, SizerFlag::Expand, 0);
-        sizer.add_sizer(
-            &row,
-            0,
-            SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
-            8,
-        );
-        choice
+            .build()
     };
     // Each field of the system, in its order, and whether its control has the focus.
     type Focused = Box<dyn Fn() -> bool>;
@@ -348,8 +431,9 @@ pub fn show(
     let (mut device, mut output_device, mut driver_panel, mut output) = (None, None, None, None);
     let (mut rate, mut period, mut input_channel, mut left, mut right) =
         (None, None, None, None, None);
+    let (mut test_sound, mut input_maximum, mut oversampling) = (None, None, None);
     for &field in devices::fields(platform) {
-        if field == Field::DriverPanel {
+        if let Field::DriverPanel | Field::TestSound = field {
             let button = Button::builder(&panel)
                 .with_label(&devices::label(field))
                 .build();
@@ -360,10 +444,24 @@ pub fn show(
                 8,
             );
             controls.push((field, Box::new(move || button.has_focus())));
-            driver_panel = Some(button);
+            *if field == Field::TestSound {
+                &mut test_sound
+            } else {
+                &mut driver_panel
+            } = Some(button);
             continue;
         }
-        let choice = labelled(field);
+        let caption = caption(field);
+        if field == Field::InputMaximum {
+            let text = TextCtrl::builder(&panel).build();
+            in_a_row(&sizer, &caption, &text);
+            controls.push((field, Box::new(move || text.has_focus())));
+            input_maximum = Some(text);
+            continue;
+        }
+        let choice = Choice::builder(&panel).build();
+        crate::platform::keep_drop_down_from_a_still_pointer(choice.get_handle());
+        in_a_row(&sizer, &caption, &choice);
         controls.push((field, Box::new(move || choice.has_focus())));
         let slot = match field {
             Field::Driver | Field::InputDevice => &mut device,
@@ -374,7 +472,10 @@ pub fn show(
             Field::InputChannel => &mut input_channel,
             Field::LeftChannel => &mut left,
             Field::RightChannel => &mut right,
-            Field::DriverPanel => unreachable!("a button"),
+            Field::Oversampling => &mut oversampling,
+            Field::DriverPanel | Field::TestSound | Field::InputMaximum => {
+                unreachable!("no list")
+            }
         };
         *slot = Some(choice);
     }
@@ -411,6 +512,8 @@ pub fn show(
         rate: required(rate),
         period: required(period),
         input_channel: required(input_channel),
+        input_maximum: input_maximum.expect("every system has this field"),
+        oversampling: required(oversampling),
         output,
         left: required(left),
         right: required(right),
@@ -421,19 +524,47 @@ pub fn show(
         rates: RefCell::new(Vec::new()),
         periods: RefCell::new(Vec::new()),
         choice: RefCell::new(configuration.clone()),
+        maximum_shown: Cell::new(None),
+        history,
     });
+    lists.show_maximum(current.sound.input_maximum);
+    fill_choice(
+        &lists.oversampling,
+        &Oversampling::ALL.map(Oversampling::label),
+        &current.sound.oversampling.label(),
+    );
     let configured_input = configuration
         .input_device
         .clone()
         .unwrap_or_else(|| configuration.driver.clone());
-    lists.fill_devices(devices.clone(), &configured_input, &configuration.driver);
-    lists.follow();
+    let lister = listed.map(|(lister, devices)| {
+        lists.fill_devices(devices, &configured_input, &configuration.driver);
+        lists.follow();
+        lister
+    });
+    if !local {
+        lists.show_unavailable(&configured_input, configuration);
+        for button in [test_sound, Some(refresh)].into_iter().flatten() {
+            button.enable(false);
+        }
+    }
+    {
+        // A value left is written with its unit; a text that is no value waits for Apply, which
+        // says its limits.
+        let shown_lists = lists.clone();
+        lists.input_maximum.on_kill_focus(move |event| {
+            let text = shown_lists.input_maximum.get_value();
+            if let Ok(value) = parse_input_maximum(&text) {
+                shown_lists.show_maximum(value);
+            }
+            event.skip(true);
+        });
+    }
 
     {
         // Windows: another driver. macOS: another input device, which sets the output device to
         // the same one when it plays; the output device can then be changed apart.
         let shown_lists = lists.clone();
-        let original = configuration.clone();
         lists.device.on_selection_changed(move |_| {
             let lists = &shown_lists;
             if let Some(list) = &lists.output_device {
@@ -445,13 +576,12 @@ pub fn show(
                     fill_choice(list, &lists.output_names.borrow(), &output);
                 }
             }
-            lists.output_changed(&original);
+            lists.follow();
         });
     }
     if let Some(list) = lists.output_device {
         let shown_lists = lists.clone();
-        let original = configuration.clone();
-        list.on_selection_changed(move |_| shown_lists.output_changed(&original));
+        list.on_selection_changed(move |_| shown_lists.follow());
     }
     // Each list keeps what the user chose in it.
     {
@@ -492,7 +622,7 @@ pub fn show(
         }
     }
 
-    let result: Rc<RefCell<Option<AudioConfiguration>>> = Rc::new(RefCell::new(None));
+    let result: Rc<RefCell<Option<Choices>>> = Rc::new(RefCell::new(None));
     // The refreshed device list, until it arrives.
     let pending: Rc<RefCell<Option<DeviceList>>> = Rc::new(RefCell::new(None));
     // The driver's panel, open on the engine's thread until it answers.
@@ -502,9 +632,19 @@ pub fn show(
     let after_panel = Rc::new(Cell::new(false));
     let timer = Timer::new(&dialog);
 
-    {
+    if let Some(button) = test_sound {
+        let lists = lists.clone();
+        button.on_click(move |_| {
+            let played = lists.chosen().and_then(|shown| {
+                crate::with_window(|w| w.play_the_test_sound(&shown)).unwrap_or(Ok(()))
+            });
+            if let Err(why) = played {
+                message(&dialog, &why);
+            }
+        });
+    }
+    if let Some(lister) = lister.clone() {
         let pending = pending.clone();
-        let lister = lister.clone();
         refresh.on_click(move |_| {
             if pending.borrow().is_some() {
                 return;
@@ -514,11 +654,10 @@ pub fn show(
             *pending.borrow_mut() = Some(lister.list());
         });
     }
-    if let Some(button) = lists.driver_panel {
+    if let (Some(button), Some(lister)) = (lists.driver_panel, lister.clone()) {
         let pending = pending.clone();
         let shown_panel = shown_panel.clone();
         let lists = lists.clone();
-        let lister = lister.clone();
         button.on_click(move |_| {
             let Some(driver) = lists.input_device() else {
                 return;
@@ -531,12 +670,11 @@ pub fn show(
             *shown_panel.borrow_mut() = Some(lister.panel(&driver.name));
         });
     }
-    {
+    if let Some(lister) = lister {
         let pending = pending.clone();
         let shown_panel = shown_panel.clone();
         let after_panel = after_panel.clone();
         let lists = lists.clone();
-        let lister = lister.clone();
         timer.on_tick(move |_| {
             let closed = shown_panel
                 .borrow()
@@ -577,19 +715,32 @@ pub fn show(
     {
         let result = result.clone();
         let lists = lists.clone();
-        apply.on_click(move |_| match lists.chosen() {
-            Ok(applied) => {
-                if applied.validate().is_ok() {
-                    *result.borrow_mut() = Some(applied);
-                    dialog.end_modal(ID_OK);
+        apply.on_click(move |_| {
+            let configuration = if local {
+                match lists.chosen() {
+                    Ok(chosen) if chosen.validate().is_ok() => chosen,
+                    Ok(_) => return,
+                    Err(why) => return message(&dialog, &why),
                 }
+            } else {
+                lists.choice.borrow().clone()
+            };
+            if let Some(sound) = lists.sound_chosen(&dialog) {
+                *result.borrow_mut() = Some(Choices {
+                    configuration,
+                    sound,
+                });
+                dialog.end_modal(ID_OK);
             }
-            Err(why) => message(&dialog, &why),
         });
     }
 
     dialog.centre();
-    lists.device.set_focus();
+    if local {
+        lists.device.set_focus();
+    } else {
+        lists.input_maximum.set_focus();
+    }
     // Watches for a refreshed device list while the dialog is open.
     timer.start(REFRESH_MS, false);
     let _help = crate::help_keys::register(dialog, move || {
@@ -599,6 +750,8 @@ pub fn show(
             devices::refresh_help(platform)
         } else if apply.has_focus() {
             apply_help()
+        } else if !local {
+            devices::instance_help()
         } else {
             devices::window_help(platform)
         }
@@ -607,6 +760,24 @@ pub fn show(
     timer.stop();
     dialog.destroy();
     result.take()
+}
+
+/// Adds to `sizer` the row of a control after its label.
+fn in_a_row<W: WxWidget>(sizer: &BoxSizer, caption: &StaticText, control: &W) {
+    let row = BoxSizer::builder(Orientation::Horizontal).build();
+    row.add(
+        caption,
+        1,
+        SizerFlag::AlignCenterVertical | SizerFlag::Right,
+        8,
+    );
+    row.add(control, 2, SizerFlag::Expand, 0);
+    sizer.add_sizer(
+        &row,
+        0,
+        SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
+        8,
+    );
 }
 
 /// Fills `choice` with `names`, `selected` chosen when it is there, the first otherwise.
@@ -733,7 +904,11 @@ mod tests {
         );
         assert_eq!(offer(None, None, None, None), Offer::default());
         let note = namplivi_core::text::with_locale("fr", || {
-            devices::note(Platform::Windows, Some(&failed))
+            devices::note(
+                Platform::Windows,
+                std::slice::from_ref(&failed),
+                Some(&failed),
+            )
         });
         assert!(
             note.ends_with("Ce pilote ne s’est pas chargé : No device is connected to the PC."),

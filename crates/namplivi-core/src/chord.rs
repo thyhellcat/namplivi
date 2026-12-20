@@ -32,6 +32,11 @@ pub enum Key {
     PageDown,
     Insert,
     CapsLock,
+    /// The first key to the right of P, by its place whatever it types: `[` on an American layout,
+    /// `^` on a Belgian one, where it is a dead key.
+    AfterP,
+    /// The second key to the right of P: `]` on an American layout, `$` on a Belgian one.
+    SecondAfterP,
     /// Any key of the numeric keypad, digits and operators alike.
     Numpad,
 }
@@ -239,6 +244,8 @@ fn parse_key(text: &str) -> Option<Key> {
         "PAGEDOWN" | "PGDN" => Key::PageDown,
         "INSERT" | "INS" => Key::Insert,
         "CAPSLOCK" | "CAPITAL" => Key::CapsLock,
+        "AFTERP" => Key::AfterP,
+        "SECONDAFTERP" => Key::SecondAfterP,
         _ if upper.starts_with("NUM") || upper.starts_with("KP_") => Key::Numpad,
         "MULTIPLY" | "DIVIDE" | "ADD" | "SUBTRACT" | "DECIMAL" | "SEPARATOR" => Key::Numpad,
         _ => return None,
@@ -278,6 +285,9 @@ fn english_name(part: Part) -> String {
         Part::Key(Key::Insert) => "Insert",
         Part::Key(Key::CapsLock) => "CapsLock",
         Part::Key(Key::Numpad) => "Numpad",
+        // No menu holds them: wxWidgets knows no key by its place.
+        Part::Key(Key::AfterP) => "AfterP",
+        Part::Key(Key::SecondAfterP) => "SecondAfterP",
         Part::Key(Key::Char(_) | Key::F(_)) => unreachable!("written without a name"),
     }
     .to_string()
@@ -299,8 +309,25 @@ macro_rules! named_keys {
 }
 
 named_keys!(
-    Up, Down, Left, Right, Space, Enter, Escape, Tab, Delete, Back, Home, End, PageUp, PageDown,
-    Insert, CapsLock, Numpad,
+    Up,
+    Down,
+    Left,
+    Right,
+    Space,
+    Enter,
+    Escape,
+    Tab,
+    Delete,
+    Back,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Insert,
+    CapsLock,
+    Numpad,
+    AfterP,
+    SecondAfterP,
 );
 
 /// Each name wxWidgets writes in a menu item's accelerator text, as the msgid it translates under
@@ -346,7 +373,9 @@ fn wx_name(part: Part) -> Option<&'static str> {
         Part::Key(Key::PageDown) => "Page Down",
         Part::Key(Key::Insert) => "Insert",
         Part::Key(Key::CapsLock) => "Capital",
-        Part::Key(Key::Numpad | Key::Char(_) | Key::F(_)) => return None,
+        Part::Key(Key::Numpad | Key::AfterP | Key::SecondAfterP | Key::Char(_) | Key::F(_)) => {
+            return None;
+        }
     })
 }
 
@@ -372,6 +401,11 @@ fn spoken_name(part: Part) -> String {
         Part::Key(Key::Insert) => t("Insert"),
         Part::Key(Key::CapsLock) => t("Caps Lock"),
         Part::Key(Key::Numpad) => t("numeric keypad"),
+        // TRANSLATORS: A key named by its place: the key P's neighbour, whatever it types. The text
+        // may stand in a sentence: "the first key to the right of P lowers it".
+        Part::Key(Key::AfterP) => t("the first key to the right of P"),
+        // TRANSLATORS: A key named by its place: the second one after the key P.
+        Part::Key(Key::SecondAfterP) => t("the key two places to the right of P"),
         Part::Key(Key::Char(_) | Key::F(_)) => unreachable!("written without a name"),
     }
 }

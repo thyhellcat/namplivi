@@ -7,7 +7,7 @@
 //! marked historical, and never revives.
 
 use crate::audio::{AudioConfiguration, State};
-use crate::chain::NodeId;
+use crate::chain::{Chain, Node, NodeId, same_name};
 use crate::dialog_keys::{DialogKey, with_close_window};
 use crate::model::ModelAsset;
 use crate::platform::Platform;
@@ -270,9 +270,9 @@ pub fn tap_text(tap: Tap) -> String {
     match tap {
         Tap::EngineInput => t("Engine input: original source"),
         Tap::NamInput => t("NAM input after input gain"),
-        Tap::BlockOutput => {
-            t("Block output after IR and output volume, before mixing and protection")
-        }
+        Tap::BlockOutput => t(
+            "Block output after IR, output volume and input / model mix, before the lanes are mixed and the protection",
+        ),
     }
 }
 
@@ -722,6 +722,68 @@ impl Meter {
     }
 }
 
+/// What a block of the chain that plays takes of the time available, 1 being all of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockCost {
+    /// The block's identifier.
+    pub node: String,
+    pub share: f64,
+}
+
+impl BlockCost {
+    /// Reads an engine's list, `[{"id","share"}]`; empty when it gives none.
+    pub fn listed(blocks: Option<&serde_json::Value>) -> Vec<BlockCost> {
+        let read = |block: &serde_json::Value| {
+            Some(BlockCost {
+                node: block.get("id")?.as_str()?.to_string(),
+                share: block.get("share")?.as_f64()?,
+            })
+        };
+        blocks
+            .and_then(serde_json::Value::as_array)
+            .map(|blocks| blocks.iter().filter_map(read).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// The name of `block`, followed by its lane's, then the section's, when another of `among` has that
+/// name too.
+pub(crate) fn told_apart(block: &Node, among: &[&Node], chain: &Chain) -> String {
+    let mut name = block.name.clone();
+    let shared = |other: &&&Node| same_name(&other.name, &block.name);
+    if among.iter().filter(shared).count() > 1 {
+        let mut inner = block.id;
+        while let Some(parent) = chain.locate(inner).and_then(|place| place.parent) {
+            let container = &chain.node(parent).expect("a parent in its chain").name;
+            name = fill(&t("{0}, {1}"), &[&name, container]);
+            inner = parent;
+        }
+    }
+    name
+}
+
+/// `costs` by the names `chain` gives the blocks, the costliest first, those of one cost in the
+/// chain's order. A name two of them have is followed by the lane's, then the section's. A block the
+/// chain no longer has is left out: the engine may play its last moments.
+pub fn named_costs(costs: &[BlockCost], chain: &Chain) -> Vec<(String, f64)> {
+    let nodes = chain.nodes();
+    let blocks: Vec<(&Node, f64)> = nodes
+        .iter()
+        .filter_map(|&node| {
+            let id = node.id.to_string();
+            let cost = costs.iter().find(|cost| cost.node == id)?;
+            Some((node, cost.share))
+        })
+        .collect();
+    let among: Vec<&Node> = blocks.iter().map(|(block, _)| *block).collect();
+    let mut named: Vec<(String, f64)> = blocks
+        .iter()
+        .map(|(block, share)| (told_apart(block, &among, chain), *share))
+        .collect();
+    named.sort_by(|a, b| b.1.total_cmp(&a.1));
+    named
+}
+
 /// What the audio status says, as plain values: the engine's counters (`NampliviTelemetry`) and its
 /// rates (`NampliviRateInfo`), whichever engine reports them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -734,8 +796,8 @@ pub struct AudioStatus {
     pub boundary_active: bool,
     /// The boundary's delay as the engine measured it, in device samples.
     pub boundary_latency: u32,
-    /// The boundary's and the block adapter's delays together, in device samples: what a plugin
-    /// announces to its host, and the engine's part of the local total.
+    /// The delays of the boundary, of the block adapter and of the chain's blocks together, in device
+    /// samples: what a plugin announces to its host, and the engine's part of the local total.
     pub total_latency: u32,
     pub effective_frames: u32,
     pub block_frames: u32,
@@ -746,6 +808,8 @@ pub struct AudioStatus {
     pub output_peak: f64,
     pub cpu_last: f64,
     pub cpu_max: f64,
+    /// What each block costs ([`named_costs`]), the costliest first.
+    pub blocks: Vec<(String, f64)>,
     pub overloads: u64,
     pub faults: u64,
     pub rt_allocations: u64,
@@ -834,9 +898,9 @@ fn total_latency_line(s: &AudioStatus, platform: Platform) -> String {
     )
 }
 
-/// The engine's peaks, load, faults and revision, wherever it runs.
-fn engine_lines(s: &AudioStatus) -> [String; 4] {
-    [
+/// The engine's peaks, load, blocks' costs, faults and revision, wherever it runs.
+fn engine_lines(s: &AudioStatus) -> Vec<String> {
+    let mut lines = vec![
         fill(
             &t("Input peak: {0}; output: {1}."),
             &[&peak(s.input_peak), &peak(s.output_peak)],
@@ -849,6 +913,13 @@ fn engine_lines(s: &AudioStatus) -> [String; 4] {
                 &s.overloads.to_string(),
             ],
         ),
+    ];
+    lines.extend(
+        s.blocks.iter().map(|(name, share)| {
+            fill(&t("Load of the block {0}: {1}."), &[name, &percent(*share)])
+        }),
+    );
+    lines.extend([
         fill(
             &t("Faults: {0}. Allocations or deallocations observed during rendering: {1}."),
             &[&s.faults.to_string(), &s.rt_allocations.to_string()],
@@ -857,7 +928,8 @@ fn engine_lines(s: &AudioStatus) -> [String; 4] {
             &t("Applied audio revision: {0}."),
             &[&s.applied_revision.to_string()],
         ),
-    ]
+    ]);
+    lines
 }
 
 fn push_model(text: &mut String, model: Option<&ModelAsset>) {
@@ -968,6 +1040,7 @@ pub fn instance_status_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chain::NodeKind;
     use crate::text::with_locale;
 
     fn flexasio() -> AudioConfiguration {
@@ -1377,6 +1450,7 @@ mod tests {
             output_peak: 0.0,
             cpu_last: 0.123,
             cpu_max: 0.5,
+            blocks: Vec::new(),
             overloads: 2,
             faults: 0,
             rt_allocations: 0,
@@ -1427,6 +1501,91 @@ mod tests {
                 "Total reported latency: 4.67 ms, that is 224 samples: driver input 64, driver output 96, engine 64. This is not a measured round trip."
             )
         );
+    }
+
+    #[test]
+    fn each_block_s_cost_has_its_line_after_the_load_the_costliest_first() {
+        use crate::chain::Processor;
+        let chain = Chain::new(vec![
+            Node::block_of(Processor::Gain, "Boost"),
+            Node::section(
+                "Amplis",
+                vec![
+                    Node::lane("Voie 1", vec![Node::block("Plexi")]),
+                    Node::lane("Voie 2", vec![Node::block("Twin")]),
+                ],
+            ),
+        ])
+        .unwrap();
+        let ids: Vec<String> = chain.nodes().iter().map(|n| n.id.to_string()).collect();
+        // Boost, Amplis, Voie 1, Plexi, Voie 2, Twin; then a block the chain no longer has.
+        let costs = BlockCost::listed(Some(&serde_json::json!([
+            { "id": ids[0], "share": 0.0004 },
+            { "id": ids[3], "share": 0.021 },
+            { "id": ids[5], "share": 0.184 },
+            { "id": "gone", "share": 0.5 },
+        ])));
+        let status = AudioStatus {
+            blocks: named_costs(&costs, &chain),
+            ..status_at_48_khz()
+        };
+        let expected = [
+            "Charge dernier callback : 12,3 % ; maximum : 50,0 %. Dépassements : 2.",
+            "Charge du bloc Twin : 18,4 %.",
+            "Charge du bloc Plexi : 2,1 %.",
+            "Charge du bloc Boost : 0,0 %.",
+            "Défauts : 0. Allocations ou libérations observées en rendu : 0.",
+        ];
+        let (local, instance) = with_locale("fr", || {
+            (
+                audio_status_text(Some(&status), None, None, Platform::Windows),
+                instance_status_text(Some(&status), &InstanceNames::default(), None),
+            )
+        });
+        for text in [local, instance] {
+            let lines: Vec<&str> = text.lines().collect();
+            let load = lines.iter().position(|l| *l == expected[0]).expect(&text);
+            assert_eq!(lines[load..load + expected.len()], expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn two_blocks_of_one_name_are_told_apart_by_their_lane() {
+        let chain = Chain::new(vec![Node::section(
+            "Amplis",
+            vec![
+                Node::lane("Voie 1", vec![Node::block("Ampli"), Node::block("Cab")]),
+                Node::lane("Voie 2", vec![Node::block("Ampli")]),
+            ],
+        )])
+        .unwrap();
+        let costs: Vec<BlockCost> = chain
+            .nodes()
+            .iter()
+            .map(|n| BlockCost {
+                node: n.id.to_string(),
+                share: 0.1,
+            })
+            .filter(|cost| {
+                let node = chain
+                    .nodes()
+                    .into_iter()
+                    .find(|n| n.id.to_string() == cost.node);
+                node.is_some_and(|n| n.kind == NodeKind::Block)
+            })
+            .collect();
+        let named = with_locale("fr", || named_costs(&costs, &chain));
+        let names: Vec<&str> = named.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Ampli, Voie 1, Amplis", "Cab", "Ampli, Voie 2, Amplis"]
+        );
+    }
+
+    #[test]
+    fn an_engine_that_tells_no_cost_gives_no_line() {
+        assert_eq!(BlockCost::listed(None), []);
+        assert_eq!(named_costs(&[], &Chain::empty()), []);
     }
 
     #[test]

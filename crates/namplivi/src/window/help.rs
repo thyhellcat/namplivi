@@ -6,6 +6,8 @@
 use namplivi_core::block_types::type_label;
 use namplivi_core::chain::NodeKind;
 
+use namplivi_core::parameters::Parameters;
+
 use namplivi_core::dialog_keys::{self, DialogKey};
 use namplivi_core::tabs::NUMBERED_TABS;
 
@@ -76,7 +78,7 @@ impl MainWindow {
     }
 
     /// The help of the main window's focused element: a setting, the help button, the input mode,
-    /// the tabs, or the chain's selected block.
+    /// a global setting, the tabs, or the chain's selected block.
     fn focused_help(&self) -> String {
         let page = self.page();
         let setting = page
@@ -86,18 +88,25 @@ impl MainWindow {
             .and_then(|address| {
                 let session = self.session.borrow();
                 let node = session.chain().node(address.node)?;
-                parameters::find(node, address.id)
+                let descriptor = namplivi_core::folder_models::find(node, address.id)?;
+                Some((descriptor, node.parameters.clone()))
             });
-        if let Some(descriptor) = setting {
-            return parameters::setting_help(descriptor, self.registry.platform());
+        let platform = self.registry.platform();
+        if let Some((descriptor, values)) = setting {
+            return parameters::setting_help(descriptor, &values, platform);
         }
         if page.compact.has_focus()
             && let Some(descriptor) = page.compact.current_descriptor()
         {
+            let session = self.session.borrow();
+            let values = session
+                .selected()
+                .map(|node| node.parameters.clone())
+                .unwrap_or_default();
             return if page.compact.field_has_focus() {
-                parameters::setting_help(descriptor, self.registry.platform())
+                parameters::setting_help(descriptor, &values, platform)
             } else {
-                parameters::compact_help(descriptor, self.registry.platform())
+                parameters::compact_help(descriptor, &values, platform)
             };
         }
         if self.help_button.has_focus() {
@@ -105,6 +114,17 @@ impl MainWindow {
         }
         if page.input_mode_has_focus() {
             return t("Input mode of the plugin's instance: what it plays. Up and Down choose it.");
+        }
+        if let Some(global) = page.global.focused() {
+            return match global.command() {
+                Some(command) => command_help(command, platform),
+                None => {
+                    parameters::setting_help(&parameters::VOLUME, &Parameters::default(), platform)
+                }
+            };
+        }
+        if page.match_lanes.has_focus() {
+            return command_help(CommandId::MatchLanes, crate::platform::current());
         }
         if self.notebook.has_focus() {
             let written = |id| {
@@ -140,7 +160,9 @@ impl MainWindow {
             None => {
                 let platform = self.registry.platform();
                 let tab = fill(
-                    &t("Tab and {0}: the chain, the Keyboard help button, then the tabs."),
+                    &t(
+                        "Tab and {0}: the chain, the Keyboard help button, the tabs, then the global settings.",
+                    ),
                     &[&DialogKey::PreviousControl.written(platform)],
                 );
                 let keys = match dialog_keys::menu_bar(platform) {

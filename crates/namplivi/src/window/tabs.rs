@@ -185,8 +185,8 @@ impl MainWindow {
                     stream,
                     hello,
                     package,
-                    muted,
-                } => self.open_remote(stream, &hello, &package, muted),
+                    held,
+                } => self.open_remote(stream, &hello, &package, &held),
             }
         }
         if !self.front_held() {
@@ -242,18 +242,20 @@ impl MainWindow {
                 .is_some_and(RemoteWorker::take_published)
         });
         if published {
+            self.chain_heard();
             self.say_uncorrected();
         }
-        let errors: Vec<(InstanceId, String)> = self
+        let refusals: Vec<(InstanceId, Refusal)> = self
             .remotes
             .borrow()
             .iter()
-            .filter_map(|(instance, worker)| Some((instance.clone(), worker.try_error()?)))
+            .filter_map(|(instance, worker)| Some((instance.clone(), worker.try_refusal()?)))
             .collect();
-        for (instance, error) in errors {
-            app_log::write(LogKind::Error, &format!("instance: {error}"));
-            // A model the instance's engine refuses while it is tried silences its block.
-            if self.remote_preview_refused(&instance, &error) {
+        for (instance, refusal) in refusals {
+            app_log::write(LogKind::Error, &format!("instance: {}", refusal.error));
+            // A model the instance's engine refuses while it is tried silences its block. A trial
+            // given up since is nothing the user still waits for.
+            if self.remote_preview_refused(&instance, &refusal) || refusal.tried {
                 continue;
             }
             self.announce(
@@ -278,8 +280,8 @@ impl MainWindow {
         ) else {
             return;
         };
-        for error in worker.forget_waiting() {
-            app_log::write(LogKind::Error, &format!("instance: {error}"));
+        for refusal in worker.forget_waiting() {
+            app_log::write(LogKind::Error, &format!("instance: {}", refusal.error));
         }
         let mut tabs = self.session.tabs().borrow_mut();
         let tab = tabs.get_mut(index).expect("just found");
@@ -313,6 +315,10 @@ impl MainWindow {
             .follow_host(state.count, &held, package_name, &state.uncorrected);
         tab.session_mut()
             .take_host_chain(held.project.chain, held.input_mode);
+        // Saved while a chain was listened to, which the instance plays: the tab's takes its place.
+        if held.listened {
+            worker.publish(tab.session().chain().clone(), tab.session().chain());
+        }
         // Counted as told: the user did not ask for this chain, and hears nothing of it.
         let reasons = self
             .told_uncorrected
@@ -337,13 +343,13 @@ impl MainWindow {
     /// package carries from the publication that follows. An instance that has a tab, its previous
     /// link closed, gets its new link there, with the chain its package brings.
     ///
-    /// `welcomed_muted`: what its welcome said of the emergency mute, which may have changed since.
+    /// `welcomed`: what its welcome said, which may have changed since.
     fn open_remote(
         &self,
         stream: std::net::TcpStream,
         hello: &channel::Hello,
         package: &[u8],
-        welcomed_muted: bool,
+        welcomed: &channel::Held,
     ) {
         let (track, host) = (hello.track.as_deref(), hello.host.as_deref());
         let name = self
@@ -421,11 +427,16 @@ impl MainWindow {
             ),
         );
         let muted = self.emergency.borrow().is_on();
-        if muted != welcomed_muted {
+        if muted != welcomed.muted {
             remote.set_muted(muted);
         }
+        let sound = self.sound();
+        if sound != welcomed.sound {
+            remote.set_sound_settings(sound);
+        }
         let worker = RemoteWorker::start(remote);
-        if live {
+        // Saved while a chain was listened to, which the instance plays: the tab's takes its place.
+        if live || opening.listened {
             worker.publish(chain.clone(), &chain);
         }
         // What its sound did while it was not linked is not told.
@@ -508,7 +519,7 @@ impl MainWindow {
             self.come_to_front();
             channel::kind::DIALOG_OPEN
         } else {
-            if self.is_modified() || self.page().settings().typed().is_some() {
+            if self.is_modified() || self.page().typed().is_some() {
                 self.come_to_front();
             }
             // The window's own close, which says whether the close event was vetoed; the
@@ -568,5 +579,6 @@ impl MainWindow {
         self.session.tabs().borrow_mut().rename(0, &name);
         self.notebook.set_page_text(0, &name);
         self.show_title();
+        self.keep_last_project();
     }
 }

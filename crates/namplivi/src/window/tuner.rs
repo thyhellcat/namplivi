@@ -63,6 +63,11 @@ impl MainWindow {
     /// Nothing opens when the user does not let the sound start. macOS asks for the input as it
     /// opens, the dialog then already there: where it never has, it asks first.
     pub(super) fn open_tuner(&self) {
+        // With a device to propose, it is applied first: the tuner has nothing to hear before.
+        if self.current_instance().is_none() && self.sound_awaits_a_configuration() {
+            self.configure_then_start();
+            return;
+        }
         if self.tuner_starts_the_sound() {
             self.once_input_access_is_known(|w| {
                 // Another dialog opened while macOS asked: Ctrl+T was not meant for it.

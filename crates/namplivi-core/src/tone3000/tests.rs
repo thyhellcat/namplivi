@@ -614,6 +614,7 @@ fn a_failed_secure_connection_has_its_own_message() {
         id: 1,
         name: None,
         size: None,
+        architecture: None,
         url: "/api/v1/models/1/file.nam".into(),
     };
     let tone = tones::Tone::from_value(&serde_json::json!({ "id": 1 })).unwrap();

@@ -5,12 +5,13 @@
 //! local engine has a driver of its own to hold.
 //!
 //! Every call may block, except [`Contract::features`], [`Contract::poll`], [`Contract::levels`],
-//! [`Contract::rate`] and [`Contract::uncorrected`]; a branch says which of its calls the UI thread may make.
+//! [`Contract::lane_level`], [`Contract::block_costs`], [`Contract::rate`] and [`Contract::uncorrected`];
+//! a branch says which of its calls the UI thread may make.
 
-use namplivi_core::chain::Chain;
-use namplivi_core::levels::Levels;
+use namplivi_core::chain::{Chain, NodeId};
+use namplivi_core::levels::{LaneLevel, Levels};
 use namplivi_core::loudness::Uncorrected;
-use namplivi_core::meter::Snapshot;
+use namplivi_core::meter::{BlockCost, Snapshot};
 use namplivi_core::tuner::{Heard, TunerSettings};
 
 use super::{Failure, LevelReader, ParameterTelemetry, RateInfo, Telemetry};
@@ -37,6 +38,14 @@ pub trait Contract: Send + Sync {
 
     /// What the sound did since `reader` last asked; `None` when the engine does not tell.
     fn levels(&self, reader: LevelReader) -> Option<Levels>;
+
+    /// What the blocks of `lane` gave since the plan last published plays; `None` when that plan has
+    /// no such lane, or the engine does not tell.
+    fn lane_level(&self, lane: NodeId) -> Option<LaneLevel>;
+
+    /// What each block of the chain that plays costs; empty when none plays or the engine does not
+    /// tell.
+    fn block_costs(&self) -> Vec<BlockCost>;
 
     /// The device's rate, the chain's and the resampling boundary between them, as they stand
     /// since the device opened; `None` before it opened.

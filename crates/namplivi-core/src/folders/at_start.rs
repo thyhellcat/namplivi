@@ -2,12 +2,13 @@
 //! `Projects`, takes its present name with all it holds. Nothing is ever written over, and what
 //! cannot be moved stays where it is for the next start. Then the folders that are missing are made.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::{IN_DOCUMENTS, Kind, SET_FOLDERS, UserFolders};
+use crate::paths::below;
 use crate::settings::Settings;
 
 /// The name the chains' folder had in earlier versions.
@@ -70,19 +71,6 @@ impl Moves {
     fn add(&mut self, from: &Path, to: &Path) {
         self.0.push((from.to_path_buf(), to.to_path_buf()));
     }
-}
-
-/// What follows `folder` in `path`, empty for `folder` itself; `None` when `path` is elsewhere.
-/// The case is ignored, as the file systems of Windows and the Mac do.
-fn below(path: &Path, folder: &Path) -> Option<PathBuf> {
-    let lower = |part: &OsStr| part.to_string_lossy().to_lowercase();
-    let mut parts = path.components();
-    for expected in folder.components() {
-        if lower(parts.next()?.as_os_str()) != lower(expected.as_os_str()) {
-            return None;
-        }
-    }
-    Some(parts.as_path().to_path_buf())
 }
 
 impl AtStart {

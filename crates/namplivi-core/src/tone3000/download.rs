@@ -3,10 +3,10 @@
 //! and the download itself, one file after another.
 //!
 //! Each tone folder holds a record, [`RECORD`], with the tone's identifier and, for each model
-//! downloaded, its identifier and its file name: a tone folder is found by its tone's identifier,
+//! downloaded, its identifier, its file name and its architecture when it has one: a tone folder is found by its tone's identifier,
 //! whatever its name, so a tone renamed on TONE3000 keeps its folder.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -19,12 +19,15 @@ use super::{Error, Service, Session};
 use crate::flush;
 use crate::text::{fill, t};
 
+mod stock;
+pub use stock::{Held, Stock, nothing_to_download_text, on_disk, replace_question};
+
 /// How many models one request asks for: the most the service gives in a page.
 const MODELS_PAGE_SIZE: u32 = 300;
 /// The record of a tone folder.
 pub const RECORD: &str = "tone3000.json";
-/// The version of the record's format.
-const RECORD_VERSION: u64 = 1;
+/// The version of the record's format. Version 1 does not say the architecture of a model.
+const RECORD_VERSION: u64 = 2;
 /// The longest name, in characters, of a tone folder or of a model's file before its extension:
 /// a whole path must stay under Windows' 260 characters.
 pub const NAME_LIMIT: usize = 80;
@@ -38,12 +41,14 @@ pub struct Model {
     pub name: Option<String>,
     /// The NAM size: standard, lite, feather, nano or custom, as the service gives it.
     pub size: Option<String>,
+    /// The architecture it was asked for under; `None` for a file that has none.
+    pub architecture: Option<Architecture>,
     /// Where the file is downloaded from, with the session.
     pub url: String,
 }
 
 impl Model {
-    pub fn from_value(value: &Value) -> Result<Model, Error> {
+    pub fn from_value(value: &Value, architecture: Option<Architecture>) -> Result<Model, Error> {
         let text = |name: &str| super::text_field(value, name);
         Ok(Model {
             id: value
@@ -52,6 +57,7 @@ impl Model {
                 .ok_or_else(|| super::missing("id"))?,
             name: text("name"),
             size: text("size"),
+            architecture,
             url: text("model_url").ok_or_else(|| super::missing("model_url"))?,
         })
     }
@@ -73,6 +79,17 @@ impl Model {
         }
     }
 
+    /// The name of its file, after its own, numbered if `taken` holds it.
+    fn file_name(&self, taken: &HashSet<String>) -> String {
+        let stem = clean(self.name.as_deref().unwrap_or_default(), NAME_LIMIT);
+        let stem = if stem.is_empty() {
+            format!("model {}", self.id)
+        } else {
+            stem
+        };
+        unique(&stem, Some(&self.extension()), taken)
+    }
+
     /// Its row in the list of the tone's models: its name and its size, and whether it is
     /// already on the disk. A model without a size is named alone.
     pub fn row(&self, present: bool) -> String {
@@ -92,6 +109,15 @@ impl Model {
     }
 }
 
+/// The architecture the models of `tone` are asked for under: `architecture`, or none for an impulse
+/// response or a tone of another format than NAM, which has none.
+fn asked_architecture(tone: &Tone, architecture: Architecture) -> Option<Architecture> {
+    tone.format
+        .as_deref()
+        .is_none_or(|f| f == "nam")
+        .then_some(architecture)
+}
+
 /// The path of page `page` of the models of `tone`, of `architecture` for a NAM tone.
 pub fn models_path(tone: &Tone, architecture: Architecture, page: u32) -> String {
     let id = tone.id.to_string();
@@ -102,9 +128,8 @@ pub fn models_path(tone: &Tone, architecture: Architecture, page: u32) -> String
         ("page", &page),
         ("page_size", &page_size),
     ];
-    // Without it the service never lists A2 models; an impulse response, or a tone of another
-    // format, has none.
-    if tone.format.as_deref().is_none_or(|f| f == "nam") {
+    // Without it the service never lists A2 models.
+    if let Some(architecture) = asked_architecture(tone, architecture) {
         pairs.push(("architecture", architecture.key()));
     }
     format!("/models?{}", super::form_encode(&pairs))
@@ -315,6 +340,8 @@ pub struct Kept {
     pub id: u64,
     /// Its file's name in the tone folder.
     pub file: String,
+    /// `None` when it has none, or when the record does not say it.
+    pub architecture: Option<Architecture>,
 }
 
 /// The record of a tone folder.
@@ -329,7 +356,7 @@ impl Record {
     /// the folder is dropped.
     pub fn parse(text: &str) -> Option<Record> {
         let value: Value = serde_json::from_str(text).ok()?;
-        if value.get("version")?.as_u64()? != RECORD_VERSION {
+        if !(1..=RECORD_VERSION).contains(&value.get("version")?.as_u64()?) {
             return None;
         }
         let models = value
@@ -348,6 +375,10 @@ impl Record {
                 plain.then(|| Kept {
                     id,
                     file: file.to_string(),
+                    architecture: m
+                        .get("architecture")
+                        .and_then(Value::as_str)
+                        .and_then(Architecture::from_key),
                 })
             })
             .collect();
@@ -361,7 +392,13 @@ impl Record {
         let models: Vec<Value> = self
             .models
             .iter()
-            .map(|m| json!({ "id": m.id, "file": m.file }))
+            .map(|m| {
+                let mut model = json!({ "id": m.id, "file": m.file });
+                if let Some(architecture) = m.architecture {
+                    model["architecture"] = architecture.key().into();
+                }
+                model
+            })
             .collect();
         let value = json!({
             "version": RECORD_VERSION,
@@ -451,19 +488,7 @@ impl ToneFolder {
         }
         let mut taken = names_in(&self.path);
         taken.extend(self.record.models.iter().map(|m| m.file.to_lowercase()));
-        let stem = clean(
-            &model
-                .name
-                .clone()
-                .unwrap_or_else(|| format!("model {}", model.id)),
-            NAME_LIMIT,
-        );
-        let stem = if stem.is_empty() {
-            format!("model {}", model.id)
-        } else {
-            stem
-        };
-        unique(&stem, Some(&model.extension()), &taken)
+        model.file_name(&taken)
     }
 
     /// Writes the record, which replaces the former one only once complete.
@@ -478,17 +503,32 @@ impl ToneFolder {
         self.record.models.push(Kept {
             id: model.id,
             file: file.to_string(),
+            architecture: model.architecture,
         });
         self.save()
     }
-}
 
-/// How many models of each tone are on the disk under `root`, by tone identifier.
-pub fn on_disk(root: &Path) -> HashMap<u64, usize> {
-    ToneFolder::all(root)
-        .into_iter()
-        .map(|f| (f.record.tone, f.present().len()))
-        .collect()
+    /// Writes in the record the architecture of those of `listed` whose architecture it does not
+    /// say.
+    pub fn learn(&mut self, listed: &[Model]) -> std::io::Result<()> {
+        let mut learned = false;
+        for kept in self.record.models.iter_mut() {
+            if kept.architecture.is_none()
+                && let Some(model) = listed.iter().find(|m| m.id == kept.id)
+                && model.architecture.is_some()
+            {
+                kept.architecture = model.architecture;
+                learned = true;
+            }
+        }
+        if learned { self.save() } else { Ok(()) }
+    }
+
+    /// Where the file of the model `id` is, if it is there.
+    pub fn file_of(&self, id: u64) -> Option<PathBuf> {
+        let kept = self.record.models.iter().find(|m| m.id == id)?;
+        Some(self.path.join(&kept.file)).filter(|path| path.is_file())
+    }
 }
 
 /// The names under `folder`, in lowercase.
@@ -518,6 +558,29 @@ pub struct Summary {
 }
 
 impl Summary {
+    /// A download cancelled while its models were still asked for.
+    pub fn cancelled_at_once(files: Files) -> Summary {
+        Summary {
+            folder: String::new(),
+            done: 0,
+            failed: Vec::new(),
+            cancelled: true,
+            ended: false,
+            files,
+        }
+    }
+
+    /// Which of the models `asked`, in the order they were asked for, came.
+    pub fn came(&self, asked: &[u64]) -> Vec<u64> {
+        let failed = |id: &u64| self.failed.iter().any(|(model, _)| model.id == *id);
+        asked
+            .iter()
+            .take(self.done + self.failed.len())
+            .filter(|id| !failed(id))
+            .copied()
+            .collect()
+    }
+
     /// What the end of the download says.
     pub fn text(&self) -> String {
         let (done, folder) = (self.done.to_string(), self.folder.as_str());
@@ -628,7 +691,10 @@ impl Service {
                 ),
             };
             for item in &items {
-                models.push(Model::from_value(item)?);
+                models.push(Model::from_value(
+                    item,
+                    asked_architecture(tone, architecture),
+                )?);
             }
             if u64::from(page) >= total_pages || items.is_empty() {
                 return Ok(models);
@@ -697,6 +763,31 @@ impl Service {
             }
         }
         Ok(summary)
+    }
+
+    /// Downloads the file of `model` into `folder`, apart from any tone folder, in a folder of its
+    /// own, and gives its path. One already there is not downloaded again.
+    pub fn fetch_into(
+        &self,
+        session: &Session,
+        folder: &Path,
+        model: &Model,
+        cancel: &AtomicBool,
+    ) -> Result<PathBuf, Error> {
+        let failed = |e: std::io::Error| Error::Folder(e.to_string());
+        let own = folder.join(model.id.to_string());
+        let path = own.join(model.file_name(&HashSet::new()));
+        if path.is_file() {
+            return Ok(path);
+        }
+        std::fs::create_dir_all(&own).map_err(failed)?;
+        let part = own.join(PART);
+        self.fetch(session, &model.url, &part, cancel)
+            .and_then(|()| std::fs::rename(&part, &path).map_err(failed))
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(&part);
+            })?;
+        Ok(path)
     }
 
     /// The file at `url` written to `path`, with the session, refreshed as [`Service::get`] does.

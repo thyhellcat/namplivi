@@ -34,6 +34,9 @@ pub fn open_settings_label() -> String {
 pub struct DeviceFacts {
     /// Part of the computer itself.
     pub built_in: bool,
+    /// Plugged in by a bus that audio interfaces use: neither wireless, nor a screen, nor a
+    /// program's own.
+    pub external: bool,
     /// Which of its ports the device takes the sound from or plays it on, by Core Audio's code. The
     /// one device of a computer is its speakers or the headphones in its socket, by this code
     /// alone. `None` when it says nothing.
@@ -86,7 +89,11 @@ mod tests {
     use super::*;
 
     const fn facts(built_in: bool, source: Option<[u8; 4]>) -> DeviceFacts {
-        DeviceFacts { built_in, source }
+        DeviceFacts {
+            built_in,
+            external: !built_in,
+            source,
+        }
     }
     /// A MacBook's, as Core Audio gave them.
     const MICROPHONE: DeviceFacts = facts(true, Some(*b"imic"));

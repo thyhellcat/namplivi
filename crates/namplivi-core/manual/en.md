@@ -19,18 +19,22 @@ On a Mac, from another application, the emergency mute may be announced by a sys
 ## First sound
 
 1. Start Namplivi.
-2. F4 opens the audio configuration. Choose the ASIO driver (on a Mac, the input device), the input channel of your guitar and the output device, then “Apply”.
-3. Ctrl+B opens the “Add a block” dialog. The NAM type is already chosen. Choose “OK”.
-4. Ctrl+M opens the NAM model browser. Choose a model, then “Load”.
-5. F5 starts the sound. Pressing F5 again stops it.
+2. At the first launch, the audio configuration opens by itself, already filled in. Check the ASIO driver (on a Mac, the input device), the input channel of your guitar and the output device, then choose “Apply”: the sound starts. If you closed it without applying, F5 opens it again; F4 opens it at any time.
+3. Play: the chain already holds a clean amplifier, RiffSmith Clean.
+4. For another sound, Ctrl+M on this block opens the NAM model browser. Choose a model, then “Load”. Ctrl+B adds a block.
+5. F5 stops the sound. Pressing F5 again starts it.
 
 If nothing comes out, Ctrl+I shows the audio status.
+
+To set the gain of your audio interface, choose Audio, Check the input level, or the button of the same name in the global settings, while the sound plays. Namplivi says “Play hard”, listens to a few seconds of playing without counting the silences, then says whether the input clips before Namplivi, or is too loud, right or too quiet, and how far its peak is below clipping. It changes no setting. Escape stops the listening.
 
 ## Finding your way
 
 ### The window
 
-The main window holds the chain tree, the settings pane of the selected element, the “Keyboard help” button and the tabs. Tab and Shift+Tab move from one to the next. Enter on a block goes to its settings, Escape goes back to the block.
+The main window holds the chain tree, the settings pane of the selected element, the “Keyboard help” button, the tabs and the global settings, above the tree. Tab and Shift+Tab move from one to the next: from the tree, Shift+Tab reaches the global settings, where the “Tuner” button opens the tuner. Enter on a block goes to its settings, Escape goes back to the block.
+
+The general volume, in the global settings, acts on the whole chain, after its last block, from -60 to +24 dB, 0 at the start. Lowering it ends the clipping of the output. It does not change the tuner. Type it in its field, or move it by 1 dB with the two keys to the right of P, from anywhere in the window: the first lowers it, the second raises it. It is saved with the chain, and Ctrl+Z, Command-Z on a Mac, undoes it. In a track's tab it comes before the plugin's Output volume, which Namplivi does not change.
 
 Alt opens the menu bar. The Applications key or Shift+F10 opens the context menu of the selected element, with three submenus: Block, Edit and Chain.
 
@@ -73,7 +77,7 @@ Ctrl+J opens the Journal: the list of the last 500 events since Namplivi started
 
 Ctrl+B opens the “Add a block” dialog. Choose the type, then the name, which follows the type as long as you do not change it. The block goes after the selected element, at the end of the selected lane, or at the end of the chain if nothing is selected.
 
-Each effect also has its own direct shortcut, which opens the same dialog with the type already chosen: Ctrl+Shift+O for a boost, Ctrl+Shift+D for a delay, Ctrl+Shift+R for a reverb, Ctrl+Shift+M for a modulation, Ctrl+Shift+C for a compressor, Ctrl+Shift+G for a noise gate. “Add a convolution…”, in the Chain menu, opens the impulse response browser directly.
+Each effect also has its own direct shortcut, which opens the same dialog with the type already chosen: Ctrl+Shift+O for a boost, Ctrl+Shift+D for a delay, Ctrl+Shift+R for a reverb, Ctrl+Shift+M for a modulation, Ctrl+Shift+C for a compressor, Ctrl+Shift+G for a noise gate. “Add a convolution…”, in the Chain menu, opens the impulse response browser directly. “Add an equalizer…”, “Add a stereo widener…” and “Add a pitch block…”, in the same menu, have no shortcut.
 
 ### Rename and move
 
@@ -99,13 +103,14 @@ A NAM model is a `.nam` file that reproduces the sound of a real amp or pedal.
 
 ### Choose a model
 
-Ctrl+M, on a NAM block, opens the NAM model browser. It shows the models of the folder and its subfolders. It opens in the last folder read, otherwise in the models folder.
+Ctrl+M, on a NAM block, opens the NAM model browser. It shows the models of the folder and its subfolders. It opens in the last folder read, otherwise in the models folder. The focus is on the list, on the block's own model when it is there, otherwise on the first. A folder that takes a while to read is announced.
 
 The browser holds, in order:
 
 - the folder, which you can type and then confirm with Enter, and the “Choose a folder…” and “Refresh” buttons;
 - the search, which looks for all the typed words in the names of files and folders and in the details of the models, ignoring capital letters and accents;
-- the list of models;
+- the tree of the computer's folders, from its drives down, to choose the folder without typing it: the arrow keys read nothing; leaving the tree on another folder reads it, and Enter reads it and goes to the list. A whole drive is read by Enter alone;
+- the list of models, where “/” separates the folders;
 - the details of the selected model: its name, its author, its architecture, the expected sample rate, the levels it declares. What the file does not say is “Unknown”;
 - the size to load, only for a model that offers several; the most powerful one is chosen in advance;
 - the “Preview” and “Listen alone” check boxes;
@@ -168,7 +173,9 @@ Tab, from the chain, goes to the row. Left and Right choose the setting. Up and 
 - Input gain: how hard the signal drives the model; more gain gives more saturation.
 - Output volume: the block's level after the model and its impulse response, to match it to the other blocks.
 - Bass, Middle, Treble: the block's equalizer, always active and with no check box. At 5, they leave the sound as it is.
+- Model, when the block has one: the models of the same folder, in alphabetical order. Choosing one loads it at once, and Ctrl+Z gives the one before back. This is the quickest way to compare the captures of a tone.
 - NAM output mode: Raw or Normalized.
+- Input / model mix: how much of the sound that enters the block, as it was before the input gain, is heard beside the model's. At 100 %, where it starts, the model plays alone; at 50 %, both play whole; at 0 %, the block gives its input back unchanged.
 
 ### Boost
 
@@ -251,6 +258,29 @@ In Studio:
 - Level: the level of the impulse response alone.
 - Mix: the balance between the original sound and the response.
 
+### Equalizer
+
+Six bands, all flat at first: an equalizer left flat does not change the sound. The first band raises or lowers everything under its frequency, the last one everything above it, and the four others what is around theirs. A band's settings are named after its current frequency: “Gain, band 850 Hz”.
+
+- Frequency, band 1 to 6: from 20 to 20000 Hz.
+- Gain: from -15 to +15 dB; at 0 dB, the band is off.
+- Width, for the four middle bands: low, the band is wide and gentle; high, narrow.
+
+### Stereo widener
+
+It makes a mono sound wide: what is above its split frequency comes a little later on the right, by a delay that wanders slowly, and the lows stay in the centre. It is usually the last block of the chain. A sound already in stereo keeps its two sides.
+
+- Width: from 0 to 100%; at 0%, the sound passes as it came.
+- Split frequency: from 32.5 to 520 Hz; under it, the sound stays in the centre.
+
+### Pitch
+
+It transposes the sound by up to two octaves, down or up. It is usually the first block of the chain. It delays the sound, which otherwise only a NAM block does when the NAM model oversampling is on, and much less: your music software is told its delay and makes up for it, and a parallel section waits for it.
+
+- Transposition: from -24 to 24 semitones; Up and Down change a semitone, Page Up and Page Down an octave, and a decimal value can be typed.
+- Analysis window: 20, 30, 40 or 60 ms; longer, it follows low notes better and delays the sound more.
+- Mix: the balance between the original sound and the transposed one.
+
 ## Playing in parallel
 
 A parallel section splits the sound between several lanes, which play at the same time. Its lanes are at the second level of the tree, and their blocks at the third.
@@ -268,11 +298,13 @@ The settings of a lane:
 - Solo this lane: silences the other lanes of the section.
 - Lane delay: shifts its sound in time against the other lanes.
 
-The section's setting, “Compensate latency differences”, checked at the start, delays the fastest lanes so that all of them stay in time.
+The section's setting, “Compensate delay and polarity differences”, checked at the start, delays the fastest lanes and turns the inverted ones the right way up, as measured on their models, so that they do not cancel each other out. A model whose delay or polarity is not clear is left as it is. “Invert polarity” on a lane is added to this correction.
+
+Ctrl+Shift+E gives the lanes of a section the same level: Namplivi says “Play”, listens to a few seconds of playing, then sets the volume of each lane to bring them all to their mean level, and says the volumes. Muted and bypassed lanes stay as they are. The command acts on the section that holds the selection; on a lane, Tab first reaches its button, “Match the lanes”. The sound must be playing. Escape stops the listening, and Ctrl+Z undoes the result in one step.
 
 ## The tuner
 
-Ctrl+T, Command-T on a Mac, opens the tuner in a dialog; the tuner runs until the dialog closes, and the audio starts if it was stopped. The tuner always listens to the guitar before the chain. By default you hear only a reference tone at the nearest note, without your guitar: its first octave comes in as you get closer, and its second once the note is in tune.
+Ctrl+T, Command-T on a Mac, opens the tuner in a dialog; the tuner runs until the dialog closes, and the audio starts if it was stopped. The tuner always listens to the guitar before the chain. It hears a bass too, down to the low B of a five-string. By default you hear only a reference tone at the nearest note, without your guitar: its first octave comes in as you get closer, and its second once the note is in tune.
 
 The dialog holds:
 
@@ -293,17 +325,27 @@ Each setting applies at once and is kept for the next time. To set the intonatio
 
 Ctrl+S saves the chain; the first time, Namplivi asks where. Ctrl+Shift+S saves it to another file. Ctrl+O opens a saved chain. Ctrl+N empties the chain. Chain files have the `.namplivi` extension and go by default to `Documents\Namplivi\Chains`, on a Mac `~/Documents/Namplivi/Chains`.
 
-The file keeps the chain, its names and its settings, and the location of the models and impulse responses, relative to the file's folder when they are on the same drive. It does not contain these files: move the chain and its files together, otherwise it no longer finds them. It does not keep the audio configuration either, which belongs to the computer. When a save changes the file, the previous version becomes a `.bak` file. If nothing is left of the saved chain, Ctrl+S asks where to save, so as not to replace it.
+Ctrl+O opens the chain picker, with the focus on the list. It works like the model browser: folder, search, tree, list, details. The details of the selected chain give its blocks in order, with the lanes of the parallel sections, the models and impulse responses it plays, those that are not found, and the date the file was modified. The search also looks in these details: a model's name finds the chains that play it. Enter opens the selected chain, Escape leaves yours as it is. A damaged file is in the list with the reason; it does not open. “Open a file…” goes through the system's dialog. The “Preview” check box, unchecked at first, plays the selected chain in place of yours as soon as the arrow keys stop on it; Escape gives yours back. A chain that cannot play says why in its details.
 
-A damaged file is refused, and the open chain does not change.
+File, Recent projects lists the nine chains last opened or saved, the latest first; a digit opens one. File, Next project and Previous project go through the chains of the open one's folder, in alphabetical order, and stop at its ends.
+
+The file keeps the chain, its names and its settings, and a copy of its models and impulse responses: it opens on any computer, even if you move or erase these files. If a model or an impulse response cannot be found when you save, Namplivi saves the rest and names what is missing; it goes in at the next save once it is back. The file does not keep the audio configuration, which belongs to the computer. When a save changes the file, the previous version becomes a `.bak` file. If nothing is left of the saved chain, Ctrl+S asks where to save, so as not to replace it.
+
+When a chain opens, a file still in its place is played from there; otherwise Namplivi puts the chain's copy in a folder of its own. If the chain holds no copy, Namplivi looks for the file beside the chain, then in your folder of models or of impulse responses, even under another name. It names what it does not find, with the blocks concerned; the rest of the chain opens. If a model does not declare its sample rate, Namplivi asks for your consent, even if the chain's author gave theirs; without it, the chain is not opened.
+
+A damaged file is refused, and the open chain does not change. Earlier versions of Namplivi do not open the chains this version saves; this version opens theirs.
 
 Before Ctrl+N, Ctrl+O or closing Namplivi, if the chain has unsaved changes, Namplivi asks whether to save them. In a track's tab, Ctrl+N and Ctrl+O ask nothing: Ctrl+Z undoes. During an update, Namplivi asks nothing: it sets the changes aside and gives them back at the next start.
+
+At launch, Namplivi reopens the chain you had open when you closed it. If the sound was on, it starts again by itself; stopped with F5, it stays stopped; under the emergency mute, it comes back muted. If Namplivi stopped unexpectedly, it restores your chain with its unsaved changes and says so; the sound then waits for F5. With no chain to reopen, it starts on the clean amplifier of the first launch.
 
 ## Block presets
 
 A preset keeps the sound of one block: its settings, and its model or its impulse response. In the Block menu, “Save block as preset…” asks for a name and saves the selected block; a preset of the same name and type is replaced only once you agree. “Load preset…” lists the presets of the selected block's type and gives it the one you choose: the block keeps its name and stays active or bypassed. “Add from preset…” lists all your presets by type and adds the one you choose as a new active block, named after it, where Ctrl+B would add one. Ctrl+Z undoes a load or an addition in one step.
 
 A preset does not contain its model or its impulse response, only where they are and their fingerprint. If one of them has moved or changed, the rest of the preset applies, and Namplivi says which file was set aside.
+
+Namplivi comes with presets of its own: two or three for each type of effect, except Convolution, and one for each of seven amplifier models. They follow yours in the same lists, marked “supplied”. They are in no folder and are never replaced: saving a block under the name of one creates yours beside it.
 
 Presets go to `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` on a Mac), one folder per type of block. “Open presets folder” opens it, to rename, delete or copy presets. Options, Folders… chooses another folder.
 
@@ -317,20 +359,34 @@ TONE3000 is a free website of models and impulse responses. It requires an accou
 
 ### Search
 
-- List: Search, Favorites, Trending, New or My downloads on TONE3000.
+- Tabs, a list each: Search, Favorites, Trending, New, My downloads on TONE3000 or My tones, those you published there. Left and Right on the tabs, or Ctrl+Tab and Ctrl+Shift+Tab from anywhere in the window, go from one to the other.
 - Type: NAM models, Impulse responses or All.
-- Gear: check boxes for Amp and cabinet, Amp head, Cabinet, Pedal, Outboard, Acoustic space, Experimental. Space checks, Enter reloads the list. No box checked counts as all.
+- Gear: check boxes for All, which checks or clears every other, Amp and cabinet, Amp head, Cabinet, Pedal, Outboard, Acoustic space, Experimental. Space checks, Enter reloads the list. No box checked counts as all.
 - Architecture: A2, A1 or Custom.
-- Filter, in Search, Favorites and My downloads: some words, then Enter.
+- Filter, in Search, Favorites, My downloads and My tones: some words, then Enter.
 - Sort by, in Search only: Relevance, Trending first, Newest or Most downloaded.
+- Verified creators only: the tones of the creators TONE3000 verified.
+- Calibrated models only, when searching for models: the tones with a model that says the level it was captured at.
 
-The “Tones” list gives the results, and “Tone details” the details of the selected tone: creator, license, number of models, description. Ctrl+D adds the tone to your favorites or removes it.
+The “Tones” list gives the results, and “Tone details” the details of the selected tone: creator, brands, tags, license, number of models, description. “Open the tone's page on TONE3000” opens its page in the browser. Ctrl+D adds the tone to your favorites or removes it.
 
 ### Download
 
-Enter opens a tone. Check the models you want with Space, then choose the download button, which says what it will take. A model already downloaded is marked “already downloaded”. Escape cancels a download in progress, then goes back, then closes the window.
+From the list, the button after the tone details downloads the selected tone without opening it. “Download” takes the whole tone, “Download the missing models” only what is not on your disk, and “Download again” replaces everything, once you agree.
+
+Enter opens a tone. Check the models you want with Space, then choose the download button, which says what it will take. A model already downloaded is marked “already downloaded”. An already downloaded model is replaced only if you agree. Escape cancels a download in progress, then goes back, then closes the window.
 
 Models go to your models folder, impulse responses to your impulse responses folder, each tone in its own folder named “Creator - Title”.
+
+### Listen and load
+
+“Listen” plays the selected tone in place of the block selected in your chain. The chain does not change and nothing stays on your disk. The button becomes “Stop listening”; another tone chosen, or the window closed, stops it too.
+
+“Load into the selected block” and “Add as a new block” put the tone into your chain, downloading it first if it is not on your disk, then close the window. From the list, these three buttons take the first model of the chosen architecture; in an opened tone, the model you are on.
+
+### Delete a download
+
+In My downloads on TONE3000, Delete, or the context menu, sends the files of the selected tone to the Recycle Bin, or to the Trash on a Mac. If your chain still uses them, Namplivi asks first, and names the blocks: they lose their file, and a convolution block is deleted. The tone stays in this list, which is your account's.
 
 ## The plugin in music software
 
@@ -342,7 +398,7 @@ Ctrl+Tab and Ctrl+Shift+Tab move from one tab to the other, Ctrl+1 to Ctrl+9 go 
 
 A track's tab has an “Input mode” setting: Average of both channels, Left only, Right only or Dual mono.
 
-The music software starts the audio and manages the devices: F4 and F5 are not used in this tab. It can automate two of the plugin's settings, Input gain and Output volume. The chain is saved with the music software's project; in this tab, Ctrl+S saves a copy of it to a file.
+The music software starts the audio and manages the devices: F5 is not used in this tab, and F4 sets only your interface's maximum input level and the NAM model oversampling there. It can automate two of the plugin's settings, Input gain and Output volume. The chain is saved with the music software's project; in this tab, Ctrl+S saves a copy of it to a file.
 
 In a track's tab, Ctrl+T opens the same tuner, which runs in the plugin: it listens to the track's input and plays its reference tone in the track. It stops when the dialog closes or the link to the application ends, and plays no reference tone in an offline export.
 
@@ -357,16 +413,23 @@ The application and the plugin must be the same version. On Windows, the install
 F4 opens the audio configuration:
 
 - ASIO driver, and the “Driver control panel…” button, which opens the driver's settings;
+- Maximum input level in dBu, optional: see below;
 - Sample rate in hertz; the chain always runs at 48 kHz and Namplivi converts the other sample rates;
 - Requested period in samples;
 - Input channel;
 - Output device: the outputs of the ASIO driver, or a Windows device, which adds latency;
 - Left output channel and Right output channel;
+- the “Test sound” button, which plays a short sound on the left, then on the right, once the sound is started;
+- NAM model oversampling: see below;
 - the “Refresh devices”, “Apply” and “Cancel” buttons.
 
-Namplivi keeps this configuration for the next starts. If the driver disappears, for example when the interface is unplugged, Namplivi reopens it by itself when it comes back.
+Namplivi keeps this configuration for the next starts. If the driver disappears, for example when the interface is unplugged, Namplivi reopens it by itself when it comes back. It also remembers the sample rate, the period and the channels last used with each device, and sets them again when you choose that device again.
 
-Ctrl+I opens the “Audio and model status” window: the actual driver, sample rate and period, the total latency, the peak levels, the load, the errors and the model of the selected block. Escape closes it.
+The maximum input level lets Namplivi drive a NAM model as it was when it was captured. Your interface's data sheet gives it for the instrument input, usually with the gain at its minimum; it holds for that position of the gain knob only. Namplivi then sets the level before each model that declares its own; when several NAM blocks follow one another, only the first is set this way, unless the one before passes on its real level. A NAM block in Normalized mode, followed by another one, does so when its model declares its output level and the next model its input level: it is then not normalized, and the next model is driven as in reality. A block in Raw mode passes nothing on. The last NAM block stays normalized. This level is remembered for each interface, and the instances of the plugin use it too. If you do not know it, leave the field empty and set your level with your interface's gain knob.
+
+NAM model oversampling computes the models at 2, 4 or 8 times the chain's rate. A strong distortion makes very high frequencies that the normal rate cannot hold: they come back lower, as wrong notes. The higher the number, the fewer remain, but the processor works about as many times more for each NAM block; if the sound breaks up, choose a lower number. Models of the LSTM type stay at the normal rate. The instances of the plugin use this setting too. By default, it is “No”.
+
+Ctrl+I opens the “Audio and model status” window: the actual driver, sample rate and period, the total latency, the peak levels, the load, the load of each block from the highest to the lowest, the errors and the model of the selected block. Escape closes it.
 
 Ctrl+L opens the numeric meter of the selected NAM block. “Measure two seconds” measures the levels at Namplivi's input, at the model's input and at the block's output. In the local tab, the audio must be started; in a track's tab, your music software must be playing.
 
@@ -397,10 +460,13 @@ Elsewhere in this manual, the keys are those of Windows. On a Mac, Command repla
 “Settings…”, in the Namplivi menu, opens the audio configuration, as do <!-- settings-chord-mac --> and F4:
 
 - Input device: the one the guitar comes in on, for example your audio interface. The list shows only the devices that record;
+- Maximum input level in dBu, optional, as on Windows;
 - Output device: the one the sound goes to. Choosing the input sets it to the same device when that device plays; you can choose another one afterwards;
 - Sample rate in hertz and Requested period in samples, as on Windows;
 - Input channel, among the input device's channels;
 - Left output channel and Right output channel, among the output device's channels;
+- the “Test sound” button, which plays a short sound on the left, then on the right, once the sound is started;
+- NAM model oversampling, as on Windows;
 - the “Refresh devices”, “Apply” and “Cancel” buttons.
 
 An output device other than the input one adds latency; Namplivi keeps the two in step. A single interface for input and output gives the shortest latency.

@@ -8,11 +8,15 @@ namespace npl {
 namespace {
 std::mutex lock;
 std::string imposed;
+juce::File folder;
 }
 
 void Processor::setLanguageForTests(const std::string& language) { std::lock_guard guard(lock);imposed=language; }
 std::string Processor::languageForTests() { std::lock_guard guard(lock);return imposed; }
+void Processor::setSettingsFolderForTests(const juce::File& from) { std::lock_guard guard(lock);folder=from; }
+juce::File Processor::settingsFolder() { std::lock_guard guard(lock);return folder; }
 #else
 std::string Processor::languageForTests() { return {}; }
+juce::File Processor::settingsFolder() { return dataFolder(); }
 #endif
 }

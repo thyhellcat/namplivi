@@ -18,6 +18,9 @@ impl Features {
     pub const CONVOLUTION: u32 = 4096;
     pub const TUNER: u32 = 16384;
     pub const MODULATION: u32 = 32768;
+    pub const EQUALIZER: u32 = 65536;
+    pub const STEREO_WIDENER: u32 = 131072;
+    pub const PITCH: u32 = 262144;
 
     /// Whether the engine plays blocks of the kind `processor`. NAM and gain blocks need no
     /// feature; a compressor needs both of its types', which the engine plays as two processors.
@@ -30,6 +33,9 @@ impl Features {
             Processor::Compressor => Features::COMPRESSOR | Features::PEDAL_COMPRESSOR,
             Processor::NoiseGate => Features::NOISE_GATE,
             Processor::Convolution => Features::CONVOLUTION,
+            Processor::Equalizer => Features::EQUALIZER,
+            Processor::StereoWidener => Features::STEREO_WIDENER,
+            Processor::Pitch => Features::PITCH,
         };
         self.0 & bits == bits
     }
@@ -54,6 +60,9 @@ mod tests {
             CommandId::AddCompressor,
             CommandId::AddNoiseGate,
             CommandId::AddConvolution,
+            CommandId::AddEqualizer,
+            CommandId::AddStereoWidener,
+            CommandId::AddPitch,
         ] {
             assert!(!none.permits(command), "{command:?}");
         }

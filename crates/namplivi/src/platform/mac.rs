@@ -26,9 +26,9 @@ pub use keys::{KeyWatch, chord_held};
 pub use link::show_as_a_link;
 pub use menus::{answer_system_chords_in_menus, retitle_system_menus};
 pub use outline::{
-    OutlineQuiet, RowEdit, outline_beside_selected_row, outline_edit_rows, outline_is_open,
-    outline_item_under_pointer, outline_on_press, outline_say, outline_set_label,
-    outline_two_state_boxes,
+    OutlineQuiet, RowEdit, list_row_under_pointer, outline_beside_selected_row, outline_close,
+    outline_edit_rows, outline_is_open, outline_item_under_pointer, outline_on_press, outline_say,
+    outline_set_label, outline_two_state_boxes,
 };
 pub(super) use stops::keep_tab_off_the_scroll_bars;
 pub use stops::{focus_tab_strip, keep_the_focus_in_read_only_texts, tab_strip_takes_the_focus};
@@ -641,6 +641,46 @@ pub fn show_in_finder(file: &std::path::Path) -> bool {
     open(&["-R".as_ref(), file.as_os_str()])
 }
 
+/// Moves `folder` to the Trash, from which the Finder puts it back, or says why it stays.
+pub fn move_to_trash(folder: &std::path::Path) -> Result<(), String> {
+    // SAFETY: Foundation's documented methods: a file URL made from a path, the file manager's
+    // move, whose resulting URL is not asked for, and the error's description, all autoreleased.
+    unsafe {
+        let path = ns_string(&folder.display().to_string());
+        let url: Id = send1(class(c"NSURL"), c"fileURLWithPath:", path);
+        let manager: Id = send(class(c"NSFileManager"), c"defaultManager");
+        let mut error: Id = std::ptr::null_mut();
+        let trash: unsafe extern "C" fn(Id, Sel, Id, *mut Id, *mut Id) -> bool =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let moved = trash(
+            manager,
+            selector(c"trashItemAtURL:resultingItemURL:error:"),
+            url,
+            std::ptr::null_mut(),
+            &mut error,
+        );
+        if moved {
+            return Ok(());
+        }
+        let reason = if error.is_null() {
+            String::new()
+        } else {
+            let text: Id = send(error, c"localizedDescription");
+            let bytes: *const c_char = send(text, c"UTF8String");
+            if bytes.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(bytes).to_string_lossy().into_owned()
+            }
+        };
+        Err(if reason.is_empty() {
+            namplivi_core::text::t("the system refused")
+        } else {
+            reason
+        })
+    }
+}
+
 /// Opens the Finder on `folder`: whether the Finder accepted it.
 pub fn open_folder(folder: &std::path::Path) -> bool {
     open(&[folder.as_os_str()])
@@ -962,6 +1002,78 @@ fn new_cf_string(text: &str) -> *const c_void {
             0,
         )
     }
+}
+
+/// The disks of the computer, each with the name the Finder shows it by: the one macOS started from,
+/// then the others mounted.
+pub fn drives() -> Vec<(std::path::PathBuf, String)> {
+    let root = std::path::PathBuf::from("/");
+    let mut start = "/".to_string();
+    let mut others = Vec::new();
+    for entry in std::fs::read_dir("/Volumes")
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // The disk macOS started from is there as a link to the root.
+        if std::fs::read_link(entry.path()).is_ok_and(|to| to == root) {
+            start = name;
+        } else if entry.file_type().is_ok_and(|kind| kind.is_dir()) && !is_hidden(&entry) {
+            others.push((entry.path(), name));
+        }
+    }
+    others.sort_by_key(|(_, name)| name.to_lowercase());
+    [(root, start)].into_iter().chain(others).collect()
+}
+
+/// `time` on this computer's clock; `None` for one the system cannot write as a date.
+pub fn local_time(time: std::time::SystemTime) -> Option<namplivi_core::log::LocalTime> {
+    /// `struct tm`, its fields read alone named.
+    #[repr(C)]
+    struct Moment {
+        second: i32,
+        minute: i32,
+        hour: i32,
+        day: i32,
+        month: i32,
+        year: i32,
+        others: [i32; 3],
+        offset: i64,
+        zone: *const c_char,
+    }
+    unsafe extern "C" {
+        fn localtime_r(time: *const i64, moment: *mut Moment) -> *mut Moment;
+    }
+    let seconds = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let seconds = i64::try_from(seconds).ok()?;
+    let mut moment = std::mem::MaybeUninit::<Moment>::zeroed();
+    // SAFETY: a time and a structure laid out as macOS's, written by the call; all its fields may be
+    // zero.
+    let moment = unsafe {
+        if localtime_r(&seconds, moment.as_mut_ptr()).is_null() {
+            return None;
+        }
+        moment.assume_init()
+    };
+    Some(namplivi_core::log::LocalTime {
+        year: moment.year + 1900,
+        month: u32::try_from(moment.month + 1).ok()?,
+        day: u32::try_from(moment.day).ok()?,
+        hour: u32::try_from(moment.hour).ok()?,
+        minute: u32::try_from(moment.minute).ok()?,
+        second: u32::try_from(moment.second).ok()?,
+    })
+}
+
+/// Whether the Finder leaves `entry` out of what it shows.
+pub fn is_hidden(entry: &std::fs::DirEntry) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const UF_HIDDEN: u32 = 0x8000;
+    entry.file_name().as_encoded_bytes().starts_with(b".")
+        || entry
+            .metadata()
+            .is_ok_and(|facts| facts.st_flags() & UF_HIDDEN != 0)
 }
 
 /// Whether `path` lies on a read-only volume, as a mounted disk image does. Only the file

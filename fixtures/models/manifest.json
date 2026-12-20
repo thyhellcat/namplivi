@@ -35,9 +35,33 @@
     "path": "fixtures/models/modified.nam",
     "sha256": "071aa021f0284a43c78c76dc1b0cbf6c5c3d4f37d22493c6cc72e354e78cb90d"
   },
+  "delayed": {
+    "path": "fixtures/models/delayed.nam",
+    "sha256": "267827f757b8ab262554363df2e1375b6ebd7b4f35b270447f84036258773fab"
+  },
+  "delayed-inverted": {
+    "path": "fixtures/models/delayed-inverted.nam",
+    "sha256": "d7a4c3a0841d1fd899189e3e8478fbc5969d83d50a91b1216338bbb4b22bc6f7"
+  },
+  "delayed-between-frames": {
+    "path": "fixtures/models/delayed-between-frames.nam",
+    "sha256": "7f8e12924c285e7b9588811649506ab3ef78f461a1e2b7afcdb8d3be2518130b"
+  },
+  "two-lobes": {
+    "path": "fixtures/models/two-lobes.nam",
+    "sha256": "13be2186318bd679176c6d4f5f6ee649bc1a7dee45ac4bb5765b617f2dcf1284"
+  },
+  "two-arrivals": {
+    "path": "fixtures/models/two-arrivals.nam",
+    "sha256": "e4a951d8f59bb571ae5d5a1bd3924f56a3aa71d8df6edc098058e97ceff94b0d"
+  },
   "allocating-convnet": {
     "path": "fixtures/models/allocating-convnet.nam",
     "sha256": "7671132acde944c375eb665dd7680fe3c50899b6e351302c2bba3e2e0604005a"
+  },
+  "saturating": {
+    "path": "fixtures/models/saturating.nam",
+    "sha256": "891caad2da92f5164a1f59c1958b65ee931f9845ad9f5942ded65fb484b3a07e"
   },
   "wavenet": {
     "path": "third_party/NeuralAmpModelerCore-0.7.0-a17870c/example_models/wavenet.nam",

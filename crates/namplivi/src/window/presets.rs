@@ -13,7 +13,7 @@ impl MainWindow {
         self.user_folders().presets
     }
 
-    /// The types of block the presets folder holds a preset of, for `Situation`.
+    /// The types of block there is a preset of, for `Situation`.
     pub(super) fn preset_kinds(&self) -> Vec<Processor> {
         presets::kinds(&self.presets_folder())
     }
@@ -104,7 +104,7 @@ impl MainWindow {
             if checked.preset.processor != processor {
                 app_log::write(
                     LogKind::Error,
-                    &format!("preset of another type: {}", entry.path.display()),
+                    &format!("preset of another type: {}", entry.described()),
                 );
                 self.announce(
                     Announcement::PresetRefused,
@@ -178,10 +178,7 @@ impl MainWindow {
                 None => {
                     app_log::write(
                         LogKind::Error,
-                        &format!(
-                            "preset without its impulse response: {}",
-                            entry.path.display()
-                        ),
+                        &format!("preset without its impulse response: {}", entry.described()),
                     );
                     self.announce(
                         Announcement::PresetRefused,
@@ -218,7 +215,7 @@ impl MainWindow {
     /// The preset of `entry`, read in full and its files checked; a preset that cannot be read
     /// is said, and gives none.
     fn read_preset(&self, entry: &Entry) -> Option<Checked> {
-        match presets::load(&entry.path) {
+        match entry.read(&self.kept_files) {
             Ok(preset) => {
                 let checked = presets::check(preset);
                 for set_aside in &checked.set_aside {
@@ -232,7 +229,7 @@ impl MainWindow {
             Err(error) => {
                 app_log::write(
                     LogKind::Error,
-                    &format!("preset not read: {}: {error:?}", entry.path.display()),
+                    &format!("preset not read: {}: {error:?}", entry.described()),
                 );
                 self.announce(
                     Announcement::PresetRefused,
@@ -254,7 +251,8 @@ impl MainWindow {
         let facts = crate::nam_file::inspect(std::path::Path::new(&model.path)).ok();
         let asked = checked.admit_model(facts.as_ref(), &self.consents.borrow());
         if let Some(chain_rate) = asked {
-            if self.agree_to_rate(&model.path, &model.sha256, chain_rate) {
+            let question = consent_question(chain_rate);
+            if self.agree_to_rate(&question, &model.path, &model.sha256, chain_rate) {
                 checked.admit_model(facts.as_ref(), &self.consents.borrow());
             } else {
                 checked.model_not_agreed();

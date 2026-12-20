@@ -40,13 +40,13 @@ pub const MAC: &[Platform] = &[Platform::Mac];
 
 /// What Namplivi carries of others' work, each with its licence and the systems whose build holds
 /// it: in the executable, wxWidgets and the libraries it is built with, Prism and the code it is
-/// built with, Rust's library and the crates linked in; then, in the engine and the plugin, JUCE
+/// built with, Rust's library, the crates linked in and the amplifier models of `supplied`; then, in the engine and the plugin, JUCE
 /// and what it embeds, NAM Core and what it embeds, and the code ported into the effects.
 /// Procedural macros and build crates leave nothing in the executable and are not named.
 /// `scripts/licences.py` writes the licence texts of each system's list and refuses a list that is
 /// not what Cargo links for that system and what its engine's build compiles. A component named
 /// twice, once per system, covers other crates on each.
-pub const COMPONENTS: [(&str, &str, Origin, &[Platform]); 114] = [
+pub const COMPONENTS: [(&str, &str, Origin, &[Platform]); 117] = [
     (
         "wxWidgets",
         "wxWindows Library Licence 3.1",
@@ -210,6 +210,19 @@ pub const COMPONENTS: [(&str, &str, Origin, &[Platform]); 114] = [
     ("untrusted", "ISC", Crate, BOTH),
     ("once_cell", "MIT / Apache 2.0", Crate, BOTH),
     ("subtle", "BSD 3-Clause", Crate, BOTH),
+    ("RiffSmith models by Matt Hartman", "MIT", NotACrate, BOTH),
+    (
+        "Marshall JCM800 and Peavey 5150 models by Muhammed Yeter",
+        "MIT",
+        NotACrate,
+        BOTH,
+    ),
+    (
+        "Fender Deluxe Reverb model by Steven Atkinson",
+        "MIT",
+        NotACrate,
+        BOTH,
+    ),
     ("JUCE", "GNU AGPL 3.0", NotACrate, BOTH),
     ("ASIO SDK", "GNU GPL 3.0", NotACrate, WINDOWS),
     ("VST3 SDK", "MIT", NotACrate, BOTH),
@@ -259,7 +272,7 @@ pub fn about_text(platform: Platform) -> String {
         t("Licence: GNU Affero General Public License, version 3 or later."),
         fill(&t("Source code: {0}"), &[SOURCE]),
         t(
-            "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate is a port of the TONE3000 plugin's.",
+            "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate, the equalizer, the stereo widener, the pitch block, the alignment of parallel lanes and the NAM model oversampling are built on those of the TONE3000 plugin.",
         ),
         fill(
             // TRANSLATORS: {0} is the contributor's GitHub name, {1} and {2} web addresses.
@@ -297,7 +310,7 @@ mod tests {
                  A guitar pedalboard built on Neural Amp Modeler, driven from the keyboard with a screen reader.\n\
                  Licence: GNU Affero General Public License, version 3 or later.\n\
                  Source code: https://github.com/thyhellcat/namplivi\n\
-                 TONE3000 is the service where Namplivi finds and downloads tones; the noise gate is a port of the TONE3000 plugin's.\n\
+                 TONE3000 is the service where Namplivi finds and downloads tones; the noise gate, the equalizer, the stereo widener, the pitch block, the alignment of parallel lanes and the NAM model oversampling are built on those of the TONE3000 plugin.\n\
                  Contributed by lwcarswell (https://github.com/lwcarswell): the Mac build; the tuner, from Chooner, a project of the same author (https://github.com/lwcarswell/chooner); the delay's tempo sync, repeat equaliser and loop model; the modulation block.\n\
                  Licence texts: LICENSE and THIRD-PARTY-LICENSES.txt, in Namplivi's folder and in its plugin.\n\
                  Built into Namplivi, its engine and its plugin, under their own licences:\n"

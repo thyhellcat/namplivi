@@ -45,6 +45,12 @@ pub struct Watch {
 }
 
 impl Watch {
+    /// A command listens to the user playing at `now`: nothing is announced for [`EVERY_MS`] from
+    /// here, so that no clipping covers its result.
+    pub fn hold_back(&mut self, now: u64) {
+        self.announced = [Some(now); 2];
+    }
+
     /// The sides to announce at `now`, in milliseconds. A tab whose output is cut announces none:
     /// nothing it clips is heard.
     pub fn read(&mut self, now: u64, levels: &Levels, cut: bool) -> Vec<Side> {
@@ -133,6 +139,22 @@ mod tests {
         // An engine made again counts from nothing.
         assert_eq!(watch.read(750, &counts(0, 1), false), []);
         assert_eq!(watch.read(1000, &counts(0, 2), false), [Side::Output]);
+    }
+
+    #[test]
+    fn held_back_by_a_listening_clipping_is_announced_again_five_seconds_after_it_ends() {
+        let mut watch = Watch::default();
+        watch.read(0, &counts(0, 0), false);
+        let announced: Vec<u64> = (1..=48)
+            .map(|reading| reading * 250)
+            .filter(|now| {
+                if *now <= 4000 {
+                    watch.hold_back(*now);
+                }
+                !watch.read(*now, &counts(*now, *now), false).is_empty()
+            })
+            .collect();
+        assert_eq!(announced, [9000]);
     }
 
     #[test]

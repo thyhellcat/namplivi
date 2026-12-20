@@ -10,7 +10,7 @@ use crate::commands::{CommandId, Registry};
 use crate::help::command_entry;
 use crate::model::fold;
 use crate::parameters::{self, Descriptor, Kind};
-use crate::text::{command_label, fill, plain, t};
+use crate::text::{fill, plain, t};
 
 /// What the field starts with: the commands, the text selected so typing replaces it.
 pub const INITIAL: &str = ">";
@@ -93,11 +93,11 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
     match mode {
         Mode::Commands | Mode::Help => context
             .registry
-            .commands()
-            .iter()
+            .listed()
+            .filter(|command| !command.outside_palette)
             .map(|command| {
                 let available = (context.available)(command.id);
-                let mut label = plain(&command_label(command.id));
+                let mut label = plain(&context.registry.label(command.id));
                 if let Some(chord) = command.chord {
                     label.push_str(" — ");
                     label.push_str(&chord.written(context.registry.platform()));
@@ -118,7 +118,7 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
                         Target::Command(command.id)
                     },
                     label,
-                    detail: command_entry(command, available, context.registry.platform()),
+                    detail: command_entry(context.registry, command, available),
                     enabled: help || available,
                 }
             })
@@ -155,7 +155,7 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
                     target: Target::Parameter(descriptor.id),
                     label: format!(
                         "{} — {}",
-                        descriptor.label(),
+                        descriptor.label_on(&node.parameters),
                         value_text(descriptor, node.parameters.value(descriptor))
                     ),
                     detail: parameters::help_text(descriptor, context.registry.platform()),
@@ -173,7 +173,7 @@ fn value_text(descriptor: &Descriptor, value: f64) -> String {
     match descriptor.kind {
         Kind::Boolean if value == 0.0 => t("Off"),
         Kind::Boolean => t("On"),
-        Kind::Choice(_) => descriptor.choice_label(value),
+        Kind::Choice(_) | Kind::FolderModel => descriptor.choice_label(value),
         Kind::Continuous | Kind::Whole => descriptor.format(value),
     }
 }
@@ -247,14 +247,14 @@ mod tests {
         let chain = Chain::empty();
         let found = search_fr(&chain, None, &[], &[], INITIAL);
         let registry = Registry::standard(2, Platform::Windows);
-        assert_eq!(found.len(), registry.commands().len());
         let targets: Vec<Target> = found.iter().map(|e| e.target).collect();
         let expected: Vec<Target> = registry
-            .commands()
-            .iter()
+            .listed()
+            .filter(|c| !matches!(c.id, CommandId::LowerVolume | CommandId::RaiseVolume))
             .map(|c| Target::Command(c.id))
             .collect();
         assert_eq!(targets, expected);
+        assert!(expected.len() > 50, "{}", expected.len());
     }
 
     #[test]
@@ -309,6 +309,8 @@ mod tests {
                 features: None,
                 engine_missing: false,
                 presets: &[],
+                neighbours: &|| None,
+                sound: crate::meter::Sound::Local(crate::audio::State::Stopped),
             };
             let registry = Registry::standard(2, Platform::Windows);
             let available = |id: CommandId| situation.available(id);
@@ -396,11 +398,7 @@ mod tests {
         assert_eq!(labels(&found), ["Coupure d’urgence — Ctrl+Maj+Espace"]);
         let registry = Registry::standard(2, Platform::Windows);
         let expected = with_locale("fr", || {
-            command_entry(
-                registry.get(CommandId::EmergencyMute),
-                true,
-                Platform::Windows,
-            )
+            command_entry(&registry, registry.get(CommandId::EmergencyMute), true)
         });
         assert_eq!(found[0].detail, expected);
         assert!(
@@ -517,6 +515,7 @@ mod tests {
                 "Médiums — 5",
                 "Aigus — 5",
                 "Mode de sortie NAM — Brut",
+                "Mélange entrée / modèle, pour cent — 100 %",
             ]
         );
         let found = search_fr(&chain, Some(amp), &[], &[], "#volume sortie");

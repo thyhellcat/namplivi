@@ -1,11 +1,17 @@
-Trained amplifier models, unchanged, on which the engine's tests check that Normalized brings
-models of different gain to about the same level. Each is under the MIT licence of the repository
-it is published in, whose text, with its copyright notice, is beside it.
+Trained amplifier models, unchanged: the ones Namplivi comes with, built into its executable. On
+some of them the engine's tests check that Normalized brings models of different gain to about the
+same level. Each is under the MIT licence of the repository it is published in, whose text, with
+its copyright notice, is beside it; the third-party licences shipped with Namplivi hold it too.
 
-riffsmith-clean.nam: the model RiffSmith Clean, by Matt Hartman, from
-https://github.com/hartmamt/riffsmith (LICENSE-riffsmith.txt).
-riffsmith-distorted.nam: the model RiffSmith Distorted, by Matt Hartman, from
+riffsmith-clean.nam, riffsmith-distorted.nam, riffsmith-bass-clean.nam and
+riffsmith-bass-distorted.nam: the models RiffSmith Clean, RiffSmith Distorted, RiffSmith Bass Clean
+and RiffSmith Bass Distorted, by Matt Hartman, from
 https://github.com/hartmamt/riffsmith (LICENSE-riffsmith.txt).
 jcm800-clean.nam: "Marshall JCM800 Clean/Marshall JCM800 Clean G2 - Marshall 1960AV SM57.nam", by
 Muhammed Yeter, from
 https://github.com/muhammed-yeter/nam-profiles-colab (LICENSE-nam-profiles-colab.txt).
+peavey-5150.nam: "Peavey 5150/Peavey 5150 - Mesa 4x12 SM57.nam", by Muhammed Yeter, from the same
+repository. The name and the gear its metadata declares are those of the JCM800.
+fender-deluxe-reverb.nam: "example_models/A2.nam", by Steven Atkinson, from
+https://github.com/sdatkinson/NeuralAmpModelerCore (LICENSE-neural-amp-modeler-core.txt). The file
+names no gear: the amplifier is the one of its author's capture of the same date and input level.

@@ -89,6 +89,21 @@ pub fn outline_is_open(handle: *mut c_void, pointer: *mut c_void) -> bool {
     }
 }
 
+/// Closes the item its model names by `pointer`, as the user would.
+pub fn outline_close(handle: *mut c_void, pointer: *mut c_void) {
+    let outline = outline_view(handle);
+    if !is_wx_outline(outline) {
+        return;
+    }
+    // SAFETY: AppKit's documented method, on the UI thread, with an item of this outline.
+    unsafe {
+        let item = item_of(outline, pointer);
+        if !item.is_null() {
+            send1::<Id, ()>(outline, c"collapseItem:", item);
+        }
+    }
+}
+
 /// Makes the rows of the outline follow its model, already changed, by `edits`: each names its
 /// parent, open, by its model's pointer, `None` for the first level; an edit under a parent the
 /// outline does not know is left out. No other row is read again, opened or closed.
@@ -282,33 +297,48 @@ pub fn outline_item_under_pointer(handle: *mut c_void) -> Option<*mut c_void> {
     if !is_kind_of(outline, c"NSOutlineView") {
         return None;
     }
-    // SAFETY: AppKit's documented methods, on the UI thread: the pointer's location in screen
-    // coordinates, the window's conversion of it, the view's from the window's, the row at a
-    // point of the view (-1 off the rows) and the row's item. wxWidgets' items are its
-    // wxPointerObject, whose `pointer` is the model's own pointer, as its own code reads it.
+    let row = row_under_pointer(outline)?;
+    // SAFETY: AppKit's documented method, on the UI thread, and a row of the view. wxWidgets' items
+    // are its wxPointerObject, whose `pointer` is the model's own pointer, as its own code reads it.
     unsafe {
-        let window: Id = send(outline, c"window");
-        if window.is_null() {
-            return None;
-        }
-        let screen: NSPoint = send(super::class(c"NSEvent"), c"mouseLocation");
-        let in_window: NSPoint = send1(window, c"convertPointFromScreen:", screen);
-        let in_view: NSPoint = send2(
-            outline,
-            c"convertPoint:fromView:",
-            in_window,
-            std::ptr::null_mut::<c_void>(),
-        );
-        let row: isize = send1(outline, c"rowAtPoint:", in_view);
-        if row < 0 {
-            return None;
-        }
         let item: Id = send1(outline, c"itemAtRow:", row);
         if item.is_null() {
             return None;
         }
         let pointer: *mut c_void = send(item, c"pointer");
         (!pointer.is_null()).then_some(pointer)
+    }
+}
+
+/// The row under the pointer of the list whose wxWidgets handle is `handle`, if there is one.
+pub fn list_row_under_pointer(handle: *mut c_void) -> Option<u32> {
+    let table = outline_view(handle);
+    if !is_kind_of(table, c"NSTableView") {
+        return None;
+    }
+    u32::try_from(row_under_pointer(table)?).ok()
+}
+
+/// The row of `table`, an `NSTableView`, under the pointer.
+fn row_under_pointer(table: Id) -> Option<isize> {
+    // SAFETY: AppKit's documented methods, on the UI thread: the pointer's location in screen
+    // coordinates, the window's conversion of it, the view's from the window's, and the row at a
+    // point of the view (-1 off the rows).
+    unsafe {
+        let window: Id = send(table, c"window");
+        if window.is_null() {
+            return None;
+        }
+        let screen: NSPoint = send(super::class(c"NSEvent"), c"mouseLocation");
+        let in_window: NSPoint = send1(window, c"convertPointFromScreen:", screen);
+        let in_view: NSPoint = send2(
+            table,
+            c"convertPoint:fromView:",
+            in_window,
+            std::ptr::null_mut::<c_void>(),
+        );
+        let row: isize = send1(table, c"rowAtPoint:", in_view);
+        (row >= 0).then_some(row)
     }
 }
 

@@ -11,6 +11,7 @@ use namplivi_core::levels::Levels;
 use namplivi_core::meter::{Availability, MeterState, SourceKind, Tap};
 use namplivi_core::model::ModelAsset;
 use namplivi_core::parameters;
+use namplivi_core::sound_settings::SoundSettings;
 use namplivi_core::text::{native, with_locale};
 use namplivi_core::tuner::{Telling, TunerSettings, descriptor};
 
@@ -32,6 +33,10 @@ pub trait Bench {
 
     /// Runs `input` through the plan that plays, at [`RATE`], by buffers of [`BLOCK`] frames.
     fn render(&self, input: &[f32]) -> Vec<f32>;
+
+    /// Gives the branch the machine's sound settings; they act a moment later on one that plays
+    /// elsewhere.
+    fn set_sound_settings(&self, settings: SoundSettings);
 
     /// The source the branch's measurements say they read.
     fn meter_source(&self) -> SourceKind;
@@ -61,6 +66,10 @@ macro_rules! contract_suite {
             a_measurement_of_the_playing_block_reads_the_signal,
             a_measurement_of_a_stale_publication_is_refused_as_stale,
             clipping_is_counted_and_its_peak_held_for_each_reader,
+            each_lane_tells_what_its_blocks_give_before_its_volume,
+            each_block_that_plays_tells_its_cost,
+            the_chains_volume_sets_the_output_s_level_and_changes_in_place,
+            the_interfaces_maximum_calibrates_the_model_that_plays,
             another_version_is_refused_and_the_sound_goes_on,
             the_tuner_locks_the_note_played_and_plays_its_tone_over_what_is_chosen,
             the_tuner_tells_each_strike_then_the_string_coming_in_tune,
@@ -173,6 +182,81 @@ pub fn clipping_is_counted_and_its_peak_held_for_each_reader(bench: &dyn Bench) 
     }
 }
 
+pub fn the_interfaces_maximum_calibrates_the_model_that_plays(bench: &dyn Bench) {
+    // It declares 12.3 dBu and multiplies by 0.5.
+    let path = fixture("../levels/nam-output/half.nam");
+    render(bench, &Chain::new(vec![block(&path, None)]).unwrap()).unwrap();
+    let level = || rms(&bench.render(&sine(8192))[4096..]);
+    let plain = level();
+    let until = |input_maximum: Option<f64>, gain: f64| {
+        bench.set_sound_settings(SoundSettings {
+            input_maximum,
+            ..SoundSettings::default()
+        });
+        let start = std::time::Instant::now();
+        loop {
+            let ratio = level() / plain;
+            if (ratio - 10f64.powf(gain / 20.0)).abs() < 1e-3 {
+                return;
+            }
+            assert!(
+                start.elapsed().as_secs() < 10,
+                "{input_maximum:?}: {ratio}, {gain} dB expected"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    until(Some(18.3), 6.0);
+    until(Some(9.3), -3.0);
+    until(None, 0.0);
+}
+
+pub fn each_lane_tells_what_its_blocks_give_before_its_volume(bench: &dyn Bench) {
+    let plain = Node::lane("plain", vec![]);
+    let mut quiet = Node::lane("quiet", vec![gain(-12.0)]);
+    let volume = parameters::find(&quiet, parameters::GAIN).unwrap();
+    quiet.parameters.set(volume, 20.0);
+    let ids = [plain.id, quiet.id];
+    let section = Node::section("par", vec![plain, quiet]);
+    let other = Node::lane("other", vec![]).id;
+    render(bench, &Chain::new(vec![section]).unwrap()).unwrap();
+    // A branch that plays elsewhere tells its levels a moment later.
+    let start = std::time::Instant::now();
+    let heard = loop {
+        let levels = ids.map(|id| bench.contract().lane_level(id));
+        if let [Some(plain), Some(quiet)] = levels
+            && plain.frames >= 8192 - u64::from(BLOCK)
+            && quiet.frames == plain.frames
+        {
+            break [plain, quiet];
+        }
+        assert!(start.elapsed().as_secs() < 10, "{levels:?}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let apart = heard[0].loudness().unwrap() - heard[1].loudness().unwrap();
+    assert!((apart - 12.0).abs() < 0.2, "{apart} dB apart");
+    assert_eq!(bench.contract().lane_level(other), None);
+}
+
+pub fn each_block_that_plays_tells_its_cost(bench: &dyn Bench) {
+    let room = Node::block_of(Processor::Reverb, "room");
+    let boost = gain(6.0);
+    let ids = [boost.id.to_string(), room.id.to_string()];
+    render(bench, &Chain::new(vec![boost, room]).unwrap()).unwrap();
+    // A branch that plays elsewhere tells its costs a moment later.
+    let start = std::time::Instant::now();
+    let costs = loop {
+        let costs = bench.contract().block_costs();
+        if costs.len() == 2 && costs.iter().all(|cost| cost.share > 0.0) {
+            break costs;
+        }
+        assert!(start.elapsed().as_secs() < 10, "the costs: {costs:?}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!([&costs[0].node, &costs[1].node], [&ids[0], &ids[1]]);
+    assert!(costs[1].share > costs[0].share, "{costs:?}");
+}
+
 pub fn a_parameter_change_reaches_the_playing_plan_in_place(bench: &dyn Bench) {
     let contract = bench.contract();
     let mut amp = block(&fixture("fir.nam"), None);
@@ -196,6 +280,27 @@ pub fn a_parameter_change_reaches_the_playing_plan_in_place(bench: &dyn Bench) {
         "nothing was rebuilt"
     );
     assert_eq!(now.published_sequence, counters.published_sequence + 1);
+}
+
+pub fn the_chains_volume_sets_the_output_s_level_and_changes_in_place(bench: &dyn Bench) {
+    let contract = bench.contract();
+    let chain = Chain::new(vec![gain(0.0)]).unwrap();
+    let at = |volume| chain.clone().with_volume(volume);
+    let plain = rms(&render(bench, &at(0.0)).unwrap()[4096..]);
+    let quieter = rms(&render(bench, &at(-12.0)).unwrap()[4096..]);
+    let near = |ratio: f64, decibels: f64| {
+        let expected = 10f64.powf(decibels / 20.0);
+        assert!((ratio - expected).abs() < 0.01 * expected, "ratio {ratio}");
+    };
+    near(quieter / plain, -12.0);
+    let counters = contract.parameter_poll().unwrap();
+    assert_eq!(contract.update_parameters(&at(6.0)), Ok(true));
+    let input = sine(8192);
+    // The engine smooths the change: the second buffer is past it.
+    bench.render(&input);
+    near(rms(&bench.render(&input)[4096..]) / plain, 6.0);
+    let now = contract.parameter_poll().unwrap();
+    assert_eq!(now.plan_builds, counters.plan_builds, "no plan was rebuilt");
 }
 
 pub fn parameters_wait_for_a_published_plan(bench: &dyn Bench) {
@@ -322,7 +427,8 @@ pub fn the_tuner_tells_each_strike_then_the_string_coming_in_tune(bench: &dyn Be
     contract.set_tuner(true, &settings).unwrap();
     let mut telling = Telling::default();
     let mut said = Vec::new();
-    let start = std::time::Instant::now();
+    let period = std::time::Duration::from_secs_f64(1024.0 / RATE);
+    let mut due = std::time::Instant::now();
     let mut phase = 0.0;
     let frames = (4.8 * RATE) as usize / 1024;
     for block in 0..frames {
@@ -339,10 +445,14 @@ pub fn the_tuner_tells_each_strike_then_the_string_coming_in_tune(bench: &dyn Be
             })
             .collect();
         bench.render(&input);
-        let fed = std::time::Duration::from_secs_f64((block + 1) as f64 * 1024.0 / RATE);
-        std::thread::sleep(fed.saturating_sub(start.elapsed()));
+        // A device never gives late sound all at once: after a pause of this thread, a burst longer
+        // than the analysis keeps would start it again in the middle of the string, and be heard a
+        // cent off or miss the strike.
+        due = due.max(std::time::Instant::now()) + period;
+        std::thread::sleep(due.saturating_duration_since(std::time::Instant::now()));
         let heard = contract.tuner_reading().unwrap();
-        let now = start.elapsed().as_millis() as u64;
+        // The time of the sound fed, which such a pause does not count in.
+        let now = (period * (block as u32 + 1)).as_millis() as u64;
         said.extend(with_locale("en", || telling.hear(heard, &settings, now)));
     }
     assert_eq!(

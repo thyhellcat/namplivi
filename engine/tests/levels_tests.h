@@ -80,10 +80,51 @@ void readersDoNotTakeEachOthersPeaks() {
         near(static_cast<float>(seen[0]),input[1000],"the first reader saw it");near(static_cast<float>(seen[1]),input[1000],"the second too");
     }
 }
+NampliviLaneLevel laneLevel(uint64_t h,const std::string& id) {
+    NampliviLaneLevel value{};ok(namplivi_lane_level(h,id.data(),static_cast<uint32_t>(id.size()),&value,sizeof(value)));return value;
+}
+// A sine at 997 Hz, the frequency BS.1770 gives its reference at: on one channel at full scale it
+// reads -3.01, so on two it reads its peak in decibels.
+void aLaneHasItsLevelBeforeItsVolume() {
+    std::cout<<"TEST a lane's level is the loudness of its blocks, before its volume, its pan and its mute\n";
+    Handle e;ok(namplivi_offline(e.h,48000,128));
+    auto twelveUnder=aGain("under"),again=aGain("again");
+    for(auto* gain:{&twelveUnder,&again})(*gain)["parameters"]={{"gain.db",-12.0}};
+    const auto board=[&](bool sectionBypassed) {
+        auto section=aParallel(Json::array({
+            aLane("plain",Json::array()),
+            aLane("quiet",Json::array({twelveUnder}),{{"gain.db",-30.0},{"lane.pan",1.0}}),
+            aLane("muted",Json::array({again}),{{"lane.mute",1.0}})}));
+        section["bypassed"]=sectionBypassed;return Json::array({section});
+    };
+    load(e.h,board(false),720);ok(namplivi_mute(e.h,0));
+    check(laneLevel(e.h,"plain").frames==0,"nothing played yet");
+    std::vector<float> sine(48000);
+    for(size_t i=0;i<sine.size();++i)sine[i]=static_cast<float>(.1*std::sin(2*3.14159265358979323846*997*static_cast<double>(i)/48000));
+    render(e.h,sine);
+    // From a second on, past the first strokes of the filters.
+    std::map<std::string,NampliviLaneLevel> before;
+    for(const char* id:{"plain","quiet","muted"})before[id]=laneLevel(e.h,id);
+    render(e.h,sine);
+    for(const auto& [id,expected]:{std::pair{"plain",-20.},std::pair{"quiet",-32.},std::pair{"muted",-32.}}) {
+        const auto now=laneLevel(e.h,id);
+        check(now.frames-before[id].frames==48000,"every frame counts once");
+        const double loudness=-.691+10*std::log10((now.energy-before[id].energy)/static_cast<double>(now.frames-before[id].frames));
+        std::cout<<"LANE "<<id<<" "<<loudness<<"\n";
+        check(std::abs(loudness-expected)<.02,"the loudness of what its blocks give");
+    }
+    check(poll(e.h).rtAllocations==0,"nothing allocated on the audio thread");
+    NampliviLaneLevel value{};
+    for(const char* id:{"parallel","under","nowhere"})
+        check(namplivi_lane_level(e.h,id,static_cast<uint32_t>(std::strlen(id)),&value,sizeof(value))==NAMPLIVI_ERROR,"only a lane has a level");
+    load(e.h,board(true),721);render(e.h,sine);
+    check(laneLevel(e.h,"plain").frames==0 && laneLevel(e.h,"plain").energy==0,"a new plan counts from nothing, a section bypassed plays no lane");
+}
 void levelsTests(const Json& manifest) {
     Handle e;NampliviLevels value{};
     check(namplivi_levels(e.h,4,&value,sizeof(value))==NAMPLIVI_ERROR,"a reader there is not");
     check(namplivi_levels(e.h,0,&value,sizeof(value)-1)==NAMPLIVI_ERROR,"wrong size");
     check(namplivi_levels(e.h,0,nullptr,sizeof(value))==NAMPLIVI_ERROR,"null output");
+    aLaneHasItsLevelBeforeItsVolume();
     clippingIsCounted();overrunsAreHeld(manifest);readersDoNotTakeEachOthersPeaks();
 }

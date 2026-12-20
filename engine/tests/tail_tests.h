@@ -64,6 +64,7 @@ void announcedCoversTheSound() {
     const auto room=convolutiontest::convolution(ir,roomleveltest::fullMix());
     const auto amp=[](const char* file) {return roomleveltest::amplifier(file);};
     auto cabinet=amp("wavenet.nam");cabinet["impulseResponse"]=ir;cabinet["parameters"]={{"nam.ir.enabled",1}};
+    auto mixed=cabinet;mixed["parameters"]["nam.mix.percent"]=50;
     auto tone=amp("wavenet.nam");tone["parameters"]={{"gain.db",12},{"nam.tone.bass",10},{"nam.tone.middle",2},{"nam.tone.treble",8}};
     auto loop=delay({{"delay.feedback.percent",60},{"delay.mix.percent",50}});loop["model"]=amp("wavenet.nam").at("model");
     auto boost=[](int type) {return parameterised("boost",1,{{"boost.type",type},{"gain.db",24}});};
@@ -84,6 +85,7 @@ void announcedCoversTheSound() {
         {"amplifier LSTM",Json::array({amp("lstm.nam")})},
         {"amplifier, tone",Json::array({tone})},
         {"amplifier, IR",Json::array({cabinet})},
+        {"amplifier and its input, IR",Json::array({mixed})},
         {"delay into an amplifier",Json::array({delay({{"delay.feedback.percent",50},{"delay.mix.percent",50}}),tone})},
         {"delay into a boost",Json::array({delay({{"delay.feedback.percent",50}}),boost(0)})},
         {"treble boost",Json::array({boost(1)})},{"mid boost",Json::array({boost(2)})},
@@ -98,6 +100,10 @@ void announcedCoversTheSound() {
         {"flanger",Json::array({mod({{"modulation.type",2},{"modulation.feedback.percent",90},{"modulation.manual.ms",8},{"modulation.depth.percent",0}})})},
         {"phaser",Json::array({mod({{"modulation.type",3},{"modulation.feedback.percent",90},{"modulation.stages",3},{"modulation.depth.percent",0}})})},
         {"vibrato",Json::array({mod({{"modulation.type",4}})})},{"harmonic tremolo",Json::array({mod({{"modulation.type",7}})})},
+        {"pitch up",Json::array({pitchtest::block(12,60)})},{"pitch down",Json::array({pitchtest::block(-24,60,50)})},{"pitch at rest",Json::array({pitchtest::block(0,20)})},
+        {"stereo widener",Json::array({widenertest::block(100,32.5)})},{"stereo widener, closed",Json::array({widenertest::block(0,130)})},
+        {"equaliser, flat",Json::array({equalizertest::block(Json::object())})},
+        {"equaliser",Json::array({equalizertest::block({{"equalizer.band1.db",12},{"equalizer.band3.hz",60},{"equalizer.band3.db",15},{"equalizer.band3.q",8},{"equalizer.band4.db",-12},{"equalizer.band6.db",9}})})},
     };
     for(int type=0;type<4;++type)for(double decay:{0.,50.,100.})for(double damping:{0.,50.})
         chains.push_back({std::string(reverbtypestest::Names[type])+" decay "+std::to_string(int(decay))+" damping "+std::to_string(int(damping)),Json::array({reverb(type,decay,damping)})});

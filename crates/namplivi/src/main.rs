@@ -12,9 +12,11 @@ mod chain_tree;
 #[cfg(target_os = "macos")]
 mod check_outline;
 mod compact_row;
+mod dialog_tabs;
 mod engine;
 mod engine_dll;
 mod file_browser;
+mod folder_tree;
 mod folders_dialog;
 mod help_keys;
 mod ir_file;
@@ -29,11 +31,13 @@ mod platform;
 mod preset_dialog;
 mod read_only_field;
 mod relabel;
+mod search_dialog;
 mod speech;
 mod tone3000_dialog;
 mod tuner_dialog;
 mod value_field;
 mod window;
+mod window_registry;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -45,15 +49,17 @@ use namplivi_core::channel::discovery_path;
 use namplivi_core::commands::CommandId;
 use namplivi_core::folders::Moves;
 use namplivi_core::journal;
+use namplivi_core::kept_files::{self, KeptFiles};
 use namplivi_core::language::{choose, command_line_language};
 #[cfg(target_os = "macos")]
 use namplivi_core::launch::command_line_bundle_texts;
 use namplivi_core::launch::{
-    DataFiles, INSTANCE_MUTEX, REFUSED_WITHOUT_AVX2, UpdateSource, avx2_refusal,
+    DataFiles, INSTANCE_MUTEX, LISTENING, REFUSED_WITHOUT_AVX2, UpdateSource, avx2_refusal,
     command_line_asio_list, command_line_built_in_microphone, command_line_channel,
-    command_line_detailed_journal, command_line_fake_browser, command_line_fake_voice,
-    command_line_no_system_shortcut, command_line_quit, command_line_tone3000,
-    command_line_update_source, data_folder, documents_folder, lacks_avx2, session_name,
+    command_line_detailed_journal, command_line_fake_bin, command_line_fake_browser,
+    command_line_fake_voice, command_line_no_first_launch, command_line_no_system_shortcut,
+    command_line_quit, command_line_tone3000, command_line_update_source, data_folder,
+    documents_folder, lacks_avx2, session_name,
 };
 use namplivi_core::log::LogKind;
 use namplivi_core::loudness::Measurements;
@@ -209,6 +215,9 @@ fn main() {
         if command_line_fake_browser(&args) {
             platform::use_fake_browser();
         }
+        if let Some(folder) = command_line_fake_bin(&args) {
+            platform::use_fake_bin(folder.into());
+        }
         if command_line_built_in_microphone(&args) {
             platform::use_built_in_microphone();
         }
@@ -235,8 +244,23 @@ fn main() {
             consents_path,
             loudness: engine::Loudness::new(engine::dll_path(), loudness),
             rescue_path: files.as_ref().map(|files| files.rescue.clone()),
+            session_path: files.as_ref().map(|files| files.session.clone()),
+            kept_files: KeptFiles::new(files.as_ref().map_or_else(
+                || std::env::temp_dir().join(kept_files::FOLDER_NAME),
+                |files| files.project_files.clone(),
+            )),
+            listening: {
+                let folder = files.as_ref().map_or_else(
+                    || std::env::temp_dir().join(LISTENING),
+                    |files| files.listening.clone(),
+                );
+                // What a run that ended under its dialog left.
+                let _ = std::fs::remove_dir_all(&folder);
+                folder
+            },
             fake_voice: command_line_fake_voice(&args),
             no_system_shortcut: command_line_no_system_shortcut(&args),
+            no_first_launch: command_line_no_first_launch(&args),
             channel: channel.clone(),
             documents,
             moves,

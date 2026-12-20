@@ -12,8 +12,9 @@
 //! protocol version: an application and a plugin of different versions can always tell each
 //! other so. Everything after the welcome belongs to the version [`PROTOCOL`] numbers.
 //!
-//! The welcome also says whether the emergency mute holds (`muted`): an instance linked during it
-//! starts cut, before any request.
+//! The welcome also says what the application holds for every instance ([`Held`]): whether the
+//! emergency mute holds (`muted`), so that an instance linked during it starts cut, before any
+//! request, and the machine's sound settings (`soundSettings`).
 //!
 //! After the welcome, the application asks and the plugin answers: each request carries an `id`,
 //! which its `reply` repeats. The plugin also sends, unasked, its `telemetry`, and the chain its
@@ -34,6 +35,7 @@ use serde_json::{Value, json};
 
 use crate::loudness::Uncorrected;
 use crate::project::{self, Project};
+use crate::sound_settings::SoundSettings;
 use crate::state_package::{self, InputMode, MAX_BODY_BYTES};
 use crate::tabs::InstanceId;
 use crate::text::{fill, t};
@@ -82,6 +84,9 @@ pub mod kind {
     /// The emergency mute on (`muted` true) or lifted: the instance's output falls to zero at
     /// once, with no fade, or comes back.
     pub const MUTE: &str = "mute";
+    /// The machine's sound settings, which take effect at once: `settings` is the whole object the
+    /// engine takes ([`super::sound_settings`]). No reply is asked for.
+    pub const SOUND_SETTINGS: &str = "soundSettings";
     /// The instance's tuner on (`on` true) or off, with every setting ([`super::tuner_request`]).
     pub const TUNER: &str = "tuner";
     /// What the instance's tuner heard last ([`super::tuner_reading`]).
@@ -236,6 +241,9 @@ pub struct HeldChain {
     pub name: String,
     /// How the instance takes a stereo input.
     pub input_mode: InputMode,
+    /// The instance plays a chain listened to, not `project`'s, which is the tab's own: the host saved
+    /// it while a picker tried one.
+    pub listened: bool,
     pub project: Project,
     pub files: Vec<(String, Vec<u8>)>,
 }
@@ -253,6 +261,7 @@ impl HeldChain {
         Ok(HeldChain {
             name: contents.name,
             input_mode: contents.input_mode,
+            listened: contents.listened,
             project,
             files: contents.files,
         })
@@ -336,9 +345,23 @@ pub fn admit(message: &Message, token: &str) -> Admission {
     Hello::parse(body).map_or(Admission::Intruder, Admission::Welcome)
 }
 
-/// The application's answer to an admitted plugin; `muted`: the emergency mute holds.
-pub fn welcome(muted: bool) -> Message {
-    Message::new(json!({ "type": kind::WELCOME, "protocol": PROTOCOL, "muted": muted }))
+/// What the application holds for every instance, which its welcome says and a message repeats at each
+/// change.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Held {
+    /// The emergency mute holds.
+    pub muted: bool,
+    pub sound: SoundSettings,
+}
+
+/// The application's answer to an admitted plugin.
+pub fn welcome(held: &Held) -> Message {
+    Message::new(json!({
+        "type": kind::WELCOME,
+        "protocol": PROTOCOL,
+        "muted": held.muted,
+        "soundSettings": held.sound.to_json(),
+    }))
 }
 
 /// The application's answer to a plugin of another version.
@@ -387,6 +410,8 @@ pub struct Opening {
     pub package_name: String,
     /// How the instance takes a stereo input; the default without a package.
     pub input_mode: InputMode,
+    /// As [`HeldChain::listened`].
+    pub listened: bool,
     pub project: Project,
     pub files: Vec<(String, Vec<u8>)>,
 }
@@ -405,6 +430,7 @@ pub fn opening(hello: &Hello, package: &[u8], name: String) -> Result<Opening, O
         name,
         package_name: held.name,
         input_mode: held.input_mode,
+        listened: held.listened,
         project: held.project,
         files: held.files,
     })
@@ -444,6 +470,11 @@ impl Discovery {
 /// same place.
 pub fn discovery_path(local_data: &Path) -> PathBuf {
     local_data.join("Namplivi").join("channel.json")
+}
+
+/// The message that gives a linked instance the machine's sound settings, at each change.
+pub fn sound_settings(settings: &SoundSettings) -> Value {
+    json!({ "type": kind::SOUND_SETTINGS, "id": 0, "settings": settings.to_json() })
 }
 
 /// The request that turns the instance's tuner on or off with `settings`.

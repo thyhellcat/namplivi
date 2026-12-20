@@ -373,6 +373,28 @@ static SOUND: &[Term] = &[
             &["reverb"],
         ],
     ),
+    term(
+        &["equalizer", "Equalizer"],
+        [
+            &["égaliseur"],
+            &["Equalizer"],
+            &["ecualizador"],
+            &["equalizzatore"],
+            &["イコライザー"],
+            &["equalizador"],
+        ],
+    ),
+    term(
+        &["stereo widener", "Stereo widener"],
+        [
+            &["élargisseur stéréo"],
+            &["Stereo-Verbreiterer"],
+            &["ensanchador estéreo"],
+            &["allargatore stereo"],
+            &["ステレオワイドナー"],
+            &["alargador estéreo"],
+        ],
+    ),
 ];
 
 /// The audio device, the engine and their measures.

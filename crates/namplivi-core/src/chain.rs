@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::impulse::ImpulseResponseAsset;
 use crate::model::ModelAsset;
-use crate::parameters::{self, Parameters};
+use crate::parameters::{self, Descriptor, Parameters};
+use crate::session::ParameterAddress;
 
 /// The longest name a block, a section or a lane may have, in characters.
 pub const MAX_NAME: usize = 120;
@@ -21,6 +22,9 @@ pub const MAX_NAME: usize = 120;
 pub struct NodeId(u128);
 
 impl NodeId {
+    /// The whole chain, which is no node: what the address of one of its own settings names.
+    pub(crate) const CHAIN: NodeId = NodeId(0);
+
     /// A fresh identifier, random like a version 4 GUID, so that two chains never share one.
     pub fn new() -> NodeId {
         let value = (u128::from(random()) << 64) | u128::from(random());
@@ -100,11 +104,18 @@ pub enum Processor {
     NoiseGate,
     /// An impulse response of its own, mixed with the dry sound: it always holds one.
     Convolution,
+    /// Two shelves and four bells, each with its frequency and its gain.
+    Equalizer,
+    /// Two sides out of one: the highs of the right one come later, the lows stay in the centre.
+    StereoWidener,
+    /// A transposition of up to two octaves. It delays the sound, which no other block does but a NAM
+    /// block whose model is oversampled.
+    Pitch,
 }
 
 impl Processor {
     /// Every kind of block, in the order the add dialogs list them.
-    pub const ALL: [Processor; 8] = [
+    pub const ALL: [Processor; 11] = [
         Processor::Nam,
         Processor::Gain,
         Processor::Delay,
@@ -113,6 +124,9 @@ impl Processor {
         Processor::Compressor,
         Processor::NoiseGate,
         Processor::Convolution,
+        Processor::Equalizer,
+        Processor::StereoWidener,
+        Processor::Pitch,
     ];
 
     /// The name a project file gives the processor: it never changes, or written projects
@@ -127,6 +141,9 @@ impl Processor {
             Processor::Compressor => "compressor",
             Processor::NoiseGate => "noise-gate",
             Processor::Convolution => "convolution",
+            Processor::Equalizer => "equalizer",
+            Processor::StereoWidener => "stereo-widener",
+            Processor::Pitch => "pitch",
         }
     }
 
@@ -292,6 +309,8 @@ pub enum ChainError {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chain {
     roots: Vec<Node>,
+    /// What holds for the chain as a whole: its volume.
+    settings: Parameters,
 }
 
 impl Chain {
@@ -301,7 +320,10 @@ impl Chain {
 
     /// Accepts `roots` only if they form a valid chain: see [`Chain::validate`].
     pub fn new(roots: Vec<Node>) -> Result<Chain, ChainError> {
-        let chain = Chain { roots };
+        let chain = Chain {
+            roots,
+            settings: Parameters::default(),
+        };
         chain.validate()?;
         Ok(chain)
     }
@@ -312,6 +334,28 @@ impl Chain {
 
     pub fn is_empty(&self) -> bool {
         self.roots.is_empty()
+    }
+
+    /// The volume of the whole chain, in decibels.
+    pub fn volume(&self) -> f64 {
+        self.settings.value(&parameters::VOLUME)
+    }
+
+    /// The same chain at the volume `value`, which is valid for [`parameters::VOLUME`].
+    pub fn with_volume(mut self, value: f64) -> Chain {
+        self.settings.set(&parameters::VOLUME, value);
+        self
+    }
+
+    /// The setting at `address`, a node's or the chain's own, with its value.
+    pub fn setting(&self, address: ParameterAddress) -> Option<(&'static Descriptor, f64)> {
+        if address.node == NodeId::CHAIN {
+            let volume = &parameters::VOLUME;
+            return (address.id == volume.id).then(|| (volume, self.volume()));
+        }
+        let node = self.node(address.node)?;
+        let descriptor = parameters::find(node, address.id)?;
+        Some((descriptor, node.parameters.value(descriptor)))
     }
 
     /// Every node, parents before their children, in playing order.
@@ -534,6 +578,9 @@ mod tests {
             (Processor::Compressor, "compressor"),
             (Processor::NoiseGate, "noise-gate"),
             (Processor::Convolution, "convolution"),
+            (Processor::Equalizer, "equalizer"),
+            (Processor::StereoWidener, "stereo-widener"),
+            (Processor::Pitch, "pitch"),
         ] {
             assert_eq!(processor.key(), key);
             assert_eq!(Processor::from_key(key), Some(processor));

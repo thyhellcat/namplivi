@@ -4,7 +4,8 @@
 //! ticked by Up and cleared by Down, a choice goes through its values.
 
 use crate::chain::Node;
-use crate::parameters::{self, Descriptor, Kind};
+use crate::folder_models::{self, FolderModels};
+use crate::parameters::{self, Descriptor, Kind, MODEL_IN_FOLDER, Parameters};
 use crate::settings::Settings;
 use crate::text::t;
 
@@ -14,6 +15,8 @@ pub struct Setting {
     /// Its name alone: the unit is said with the value.
     pub name: String,
     pub value: f64,
+    /// What the value is called, where its descriptor does not say: a model of the folder.
+    called: Option<String>,
 }
 
 /// How a setting is presented to the reader.
@@ -31,15 +34,18 @@ impl Setting {
         match self.descriptor.kind {
             Kind::Continuous | Kind::Whole => Presentation::Slider,
             Kind::Boolean => Presentation::CheckBox,
-            Kind::Choice(_) => Presentation::Choice,
+            Kind::Choice(_) | Kind::FolderModel => Presentation::Choice,
         }
     }
 
     /// The value as the reader says it: with its unit in the language's number format, or the
     /// choice's name.
     pub fn value_text(&self) -> String {
+        if let Some(called) = &self.called {
+            return called.clone();
+        }
         match self.descriptor.kind {
-            Kind::Choice(_) => self.descriptor.choice_label(self.value),
+            Kind::Choice(_) | Kind::FolderModel => self.descriptor.choice_label(self.value),
             _ => self.descriptor.format(self.value),
         }
     }
@@ -82,37 +88,56 @@ pub enum Outcome {
 pub struct CompactSettings {
     settings: Vec<Setting>,
     current: usize,
+    /// The values the element held, which some settings are named after.
+    values: Parameters,
+    /// The models the block offers, if any.
+    models: Option<FolderModels>,
+    /// The model last tried that the block did not take: the next key goes on from there, or it
+    /// would never get past it.
+    refused: Option<usize>,
 }
 
-/// The active settings of `node`, in the pane's order.
-fn row(node: &Node) -> Vec<Setting> {
-    parameters::for_node(node)
-        .iter()
+/// The active settings of `node`, which offers `models`, in the pane's order.
+fn row(node: &Node, models: Option<&FolderModels>) -> Vec<Setting> {
+    let called = |models: &FolderModels| models.names().swap_remove(models.current());
+    folder_models::shown(node, models)
+        .into_iter()
         .filter(|d| parameters::is_active(node, d))
-        .map(|descriptor| Setting {
-            descriptor,
-            name: descriptor.name(),
-            value: node.parameters.value(descriptor),
+        .map(|descriptor| {
+            let models = models.filter(|_| descriptor.kind == Kind::FolderModel);
+            Setting {
+                descriptor,
+                name: descriptor.name_on(&node.parameters),
+                value: models.map_or_else(
+                    || node.parameters.value(descriptor),
+                    |models| models.current() as f64,
+                ),
+                called: models.map(called),
+            }
         })
         .collect()
 }
 
 impl CompactSettings {
-    /// The settings of `node`, the first one current; `None` when it has none active.
-    pub fn of(node: &Node) -> Option<CompactSettings> {
-        let settings = row(node);
+    /// The settings of `node`, which offers `models`, the first one current; `None` when it has
+    /// none active.
+    pub fn of(node: &Node, models: Option<FolderModels>) -> Option<CompactSettings> {
+        let settings = row(node, models.as_ref());
         (!settings.is_empty()).then_some(CompactSettings {
             settings,
             current: 0,
+            values: node.parameters.clone(),
+            models,
+            refused: None,
         })
     }
 
     /// Takes the values of `node`, the same element after a change: a setting that became active
     /// enters the row at its place, one that became inactive leaves it, and the current setting
     /// stays current.
-    pub fn refresh(&mut self, node: &Node) {
+    pub fn refresh(&mut self, node: &Node, models: Option<FolderModels>) {
         let current = self.current_setting().descriptor.id;
-        let settings = row(node);
+        let settings = row(node, models.as_ref());
         if settings.is_empty() {
             return;
         }
@@ -121,6 +146,12 @@ impl CompactSettings {
             .position(|s| s.descriptor.id == current)
             .unwrap_or(self.current.min(settings.len() - 1));
         self.settings = settings;
+        self.values = node.parameters.clone();
+        if models != self.models {
+            // Another model came, or another list: what was refused is no longer beside it.
+            self.refused = None;
+        }
+        self.models = models;
     }
 
     pub fn settings(&self) -> &[Setting] {
@@ -138,14 +169,22 @@ impl CompactSettings {
     /// Reads every setting's name again, in the language in use.
     pub fn relabel(&mut self) {
         for setting in &mut self.settings {
-            setting.name = setting.descriptor.name();
+            setting.name = setting.descriptor.name_on(&self.values);
         }
+    }
+
+    /// The current setting's name as its field in the pane has it, its unit after it.
+    pub fn current_label(&self) -> String {
+        self.current_setting().descriptor.label_on(&self.values)
     }
 
     /// Makes the setting `id` current: `false` when it is not in the row.
     pub fn select(&mut self, id: &str) -> bool {
         match self.settings.iter().position(|s| s.descriptor.id == id) {
             Some(index) => {
+                if index != self.current {
+                    self.refused = None;
+                }
                 self.current = index;
                 true
             }
@@ -162,13 +201,41 @@ impl CompactSettings {
         match next {
             Some(next) => {
                 self.current = next;
+                self.refused = None;
                 Outcome::Moved
             }
             None => Outcome::AtAnEnd,
         }
     }
 
+    /// Goes through the models of the folder as through a choice's values. The setting keeps the
+    /// block's model: only its next [`CompactSettings::refresh`] shows another, if the block took it.
+    fn change_model(&mut self, key: Key) -> Outcome {
+        let Some(models) = &self.models else {
+            return Outcome::Unchanged;
+        };
+        let from = self.refused.unwrap_or(models.current());
+        let next = match key {
+            Key::Up | Key::PageUp => (from + 1).min(models.last()),
+            Key::Down | Key::PageDown => from.saturating_sub(1),
+            Key::Home => 0,
+            Key::End => models.last(),
+            Key::Left | Key::Right => from,
+        };
+        self.refused = (next != models.current()).then_some(next);
+        if next == from || next == models.current() {
+            return Outcome::Unchanged;
+        }
+        Outcome::Changed {
+            descriptor: &MODEL_IN_FOLDER,
+            value: next as f64,
+        }
+    }
+
     fn change(&mut self, key: Key) -> Outcome {
+        if self.current_setting().descriptor.kind == Kind::FolderModel {
+            return self.change_model(key);
+        }
         let setting = &mut self.settings[self.current];
         let d = setting.descriptor;
         let value = match key {
@@ -215,6 +282,51 @@ pub fn answer(on: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The models of a folder are gone through as a choice; the block's own stays shown until it
+    /// takes another, and one it refused is passed by the next key.
+    #[test]
+    fn the_folders_models_are_gone_through_and_one_refused_is_passed() {
+        with_locale("en", || {
+            let playing = |file: &str| {
+                let mut node = Node::block("amp");
+                node.model = Some(crate::model::ModelAsset {
+                    path: std::path::Path::new("tone")
+                        .join(file)
+                        .display()
+                        .to_string(),
+                    sha256: "ab".repeat(32),
+                    assumed_sample_rate: None,
+                    submodel: None,
+                });
+                node
+            };
+            let files = ["a.nam", "b.nam", "c.nam"].map(|f| std::path::Path::new("tone").join(f));
+            let models = |node: &Node| FolderModels::of(node, &files);
+            let first = playing("a.nam");
+            let mut row = CompactSettings::of(&first, models(&first)).unwrap();
+            assert!(row.select(MODEL_IN_FOLDER.id));
+            assert_eq!(row.current_setting().presentation(), Presentation::Choice);
+            assert_eq!(row.current_setting().value_text(), "a");
+            let to = |outcome: Outcome| match outcome {
+                Outcome::Changed { descriptor, value } => {
+                    assert_eq!(*descriptor, MODEL_IN_FOLDER);
+                    value
+                }
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(to(row.press(Key::Up)), 1.0);
+            // The block did not take "b": it still plays "a", and Up goes on to "c".
+            row.refresh(&first, models(&first));
+            assert_eq!(row.current_setting().value_text(), "a");
+            assert_eq!(to(row.press(Key::Up)), 2.0);
+            let third = playing("c.nam");
+            row.refresh(&third, models(&third));
+            assert_eq!(row.current_setting().value_text(), "c");
+            assert_eq!(row.press(Key::Up), Outcome::Unchanged);
+            assert_eq!(to(row.press(Key::Home)), 0.0);
+        });
+    }
     use crate::chain::{Node, Processor};
     use crate::parameters::{DELAY_MODE, OFFSET, PING_PONG};
     use crate::text::with_locale;
@@ -228,12 +340,12 @@ mod tests {
         node.parameters.set(descriptor, value);
     }
 
-    /// A NAM block's row is its pane's: the five knobs, then the output mode; the knobs keep
+    /// A NAM block's row is its pane's: the five knobs, the output mode, then the mix; the knobs keep
     /// their keys, which stop at the row's ends and at the limits.
     #[test]
     fn a_nam_block_shows_its_pane_settings_whose_keys_stop_at_the_ends_and_at_the_limits() {
         with_locale("fr", || {
-            let mut row = CompactSettings::of(&Node::block("amp")).unwrap();
+            let mut row = CompactSettings::of(&Node::block("amp"), None).unwrap();
             assert_eq!(
                 names(&row),
                 [
@@ -242,7 +354,8 @@ mod tests {
                     "Basses",
                     "Médiums",
                     "Aigus",
-                    "Mode de sortie NAM"
+                    "Mode de sortie NAM",
+                    "Mélange entrée / modèle"
                 ]
             );
             assert_eq!(row.current_setting().value_text(), "0 dB");
@@ -260,10 +373,13 @@ mod tests {
             for _ in 0..3 {
                 assert_eq!(row.press(Key::Right), Outcome::Moved);
             }
-            assert_eq!(row.press(Key::Right), Outcome::AtAnEnd);
             assert_eq!(row.current(), 5);
             assert_eq!(row.current_setting().presentation(), Presentation::Choice);
             assert_eq!(row.current_setting().value_text(), "Brut");
+            assert_eq!(row.press(Key::Right), Outcome::Moved);
+            assert_eq!(row.press(Key::Right), Outcome::AtAnEnd);
+            assert_eq!(row.current(), 6);
+            assert_eq!(row.current_setting().value_text(), "100 %");
         });
     }
 
@@ -273,7 +389,7 @@ mod tests {
     fn up_and_down_tick_and_clear_a_box_and_go_through_a_choice() {
         with_locale("fr", || {
             let mut lane = Node::lane("A", vec![]);
-            let mut row = CompactSettings::of(&lane).unwrap();
+            let mut row = CompactSettings::of(&lane, None).unwrap();
             row.press(Key::Right);
             row.press(Key::Right);
             assert_eq!(row.current_setting().name, "Inverser la polarité");
@@ -287,11 +403,12 @@ mod tests {
             assert!(row.current_setting().checked());
             assert_eq!(row.press(Key::Up), Outcome::Unchanged);
             lane.parameters.set(descriptor, value);
-            row.refresh(&lane);
+            row.refresh(&lane, None);
             assert!(row.current_setting().checked());
             assert!(matches!(row.press(Key::Down), Outcome::Changed { value, .. } if value == 0.0));
 
-            let mut row = CompactSettings::of(&Node::block_of(Processor::Delay, "d")).unwrap();
+            let mut row =
+                CompactSettings::of(&Node::block_of(Processor::Delay, "d"), None).unwrap();
             assert_eq!(row.current_setting().value_text(), "Personnalisé");
             row.press(Key::Right);
             assert_eq!(row.current_setting().value_text(), "Normal");
@@ -314,7 +431,7 @@ mod tests {
     fn a_lanes_pan_is_named_pan_and_read_with_its_side() {
         with_locale("fr", || {
             let mut lane = Node::lane("A", vec![]);
-            let mut row = CompactSettings::of(&lane).unwrap();
+            let mut row = CompactSettings::of(&lane, None).unwrap();
             row.press(Key::Right);
             let pan = row.current_setting();
             assert_eq!(pan.name, "Panoramique");
@@ -324,7 +441,7 @@ mod tests {
                 panic!("Page Down moves the pan");
             };
             lane.parameters.set(descriptor, value);
-            row.refresh(&lane);
+            row.refresh(&lane, None);
             assert_eq!(row.current_setting().value_text(), "10 % à gauche");
         });
     }
@@ -335,7 +452,7 @@ mod tests {
     fn a_setting_enters_the_row_when_it_acts_and_leaves_it_when_it_stops() {
         with_locale("fr", || {
             let mut delay = Node::block_of(Processor::Delay, "d");
-            let mut row = CompactSettings::of(&delay).unwrap();
+            let mut row = CompactSettings::of(&delay, None).unwrap();
             // The EQ always acts, after the others; the loop model's drive and level wait for a
             // loop model.
             let tail = [
@@ -369,7 +486,7 @@ mod tests {
 
             row.press(Key::Right);
             set(&mut delay, DELAY_MODE, PING_PONG);
-            row.refresh(&delay);
+            row.refresh(&delay, None);
             assert_eq!(
                 names(&row),
                 with_tail(&[
@@ -390,7 +507,7 @@ mod tests {
                 row.press(Key::Right);
             }
             set(&mut delay, DELAY_MODE, OFFSET);
-            row.refresh(&delay);
+            row.refresh(&delay, None);
             assert_eq!(
                 names(&row),
                 with_tail(&[
@@ -409,13 +526,45 @@ mod tests {
         });
     }
 
+    /// A band's frequency renames its gain and its width, the current setting staying current.
+    #[test]
+    fn an_equalizers_band_takes_its_new_frequency_in_its_settings_names() {
+        with_locale("fr", || {
+            let mut equalizer = Node::block_of(Processor::Equalizer, "eq");
+            let mut row = CompactSettings::of(&equalizer, None).unwrap();
+            assert!(row.select("equalizer.band2.hz"));
+            assert_eq!(names(&row)[3], "Gain, bande 250 Hz");
+            let Outcome::Changed { descriptor, value } = row.press(Key::PageUp) else {
+                panic!("Page Up moves the band");
+            };
+            equalizer.parameters.set(descriptor, value);
+            row.refresh(&equalizer, None);
+            assert_eq!(
+                names(&row)[2..5],
+                [
+                    "Fréquence, bande 2",
+                    "Gain, bande 260 Hz",
+                    "Largeur, bande 260 Hz",
+                ]
+            );
+            assert_eq!(row.current(), 2);
+            row.relabel();
+            assert_eq!(names(&row)[3], "Gain, bande 260 Hz");
+            row.press(Key::Right);
+            assert_eq!(row.current_label(), "Gain, bande 260 Hz, décibels");
+        });
+    }
+
     /// A section's row holds its one box.
     #[test]
     fn a_section_shows_its_latency_box() {
         with_locale("fr", || {
             let section = Node::section("par", vec![Node::lane("A", vec![])]);
-            let row = CompactSettings::of(&section).unwrap();
-            assert_eq!(names(&row), ["Compenser les différences de latence"]);
+            let row = CompactSettings::of(&section, None).unwrap();
+            assert_eq!(
+                names(&row),
+                ["Compenser les différences de retard et de polarité"]
+            );
             assert!(row.current_setting().checked());
         });
     }

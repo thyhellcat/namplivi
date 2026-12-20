@@ -5,7 +5,7 @@
 // Layout, little-endian: the magic `NPLVINST`, the format number (u32), the length of the header
 // (u32), the length of the package (u64), the header (JSON), then the package, absent when the
 // instance has no chain. The header holds the two host parameters in dB, `inputGainDb` and
-// `outputVolumeDb`, and `measured`, the loudness measurements of the chain's models, as the engine's
+// `outputVolumeDb`, and `measured`, the loudness and the alignment of the chain's models, as the engine's
 // plan holds them with the `sha256` and the `submodel` they belong to. A field of a measurement
 // that this build does not know is kept, so that a later build adds one without a new format.
 //

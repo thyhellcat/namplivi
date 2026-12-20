@@ -33,6 +33,7 @@ struct State {
     std::string instance,name;
     InputMode inputMode=InputMode::Average;
     nlohmann::json plan;
+    double volumeDb=0; // The whole chain's.
     std::vector<StateFile> files; // Within `body`.
     std::shared_ptr<const std::string> body;
 };

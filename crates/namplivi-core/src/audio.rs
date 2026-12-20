@@ -3,12 +3,16 @@
 //!
 //! The transport decides; the engine binding does. Each request returns the work to hand to the
 //! engine's worker, tagged with a generation: a reply from an older generation is stale and
-//! ignored. Nothing here starts the sound by itself: a new transport is stopped.
+//! ignored. Nothing here starts the sound by itself: a new transport is stopped, until the window
+//! asks it to come back as the run before left it ([`Transport::come_back`]).
 
 use std::time::Duration;
 
 pub mod devices;
+pub mod first;
+pub mod history;
 pub mod start;
+pub mod test_sound;
 
 use crate::announcements::{Announcement, Priority};
 use crate::chord::Chord;
@@ -333,6 +337,8 @@ pub enum Say {
     DevicesUnavailable(String),
     /// F5 failed because the configured ASIO driver, named, is not installed.
     DriverAbsent(String),
+    /// The same, for the sound that comes back by itself at the start.
+    AbsentAtStart,
     /// The device stopped or failed by itself, for the reason its driver gave.
     DriverLost(String),
     /// The device lost came back; `muted`: the output stays cut.
@@ -364,7 +370,7 @@ impl Say {
             Say::Error(_) => Announcement::AudioError,
             Say::EngineUnavailable(_) => Announcement::EngineUnavailable,
             Say::DevicesUnavailable(_) => Announcement::DevicesUnavailable,
-            Say::DriverAbsent(_) => Announcement::DriverAbsent,
+            Say::DriverAbsent(_) | Say::AbsentAtStart => Announcement::DriverAbsent,
             Say::DriverLost(_) => Announcement::DriverLost,
             Say::DriverBack { .. } => Announcement::DriverBack,
             Say::DriverSettings { .. } => Announcement::DriverSettings,
@@ -415,6 +421,7 @@ impl Say {
             Say::EngineUnavailable(error) => fill(&t("Audio engine unavailable: {0}"), &[error]),
             Say::DevicesUnavailable(error) => fill(&t("Audio devices unavailable: {0}"), &[error]),
             Say::DriverAbsent(name) => absent_driver_text(name, platform),
+            Say::AbsentAtStart => t("Audio interface not found: sound not started."),
             Say::DriverLost(reason) if mac => fill(
                 &t("Audio device interrupted: {0} The sound will come back by itself."),
                 &[&sentence(reason)],
@@ -543,6 +550,8 @@ pub struct Transport {
     quiet: bool,
     /// The start in flight opens the device: work that replaces it may find the device closed.
     opening: bool,
+    /// The start in flight is the one Namplivi makes by itself as it starts.
+    at_start: bool,
 }
 
 impl Default for Transport {
@@ -557,6 +566,7 @@ impl Default for Transport {
             arrived: false,
             quiet: false,
             opening: false,
+            at_start: false,
         }
     }
 }
@@ -633,6 +643,19 @@ impl Transport {
         }
     }
 
+    /// Namplivi starts, and the sound was on as it closed: the device opens, its output cut if the
+    /// emergency mute held it. Only the end is said.
+    pub fn come_back(&mut self, cut: bool) -> Outcome {
+        if self.state != State::Stopped {
+            return Outcome::default();
+        }
+        let mut outcome = self.work(State::Starting, Work::Open { let_in: !cut });
+        self.cut = cut;
+        self.at_start = true;
+        outcome.say = None;
+        outcome
+    }
+
     /// No sound passes, nor will without a request: stopped or stopping, muted, or starting or
     /// awaiting the device lost under the emergency mute.
     pub fn is_cut(&self) -> bool {
@@ -664,6 +687,7 @@ impl Transport {
         self.quiet = false;
         self.retrying = false;
         self.opening = matches!(work, Work::Open { .. });
+        self.at_start = false;
         Outcome {
             work: Some(work),
             generation: self.generation,
@@ -736,7 +760,14 @@ impl Transport {
     /// The worker failed to open because the configured ASIO driver `name` is not installed: as
     /// [`Transport::failed`], said by naming it.
     pub fn driver_absent(&mut self, generation: u64, name: String) -> Option<Say> {
-        self.failed(generation, "").map(|_| Say::DriverAbsent(name))
+        let at_start = self.at_start;
+        self.failed(generation, "").map(|_| {
+            if at_start {
+                Say::AbsentAtStart
+            } else {
+                Say::DriverAbsent(name)
+            }
+        })
     }
 
     /// The worker gave up stale work: a try at opening the device lost may be made again.
@@ -768,6 +799,18 @@ impl Transport {
             }
             _ => Outcome::default(),
         }
+    }
+
+    /// [`Transport::chain_changed`], for a change whose loading is not said: only its failure is. A
+    /// start already said to be preparing still says it is ready.
+    pub fn chain_changed_quietly(&mut self) -> Outcome {
+        let quiet = self.state == State::Running || self.quiet;
+        let mut outcome = self.chain_changed();
+        if outcome.work.is_some() {
+            self.quiet = quiet;
+            outcome.say = None;
+        }
+        outcome
     }
 
     /// Only parameter values changed: the engine takes them into the plan it plays, or is about
@@ -1833,6 +1876,31 @@ mod tests {
     }
 
     #[test]
+    fn a_model_loaded_quietly_says_nothing_but_its_failure() {
+        let mut transport = Transport::default();
+        started(&mut transport);
+        let first = transport.chain_changed_quietly();
+        assert_eq!(first.work, Some(Work::Resume { let_in: true }));
+        assert_eq!(first.say, None);
+        // Another before the first is loaded.
+        let second = transport.chain_changed_quietly();
+        assert_eq!(second.say, None);
+        assert_eq!(transport.started(second.generation, 0), None);
+        assert_eq!(transport.state(), State::Running);
+        let third = transport.chain_changed_quietly();
+        let error = "no such model";
+        assert_eq!(
+            transport.failed(third.generation, error),
+            Some(Say::Error(error.into()))
+        );
+        // A start the user asked for, and heard, still says it is ready.
+        let start = transport.request(Request::Toggle, true);
+        assert_eq!(start.say, Some(Say::Loading));
+        let changed = transport.chain_changed_quietly();
+        assert_eq!(transport.started(changed.generation, 0), Some(Say::Ready));
+    }
+
+    #[test]
     fn opening_a_project_while_the_sound_is_stopped_leaves_it_stopped() {
         let mut transport = Transport::default();
         assert_eq!(transport.project_opened(), Outcome::default());
@@ -2001,6 +2069,47 @@ mod tests {
         let mut transport = Transport::default();
         let outcome = transport.request(Request::Toggle, none.has_driver());
         assert_eq!((outcome.work, outcome.say), (None, Some(Say::NoDriver)));
+    }
+
+    #[test]
+    fn the_sound_that_comes_back_at_the_start_says_its_end_alone_and_stays_cut_under_the_mute() {
+        let mut transport = Transport::default();
+        let open = transport.come_back(false);
+        assert_eq!(
+            (open.work, open.say),
+            (Some(Work::Open { let_in: true }), None)
+        );
+        assert_eq!(transport.started(open.generation, 0), Some(Say::Ready));
+        assert_eq!(transport.state(), State::Running);
+        assert_eq!(transport.come_back(false), Outcome::default());
+
+        let mut transport = Transport::default();
+        let open = transport.come_back(true);
+        assert_eq!(open.work, Some(Work::Open { let_in: false }));
+        assert_eq!(transport.started(open.generation, 0), None);
+        assert_eq!(transport.state(), State::Muted);
+        let lifted = transport.request(Request::Toggle, true);
+        assert_eq!(lifted.work, Some(Work::Resume { let_in: true }));
+    }
+
+    #[test]
+    fn an_interface_absent_at_the_start_is_said_so_and_f5_tries_again() {
+        let mut transport = Transport::default();
+        let open = transport.come_back(false);
+        let said = transport.driver_absent(open.generation, "FlexASIO".into());
+        assert_eq!(said, Some(Say::AbsentAtStart));
+        crate::text::with_locale("fr", || {
+            assert_eq!(
+                Say::AbsentAtStart.text(Platform::Windows),
+                "Interface audio introuvable : son non démarré."
+            );
+        });
+        let again = transport.request(Request::Toggle, true);
+        assert_eq!(again.work, Some(Work::Open { let_in: true }));
+        assert_eq!(
+            transport.driver_absent(again.generation, "FlexASIO".into()),
+            Some(Say::DriverAbsent("FlexASIO".into()))
+        );
     }
 
     #[test]

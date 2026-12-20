@@ -7,6 +7,9 @@ use crate::chain::{NodeKind, Processor};
 use crate::channel::older_plugin_text;
 use crate::commands::CommandId;
 use crate::features::Features;
+use crate::lane_levels;
+use crate::meter::{Change, Sound};
+use crate::project_files::Neighbours;
 use crate::session::{MAX_LANES, Session};
 use crate::tabs::{TabError, TabKind, Tabs, held_by_the_daw, remote_refusal_text};
 use crate::text::{fill, t};
@@ -27,8 +30,13 @@ pub struct Situation<'a, F> {
     pub update: UpdateState,
     /// The engine could not be loaded: its last load failed.
     pub engine_missing: bool,
-    /// The types of block the presets folder holds a preset of (`presets::kinds`).
+    /// The types of block there is a preset of (`presets::kinds`).
     pub presets: &'a [Processor],
+    /// The projects before and after the one of the tab in front, in its folder; `None` when its
+    /// chain comes from no file. Read only for the commands that go to them, as it reads the folder.
+    pub neighbours: &'a dyn Fn() -> Option<Neighbours>,
+    /// The sound of the tab in front.
+    pub sound: Sound,
 }
 
 /// Why a command cannot act now.
@@ -48,6 +56,12 @@ pub enum Hindrance {
     NoLoopModel,
     /// Neither a lane nor a block of a lane is selected, for a command on a lane.
     NoLane,
+    /// No section is selected nor holds the selection, for a command on a section.
+    NoSection,
+    /// The section is bypassed: none of its lanes plays.
+    SectionBypassed,
+    /// Fewer than two lanes of the section play: there is nothing to match.
+    TooFewLanes,
     /// Pasting a copied lane where no lane is selected: it goes after one.
     NoLaneToPasteAfter,
     /// Pasting a copied section where a lane or a block of a lane is selected.
@@ -58,6 +72,12 @@ pub enum Hindrance {
     AtTheTop(NodeKind),
     /// Moving down what is already the last of its siblings.
     AtTheBottom(NodeKind),
+    /// The chain comes from no file: no project follows or precedes it.
+    NoProjectFile,
+    /// No project before the open one in its folder.
+    FirstProject,
+    /// No project after the open one in its folder.
+    LastProject,
     /// The tab in front is an instance's: the DAW holds its sound.
     Remote,
     Tab(TabError),
@@ -74,6 +94,10 @@ pub enum Hindrance {
     NoPresetOfType,
     /// No preset of a type the engine plays, to add.
     NoPreset,
+    /// A command that listens to the user playing, with the application's sound stopped.
+    SoundStopped,
+    /// The same in the tab of an instance its DAW does not play.
+    HostStopped,
 }
 
 impl Hindrance {
@@ -87,6 +111,13 @@ impl Hindrance {
             Hindrance::NotDelay => Some(t("This block is not a delay.")),
             Hindrance::NoLoopModel => Some(t("This delay has no loop model.")),
             Hindrance::NoLane => Some(t("Select a lane of a parallel section.")),
+            Hindrance::NoSection => Some(t(
+                "Select a parallel section, one of its lanes or a block of a lane.",
+            )),
+            Hindrance::SectionBypassed => Some(t("This parallel section is bypassed.")),
+            Hindrance::TooFewLanes => Some(t(
+                "This section has fewer than two lanes active and not muted: there is nothing to match.",
+            )),
             Hindrance::NoLaneToPasteAfter => {
                 Some(t("Select a lane to paste the copied lane after it."))
             }
@@ -103,6 +134,11 @@ impl Hindrance {
             Hindrance::AtTheBottom(NodeKind::Block) => Some(t("Block at the bottom.")),
             Hindrance::AtTheBottom(NodeKind::Section) => Some(t("Section at the bottom.")),
             Hindrance::AtTheBottom(NodeKind::Lane) => Some(t("Lane at the bottom.")),
+            Hindrance::NoProjectFile => Some(t(
+                "This chain does not come from a file: no project follows or precedes it.",
+            )),
+            Hindrance::FirstProject => Some(t("First project of the folder.")),
+            Hindrance::LastProject => Some(t("Last project of the folder.")),
             Hindrance::Remote => Some(remote_refusal_text()),
             Hindrance::Tab(error) => Some(error.text()),
             Hindrance::SignedOut => Some(t("Not signed in to TONE3000.")),
@@ -116,6 +152,12 @@ impl Hindrance {
             Hindrance::NoRemoteTuner => Some(older_plugin_text()),
             Hindrance::NoPresetOfType => Some(t("There is no preset for this type of block.")),
             Hindrance::NoPreset => Some(t("There is no preset to add.")),
+            Hindrance::SoundStopped => {
+                Some(t("Audio is stopped. Start it with F5, then try again."))
+            }
+            Hindrance::HostStopped => Some(t(
+                "The DAW is not playing this instance. Start playback in the DAW, then try again.",
+            )),
             Hindrance::Chain | Hindrance::Feature => None,
         }
     }
@@ -128,18 +170,25 @@ impl Hindrance {
             Hindrance::NoImpulseResponse => Some(Announcement::NoImpulseResponse),
             Hindrance::NotDelay => Some(Announcement::NotDelay),
             Hindrance::NoLoopModel => Some(Announcement::NoLoopModel),
-            Hindrance::NoLane => Some(Announcement::NoLane),
+            Hindrance::NoLane
+            | Hindrance::NoSection
+            | Hindrance::SectionBypassed
+            | Hindrance::TooFewLanes => Some(Announcement::NoLane),
             Hindrance::NoLaneToPasteAfter
             | Hindrance::SectionOffTheFirstLevel
             | Hindrance::NoRoomForALane
             | Hindrance::AtTheTop(_)
             | Hindrance::AtTheBottom(_) => Some(Announcement::EditRefused),
+            Hindrance::NoProjectFile | Hindrance::FirstProject | Hindrance::LastProject => {
+                Some(Announcement::NoNeighbourProject)
+            }
             Hindrance::Remote => Some(Announcement::HeldByTheDaw),
             Hindrance::Tab(_) => Some(Announcement::TabRefused),
             Hindrance::SignedOut => Some(Announcement::NotSignedIn),
             Hindrance::Update(_) => Some(Announcement::UpdateRefused),
             Hindrance::NoTuner | Hindrance::NoRemoteTuner => Some(Announcement::NoTuner),
             Hindrance::NoPresetOfType | Hindrance::NoPreset => Some(Announcement::NoPreset),
+            Hindrance::SoundStopped | Hindrance::HostStopped => Some(Announcement::NoSound),
             Hindrance::Chain | Hindrance::Feature => None,
         }
     }
@@ -167,6 +216,14 @@ impl<F: Clone> Situation<'_, F> {
             CommandId::CheckForUpdate => {
                 (self.update != UpdateState::Idle).then_some(Hindrance::Update(self.update))
             }
+            CommandId::NextProject => match (self.neighbours)() {
+                None => Some(Hindrance::NoProjectFile),
+                Some(found) => found.next.is_none().then_some(Hindrance::LastProject),
+            },
+            CommandId::PreviousProject => match (self.neighbours)() {
+                None => Some(Hindrance::NoProjectFile),
+                Some(found) => found.previous.is_none().then_some(Hindrance::FirstProject),
+            },
             CommandId::OpenNamMeter if self.meter_open => None,
             CommandId::Tuner if matches!(tab.kind(), TabKind::Remote(_)) => self
                 .features
@@ -175,6 +232,15 @@ impl<F: Clone> Situation<'_, F> {
             CommandId::Tuner => (self.engine_missing
                 || self.features.is_some_and(|f| f.0 & Features::TUNER == 0))
             .then_some(Hindrance::NoTuner),
+            CommandId::CheckInputLevel => self.no_sound(),
+            CommandId::MatchLanes => match lane_levels::section(session) {
+                None => Some(Hindrance::NoSection),
+                Some(section) if section.bypassed => Some(Hindrance::SectionBypassed),
+                Some(section) if lane_levels::matched(section).count() < 2 => {
+                    Some(Hindrance::TooFewLanes)
+                }
+                Some(_) => self.no_sound(),
+            },
             CommandId::LoadModel => block(selected.is_some_and(|n| n.processor.takes_model())),
             CommandId::ImpulseResponse => {
                 block(selected.is_some_and(|n| n.processor.takes_impulse_response()))
@@ -219,6 +285,15 @@ impl<F: Clone> Situation<'_, F> {
         }
     }
 
+    /// Why a listening would hear nothing in the tab in front; `None` when its sound plays, starts,
+    /// or cannot be told yet.
+    pub fn no_sound(&self) -> Option<Hindrance> {
+        (self.sound.retires() == Some(Change::Audio)).then_some(match self.sound {
+            Sound::Local(_) => Hindrance::SoundStopped,
+            Sound::Instance(_) => Hindrance::HostStopped,
+        })
+    }
+
     pub fn available(&self, id: CommandId) -> bool {
         self.hindrance(id).is_none()
     }
@@ -247,6 +322,7 @@ fn refused_edit(session: &Session, id: CommandId) -> Hindrance {
 mod tests {
     use super::*;
     use crate::announcements::Verbosity;
+    use crate::audio::State;
     use crate::chain::{Chain, Node, NodeId};
     use crate::commands::Registry;
     use crate::impulse::ImpulseResponseAsset;
@@ -277,6 +353,8 @@ mod tests {
             features: None,
             engine_missing: false,
             presets: &[],
+            neighbours: &|| None,
+            sound: Sound::Local(State::Stopped),
         }
         .hindrance(id)
     }
@@ -531,25 +609,27 @@ mod tests {
             features: None,
             engine_missing: false,
             presets: &[],
+            neighbours: &|| None,
+            sound: Sound::Local(State::Stopped),
         };
         assert!(situation.available(CommandId::OpenNamMeter));
     }
 
     #[test]
-    fn the_local_audio_commands_are_refused_in_an_instances_tab_only() {
+    fn f5_is_refused_in_an_instances_tab_only_and_the_audio_configuration_in_none() {
         let mut tabs = local(Session::new(Chain::empty()));
-        let remote = [CommandId::AudioSettings, CommandId::AudioToggle];
-        assert_eq!(hindrance(&tabs, CommandId::AudioSettings), None);
-        assert_eq!(hindrance(&tabs, CommandId::AudioToggle), None);
+        let audio = [CommandId::AudioSettings, CommandId::AudioToggle];
+        assert_eq!(audio.map(|id| hindrance(&tabs, id)), [None, None]);
         let index = tabs.open_remote(
             InstanceId("a".to_string()),
             "Lead",
             Session::new(Chain::empty()),
         );
         tabs.show(index, None);
-        for id in remote {
-            assert_eq!(hindrance(&tabs, id), Some(Hindrance::Remote), "{id:?}");
-        }
+        assert_eq!(
+            audio.map(|id| hindrance(&tabs, id)),
+            [None, Some(Hindrance::Remote)]
+        );
         assert_eq!(hindrance(&tabs, CommandId::EmergencyMute), None);
     }
 
@@ -590,6 +670,8 @@ mod tests {
             features: None,
             engine_missing: false,
             presets: &[],
+            neighbours: &|| None,
+            sound: Sound::Local(State::Stopped),
         };
         assert_eq!(
             with(false).hindrance(CommandId::SignOutTone3000),
@@ -609,6 +691,8 @@ mod tests {
             features: Some(Features(Features::DELAY)),
             engine_missing: false,
             presets: &[],
+            neighbours: &|| None,
+            sound: Sound::Local(State::Stopped),
         };
         assert!(situation.available(CommandId::AddDelay));
         assert_eq!(
@@ -633,6 +717,8 @@ mod tests {
                 features,
                 engine_missing,
                 presets: &[],
+                neighbours: &|| None,
+                sound: Sound::Local(State::Stopped),
             }
         }
         let tuner = |s: Situation<'_, ()>| s.hindrance(CommandId::Tuner);
@@ -803,6 +889,149 @@ mod tests {
         });
     }
 
+    #[test]
+    fn the_next_and_previous_projects_refuse_at_the_ends_and_for_a_chain_from_no_file() {
+        let tabs = local(Session::new(Chain::empty()));
+        let refusals = |found: Option<Neighbours>| {
+            let situation = Situation {
+                tabs: &tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features: None,
+                engine_missing: false,
+                presets: &[],
+                neighbours: &|| found.clone(),
+                sound: Sound::Local(State::Stopped),
+            };
+            [CommandId::PreviousProject, CommandId::NextProject].map(|id| situation.hindrance(id))
+        };
+        let path = || Some(std::path::PathBuf::from("Song.namplivi"));
+        assert_eq!(
+            refusals(None),
+            [
+                Some(Hindrance::NoProjectFile),
+                Some(Hindrance::NoProjectFile)
+            ]
+        );
+        assert_eq!(
+            refusals(Some(Neighbours::default())),
+            [Some(Hindrance::FirstProject), Some(Hindrance::LastProject)]
+        );
+        let (previous, next) = (path(), path());
+        assert_eq!(refusals(Some(Neighbours { previous, next })), [None, None]);
+        with_locale("fr", || {
+            for (hindrance, said) in [
+                (
+                    Hindrance::NoProjectFile,
+                    "Cette chaîne ne vient pas d’un fichier : aucun projet ne la suit ni ne la précède.",
+                ),
+                (Hindrance::FirstProject, "Premier projet du dossier."),
+                (Hindrance::LastProject, "Dernier projet du dossier."),
+            ] {
+                assert_eq!(hindrance.refusal().as_deref(), Some(said));
+            }
+        });
+    }
+
+    #[test]
+    fn the_input_level_check_needs_the_sound_of_its_tab_and_says_how_to_have_it() {
+        let tabs = local(Session::new(Chain::empty()));
+        let refusal = |sound: Sound| {
+            let situation = Situation {
+                tabs: &tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features: None,
+                engine_missing: false,
+                presets: &[],
+                neighbours: &|| None,
+                sound,
+            };
+            situation.hindrance(CommandId::CheckInputLevel)
+        };
+        for state in [State::Stopped, State::Stopping, State::Waiting] {
+            let refused = refusal(Sound::Local(state));
+            assert_eq!(refused, Some(Hindrance::SoundStopped), "{state:?}");
+        }
+        // The emergency mute cuts the output: the input is still heard.
+        for state in [State::Starting, State::Running, State::Muted] {
+            assert_eq!(refusal(Sound::Local(state)), None, "{state:?}");
+        }
+        assert_eq!(
+            refusal(Sound::Instance(Some(false))),
+            Some(Hindrance::HostStopped)
+        );
+        for playing in [Some(true), None] {
+            assert_eq!(refusal(Sound::Instance(playing)), None, "{playing:?}");
+        }
+        with_locale("fr", || {
+            assert_eq!(
+                [Hindrance::SoundStopped, Hindrance::HostStopped].map(|h| h.refusal().unwrap()),
+                [
+                    "L’audio est arrêté. Démarrez-le avec F5, puis recommencez.",
+                    "Le logiciel de MAO ne joue pas cette instance. Lancez la lecture dans le logiciel de MAO, puis recommencez.",
+                ]
+            );
+        });
+    }
+
+    #[test]
+    fn matching_the_lanes_needs_a_section_two_lanes_that_play_and_the_sound() {
+        let mute = |lane: &mut Node| {
+            let mute = crate::parameters::find(lane, crate::parameters::MUTE).unwrap();
+            lane.parameters.set(mute, 1.0);
+        };
+        let refusal = |change: &dyn Fn(&mut Node), in_section: bool, sound: Sound| {
+            let mut section = Node::section(
+                "par",
+                vec![Node::lane("A", vec![]), Node::lane("B", vec![])],
+            );
+            change(&mut section);
+            let (amp, lane) = (Node::block("amp"), section.children[0].id);
+            let selected = if in_section { lane } else { amp.id };
+            let mut session = Session::new(Chain::new(vec![amp, section]).unwrap());
+            session.select(Some(selected));
+            let tabs = local(session);
+            let situation = Situation {
+                tabs: &tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features: None,
+                engine_missing: false,
+                presets: &[],
+                neighbours: &|| None,
+                sound,
+            };
+            situation.hindrance(CommandId::MatchLanes)
+        };
+        let playing = Sound::Local(State::Running);
+        assert_eq!(refusal(&|_| {}, true, playing), None);
+        assert_eq!(
+            refusal(&|_| {}, true, Sound::Local(State::Stopped)),
+            Some(Hindrance::SoundStopped)
+        );
+        assert_eq!(refusal(&|_| {}, false, playing), Some(Hindrance::NoSection));
+        assert_eq!(
+            refusal(&|section| section.bypassed = true, true, playing),
+            Some(Hindrance::SectionBypassed)
+        );
+        assert_eq!(
+            refusal(&|section| mute(&mut section.children[0]), true, playing),
+            Some(Hindrance::TooFewLanes)
+        );
+        assert_eq!(
+            refusal(
+                &|section| section.children[1].bypassed = true,
+                true,
+                playing
+            ),
+            Some(Hindrance::TooFewLanes)
+        );
+    }
+
     /// The chain's commands keep the session's answer, and every other command without a
     /// condition can always act.
     #[test]
@@ -819,9 +1048,13 @@ mod tests {
             CommandId::PanRight,
             CommandId::CentrePan,
             CommandId::Tuner,
+            CommandId::CheckInputLevel,
+            CommandId::MatchLanes,
             CommandId::SaveBlockPreset,
             CommandId::LoadBlockPreset,
             CommandId::AddFromPreset,
+            CommandId::NextProject,
+            CommandId::PreviousProject,
         ];
         let session = Session::new(Chain::empty());
         let tabs = local(session.clone());
@@ -867,6 +1100,9 @@ mod tests {
             Hindrance::NotDelay,
             Hindrance::NoLoopModel,
             Hindrance::NoLane,
+            Hindrance::NoSection,
+            Hindrance::SectionBypassed,
+            Hindrance::TooFewLanes,
             Hindrance::NoLaneToPasteAfter,
             Hindrance::SectionOffTheFirstLevel,
             Hindrance::NoRoomForALane,
@@ -881,6 +1117,8 @@ mod tests {
             Hindrance::NoRemoteTuner,
             Hindrance::NoPresetOfType,
             Hindrance::NoPreset,
+            Hindrance::SoundStopped,
+            Hindrance::HostStopped,
         ] {
             assert_eq!(
                 hindrance.announcement().map(Announcement::minimum),
@@ -903,6 +1141,8 @@ mod tests {
                 features: Some(Features(Features::DELAY)),
                 engine_missing: false,
                 presets,
+                neighbours: &|| None,
+                sound: Sound::Local(State::Stopped),
             }
             .hindrance(id)
         };

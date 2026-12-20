@@ -18,13 +18,14 @@ use std::rc::{Rc, Weak};
 use accesskit::{Action, Node, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate};
 use namplivi_core::chain::{Chain, Node as Element, NodeId as ElementId};
 use namplivi_core::compact_settings::{CompactSettings, Key, Outcome, Presentation, Setting};
+use namplivi_core::folder_models::FolderModels;
 use namplivi_core::parameters::Descriptor;
 use namplivi_core::platform::Platform;
 use namplivi_core::session::ParameterAddress;
 use wxdragon::prelude::*;
 
 use crate::platform::{self, AccessibilityTree};
-use crate::value_field::ValueField;
+use crate::value_field::{FieldKey, Then, ValueField};
 
 /// wxWidgets' `wxWANTS_CHARS`: without it, the panel's parent takes the arrows and Tab first.
 const WANTS_CHARS: i64 = 0x0004_0000;
@@ -173,7 +174,13 @@ fn key_of(code: i32) -> Option<Key> {
     })
 }
 
-type Handler = Rc<dyn Fn(Change) -> Option<Element>>;
+/// An element as a change left it, with the models it offers.
+pub struct Changed {
+    pub node: Element,
+    pub models: Option<FolderModels>,
+}
+
+type Handler = Rc<dyn Fn(Change) -> Option<Changed>>;
 
 pub struct CompactRow {
     /// The row's whole place in the page: the heading, the control and the field.
@@ -272,11 +279,11 @@ impl CompactRow {
 
     /// Where the row's changes go: the window, which gives back the element as the change left
     /// it, or `None` when it is gone.
-    pub fn on_event(&self, handler: impl Fn(Change) -> Option<Element> + 'static) {
+    pub fn on_event(&self, handler: impl Fn(Change) -> Option<Changed> + 'static) {
         *self.handler.borrow_mut() = Some(Rc::new(handler));
     }
 
-    fn emit(&self, change: Change) -> Option<Element> {
+    fn emit(&self, change: Change) -> Option<Changed> {
         let handler = self.handler.borrow().clone();
         handler.and_then(|handler| handler(change))
     }
@@ -396,7 +403,14 @@ impl CompactRow {
     /// same element keeps its current setting, another comes back to the one last current on it.
     /// The heading says when the selection has no setting, as the pane's does. `false` when the
     /// row had the focus and has no setting left: the caller puts it elsewhere.
-    pub fn sync(&self, chain: &Chain, selection: Option<ElementId>) -> bool {
+    ///
+    /// `models`: what the selection offers.
+    pub fn sync(
+        &self,
+        chain: &Chain,
+        selection: Option<ElementId>,
+        models: Option<&FolderModels>,
+    ) -> bool {
         let had_focus = self.has_focus();
         let typed_for = self.current_address();
         let node = selection.and_then(|id| chain.node(id));
@@ -405,18 +419,19 @@ impl CompactRow {
             self.heading.set_label(&heading);
         }
         let same = node.is_some_and(|n| Some(n.id) == self.node.get());
+        let of = |node: &Element| CompactSettings::of(node, models.cloned());
         let next = match node {
             Some(node) if same => {
                 let mut state = self.state.borrow().clone();
                 match state.as_mut() {
-                    Some(row) if CompactSettings::of(node).is_some() => {
-                        row.refresh(node);
+                    Some(row) if of(node).is_some() => {
+                        row.refresh(node, models.cloned());
                         state
                     }
-                    _ => CompactSettings::of(node),
+                    _ => of(node),
                 }
             }
-            Some(node) => CompactSettings::of(node).map(|mut row| {
+            Some(node) => of(node).map(|mut row| {
                 if let Some(id) = self.current.borrow().get(&node.id) {
                     row.select(id);
                 }
@@ -457,12 +472,12 @@ impl CompactRow {
         }
     }
 
-    /// Names the field as `setting`'s field in the pane and fills it with its value and unit,
+    /// Names the field as the current setting's field in the pane and fills it with its value and unit,
     /// selected so that typing replaces it.
-    fn open_field(&self, setting: &Setting) {
+    fn open_field(&self, row: &CompactSettings) {
         self.field_open.set(true);
-        self.field_label.set_label(&setting.descriptor.label());
-        self.field.show(&setting.value_text());
+        self.field_label.set_label(&row.current_label());
+        self.field.show(&row.current_setting().value_text());
         set_open(&self.field, true);
         self.field.control.show(true);
         self.lay_out();
@@ -516,7 +531,7 @@ impl CompactRow {
         if let Some(element) = element
             && let Some(row) = self.state.borrow_mut().as_mut()
         {
-            row.refresh(&element);
+            row.refresh(&element.node, element.models);
         }
     }
 
@@ -624,15 +639,11 @@ impl CompactRow {
             }
             if code == WXK_RETURN || code == WXK_NUMPAD_ENTER {
                 event.skip(false);
-                let setting = row
-                    .state
-                    .borrow()
-                    .as_ref()
-                    .map(|r| r.current_setting().clone());
-                if let Some(setting) = setting
-                    && setting.presentation() == Presentation::Slider
+                let state = row.state.borrow().clone();
+                if let Some(state) = state
+                    && state.current_setting().presentation() == Presentation::Slider
                 {
-                    row.open_field(&setting);
+                    row.open_field(&state);
                 }
                 return;
             }
@@ -687,34 +698,23 @@ impl CompactRow {
         });
 
         let me = self.me.clone();
-        self.field.control.on_text_enter(move |event| {
-            event.skip(false);
-            if let Some(row) = me.upgrade()
-                && row.take_typed()
-            {
-                row.close_field(true);
+        self.field.on_key(move |key| {
+            if let Some(row) = me.upgrade() {
+                row.field_key(key);
             }
+            true
         });
-        let me = self.me.clone();
-        self.field.control.on_key_down(move |event| {
-            let WindowEventData::Keyboard(key) = &event else {
-                return;
-            };
-            let Some(code) = key.get_key_code() else {
-                return;
-            };
-            let Some(row) = me.upgrade() else { return };
-            let raw = &key.event;
-            let plain = !raw.control_down() && !raw.alt_down() && !raw.shift_down();
-            if let Some((direction, coarse)) = crate::parameter_pane::step_key(code)
-                && plain
-            {
-                event.skip(false);
+    }
+
+    /// A key of the open field.
+    fn field_key(&self, key: FieldKey) {
+        match key {
+            FieldKey::Step { direction, coarse } => {
                 // Text typed is accepted first, in an undo step of its own, as in the pane.
-                if !row.take_typed() {
+                if !self.take_typed() {
                     return;
                 }
-                let setting = row
+                let setting = self
                     .state
                     .borrow()
                     .as_ref()
@@ -722,37 +722,25 @@ impl CompactRow {
                 let Some(setting) = setting else { return };
                 let next = setting.descriptor.step(setting.value, direction, coarse);
                 if next != setting.value {
-                    row.set(next, false);
+                    self.set(next, false);
                 }
-                row.field.give_up_typed();
-                row.show_in_field();
-                row.update_reader();
-                return;
+                self.field.give_up_typed();
+                self.show_in_field();
+                self.update_reader();
             }
-            match code {
-                WXK_ESCAPE => {
-                    event.skip(false);
-                    row.close_field(true);
+            // A held key's repeats make one gesture, which its release ends.
+            FieldKey::StepReleased => {
+                let _ = self.emit(Change::Released);
+            }
+            FieldKey::Accept(Then::Stay) => {
+                if self.take_typed() {
+                    self.close_field(true);
                 }
-                // The field is not a stop of its own: Tab stays in it.
-                WXK_TAB => event.skip(false),
-                _ => event.skip(true),
             }
-        });
-        // A held key's repeats make one gesture, which its release ends.
-        let me = self.me.clone();
-        self.field.control.on_key_up(move |event| {
-            if let WindowEventData::Keyboard(key) = &event
-                && key
-                    .get_key_code()
-                    .and_then(crate::parameter_pane::step_key)
-                    .is_some()
-                && let Some(row) = me.upgrade()
-            {
-                let _ = row.emit(Change::Released);
-            }
-            event.skip(true);
-        });
+            // The field is not a stop of its own: Tab stays in it.
+            FieldKey::Accept(Then::Next | Then::Previous) => {}
+            FieldKey::Leave => self.close_field(true),
+        }
     }
 }
 
@@ -765,9 +753,9 @@ impl crate::relabel::Relabel for CompactRow {
             row.relabel();
         }
         if self.field_open.get()
-            && let Some(descriptor) = self.current_descriptor()
+            && let Some(row) = self.state.borrow().as_ref()
         {
-            crate::relabel::relabel_control(&self.field_label, &descriptor.label());
+            crate::relabel::relabel_control(&self.field_label, &row.current_label());
         }
         self.update_reader();
     }
@@ -822,7 +810,7 @@ mod tests {
     #[test]
     fn a_nam_blocks_bands_are_sliders_with_their_names_and_values() {
         with_locale("fr", || {
-            let row = CompactSettings::of(&Element::block("amp")).unwrap();
+            let row = CompactSettings::of(&Element::block("amp"), None).unwrap();
             let update = tree(Some(&row), true);
             assert_eq!(
                 read(&update),
@@ -833,6 +821,7 @@ mod tests {
                     (Role::Slider, "Médiums", "5"),
                     (Role::Slider, "Aigus", "5"),
                     (Role::ComboBox, "Mode de sortie NAM", "Brut"),
+                    (Role::Slider, "Mélange entrée / modèle", "100 %"),
                 ])
             );
             assert_eq!(update.tree.as_ref().map(|t| t.root), Some(ROOT));
@@ -849,7 +838,7 @@ mod tests {
     fn a_band_changed_by_a_key_comes_back_with_its_new_value_under_the_same_focus() {
         with_locale("fr", || {
             let mut block = Element::block("amp");
-            let mut row = CompactSettings::of(&block).unwrap();
+            let mut row = CompactSettings::of(&block, None).unwrap();
             row.press(Key::Right);
             row.press(Key::Right);
             let before = tree(Some(&row), false);
@@ -857,7 +846,7 @@ mod tests {
                 panic!("Up raises the bass");
             };
             block.parameters.set(descriptor, value);
-            row.refresh(&block);
+            row.refresh(&block, None);
             let after = tree(Some(&row), false);
             assert!(after.tree.is_none());
             assert_eq!(after.focus, before.focus);
@@ -866,7 +855,7 @@ mod tests {
                 read(&after)[2],
                 reads(&[(Role::Slider, "Basses", "5,1")])[0]
             );
-            assert_eq!(read(&after).len(), 6);
+            assert_eq!(read(&after).len(), 7);
         });
     }
 
@@ -876,13 +865,13 @@ mod tests {
     fn a_box_is_read_with_its_state_and_a_list_with_its_choice() {
         with_locale("fr", || {
             let lane = Element::lane("A", vec![]);
-            let lane = read(&tree(CompactSettings::of(&lane).as_ref(), true));
+            let lane = read(&tree(CompactSettings::of(&lane, None).as_ref(), true));
             assert!(
                 lane.contains(&reads(&[(Role::CheckBox, "Inverser la polarité", "unchecked")])[0]),
                 "{lane:?}"
             );
             let delay = Element::block_of(Processor::Delay, "d");
-            let delay = read(&tree(CompactSettings::of(&delay).as_ref(), true));
+            let delay = read(&tree(CompactSettings::of(&delay, None).as_ref(), true));
             assert!(
                 delay.contains(&reads(&[(Role::ComboBox, "Mode", "Normal")])[0]),
                 "{delay:?}"
@@ -896,7 +885,7 @@ mod tests {
     fn the_settings_offer_their_gestures_to_voiceover_alone() {
         with_locale("en", || {
             let delay = Element::block_of(Processor::Delay, "d");
-            let update = tree(CompactSettings::of(&delay).as_ref(), true);
+            let update = tree(CompactSettings::of(&delay, None).as_ref(), true);
             let offered = |label: &str| -> Vec<Action> {
                 let (_, node) = update
                     .nodes

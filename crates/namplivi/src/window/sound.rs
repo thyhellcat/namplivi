@@ -2,6 +2,7 @@
 //! it, and for each tab, the local one and every linked instance's, the announcement of its clipping
 //! and the lines the log keeps of its load, its overruns and its clipping.
 
+use namplivi_core::audio::test_sound;
 use namplivi_core::clipping::{self, Side};
 use namplivi_core::levels::SoundLog;
 
@@ -18,6 +19,23 @@ pub(super) struct TabSound {
 }
 
 impl MainWindow {
+    /// The test sound of the Audio configuration, whose window shows the choices `shown`, or why it
+    /// does not play.
+    pub(crate) fn play_the_test_sound(&self, shown: &AudioConfiguration) -> Result<(), String> {
+        let refusal = test_sound::refusal(&self.transport.borrow(), &self.audio.borrow(), shown);
+        if let Some(why) = refusal {
+            app_log::write(LogKind::Event, "test sound refused");
+            return Err(why);
+        }
+        let played = self
+            .engine
+            .borrow()
+            .as_ref()
+            .map_or(Ok(()), |engine| engine.play_the_test_sound());
+        app_log::write(LogKind::Event, &format!("test sound {played:?}"));
+        played
+    }
+
     /// Reads every engine once. `open`: the local sound's device is open. The local sound is judged
     /// on its own engine alone, whichever tab is in front.
     pub(super) fn read_sounds(&self, open: bool, now: u64) {
@@ -77,6 +95,9 @@ impl MainWindow {
             let mut sounds = self.sounds.borrow_mut();
             let sound = sounds.entry(tab).or_default();
             sound.name.clone_from(&name);
+            if self.listening.borrow().is_some() {
+                sound.clipping.hold_back(now);
+            }
             let clipped = reading.levels.map_or_else(Vec::new, |levels| {
                 sound.clipping.read(now, &levels, telemetry.muted != 0)
             });

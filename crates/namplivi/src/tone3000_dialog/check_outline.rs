@@ -120,6 +120,14 @@ impl CheckList {
             .collect()
     }
 
+    /// Checks row `item`, or clears it, unsaid.
+    pub(super) fn check(&self, item: usize, checked: bool) {
+        if let Some(row) = self.rows.borrow_mut().get_mut(item) {
+            row.1 = checked;
+        }
+        self.model.borrow().row_value_changed(item, 0);
+    }
+
     /// The row the focus is on, if any.
     pub(super) fn focused(&self) -> Option<usize> {
         self.list

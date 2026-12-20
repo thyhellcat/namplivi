@@ -191,6 +191,10 @@ pub fn command_label(id: CommandId) -> String {
     match id {
         CommandId::NewChain => t("&New chain"),
         CommandId::OpenProject => t("&Open a chain…"),
+        // Its project's name is the registry's (`Registry::label`).
+        CommandId::RecentProject(place) => fill(&t("Recent project: {0}"), &[&place.to_string()]),
+        CommandId::NextProject => t("Nex&t project"),
+        CommandId::PreviousProject => t("&Previous project"),
         CommandId::SaveProject => t("&Save the chain"),
         CommandId::SaveAs => t("Save &as…"),
         CommandId::BrowseTone3000 => t("&Browse TONE3000…"),
@@ -207,6 +211,9 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::AddCompressor => t("Add a c&ompressor…"),
         CommandId::AddNoiseGate => t("Add a &noise gate…"),
         CommandId::AddConvolution => t("Add a &convolution…"),
+        CommandId::AddEqualizer => t("Add an e&qualizer…"),
+        CommandId::AddStereoWidener => t("Add a stereo &widener…"),
+        CommandId::AddPitch => t("Add a &pitch block…"),
         CommandId::AddParallel => t("Add &in parallel…"),
         CommandId::MoveLeft => t("Move to previous &lane"),
         CommandId::MoveRight => t("Move to ne&xt lane"),
@@ -224,6 +231,7 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::AudioSettings => t("Audio &configuration…"),
         CommandId::AudioToggle => t("Start &or stop audio"),
         CommandId::Tuner => t("&Tuner…"),
+        CommandId::CheckInputLevel => t("Check the &input level"),
         CommandId::LoadModel => t("Choose the block's NAM &model…"),
         CommandId::ImpulseResponse => t("Choose an im&pulse response…"),
         CommandId::RemoveImpulseResponse => t("Remo&ve the impulse response"),
@@ -237,6 +245,7 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::PanLeft => t("Pan lef&t"),
         CommandId::PanRight => t("Pan &right"),
         CommandId::CentrePan => t("Centre p&an"),
+        CommandId::MatchLanes => t("Mat&ch the lane levels"),
         CommandId::EmergencyMute => t("&Emergency mute"),
         CommandId::AudioStatus => t("&Audio and model status…"),
         CommandId::Help => t("&Keyboard help"),
@@ -250,6 +259,8 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::Manual => t("&Manual"),
         CommandId::NextTab => t("&Next tab"),
         CommandId::PreviousTab => t("&Previous tab"),
+        CommandId::LowerVolume => t("Lower the general volume"),
+        CommandId::RaiseVolume => t("Raise the general volume"),
         CommandId::GoToTab(number) => fill(&t("Tab &{0}"), &[&number.to_string()]),
         CommandId::CloseTab => t("&Close tab"),
         CommandId::Verbosity(Verbosity::Minimal) => t("Announcements: &Minimal"),
@@ -292,6 +303,7 @@ pub fn menu_title(menu: Menu) -> String {
 /// The title of a submenu of the menu bar, with its Alt letter.
 pub fn submenu_title(submenu: Submenu) -> String {
     match submenu {
+        Submenu::RecentProjects => t("&Recent projects"),
         Submenu::Language => t("&Language"),
         Submenu::Verbosity => t("&Announcement level"),
     }
@@ -306,8 +318,17 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::OpenProject => t(
             "Open a saved chain, after protecting unsaved changes. The audio configuration does not change; audio that was playing goes on through the opened chain.",
         ),
+        CommandId::RecentProject(_) => t(
+            "Open this recent project, after protecting unsaved changes. A project whose file is gone is removed from the list.",
+        ),
+        CommandId::NextProject => t(
+            "Open the next project of the open one's folder, in alphabetical order, after protecting unsaved changes.",
+        ),
+        CommandId::PreviousProject => t(
+            "Open the previous project of the open one's folder, in alphabetical order, after protecting unsaved changes.",
+        ),
         CommandId::SaveProject => t(
-            "Save the chain: its blocks, their settings and the paths of their models and impulse responses. The audio configuration is not saved there. A .bak copy protects the previous save.",
+            "Save the chain: its blocks, their settings, their models and their impulse responses, in one file that opens on any computer. The audio configuration is not saved there. A .bak copy protects the previous save.",
         ),
         CommandId::SaveAs => t("Save to another file, with confirmation before overwriting."),
         CommandId::BrowseTone3000 => t(
@@ -360,6 +381,15 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::AddConvolution => t(
             "Choose an impulse response WAV file and add a convolution block after the selection or inside the selected lane, named after the file. It mixes the response with the original sound: a cabinet, a room, a spring or a plate.",
         ),
+        CommandId::AddEqualizer => t(
+            "Add an equalizer after the selection or inside the selected lane: six bands, each with its frequency and its gain, all flat at first. A dialog asks for its name.",
+        ),
+        CommandId::AddStereoWidener => t(
+            "Add a stereo widener after the selection or inside the selected lane: it spreads the sound between the two sides and keeps the lows in the centre. A dialog asks for its name.",
+        ),
+        CommandId::AddPitch => t(
+            "Add a pitch block after the selection or inside the selected lane: it transposes the sound by up to two octaves. A dialog asks for its name.",
+        ),
         CommandId::AddParallel => t(
             "Add a block in a new parallel lane, around the selected block or in the selected parallel section. A dialog asks for its name.",
         ),
@@ -394,14 +424,21 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::Paste => t(
             "Paste a copy of the internal clipboard after the selection or inside the selected lane. A copied lane goes after the selected lane.",
         ),
-        CommandId::AudioSettings => t(
-            "Choose devices, channels, sample rate and requested period. Applying stops audio; start it explicitly afterwards.",
+        CommandId::AudioSettings => format!(
+            "{} {}",
+            t(
+                "Choose devices, channels, sample rate and requested period, and give your interface's maximum input level.",
+            ),
+            crate::audio::devices::instance_settings()
         ),
         CommandId::AudioToggle => t(
             "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs.",
         ),
         CommandId::Tuner => t(
             "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each note you play, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped.",
+        ),
+        CommandId::CheckInputLevel => t(
+            "Listens while you play hard, leaving the silences out, then says whether the audio interface clips before Namplivi, or whether the input is too loud, right or too quiet, and how far its peak is below clipping. No setting changes. For a plugin instance, it measures the track's input, before the plugin's input gain. Escape stops the listening. Audio must be running.",
         ),
         CommandId::LoadModel => t(
             "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown.",
@@ -446,6 +483,9 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         ),
         CommandId::CentrePan => t(
             "Put the pan of the selected lane, or of the lane that holds the selected block, back in the centre. The focus stays where it is.",
+        ),
+        CommandId::MatchLanes => t(
+            "Listens while you play, leaving the silences out, then sets the volume of each lane of the section that holds the selection, so that they are equally loud, at their mean level. Muted and bypassed lanes are left as they are. Escape stops the listening and changes nothing; undo takes the result back. Audio must be running.",
         ),
         CommandId::OpenNamMeter => t(
             "Open the descriptive meter of the selected NAM block, in a window that leaves the main window usable. From the meter, the same command goes back to the main window, and from there to the meter again. Measurements are read on demand, never spoken continuously.",
@@ -502,6 +542,20 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::NextTab => t(
             "Go to the next tab, the first after the last. Only its name is announced, and the focus returns where it was in that tab.",
         ),
+        CommandId::LowerVolume => fill(
+            // TRANSLATORS: {0} is the change one press makes, as in "1 dB".
+            &t(
+                "Lower the general volume of the chain in front by {0}, from anywhere in the window. Holding the key goes on, undone in one step.",
+            ),
+            &[&crate::parameters::volume_step_text()],
+        ),
+        CommandId::RaiseVolume => fill(
+            // TRANSLATORS: {0} is the change one press makes, as in "1 dB".
+            &t(
+                "Raise the general volume of the chain in front by {0}, from anywhere in the window. Holding the key goes on, undone in one step.",
+            ),
+            &[&crate::parameters::volume_step_text()],
+        ),
         CommandId::PreviousTab => t(
             "Go to the previous tab, the last before the first. Only its name is announced, and the focus returns where it was in that tab.",
         ),
@@ -534,6 +588,25 @@ pub(crate) fn system_words(error: &str) -> String {
 // In a file of its own, which the build script includes too.
 mod fill;
 pub use fill::fill;
+
+/// `items` one after the other, each of which may hold commas; empty without any.
+pub(crate) fn list(items: impl IntoIterator<Item = String>) -> String {
+    // TRANSLATORS: A list: {0} is what comes before, {1} its next item, itself with commas. Write the
+    // separator of the language.
+    let both = t("{0}; {1}");
+    let items = items.into_iter();
+    items
+        .reduce(|before, item| fill(&both, &[&before, &item]))
+        .unwrap_or_default()
+}
+
+/// A date in the interface's short format: the year in four digits, the month and the day in two.
+pub(crate) fn short_date(year: &str, month: &str, day: &str) -> String {
+    // TRANSLATORS: A date in the language's short format, without the time: {0} is the year in
+    // four digits, {1} the month in two, {2} the day in two. Order them and write the separators
+    // of the language.
+    fill(&t("{1}/{2}/{0}"), &[year, month, day])
+}
 
 /// A menu label without its mnemonic marks, as the help and the announcements say it.
 pub fn plain(label: &str) -> String {
