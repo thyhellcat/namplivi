@@ -547,16 +547,20 @@ impl Session {
         })
     }
 
-    /// Where the selected block is, and the lane `direction` away from its own.
-    fn adjacent_lane(&self, direction: isize) -> Option<(Location, NodeId)> {
+    /// Where the selection is in the lane that holds it; `None` when no lane does.
+    pub fn place_in_a_lane(&self) -> Option<Location> {
         let selected = self.selected().filter(|n| n.kind != NodeKind::Lane)?;
         let location = self.chain.locate(selected.id)?;
-        let lane = self.chain.node(location.parent?)?;
-        if lane.kind != NodeKind::Lane {
-            return None;
-        }
-        let lanes = self.chain.siblings(lane.id);
-        let index = self.chain.locate(lane.id)?.index;
+        let parent = self.chain.node(location.parent?)?;
+        (parent.kind == NodeKind::Lane).then_some(location)
+    }
+
+    /// Where the selected block is, and the lane `direction` away from its own.
+    fn adjacent_lane(&self, direction: isize) -> Option<(Location, NodeId)> {
+        let location = self.place_in_a_lane()?;
+        let lane = location.parent?;
+        let lanes = self.chain.siblings(lane);
+        let index = self.chain.locate(lane)?.index;
         let target = lanes.get(index.checked_add_signed(direction)?)?;
         Some((location, target.id))
     }

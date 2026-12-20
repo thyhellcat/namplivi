@@ -343,6 +343,18 @@ msgstr "Sección abajo del todo."
 msgid "Lane at the bottom."
 msgstr "Vía abajo del todo."
 
+msgid "No lane on the left."
+msgstr "No hay vía a la izquierda."
+
+msgid "No lane on the right."
+msgstr "No hay vía a la derecha."
+
+msgid "This block is not in a lane."
+msgstr "Este bloque no está en una vía."
+
+msgid "Select a block of a lane."
+msgstr "Seleccione un bloque de una vía."
+
 msgid "This chain does not come from a file: no project follows or precedes it."
 msgstr "Esta cadena no viene de un archivo: ningún proyecto la sigue ni la precede."
 

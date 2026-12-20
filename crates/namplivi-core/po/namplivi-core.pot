@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: namplivi-core 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 07:14+0100\n"
+"POT-Creation-Date: 2026-12-20 10:33+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -352,6 +352,18 @@ msgid "Section at the bottom."
 msgstr ""
 
 msgid "Lane at the bottom."
+msgstr ""
+
+msgid "No lane on the left."
+msgstr ""
+
+msgid "No lane on the right."
+msgstr ""
+
+msgid "This block is not in a lane."
+msgstr ""
+
+msgid "Select a block of a lane."
 msgstr ""
 
 msgid "This chain does not come from a file: no project follows or precedes it."

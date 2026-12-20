@@ -72,6 +72,14 @@ pub enum Hindrance {
     AtTheTop(NodeKind),
     /// Moving down what is already the last of its siblings.
     AtTheBottom(NodeKind),
+    /// Moving a block of the first lane to the previous one.
+    NoLaneOnTheLeft,
+    /// Moving a block of the last lane to the next one.
+    NoLaneOnTheRight,
+    /// Moving to another lane a block that is in none.
+    BlockInNoLane,
+    /// Moving to another lane what is no block: a lane, or a section.
+    NoBlockOfALane,
     /// The chain comes from no file: no project follows or precedes it.
     NoProjectFile,
     /// No project before the open one in its folder.
@@ -134,6 +142,10 @@ impl Hindrance {
             Hindrance::AtTheBottom(NodeKind::Block) => Some(t("Block at the bottom.")),
             Hindrance::AtTheBottom(NodeKind::Section) => Some(t("Section at the bottom.")),
             Hindrance::AtTheBottom(NodeKind::Lane) => Some(t("Lane at the bottom.")),
+            Hindrance::NoLaneOnTheLeft => Some(t("No lane on the left.")),
+            Hindrance::NoLaneOnTheRight => Some(t("No lane on the right.")),
+            Hindrance::BlockInNoLane => Some(t("This block is not in a lane.")),
+            Hindrance::NoBlockOfALane => Some(t("Select a block of a lane.")),
             Hindrance::NoProjectFile => Some(t(
                 "This chain does not come from a file: no project follows or precedes it.",
             )),
@@ -178,7 +190,11 @@ impl Hindrance {
             | Hindrance::SectionOffTheFirstLevel
             | Hindrance::NoRoomForALane
             | Hindrance::AtTheTop(_)
-            | Hindrance::AtTheBottom(_) => Some(Announcement::EditRefused),
+            | Hindrance::AtTheBottom(_)
+            | Hindrance::NoLaneOnTheLeft
+            | Hindrance::NoLaneOnTheRight
+            | Hindrance::BlockInNoLane
+            | Hindrance::NoBlockOfALane => Some(Announcement::EditRefused),
             Hindrance::NoProjectFile | Hindrance::FirstProject | Hindrance::LastProject => {
                 Some(Announcement::NoNeighbourProject)
             }
@@ -306,6 +322,16 @@ fn refused_edit(session: &Session, id: CommandId) -> Hindrance {
     match (id, selected) {
         (CommandId::MoveUp, Some(kind)) => Hindrance::AtTheTop(kind),
         (CommandId::MoveDown, Some(kind)) => Hindrance::AtTheBottom(kind),
+        (CommandId::MoveLeft, Some(_)) if session.place_in_a_lane().is_some() => {
+            Hindrance::NoLaneOnTheLeft
+        }
+        (CommandId::MoveRight, Some(_)) if session.place_in_a_lane().is_some() => {
+            Hindrance::NoLaneOnTheRight
+        }
+        (CommandId::MoveLeft | CommandId::MoveRight, Some(NodeKind::Block)) => {
+            Hindrance::BlockInNoLane
+        }
+        (CommandId::MoveLeft | CommandId::MoveRight, Some(_)) => Hindrance::NoBlockOfALane,
         (CommandId::Duplicate | CommandId::AddParallel, Some(_)) => Hindrance::NoRoomForALane,
         (CommandId::Paste, Some(NodeKind::Lane)) if copied == Some(NodeKind::Lane) => {
             Hindrance::NoRoomForALane
@@ -808,6 +834,33 @@ mod tests {
             hindrance(&local(session), CommandId::MoveUp),
             Some(Hindrance::Chain)
         );
+    }
+
+    #[test]
+    fn a_move_to_another_lane_that_cannot_be_says_why() {
+        let drive = Node::block("drive");
+        let fuzz = Node::block("fuzz");
+        let a = Node::lane("A", vec![drive.clone()]);
+        let b = Node::lane("B", vec![fuzz.clone()]);
+        let section = Node::section("par", vec![a.clone(), b.clone()]);
+        let amp = Node::block("amp");
+        let mut session = Session::new(Chain::new(vec![amp.clone(), section.clone()]).unwrap());
+        let outside = Some("Ce bloc n’est pas dans une voie.");
+        let no_block = Some("Sélectionnez un bloc d’une voie.");
+        for (selected, left, right) in [
+            (drive.id, Some("Pas de voie à gauche."), None),
+            (fuzz.id, None, Some("Pas de voie à droite.")),
+            (amp.id, outside, outside),
+            (section.id, no_block, no_block),
+            (a.id, no_block, no_block),
+        ] {
+            session.select(Some(selected));
+            let tabs = local(session.clone());
+            for (id, expected) in [(CommandId::MoveLeft, left), (CommandId::MoveRight, right)] {
+                let said = with_locale("fr", || hindrance(&tabs, id).map(|h| h.refusal()));
+                assert_eq!(said, expected.map(|text| Some(text.to_string())), "{id:?}");
+            }
+        }
     }
 
     #[test]

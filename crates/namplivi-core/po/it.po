@@ -343,6 +343,18 @@ msgstr "Sezione in fondo."
 msgid "Lane at the bottom."
 msgstr "Percorso in fondo."
 
+msgid "No lane on the left."
+msgstr "Nessun percorso a sinistra."
+
+msgid "No lane on the right."
+msgstr "Nessun percorso a destra."
+
+msgid "This block is not in a lane."
+msgstr "Questo blocco non è in un percorso."
+
+msgid "Select a block of a lane."
+msgstr "Seleziona un blocco di un percorso."
+
 msgid "This chain does not come from a file: no project follows or precedes it."
 msgstr "Questa catena non viene da un file: nessun progetto la segue o la precede."
 

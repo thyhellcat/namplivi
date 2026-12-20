@@ -343,6 +343,18 @@ msgstr "Abschnitt ganz unten."
 msgid "Lane at the bottom."
 msgstr "Pfad ganz unten."
 
+msgid "No lane on the left."
+msgstr "Kein Pfad links."
+
+msgid "No lane on the right."
+msgstr "Kein Pfad rechts."
+
+msgid "This block is not in a lane."
+msgstr "Dieser Block ist in keinem Pfad."
+
+msgid "Select a block of a lane."
+msgstr "Wählen Sie einen Block eines Pfads aus."
+
 msgid "This chain does not come from a file: no project follows or precedes it."
 msgstr "Diese Kette stammt nicht aus einer Datei: Kein Projekt folgt ihr oder geht ihr voraus."
 

@@ -343,6 +343,18 @@ msgstr "セクションは一番下です。"
 msgid "Lane at the bottom."
 msgstr "レーンは一番下です。"
 
+msgid "No lane on the left."
+msgstr "左にレーンはありません。"
+
+msgid "No lane on the right."
+msgstr "右にレーンはありません。"
+
+msgid "This block is not in a lane."
+msgstr "このブロックはレーンの中にありません。"
+
+msgid "Select a block of a lane."
+msgstr "レーンのブロックを選択してください。"
+
 msgid "This chain does not come from a file: no project follows or precedes it."
 msgstr "このチェーンはファイルから開いたものではないため、前後のプロジェクトはありません。"
 
