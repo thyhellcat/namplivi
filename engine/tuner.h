@@ -1,8 +1,8 @@
 #pragma once
 // The tuner: a YIN pitch estimate on a thread of its own, refined to the frequency of the note's
 // first partial, the nearest note locked after a hysteresis, and a reference tone at that note
-// whose two upper octaves fade in as the input comes closer to it. Turned on, it is heard over the
-// chain or over the dry input, at the device's rate, before the emergency mute.
+// whose two upper octaves fade in as the input comes closer to it. Turned on, its tone is heard
+// alone, over the dry input or over the chain, at the device's rate, before the emergency mute.
 //
 // Its settings come already within the bounds the application describes: the engine neither
 // clamps them nor holds defaults of its own.
@@ -22,6 +22,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace namplivi::tuner {
@@ -31,9 +32,11 @@ static_assert(std::atomic<float>::is_always_lock_free && std::atomic<double>::is
 static_assert(std::atomic<uint32_t>::is_always_lock_free && std::atomic<bool>::is_always_lock_free);
 
 enum class Wave : uint32_t { Square = 0, Sawtooth = 1, Sine = 2, Triangle = 3 };
+// What plays under the tone.
+enum class Under : uint32_t { Chain = 0, DryInput = 1, Nothing = 2 };
 
 struct Settings {
-    bool bypassChain=false;
+    Under under{};
     Wave wave{};
     double referenceHz=0, thresholdCents=0, hysteresisMs=0;
     double toneDb=0, baseDb=0, octaveOneDb=0, octaveTwoDb=0;
@@ -44,16 +47,21 @@ struct Settings {
 inline bool playable(const Settings& s) {
     for(double v : {s.referenceHz,s.thresholdCents,s.hysteresisMs,s.toneDb,s.baseDb,s.octaveOneDb,s.octaveTwoDb})
         if(!std::isfinite(v)) return false;
-    return s.referenceHz>0 && s.thresholdCents>0 && s.hysteresisMs>=0 && uint32_t(s.wave)<=3;
+    return s.referenceHz>0 && s.thresholdCents>0 && s.hysteresisMs>=0 && uint32_t(s.wave)<=3
+        && uint32_t(s.under)<=2;
 }
 
 // What the tuner heard: the note locked (a MIDI number), how far the input is from it, and how
-// many times a note was locked, so that a reader sees a new lock of the same note.
+// many times a note was locked, so that a reader sees a new lock of the same note. Then what is
+// worth telling the player: how many notes were played and had their pitch settle, how many times
+// the distance changed while a note rang, and the distance at the last of these two.
 struct Reading {
     bool locked=false;
     int note=0;
     double cents=0, frequency=0;
     uint64_t locks=0;
+    uint64_t played=0, changed=0;
+    double settledCents=0;
 };
 
 inline double midiToFrequency(double note,double reference) { return reference*std::pow(2.0,(note-69.0)/12.0); }
@@ -134,6 +142,8 @@ struct Estimate {
     // False when the first partial fell away within its note, as it does where a string's two
     // vibrations beat against each other: its frequency then says nothing of the note.
     bool steady=true;
+    // The string was struck within the samples since the last estimate.
+    bool struck=false;
     uint64_t end=0;
     int span=0;
 };
@@ -153,6 +163,13 @@ public:
     static constexpr double MeasureRate=12000;
     // A first partial below this share of its strongest over the last half second is not steady.
     static constexpr double SteadyShare=.4, SteadyMs=500;
+    // A string is struck where the sound's edge, the peak of its second difference, rises above
+    // this many times its least of the last moments. The level alone does not tell: a string struck
+    // again while it rings is hardly louder, but the pick's edge is far sharper than a ringing
+    // string's. On the recorded guitars a ringing note never reaches 2.1 times.
+    static constexpr double StrikeRise=2.5, StrikeMs=100;
+    // Below this peak, about -54 dBFS, nothing is struck.
+    static constexpr float StrikeLevel=.002f;
 
     // YIN's window at `rate`: two periods of the lowest note, rounded up to a power of two.
     static int windowFor(double rate) {
@@ -175,7 +192,7 @@ public:
     }
 
     // Forgets the samples heard: what follows does not continue them.
-    void reset() { filled=0;sinceHop=0;lastHz=0;pitchSince=heard;strongest.fill({}); }
+    void reset() { filled=0;sinceHop=0;lastHz=0;pitchSince=heard;strongest.fill({});edgesHeard=0; }
 
     // The samples between two estimates, and the samples of one window.
     int every() const { return hop; }
@@ -194,12 +211,48 @@ public:
             x+=take;n-=take;
             if(sinceHop==hop) {
                 sinceHop=0;
-                if(filled>=size) found(estimate());
+                const bool hit=strike();
+                // What rang before says nothing of the note struck now.
+                if(hit) { pitchSince=heard;strongest.fill({});struckSince=true; }
+                if(filled>=size) {
+                    auto e=estimate();
+                    e.struck=std::exchange(struckSince,false);
+                    found(e);
+                }
             }
         }
     }
 
 private:
+    // Whether the string was struck within the last hop. Samples are averaged down to at most twice
+    // 44.1 kHz, so that the noise above the guitar's band hides no edge at a higher rate.
+    bool strike() {
+        const int group=std::max(1,int(rate/44100));
+        float edge=0,level=0;
+        for(int i=filled-hop;i+group<=filled;i+=group) {
+            float x=0;
+            for(int j=0;j<group;++j) x+=history[size_t(i+j)];
+            x/=float(group);
+            edge=std::max(edge,std::abs(x-2*before+twoBefore));level=std::max(level,std::abs(x));
+            twoBefore=before;before=x;
+        }
+        // A hop can be shorter than the lowest note's period: two together hold one.
+        const float now=std::max(edge,lastEdge);
+        lastEdge=edge;
+        const int kept=std::min(int(edges.size()),std::max(1,int(std::lround(StrikeMs*rate/1000/hop))-1));
+        bool hit=false;
+        if(edgesHeard>=2 && level>=StrikeLevel) {
+            float least=now;
+            // The newest one overlaps this hop's.
+            for(int k=2;k<=std::min(edgesHeard,kept+1);++k) least=std::min(least,edges[size_t((edgeAt-k+2*int(edges.size()))%int(edges.size()))]);
+            hit=now>StrikeRise*least;
+        }
+        if(hit) edgesHeard=0;
+        edges[size_t(edgeAt)]=now;edgeAt=(edgeAt+1)%int(edges.size());
+        ++edgesHeard;
+        return hit;
+    }
+
     Estimate estimate() {
         Estimate e;e.ms=clock;e.end=heard;
         const float* last=history.data()+filled;
@@ -238,11 +291,23 @@ private:
     // Every estimate of the last half second: a hop is never shorter than 1/120 s.
     std::array<Strength,64> strongest{};
     size_t next=0;
+    // The edges of the last hops, each with the hop before it.
+    std::array<float,16> edges{};
+    int edgeAt=0, edgesHeard=0;
+    float before=0, twoBefore=0, lastEdge=0;
+    bool struckSince=false;
 };
 
 class Tuner {
 public:
     static constexpr uint32_t RingSize=1u<<15;
+    // A pitch has settled when the measures of SettleMs lie within SettledCents, a tolerance that
+    // grows with each PatienceMs a note played waits for it: two strings' vibrations that beat
+    // never hold still. A distance has changed from ChangedCents on,
+    // beyond most of the drift of a string left to ring. A string told out of tune while it rang is
+    // told in tune again only EdgeCents away from there: at the threshold it would be told for ever.
+    static constexpr double SettleMs=200, SettledCents=1, PatienceMs=400, ChangedCents=4,
+        EdgeCents=1;
 
     Tuner() : ring(new std::atomic<float>[RingSize]), batch(RingSize/2) {
         for(uint32_t i=0;i<RingSize;++i) ring[i].store(0,std::memory_order_relaxed);
@@ -260,7 +325,7 @@ public:
 
     // Control: `s`, which `playable` accepts.
     void configure(const Settings& s) {
-        bypass.store(s.bypassChain);
+        under.store(s.under);
         wave.store(s.wave);
         reference.store(s.referenceHz);
         threshold.store(s.thresholdCents);
@@ -278,6 +343,7 @@ public:
         if(on) {
             reading.store({});
             lockedNote=-1000;candidate=-1000;locks=0;
+            telling={};recentCount=0;
             noteValid.store(false);
             resetTone=true;
             quit=false;
@@ -292,7 +358,7 @@ public:
     }
 
     bool on() const noexcept { return enabled.load(std::memory_order_relaxed); }
-    bool bypassing() const noexcept { return bypass.load(std::memory_order_relaxed); }
+    Under heardUnder() const noexcept { return under.load(std::memory_order_relaxed); }
 
     Reading read() const noexcept { return reading.load(); }
 
@@ -341,15 +407,23 @@ public:
 
     // The note-locking step alone, for the analysis thread and the tests: `hz` heard (0: none) at
     // `nowMs`. A reading that is not `steady` locks a note but leaves the distance as it was.
-    void hear(double hz,double nowMs,bool steady=true) {
+    void hear(double hz,double nowMs,bool steady=true,bool struck=false) {
         const double ref=reference.load();
-        if(hz<=0 || ref<=0) { candidate=-1000;return; }
+        if(struck) await(nowMs);
+        if(hz<=0 || ref<=0) {
+            candidate=-1000;recentCount=0;
+            // A string damped or a knock has no pitch after it: no note was played.
+            if(nowMs-std::max(pitchedAt,telling.since)>=SettleMs) telling.awaited=false;
+            return;
+        }
+        pitchedAt=nowMs;
         const double exact=69+12*std::log2(hz/ref);
         const int nearest=int(std::lround(exact));
         if(nearest!=candidate) { candidate=nearest;candidateSince=nowMs; }
         bool locking=false;
         if(nearest!=lockedNote && nowMs-candidateSince>=hysteresis.load()) {
             lockedNote=nearest;++locks;locking=true;
+            await(nowMs);
             targetHz.store(midiToFrequency(nearest,ref));
             noteValid.store(true);
         }
@@ -358,10 +432,41 @@ public:
         const double limit=threshold.load(),wide=limit*8,distance=std::abs(cents);
         octaveOneAmount.store(float(std::clamp(1-distance/wide,0.0,1.0)));
         octaveTwoAmount.store(float(std::clamp(1-distance/limit,0.0,1.0)));
-        reading.store({true,lockedNote,cents,hz,locks});
+        if(nearest==lockedNote && steady) tell(cents,nowMs,limit);
+        reading.store({true,lockedNote,cents,hz,locks,telling.played,telling.changed,telling.cents});
     }
 
 private:
+    void await(double nowMs) { telling.awaited=true;telling.since=nowMs;recentCount=0; }
+    // Decides whether `cents`, heard at `nowMs`, is worth telling: the pitch of a note played once
+    // it settles, then a distance that changed and settled again, or that has just come in tune, or
+    // that settled out of tune after it was told in tune, however little it changed.
+    void tell(double cents,double nowMs,double limit) {
+        if(recentCount==int(recent.size())) { std::copy(recent.begin()+1,recent.end(),recent.begin());--recentCount; }
+        recent[size_t(recentCount++)]={nowMs,cents};
+        // The measures of the last SettleMs, with the one before them.
+        int from=0;
+        while(from+1<recentCount && nowMs-recent[size_t(from+1)].ms>=SettleMs) ++from;
+        double low=cents,high=cents,nearest=std::abs(cents);
+        for(int i=from;i<recentCount;++i) {
+            low=std::min(low,recent[size_t(i)].cents);high=std::max(high,recent[size_t(i)].cents);
+            nearest=std::min(nearest,std::abs(recent[size_t(i)].cents));
+        }
+        const double patience=telling.awaited ? std::max(1.0,(nowMs-telling.since)/PatienceMs) : 1;
+        const bool settled=nowMs-recent[size_t(from)].ms>=SettleMs && high-low<=SettledCents*patience;
+        const bool inTune=std::abs(cents)<limit,wasInTune=std::abs(telling.cents)<limit;
+        const double moved=std::abs(cents-telling.cents);
+        if(telling.awaited) {
+            if(!settled) return;
+            telling.awaited=telling.left=false;++telling.played;
+        } else if(inTune ? !wasInTune && (!telling.left || moved>=EdgeCents)
+                         : settled && (wasInTune ? nearest>=limit : moved>=ChangedCents)) {
+            if(wasInTune) telling.left=true;
+            ++telling.changed;
+        } else return;
+        telling.cents=cents;
+    }
+
     static float sample(Wave kind,double p) noexcept {
         switch(kind) {
             case Wave::Sawtooth: return float(2*p-1);
@@ -376,7 +481,7 @@ private:
     void run() {
         double rate=0;
         uint32_t readAt=writeAt.load(std::memory_order_acquire);
-        auto heard=[this](const Estimate& e) { hear(e.hz,e.ms,e.steady); };
+        auto heard=[this](const Estimate& e) { hear(e.hz,e.ms,e.steady,e.struck); };
         for(;;) {
             {
                 std::unique_lock l(wake);
@@ -417,7 +522,8 @@ private:
     std::thread analysis;
     std::atomic<bool> enabled{false};
 
-    std::atomic<bool> bypass{false};
+    std::atomic<Under> under{};
+    static_assert(std::atomic<Under>::is_always_lock_free);
     std::atomic<Wave> wave{};
     static_assert(std::atomic<Wave>::is_always_lock_free);
     // Silent and deaf until configured.
@@ -428,6 +534,19 @@ private:
     int lockedNote=-1000, candidate=-1000;
     double candidateSince=0;
     uint64_t locks=0;
+    struct Telling {
+        // A note was played and its pitch has not settled yet.
+        bool awaited=false;
+        // It was told out of tune after it was told in tune, since it was played.
+        bool left=false;
+        double since=0;
+        uint64_t played=0, changed=0;
+        double cents=0;
+    } telling;
+    struct Heard { double ms=0, cents=0; };
+    std::array<Heard,64> recent{};
+    int recentCount=0;
+    double pitchedAt=0;
     std::atomic<Reading> reading{};
 
     // Analysis to audio.

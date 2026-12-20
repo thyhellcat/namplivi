@@ -14,8 +14,11 @@ use namplivi_core::tone3000::tones::{List, Listing, SearchMemory};
 use namplivi_core::tone3000::{Error, Service};
 use wxdragon::prelude::*;
 
+use super::Outcome;
+use super::controls::Controls;
 use super::download::Downloader;
-use super::{Browse, Controls, Outcome, remember_selection, session_ended};
+use super::listing::{Browse, Lists};
+use super::sign_in::session_ended;
 
 /// The answer to a request: the tone, the state asked for, and how it went.
 struct Answer {
@@ -30,8 +33,7 @@ pub(super) struct Favorites {
     search: Rc<RefCell<SearchMemory>>,
     downloader: Rc<Downloader>,
     on: Rc<dyn Fn(&Outcome)>,
-    /// Asks for a page of the list shown, as the arrows do at its last tone.
-    request: Rc<dyn Fn(Option<u32>)>,
+    lists: Rc<Lists>,
     base: String,
     pending: Cell<bool>,
     sender: Sender<Answer>,
@@ -45,7 +47,7 @@ impl Favorites {
         search: Rc<RefCell<SearchMemory>>,
         downloader: Rc<Downloader>,
         on: Rc<dyn Fn(&Outcome)>,
-        request: Rc<dyn Fn(Option<u32>)>,
+        lists: Rc<Lists>,
         base: &str,
     ) -> Rc<Favorites> {
         let (sender, receiver) = channel();
@@ -55,7 +57,7 @@ impl Favorites {
             search,
             downloader,
             on,
-            request,
+            lists,
             base: base.to_string(),
             pending: Cell::new(false),
             sender,
@@ -66,7 +68,7 @@ impl Favorites {
     }
 
     fn bind(self: &Rc<Self>) {
-        self.controls.tones.on_key_down({
+        self.controls.tones.list.on_key_down({
             let me = self.clone();
             move |event| {
                 let ctrl_d = matches!(&event, WindowEventData::Keyboard(key)
@@ -95,7 +97,7 @@ impl Favorites {
             state.listing.as_ref().and_then(|listing| {
                 let tone = listing
                     .tones
-                    .get(self.controls.tones.get_selection()? as usize)?;
+                    .get(self.controls.tones.list.get_selection()? as usize)?;
                 Some((tone.id, tone.is_favorite_in(listing.query.choices.list)))
             })
         };
@@ -159,7 +161,7 @@ impl Favorites {
                     && listing.query.choices.list == List::Favorited
                     && let Some(at) = listing.remove(id)
                 {
-                    let tones = self.controls.tones;
+                    let tones = self.controls.tones.list;
                     let selected = tones.get_selection();
                     tones.delete(at as u32);
                     let count = tones.get_count();
@@ -171,11 +173,11 @@ impl Favorites {
         }
         let next = {
             let state = self.browse.borrow();
-            self.controls.show_sheet(state.listing.as_ref());
-            remember_selection(&self.controls, &state, &self.search);
+            self.controls.tones.show_sheet(state.listing.as_ref());
+            self.lists.remember_selection(&state);
             // A selection that a removal brought to the last tone asks for the next page, as
             // the arrows arriving there do: the arrows can no longer move to ask for it.
-            let tones = self.controls.tones;
+            let tones = self.controls.tones.list;
             let at_end = tones.get_selection().map(|i| i + 1) == Some(tones.get_count());
             state
                 .listing
@@ -186,7 +188,7 @@ impl Favorites {
         self.downloader.set_favorite(id, favorite);
         (self.on)(&Outcome::Favorite(favorite));
         if let Some(page) = next {
-            (self.request)(Some(page));
+            self.lists.request(Some(page));
         }
     }
 }

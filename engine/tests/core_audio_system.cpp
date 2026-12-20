@@ -65,9 +65,9 @@ bool setRate(uint32_t device,double rate) {
     const Float64 value=rate;
     return AudioObjectSetPropertyData(device,&address,0,nullptr,sizeof(value),&value)==noErr;
 }
-uint32_t privateAggregate() {
+uint32_t privateAggregate(uint32_t except) {
     for(const auto device:property<AudioObjectID>(kAudioObjectSystemObject,kAudioHardwarePropertyDevices))
-        if(name(device).rfind("_JucePrivateAggregateDevice_",0)==0)return device;
+        if(device!=except && name(device).rfind("_JucePrivateAggregateDevice_",0)==0)return device;
     return 0;
 }
 uint32_t frames(uint32_t device) {

@@ -478,20 +478,21 @@ std::optional<nlohmann::json> Processor::answer(const Message& request) {
             std::lock_guard lock(control);requireEngine();
             NampliviTunerSettings next{};
             next.size=sizeof(next);next.enabled=request.body.at("on").get<bool>() ? 1 : 0;
-            next.bypassChain=request.body.at("hearChain").get<bool>() ? 0 : 1;next.wave=request.body.at("wave").get<uint32_t>();
+            next.under=request.body.at("under").get<uint32_t>();next.wave=request.body.at("wave").get<uint32_t>();
             next.referenceHz=request.body.at("referenceHz").get<double>();next.thresholdCents=request.body.at("thresholdCents").get<double>();
             next.hysteresisMs=request.body.at("holdMs").get<double>();next.toneDb=request.body.at("toneDb").get<double>();
             next.baseDb=request.body.at("baseDb").get<double>();next.octaveOneDb=request.body.at("octaveOneDb").get<double>();
             next.octaveTwoDb=request.body.at("octaveTwoDb").get<double>();
-            // Checked by the engine itself, whatever the host's render: a refused setting keeps
-            // the tuner as it was.
-            auto checked=next;checked.enabled=0;
-            if(call(namplivi_tuner(engine,&checked,sizeof(checked)))) {tuner=next;applyTuner();}
+            // The engine checks the settings before it takes any: a refused one keeps the tuner
+            // as it was, and a tuner already on goes on with the note it holds.
+            const auto before=std::exchange(tuner,next);
+            if(!call(applyTuner()))tuner=before;
         } else if(type=="tunerPoll") {
             std::lock_guard lock(control);requireEngine();
             NampliviTunerReading r{};
             if(call(namplivi_tuner_poll(engine,&r,sizeof(r))))
-                reply["reading"]=r.locked ? Json{{"note",r.note},{"cents",r.cents},{"frequency",r.frequency},{"locks",r.locks}} : Json();
+                reply["reading"]=r.locked ? Json{{"note",r.note},{"cents",r.cents},{"frequency",r.frequency},{"locks",r.locks},
+                    {"played",r.played},{"changed",r.changed},{"settledCents",r.settledCents}} : Json();
         } else {
             std::lock_guard lock(control);requireEngine();
             uint32_t needed=0;
@@ -539,11 +540,11 @@ void Processor::emergencyMute(bool muted) { emergency.store(muted); }
 
 void Processor::requireEngine() const { if(!engine)throw PackageError(tr("Engine unavailable.")); }
 
-void Processor::applyTuner() {
-    if(!engine || tuner.size==0)return;
+int32_t Processor::applyTuner() {
+    if(!engine || tuner.size==0)return NAMPLIVI_OK;
     auto effective=tuner;
     if(isNonRealtime())effective.enabled=0;
-    namplivi_tuner(engine,&effective,sizeof(effective));
+    return namplivi_tuner(engine,&effective,sizeof(effective));
 }
 
 void Processor::setNonRealtime(bool isNonRealtime) noexcept {

@@ -41,14 +41,6 @@ impl MainWindow {
             self.refresh_menu();
         }
         let text = parameters::pan_result_text(&lane, to, changed);
-        self.take_written();
-        app_log::event(&text);
-        self.policy.borrow_mut().answer_in_place(
-            Announcement::LanePanned,
-            &text,
-            self.now(),
-            app_log::local_now(),
-        );
-        self.write_traces();
+        self.announce(Announcement::LanePanned, &text, Priority::Urgent);
     }
 }

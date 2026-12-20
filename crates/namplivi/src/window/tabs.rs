@@ -1,9 +1,11 @@
 //! The tabs of the window (`namplivi_core::tabs`): Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to Ctrl+9 and
 //! Ctrl+F4, the local tab named after the project, and the window's title naming the tab in front.
-//! Changing tabs says the tab's name only, and nothing when the tab asked for is the one shown.
+//! Changing tabs says the tab's name only, unless the screen reader does (`tab_name_said`), and
+//! nothing when the tab asked for is the one shown.
 
 use std::cell::{Ref, RefCell, RefMut};
 
+use namplivi_core::announcements::{TabChange, tab_name_said};
 use namplivi_core::channel::HostState;
 use namplivi_core::tabs::{Switched, TabError, Tabs, project_name, window_title};
 
@@ -52,8 +54,12 @@ impl MainWindow {
         }
     }
 
-    /// Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+digit and Ctrl+F4.
+    /// Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+digit and Ctrl+F4. A text typed in a setting of the tab that is
+    /// left is accepted first; refused, it keeps that tab in front.
     pub(super) fn tab_command(&self, id: CommandId) {
+        if self.session.tabs().borrow().leaves_the_current(id) && !self.accept_typed() {
+            return;
+        }
         let origin = Some(self.origin_in_tab());
         let result = {
             let mut tabs = self.session.tabs().borrow_mut();
@@ -67,8 +73,11 @@ impl MainWindow {
                         &format!("tab {:?} closed", closed.tab.name()),
                     );
                     if let TabKind::Remote(instance) = closed.tab.kind() {
-                        // The instance goes on playing what it has.
-                        self.remotes.borrow_mut().remove(instance);
+                        // The instance goes on playing what it has, the last change made here
+                        // included.
+                        if let Some(worker) = self.remotes.borrow_mut().remove(instance) {
+                            worker.finish();
+                        }
                     }
                     self.notebook.remove_page(closed.switched.from);
                     let page = self.pages.borrow_mut().remove(closed.switched.from);
@@ -84,14 +93,15 @@ impl MainWindow {
             Ok(switched) if id != CommandId::CloseTab && !switched.moved() => {
                 app_log::write(LogKind::Event, "tab command: the tab is already shown");
             }
-            Ok(switched) => self.show_tab(switched, id == CommandId::CloseTab),
+            Ok(switched) => self.show_tab(switched, id == CommandId::CloseTab, TabChange::Command),
             Err(error) => self.refuse_tab(&error),
         }
     }
 
-    /// The tab now in front, the focus where it was left there, and its name said. `replaced`: the
+    /// The tab now in front, the focus where it was left there, and its name said if the
+    /// screen reader does not say it by itself after a change made `by`. `replaced`: the
     /// page in front was removed, so the next one is shown even in the same place.
-    fn show_tab(&self, switched: Switched<Origin>, replaced: bool) {
+    fn show_tab(&self, switched: Switched<Origin>, replaced: bool, by: TabChange) {
         if switched.moved() || replaced {
             self.notebook.change_selection(switched.to);
             self.show_chain();
@@ -99,6 +109,13 @@ impl MainWindow {
         }
         self.show_title();
         let name = self.session.tabs().borrow().current().name().to_string();
+        if !tab_name_said(platform::current(), by) {
+            // Another tab's name still waiting would be said after this one's.
+            self.policy.borrow_mut().cancel_pending(EventKey::TAB);
+            self.journal(&name);
+            return;
+        }
+        // Ordinary: the screen reader is saying the control that has the focus there.
         self.announce(Announcement::TabShown, &name, Priority::Ordinary);
     }
 
@@ -467,6 +484,9 @@ impl MainWindow {
     /// Goes to the tab of `instance`, the window brought to the front.
     fn show_instance(&self, instance: &InstanceId) {
         self.come_to_front();
+        if self.current_instance().as_ref() != Some(instance) {
+            self.settle_typed();
+        }
         let origin = Some(self.origin_in_tab());
         let switched = {
             let mut tabs = self.session.tabs().borrow_mut();
@@ -474,7 +494,7 @@ impl MainWindow {
                 .and_then(|index| tabs.show(index, origin))
         };
         if let Some(switched) = switched {
-            self.show_tab(switched, false);
+            self.show_tab(switched, false, TabChange::Instance);
         }
     }
 
@@ -488,7 +508,7 @@ impl MainWindow {
             self.come_to_front();
             channel::kind::DIALOG_OPEN
         } else {
-            if self.is_modified() {
+            if self.is_modified() || self.page().settings().typed().is_some() {
                 self.come_to_front();
             }
             // The window's own close, which says whether the close event was vetoed; the

@@ -1,50 +1,50 @@
 //! The tuner: its settings, kept in the settings file, and what it shows and says. The engine
-//! detects the pitch, locks the nearest note and plays the reference tone (`engine/tuner.h`); the
-//! application runs it while its dialog is open, sends it these settings, and says each note
-//! locked.
+//! detects the pitch, locks the nearest note, tells the notes struck and the changes of pitch, and
+//! plays the reference tone (`engine/tuner.h`); the application runs it while its dialog is open,
+//! sends it these settings, and says what [`Telling`] finds worth saying.
 //!
-//! Its numbers and its waveform are described once, in [`parameters::TUNER`]: bounds, default,
+//! Its numbers and its lists are described once, in [`parameters::TUNER`]: bounds, default,
 //! unit and steps. The engine receives them already within their bounds.
 
 use crate::parameters::{
     self, Descriptor, Kind, TUNER_BASE, TUNER_HOLD, TUNER_OCTAVE_ONE, TUNER_OCTAVE_TWO,
-    TUNER_REFERENCE, TUNER_THRESHOLD, TUNER_TONE, TUNER_WAVE,
+    TUNER_REFERENCE, TUNER_THRESHOLD, TUNER_TONE, TUNER_UNDER, TUNER_WAVE,
 };
 use crate::settings::Settings;
 use crate::text::{fill, t};
 
-/// The tuner's settings. By default each note is said with its deviation, and the guitar is heard
-/// dry under the reference tone.
+/// The tuner's settings. By default each note is said with its deviation, and the reference tone is
+/// heard alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TunerSettings {
-    /// Each new note locked is said.
+    /// Each note played is said.
     pub say_notes: bool,
     /// What is said of a note holds its deviation, not its name alone.
     pub say_deviation: bool,
-    /// The chain is heard under the reference tone; otherwise the guitar dry.
-    pub hear_chain: bool,
     /// The values of [`parameters::TUNER`], in its order.
-    values: [f64; 8],
+    values: [f64; 9],
 }
 
 impl Default for TunerSettings {
     fn default() -> Self {
-        let mut values = [0.0; 8];
+        let mut values = [0.0; 9];
         for (value, descriptor) in values.iter_mut().zip(&parameters::TUNER) {
             *value = descriptor.default;
         }
         TunerSettings {
             say_notes: true,
             say_deviation: true,
-            hear_chain: false,
             values,
         }
     }
 }
 
+/// The line that says which defaults the kept settings were chosen over. Settings kept without it,
+/// or with another number, are not read.
+const VERSION: &str = "tuner.version";
+const CURRENT_VERSION: &str = "2";
 const SAY_NOTES: &str = "tuner.say.notes";
 const SAY_DEVIATION: &str = "tuner.say.deviation";
-const HEAR_CHAIN: &str = "tuner.hear.chain";
 
 /// `value` brought within `descriptor`: its nearest bound, a whole number when it takes whole
 /// numbers, its default when it is not a number or not one of its list.
@@ -70,6 +70,11 @@ impl TunerSettings {
 
     fn get(&self, id: &str) -> f64 {
         self.values[index(id)]
+    }
+
+    /// What plays under the reference tone, in the engine's numbering.
+    pub fn under(&self) -> u32 {
+        self.get(TUNER_UNDER) as u32
     }
 
     /// The tone's waveform, in the engine's numbering.
@@ -106,9 +111,13 @@ impl TunerSettings {
     }
 
     /// The settings as `settings` keeps them: a value missing or unreadable takes its default, one
-    /// out of its bounds its nearest bound.
+    /// out of its bounds its nearest bound. All take their defaults when an earlier version kept
+    /// them: the first change then keeps them all under this version.
     pub fn read(settings: &Settings) -> TunerSettings {
         let defaults = TunerSettings::default();
+        if settings.value(VERSION) != Some(CURRENT_VERSION) {
+            return defaults;
+        }
         let flag = |key: &str, default: bool| match settings.value(key) {
             Some("on") => true,
             Some("off") => false,
@@ -117,7 +126,6 @@ impl TunerSettings {
         let mut read = TunerSettings {
             say_notes: flag(SAY_NOTES, defaults.say_notes),
             say_deviation: flag(SAY_DEVIATION, defaults.say_deviation),
-            hear_chain: flag(HEAR_CHAIN, defaults.hear_chain),
             ..defaults
         };
         for descriptor in &parameters::TUNER {
@@ -133,9 +141,9 @@ impl TunerSettings {
 
     pub fn write(&self, settings: &mut Settings) {
         let word = |on: bool| if on { "on" } else { "off" };
+        settings.set_value(VERSION, CURRENT_VERSION);
         settings.set_value(SAY_NOTES, word(self.say_notes));
         settings.set_value(SAY_DEVIATION, word(self.say_deviation));
-        settings.set_value(HEAR_CHAIN, word(self.hear_chain));
         for descriptor in &parameters::TUNER {
             settings.set_value(descriptor.id, &format!("{}", self.value(descriptor)));
         }
@@ -154,7 +162,7 @@ pub fn descriptor(id: &str) -> &'static Descriptor {
     &parameters::TUNER[index(id)]
 }
 
-/// What F1 says of a number or of the waveform in the tuner's dialog: what it is for, its name,
+/// What F1 says of a number or of a list in the tuner's dialog: what it is for, its name,
 /// then its keys, its steps, its limits and its default.
 pub fn setting_help(descriptor: &Descriptor) -> String {
     let keys = match descriptor.kind {
@@ -191,6 +199,92 @@ pub struct Reading {
     pub cents: f64,
 }
 
+/// What the tuner gives at each poll: its last reading, and what is worth telling.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Heard {
+    pub reading: Reading,
+    /// How many notes were played, each counted once its pitch settled.
+    pub played: u64,
+    /// How many times the deviation changed while a note rang.
+    pub changed: u64,
+    /// The deviation at the last of these, in cents.
+    pub settled_cents: f64,
+}
+
+/// The least time between two things the tuner says by itself: what comes sooner waits, and gives
+/// way to what comes next.
+pub const TELL_EVERY_MS: u64 = 1000;
+
+/// What the tuner says by itself while its dialog is open: each note played, then its deviation
+/// alone when that changes.
+#[derive(Debug, Default)]
+pub struct Telling {
+    played: u64,
+    changed: u64,
+    waiting: Option<Waiting>,
+    /// When it last spoke.
+    spoke: Option<u64>,
+    /// The deviation last said, which is not said again by itself.
+    deviation: Option<String>,
+}
+
+#[derive(Debug)]
+struct Waiting {
+    reading: Reading,
+    /// The note's name is said, not its deviation alone.
+    named: bool,
+}
+
+impl Telling {
+    /// What to say now, `heard` being the tuner's state at `now`, in milliseconds.
+    pub fn hear(
+        &mut self,
+        heard: Option<Heard>,
+        settings: &TunerSettings,
+        now: u64,
+    ) -> Option<String> {
+        if let Some(heard) = heard {
+            // A count that goes down was started again from 0 with the tuner, as after an offline
+            // render of the host: it then tells only what it has counted since.
+            let more = |now: u64, before: &mut u64| {
+                let before = std::mem::replace(before, now);
+                now > before || (now < before && now > 0)
+            };
+            let played = more(heard.played, &mut self.played);
+            let changed = more(heard.changed, &mut self.changed);
+            if played || (changed && settings.say_deviation) {
+                self.waiting = Some(Waiting {
+                    reading: Reading {
+                        note: heard.reading.note,
+                        cents: heard.settled_cents,
+                    },
+                    named: played || self.waiting.as_ref().is_some_and(|w| w.named),
+                });
+            }
+        }
+        if !settings.say_notes {
+            self.waiting = None;
+        }
+        if self.spoke.is_some_and(|at| now - at < TELL_EVERY_MS) {
+            return None;
+        }
+        let Waiting { reading, named } = self.waiting.take()?;
+        let threshold = settings.threshold_cents();
+        let deviation = deviation_text(reading.cents, threshold);
+        if !named && self.deviation.as_ref() == Some(&deviation) {
+            return None;
+        }
+        self.spoke = Some(now);
+        let text = if named {
+            reading_text(Some(reading), threshold, settings.say_deviation)
+        } else {
+            deviation.clone()
+        };
+        self.deviation = Some(deviation);
+        Some(text)
+    }
+}
+
 /// A MIDI note's name as it is shown and said: its name in the language, then its octave, middle
 /// C being C 4.
 pub fn note_name(note: i32) -> String {
@@ -213,6 +307,25 @@ pub fn note_name(note: i32) -> String {
     format!("{name} {}", note.div_euclid(12) - 1)
 }
 
+/// How far the input is from its note, as it is told: in tune when closer than the threshold, else
+/// the direction and the whole cents, 1 at least.
+enum Deviation {
+    InTune,
+    Away { sharp: bool, cents: f64 },
+}
+
+impl Deviation {
+    fn of(cents: f64, threshold_cents: f64) -> Deviation {
+        if cents.abs() < threshold_cents {
+            return Deviation::InTune;
+        }
+        Deviation::Away {
+            sharp: cents > 0.0,
+            cents: cents.abs().round().max(1.0),
+        }
+    }
+}
+
 /// What the tuner shows of `reading`, and says when `with_deviation`: the note, then how far the
 /// input is from it in whole cents and in which direction, or that it is in tune: closer than
 /// `threshold_cents`.
@@ -228,12 +341,11 @@ pub fn reading_text(
     if !with_deviation {
         return note;
     }
-    if reading.cents.abs() < threshold_cents {
+    let Deviation::Away { sharp, cents } = Deviation::of(reading.cents, threshold_cents) else {
         // TRANSLATORS: {0} is a note, such as A 2, which the guitar plays in tune.
         return fill(&t("{0}, in tune"), &[&note]);
-    }
-    let cents = reading.cents.abs().round().max(1.0);
-    let template = match (reading.cents > 0.0, cents == 1.0) {
+    };
+    let template = match (sharp, cents == 1.0) {
         // TRANSLATORS: {0} is a note, such as A 2; the guitar plays it 1 cent too high.
         (true, true) => t("{0}, 1 cent sharp"),
         // TRANSLATORS: {0} is a note, such as A 2; the guitar plays it {1} cents too high.
@@ -244,6 +356,25 @@ pub fn reading_text(
         (false, false) => t("{0}, {1} cents flat"),
     };
     fill(&template, &[&note, &format!("{cents}")])
+}
+
+/// How far the input is from its note, `cents`, said without the note while it rings: in whole
+/// cents with the direction, or in tune when closer than `threshold_cents`.
+fn deviation_text(cents: f64, threshold_cents: f64) -> String {
+    let Deviation::Away { sharp, cents } = Deviation::of(cents, threshold_cents) else {
+        // TRANSLATORS: Said alone while a note rings: the guitar now plays it in tune.
+        return t("in tune");
+    };
+    match (sharp, cents == 1.0) {
+        // TRANSLATORS: Said alone while a note rings: the guitar plays it too high.
+        (true, true) => t("1 cent sharp"),
+        // TRANSLATORS: Said alone while a note rings: the guitar plays it too high by {0} cents.
+        (true, false) => fill(&t("{0} cents sharp"), &[&format!("{cents}")]),
+        // TRANSLATORS: Said alone while a note rings: the guitar plays it too low.
+        (false, true) => t("1 cent flat"),
+        // TRANSLATORS: Said alone while a note rings: the guitar plays it too low by {0} cents.
+        (false, false) => fill(&t("{0} cents flat"), &[&format!("{cents}")]),
+    }
 }
 
 #[cfg(test)]
@@ -277,7 +408,7 @@ mod tests {
                 numbers,
                 [
                     "Reference pitch of A4, hertz: 400 Hz to 480 Hz, 440 Hz; steps 0.1 Hz and 1 Hz",
-                    "In-tune threshold, cents: 1 cents to 10 cents, 1 cents; steps 0.1 cents and 1 cents",
+                    "In-tune threshold, cents: 1 cents to 10 cents, 3 cents; steps 0.1 cents and 1 cents",
                     "Note hold, milliseconds: 50 ms to 500 ms, 100 ms; steps 10 ms and 50 ms",
                     "Reference tone volume, decibels: -60 dB to 6 dB, -6 dB; steps 0.5 dB and 3 dB",
                     "Base note volume, decibels: -60 dB to 0 dB, -12 dB; steps 0.5 dB and 3 dB",
@@ -294,16 +425,31 @@ mod tests {
             assert_eq!(names, ["Square", "Sawtooth", "Sine", "Triangle"]);
             assert_eq!(wave.choice_label(wave.default), "Sawtooth");
             assert_eq!(wave.label(), "Waveform");
+            let under = descriptor(TUNER_UNDER);
+            let Kind::Choice(values) = under.kind else {
+                panic!("what is heard is a choice")
+            };
+            let names: Vec<String> = values.iter().map(|v| under.choice_label(*v)).collect();
+            assert_eq!(
+                names,
+                [
+                    "Reference tone only",
+                    "Reference tone and dry guitar",
+                    "Reference tone and chain"
+                ]
+            );
+            assert_eq!(under.choice_label(under.default), "Reference tone only");
+            assert_eq!(under.label(), "What you hear");
         });
     }
 
     #[test]
-    fn the_defaults_say_notes_and_deviation_and_play_the_guitar_dry() {
+    fn the_defaults_say_notes_and_deviation_and_play_the_reference_tone_alone() {
         let read = TunerSettings::read(&Settings::default());
         assert_eq!(read, TunerSettings::default());
         assert!(read.say_notes);
         assert!(read.say_deviation);
-        assert!(!read.hear_chain);
+        assert_eq!(read.under(), 2, "nothing under the tone");
         assert_eq!(read.wave(), 1, "sawtooth");
         assert_eq!(
             [
@@ -315,7 +461,7 @@ mod tests {
                 read.octave_one_db(),
                 read.octave_two_db()
             ],
-            [440.0, 1.0, 100.0, -6.0, -12.0, -8.0, -6.0]
+            [440.0, 3.0, 100.0, -6.0, -12.0, -8.0, -6.0]
         );
     }
 
@@ -324,9 +470,9 @@ mod tests {
         let mut chosen = TunerSettings {
             say_notes: false,
             say_deviation: false,
-            hear_chain: true,
             ..TunerSettings::default()
         };
+        chosen.set(descriptor(TUNER_UNDER), parameters::UNDER_CHAIN);
         chosen.set(descriptor(TUNER_WAVE), 2.0);
         chosen.set(descriptor(TUNER_REFERENCE), 432.5);
         chosen.set(descriptor(TUNER_THRESHOLD), 3.5);
@@ -335,15 +481,31 @@ mod tests {
         let mut settings = Settings::default();
         chosen.write(&mut settings);
         assert_eq!(settings.value("tuner.say.notes"), Some("off"));
-        assert_eq!(settings.value("tuner.hear.chain"), Some("on"));
+        assert_eq!(settings.value("tuner.under"), Some("0"));
         assert_eq!(settings.value("tuner.reference.hz"), Some("432.5"));
         assert_eq!(TunerSettings::read(&settings), chosen);
     }
 
     #[test]
+    fn settings_kept_by_an_earlier_version_give_way_once_to_the_defaults() {
+        let mut settings = Settings::parse(
+            "language=fr\ntuner.say.notes=off\ntuner.say.deviation=off\ntuner.hear.chain=on\ntuner.wave=2\ntuner.reference.hz=432.5\ntuner.threshold.cents=1\ntuner.hold.ms=250\ntuner.tone.db=-20\ntuner.base.db=-3\ntuner.octave.one.db=-30\ntuner.octave.two.db=-40\n",
+        );
+        assert_eq!(TunerSettings::read(&settings), TunerSettings::default());
+        let mut changed = TunerSettings::default();
+        changed.set(descriptor(TUNER_THRESHOLD), 1.0);
+        changed.write(&mut settings);
+        let next = Settings::parse(&settings.to_text());
+        let kept = TunerSettings::read(&next);
+        assert_eq!(kept, changed);
+        assert_eq!(kept.threshold_cents(), 1.0);
+        assert_eq!(next.language.as_deref(), Some("fr"));
+    }
+
+    #[test]
     fn values_out_of_bounds_or_unreadable_are_brought_back() {
         let settings = Settings::parse(
-            "tuner.reference.hz=1000\ntuner.tone.db=-500\ntuner.threshold.cents=25\ntuner.wave=7\ntuner.say.notes=maybe\ntuner.hold.ms=123.4\ntuner.base.db=soon\n",
+            "tuner.version=2\ntuner.reference.hz=1000\ntuner.tone.db=-500\ntuner.threshold.cents=25\ntuner.wave=7\ntuner.say.notes=maybe\ntuner.hold.ms=123.4\ntuner.base.db=soon\n",
         );
         let read = TunerSettings::read(&settings);
         assert_eq!(read.reference_hz(), 480.0);
@@ -393,6 +555,143 @@ mod tests {
         });
     }
 
+    /// What is said when the tuner's state is each of `states` at its time, polled every 50 ms.
+    fn told(settings: &TunerSettings, states: &[(u64, Heard)], until: u64) -> Vec<(u64, String)> {
+        let mut telling = Telling::default();
+        (0..=until)
+            .step_by(50)
+            .filter_map(|now| {
+                let heard = states.iter().rfind(|(at, _)| *at <= now).map(|(_, h)| *h);
+                telling.hear(heard, settings, now).map(|text| (now, text))
+            })
+            .collect()
+    }
+
+    /// The tuner's state after `played` notes and `changed` changes, the last at `settled` cents
+    /// from E 2; the reading itself is elsewhere.
+    fn state(played: u64, changed: u64, settled: f64) -> Heard {
+        Heard {
+            reading: Reading {
+                note: 40,
+                cents: settled + 30.0,
+            },
+            played,
+            changed,
+            settled_cents: settled,
+        }
+    }
+
+    fn at(said: &[(u64, &str)]) -> Vec<(u64, String)> {
+        said.iter().map(|(at, t)| (*at, t.to_string())).collect()
+    }
+
+    #[test]
+    fn each_note_played_is_said_at_its_settled_deviation_and_a_change_says_the_deviation_alone() {
+        with_locale("fr", || {
+            let states = [
+                (0, state(0, 0, 0.0)),
+                (300, state(1, 0, -12.0)),
+                (2000, state(2, 0, -12.0)),
+                (4000, state(2, 1, -5.0)),
+                (6000, state(2, 2, -2.0)),
+            ];
+            assert_eq!(
+                told(&TunerSettings::default(), &states, 9000),
+                at(&[
+                    (300, "Mi 2, 12 cents trop bas"),
+                    (2000, "Mi 2, 12 cents trop bas"),
+                    (4000, "5 cents trop bas"),
+                    (6000, "juste"),
+                ])
+            );
+        });
+        with_locale("en", || {
+            let one = |cents| deviation_text(cents, 1.0);
+            assert_eq!(
+                [one(1.2), one(-1.2), one(4.6), one(-4.6), one(0.9)],
+                [
+                    "1 cent sharp",
+                    "1 cent flat",
+                    "5 cents sharp",
+                    "5 cents flat",
+                    "in tune"
+                ]
+            );
+        });
+    }
+
+    #[test]
+    fn what_comes_within_a_second_waits_and_gives_way_to_what_follows_keeping_the_notes_name() {
+        with_locale("en", || {
+            let states = [
+                (0, state(1, 0, -12.0)),
+                (200, state(2, 0, -10.0)),
+                (400, state(2, 1, -6.0)),
+                (600, state(2, 2, -1.0)),
+                (1200, state(2, 3, 6.0)),
+                (1400, state(2, 4, 1.0)),
+            ];
+            // The last change comes back to what was said last: nothing is left to say.
+            assert_eq!(
+                told(&TunerSettings::default(), &states, 5000),
+                at(&[(0, "E 2, 12 cents flat"), (1000, "E 2, in tune")])
+            );
+        });
+    }
+
+    #[test]
+    fn a_tuner_started_again_tells_nothing_until_a_note_settles() {
+        with_locale("en", || {
+            // The counts start again from 0 with the tuner: a note is first locked, not settled.
+            let states = [
+                (0, state(3, 2, -12.0)),
+                (2000, state(0, 0, 0.0)),
+                (4000, state(1, 0, 5.0)),
+                (6000, state(2, 1, -2.0)),
+                // Started again, and a note already settled when it is next polled.
+                (8000, state(1, 0, 7.0)),
+            ];
+            assert_eq!(
+                told(&TunerSettings::default(), &states, 9000),
+                at(&[
+                    (0, "E 2, 12 cents flat"),
+                    (4000, "E 2, 5 cents sharp"),
+                    (6000, "E 2, in tune"),
+                    (8000, "E 2, 7 cents sharp"),
+                ])
+            );
+        });
+    }
+
+    #[test]
+    fn the_two_boxes_choose_what_is_said() {
+        with_locale("en", || {
+            let states = [
+                (0, state(1, 0, -12.0)),
+                (2000, state(1, 1, -5.0)),
+                (4000, state(2, 1, -5.0)),
+            ];
+            let name_alone = TunerSettings {
+                say_deviation: false,
+                ..TunerSettings::default()
+            };
+            assert_eq!(
+                told(&name_alone, &states, 6000),
+                at(&[(0, "E 2"), (4000, "E 2")])
+            );
+            let silent = TunerSettings {
+                say_notes: false,
+                ..TunerSettings::default()
+            };
+            assert_eq!(told(&silent, &states, 6000), []);
+            // Checked again later, it says nothing of the notes before.
+            let mut telling = Telling::default();
+            assert_eq!(telling.hear(Some(states[0].1), &silent, 0), None);
+            let defaults = TunerSettings::default();
+            assert_eq!(telling.hear(Some(states[0].1), &defaults, 2000), None);
+        });
+    }
+
     #[test]
     fn notes_are_named_with_their_octave_middle_c_being_c_4() {
         with_locale("en", || {
@@ -409,6 +708,11 @@ mod tests {
             assert_eq!(
                 setting_help(descriptor(TUNER_REFERENCE)),
                 "Sets the frequency of A4 that the tuner counts the notes from. Reference pitch of A4, hertz. Up and Down change the value by 0.1 Hz; Page Up and Page Down by 1 Hz. The limits go from 400 Hz to 480 Hz, 440 Hz by default. Type an exact value, the unit optional, then Enter or Tab. A value is applied as soon as it is accepted."
+            );
+            let threshold = setting_help(descriptor(TUNER_THRESHOLD));
+            assert!(
+                threshold.contains("from 1 cents to 10 cents, 3 cents by default"),
+                "{threshold}"
             );
             let wave = setting_help(descriptor(TUNER_WAVE));
             assert!(

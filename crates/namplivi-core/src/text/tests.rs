@@ -617,8 +617,8 @@ fn the_help_of_each_announcement_level_says_what_it_announces() {
 #[test]
 fn fill_and_plain() {
     assert_eq!(
-        fill("{0} ({1} occurrences.)", &["Saved", "3"]),
-        "Saved (3 occurrences.)"
+        fill("{0}: {1} results", &["Models", "3"]),
+        "Models: 3 results"
     );
     assert_eq!(plain("&Keyboard help"), "Keyboard help");
     assert_eq!(plain("Save && &quit"), "Save & quit");

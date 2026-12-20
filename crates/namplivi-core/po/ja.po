@@ -256,6 +256,33 @@ msgstr "このディレイにはループモデルがありません。"
 msgid "Select a lane of a parallel section."
 msgstr "並列セクションのレーンを選択してください。"
 
+msgid "Select a lane to paste the copied lane after it."
+msgstr "コピーしたレーンを後ろに貼り付けるには、レーンを選択してください。"
+
+msgid "A section can only be pasted at the first level."
+msgstr "セクションは第 1 レベルにだけ貼り付けられます。"
+
+msgid "A parallel section has {0} lanes at most."
+msgstr "並列セクションのレーンは最大 {0} 本です。"
+
+msgid "Block at the top."
+msgstr "ブロックは一番上です。"
+
+msgid "Section at the top."
+msgstr "セクションは一番上です。"
+
+msgid "Lane at the top."
+msgstr "レーンは一番上です。"
+
+msgid "Block at the bottom."
+msgstr "ブロックは一番下です。"
+
+msgid "Section at the bottom."
+msgstr "セクションは一番下です。"
+
+msgid "Lane at the bottom."
+msgstr "レーンは一番下です。"
+
 msgid "Not signed in to TONE3000."
 msgstr "TONE3000 にサインインしていません。"
 
@@ -1090,6 +1117,9 @@ msgstr "レーンの音を遅らせて、ほかのレーンとずらします。
 msgid "Delays the faster lanes so that all the lanes of the section stay in time with each other."
 msgstr "速いレーンを遅らせて、セクションのすべてのレーンのタイミングをそろえます。"
 
+msgid "Chooses what you hear while the tuner runs: the reference tone alone, or with the dry guitar or the chain under it. The tuner always hears the guitar before the chain."
+msgstr "チューナーの動作中に聞こえる音を選びます。基準音だけか、その下でエフェクトなしのギターまたはチェーンも聞くかです。チューナーは常にチェーンの前のギターを聞きます。"
+
 msgid "Chooses the waveform of the tuner's reference tone."
 msgstr "チューナーの基準音の波形を選びます。"
 
@@ -1310,6 +1340,10 @@ msgstr "レーンのディレイ"
 msgid "Compensate latency differences"
 msgstr "レイテンシーの差を補正"
 
+#. TRANSLATORS: The tuner's list of what is heard while it runs.
+msgid "What you hear"
+msgstr "聞こえる音"
+
 #. TRANSLATORS: The waveform of the tuner's reference tone.
 msgid "Waveform"
 msgstr "波形"
@@ -1500,6 +1534,16 @@ msgstr "高速"
 msgid "Slow"
 msgstr "低速"
 
+#. TRANSLATORS: What is heard while the tuner runs; dry is without the chain's effects.
+msgid "Reference tone only"
+msgstr "基準音のみ"
+
+msgid "Reference tone and dry guitar"
+msgstr "基準音とエフェクトなしのギター"
+
+msgid "Reference tone and chain"
+msgstr "基準音とチェーン"
+
 #. TRANSLATORS: The waveforms of the tuner's reference tone.
 msgid "Square"
 msgstr "矩形波"
@@ -1577,6 +1621,9 @@ msgstr "プリセットを読み込めませんでした：{0}"
 
 msgid "The preset exceeds the size limit of 1 MB."
 msgstr "プリセットがサイズの上限 1 MB を超えています。"
+
+msgid "This preset is in a format too old for this version of Namplivi, which no longer reads it."
+msgstr "このプリセットの形式は古すぎるため、このバージョンの Namplivi では読み込めなくなりました。"
 
 msgid "This preset comes from a later version of Namplivi, whose format this one does not know."
 msgstr "このプリセットは新しいバージョンの Namplivi で作られており、このバージョンはその形式を知りません。"
@@ -1659,6 +1706,9 @@ msgstr "ファイルを読み取れませんでした：{0}"
 
 msgid "The project exceeds the size limit of 8 MB."
 msgstr "プロジェクトがサイズの上限 8 MB を超えています。"
+
+msgid "This project is in a format too old for this version of Namplivi, which no longer reads it."
+msgstr "このプロジェクトの形式は古すぎるため、このバージョンの Namplivi では読み込めなくなりました。"
 
 msgid "This project comes from a later version of Namplivi, whose format this one does not know."
 msgstr "このプロジェクトは新しいバージョンの Namplivi で作成されたもので、このバージョンはその形式を認識できません。"
@@ -2077,8 +2127,8 @@ msgstr "選択項目をチェーンの内部クリップボードにコピーし
 msgid "Copy the selection to the internal clipboard, then delete it. Undo is available."
 msgstr "選択項目を内部クリップボードにコピーしてから削除します。元に戻すことができます。"
 
-msgid "Paste a copy of the internal clipboard after the selection or inside the selected lane."
-msgstr "内部クリップボードのコピーを、選択の後、または選択したレーンの中に貼り付けます。"
+msgid "Paste a copy of the internal clipboard after the selection or inside the selected lane. A copied lane goes after the selected lane."
+msgstr "内部クリップボードのコピーを、選択の後、または選択したレーンの中に貼り付けます。コピーしたレーンは、選択したレーンの後に入ります。"
 
 msgid "Choose devices, channels, sample rate and requested period. Applying stops audio; start it explicitly afterwards."
 msgstr "デバイス、チャンネル、サンプルレート、要求する周期を選びます。適用するとオーディオが停止します。その後、明示的に開始してください。"
@@ -2086,8 +2136,8 @@ msgstr "デバイス、チャンネル、サンプルレート、要求する周
 msgid "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs."
 msgstr "音のための 1 つのキーです。停止中はオーディオを開始し、出力がミュートされた後は音を再開し、動作中はオーディオを停止します。"
 
-msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each new note, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
-msgstr "チューナーを開きます。ダイアログを閉じるまで動作し、チェーンの前のギターを聞き、音とそのずれをセントで表示し、新しい音ごとに読み上げ、最も近い音で基準音を鳴らします。近づくにつれてそのオクターブが聞こえてきます。オーディオが停止していた場合は開始します。"
+msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each note you play, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
+msgstr "チューナーを開きます。ダイアログを閉じるまで動作し、チェーンの前のギターを聞き、音とそのずれをセントで表示し、弾いた音ごとに読み上げ、最も近い音で基準音を鳴らします。近づくにつれてそのオクターブが聞こえてきます。オーディオが停止していた場合は開始します。"
 
 msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown."
 msgstr "NAM モデルのフォルダーとそのサブフォルダーを参照し、名前、フォルダー、メタデータを検索して、選択したブロックにファイルを設定します。ディレイでは、リピートのたびにそこを通ります。サンプルレートが不明な場合は同意を求めます。"
@@ -2487,6 +2537,9 @@ msgstr "{0} トーン。"
 msgid "TONE3000 could not be reached. Check the Internet connection."
 msgstr "TONE3000 に接続できません。インターネット接続を確認してください。"
 
+msgid "The secure connection to TONE3000 could not be established. The computer's clock may be wrong, or a program such as an antivirus may be intercepting connections."
+msgstr "TONE3000 への安全な接続を確立できませんでした。コンピューターの時刻が正しくないか、ウイルス対策ソフトなどのプログラムが接続を傍受している可能性があります。"
+
 msgid "TONE3000 is receiving too many requests from Namplivi. Wait a minute, then try again."
 msgstr "TONE3000 への Namplivi からの要求が多すぎます。1 分待ってから、もう一度お試しください。"
 
@@ -2598,6 +2651,26 @@ msgstr "{0}、1 セント低い"
 #. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it {1} cents too low.
 msgid "{0}, {1} cents flat"
 msgstr "{0}、{1} セント低い"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar now plays it in tune.
+msgid "in tune"
+msgstr "合っています"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too high.
+msgid "1 cent sharp"
+msgstr "1 セント高い"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too high by {0} cents.
+msgid "{0} cents sharp"
+msgstr "{0} セント高い"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too low.
+msgid "1 cent flat"
+msgstr "1 セント低い"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too low by {0} cents.
+msgid "{0} cents flat"
+msgstr "{0} セント低い"
 
 msgid "The unsaved changes from before the update are restored."
 msgstr "更新の前に保存されていなかった変更を復元しました。"
@@ -3005,6 +3078,21 @@ msgstr "プリセット：上下で選び、Enter で使います。キャンセ
 msgid "The type of block whose presets the list after it shows: Up and Down choose it. Enter uses the preset selected in that list."
 msgstr "次のリストにプリセットを表示するブロックの種類：上下で選びます。Enter でそのリストで選択したプリセットを使います。"
 
+msgid "Powered by TONE3000"
+msgstr "Powered by TONE3000"
+
+msgid "Close"
+msgstr "閉じる"
+
+msgid "Type the code at {0}. Namplivi waits for it, and stops when it expires."
+msgstr "{0} でコードを入力してください。Namplivi は入力を待ち、有効期限が切れると待機をやめます。"
+
+msgid "Sign in in the browser that opened, then come back to Namplivi."
+msgstr "開いたブラウザーでサインインしてから、Namplivi に戻ってください。"
+
+msgid "Asking TONE3000 for a code…"
+msgstr "TONE3000 にコードを要求しています…"
+
 msgid "Browse TONE3000"
 msgstr "TONE3000 を参照"
 
@@ -3073,8 +3161,8 @@ msgstr "サインインするために TONE3000 のアクティベーション�
 msgid "Copies the code to the clipboard."
 msgstr "コードをクリップボードにコピーします。"
 
-msgid "Copies the code, then opens the activation page in the browser, to paste it there."
-msgstr "コードをコピーしてから、ブラウザーでアクティベーションページを開きます。そこに貼り付けてください。"
+msgid "Copies the code, then opens the activation page in the browser, with the code already filled in."
+msgstr "コードをコピーしてから、コードが入力済みのアクティベーションページをブラウザーで開きます。"
 
 msgid "Which tones are shown: a search, the favorites, the trending tones, the new ones, or those downloaded with this account."
 msgstr "表示するトーンです。検索、お気に入り、トレンドのトーン、新着、またはこのアカウントでダウンロードしたものです。"
@@ -3133,21 +3221,6 @@ msgstr "お気に入りに追加しました。"
 msgid "Removed from favorites."
 msgstr "お気に入りから削除しました。"
 
-msgid "Type the code at {0}. Namplivi waits for it, and stops when it expires."
-msgstr "{0} でコードを入力してください。Namplivi は入力を待ち、有効期限が切れると待機をやめます。"
-
-msgid "Powered by TONE3000"
-msgstr "Powered by TONE3000"
-
-msgid "Close"
-msgstr "閉じる"
-
-msgid "Sign in in the browser that opened, then come back to Namplivi."
-msgstr "開いたブラウザーでサインインしてから、Namplivi に戻ってください。"
-
-msgid "Asking TONE3000 for a code…"
-msgstr "TONE3000 にコードを要求しています…"
-
 msgid "Tuner"
 msgstr "チューナー"
 
@@ -3167,23 +3240,17 @@ msgstr "音ごとに読み上げる(&N)"
 msgid "Say the &deviation"
 msgstr "ずれを読み上げる(&D)"
 
-msgid "&Hear the chain"
-msgstr "チェーンを聞く(&H)"
-
 msgid "The note the tuner heard last and how far the guitar is from it, in cents: sharp is too high, flat too low."
 msgstr "チューナーが最後に聞いた音と、ギターがそこからどれだけずれているかをセントで示します。高い、または低い。"
 
 msgid "Says the note heard and its deviation now, even when Say notes is unchecked; without the deviation when Say the deviation is unchecked."
 msgstr "「音ごとに読み上げる」がオフでも、聞こえた音とそのずれを今すぐ読み上げます。「ずれを読み上げる」がオフのときは、ずれを除きます。"
 
-msgid "Checked, each new note the tuner takes is said."
-msgstr "オンにすると、チューナーが採用した新しい音をそのつど読み上げます。"
+msgid "Checked, the note is said each time you play a string, once its pitch has settled. Its deviation is said again when it changes, and as soon as the string is in tune."
+msgstr "オンにすると、弦を弾くたびに、音の高さが安定してから音を読み上げます。ずれが変わったときと、弦の音が合ったときには、ずれをもう一度読み上げます。"
 
 msgid "Checked, the deviation is said with the note; unchecked, the name of the note alone. The field always shows both."
 msgstr "オンにすると、ずれを音と一緒に読み上げます。オフにすると、音の名前だけを読み上げます。フィールドには常に両方が表示されます。"
-
-msgid "Unchecked, the guitar is heard dry under the reference tone; checked, the chain is. The tuner always hears the guitar before the chain."
-msgstr "オフにすると、基準音の下でギターがエフェクトなしで聞こえます。オンにすると、チェーンが聞こえます。チューナーは常にチェーンの前のギターを聞きます。"
 
 msgid "Models folder: {0}."
 msgstr "モデルフォルダー: {0}。"
@@ -3266,6 +3333,9 @@ msgstr "操作を元に戻しました。"
 msgid "Action redone."
 msgstr "操作をやり直しました。"
 
+msgid "Lane copied."
+msgstr "レーンをコピーしました。"
+
 msgid "Block copied."
 msgstr "ブロックをコピーしました。"
 
@@ -3311,9 +3381,6 @@ msgstr "コマンドのヘルプ"
 
 msgid "no reader available"
 msgstr "使用できるスクリーンリーダーがありません"
-
-msgid "{0} ({1} occurrences.)"
-msgstr "{0}（{1} 回発生）"
 
 msgid "Announcement not delivered: {0}"
 msgstr "アナウンスを配信できませんでした：{0}"
@@ -3588,11 +3655,11 @@ msgstr "NAMモデルのバリエーションが存在しません。"
 msgid "Nested NAM container: not supported."
 msgstr "入れ子のNAMコンテナー：サポートされていません。"
 
-msgid "NAM model not found: {0}"
-msgstr "NAMモデルが見つかりません：{0}"
-
 msgid "NAM file empty or too large."
 msgstr "NAMファイルが空か大きすぎます。"
+
+msgid "NAM model not found: {0}"
+msgstr "NAMモデルが見つかりません：{0}"
 
 msgid "Incomplete NAM read."
 msgstr "NAMの読み取りが不完全です。"
@@ -3651,6 +3718,9 @@ msgstr "プローブ中にNAM出力が有限ではありません。"
 msgid "Allocations or releases observed in process: model refused for live use."
 msgstr "process内で確保または解放が見つかりました。モデルはライブ使用を拒否されました。"
 
+msgid "Level metadata of the prepared model not finite."
+msgstr "準備したモデルのレベルのメタデータが有限ではありません。"
+
 msgid "Inconsistent NAM preparation."
 msgstr "NAMの準備に矛盾があります。"
 
@@ -3672,9 +3742,6 @@ msgstr "ペダルコンプレッサーのファクトリーがプロセッサー
 msgid "An active block has no NAM model."
 msgstr "有効なブロックにNAMモデルがありません。"
 
-msgid "Level metadata of the prepared model not finite."
-msgstr "準備したモデルのレベルのメタデータが有限ではありません。"
-
 msgid "Select an IR before enabling it."
 msgstr "有効にする前にIRを選択してください。"
 
@@ -3693,14 +3760,14 @@ msgstr "IRのメタデータが範囲外です。"
 msgid "IR memory of the plan over budget ({0} IRs)."
 msgstr "プランのIRメモリーが上限を超えています（IR {0}個）。"
 
+msgid "IR files of the plan over budget."
+msgstr "プランのIRファイルが上限を超えています。"
+
 msgid "IR not found: {0}"
 msgstr "IRが見つかりません：{0}"
 
 msgid "IR file empty or too large."
 msgstr "IRファイルが空か大きすぎます。"
-
-msgid "IR files of the plan over budget."
-msgstr "プランのIRファイルが上限を超えています。"
 
 msgid "Incomplete IR read."
 msgstr "IRの読み取りが不完全です。"
@@ -4080,6 +4147,15 @@ msgstr "プロジェクトは読み込まれていません。"
 msgid "Project: {0}."
 msgstr "プロジェクト：{0}。"
 
+msgid "this is not a Namplivi state"
+msgstr "Namplivi の状態ではありません"
+
+msgid "content truncated or altered"
+msgstr "内容が切り詰められているか改変されています"
+
+msgid "manifest unreadable"
+msgstr "マニフェストを読み取れません"
+
 msgid "Application linked."
 msgstr "アプリに接続しました。"
 
@@ -4107,26 +4183,17 @@ msgstr "エンジンを使用できません。"
 msgid "Damaged state package: {0}."
 msgstr "状態パッケージが破損しています：{0}。"
 
-msgid "this is not a Namplivi state"
-msgstr "Namplivi の状態ではありません"
-
 msgid "Namplivi state in format {0}: this plugin reads format {1}."
 msgstr "Namplivi の状態の形式は {0} です。このプラグインが読める形式は {1} です。"
 
 msgid "announced size out of bounds"
 msgstr "宣言されたサイズが範囲外です"
 
-msgid "content truncated or altered"
-msgstr "内容が切り詰められているか改変されています"
-
 msgid "manifest missing"
 msgstr "マニフェストがありません"
 
 msgid "manifest size"
 msgstr "マニフェストのサイズ"
-
-msgid "manifest unreadable"
-msgstr "マニフェストを読み取れません"
 
 msgid "manifest without {0}"
 msgstr "マニフェストに {0} がありません"

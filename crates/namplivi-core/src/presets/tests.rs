@@ -161,7 +161,7 @@ fn a_preset_holds_its_format_its_type_its_settings_and_its_files_with_their_fing
 }
 
 #[test]
-fn a_preset_with_a_blocks_identity_an_unknown_field_or_a_later_format_is_refused() {
+fn a_preset_with_a_blocks_identity_an_unknown_field_or_an_unread_format_is_refused() {
     let folder = scratch("refused");
     let good = to_json(
         &Preset::of(&Node::block_of(Processor::Reverb, "r")).unwrap(),
@@ -194,11 +194,24 @@ fn a_preset_with_a_blocks_identity_an_unknown_field_or_a_later_format_is_refused
             "{edited}"
         );
     }
-    let later = text.replacen("\"version\": 2", "\"version\": 3", 1);
-    assert_eq!(
-        parse(later.as_bytes(), &folder),
-        Err(PresetError::UnknownVersion)
-    );
+    for (version, refusal) in [
+        (
+            0,
+            "This preset is in a format too old for this version of Namplivi, which no longer reads it.",
+        ),
+        (
+            3,
+            "This preset comes from a later version of Namplivi, whose format this one does not know.",
+        ),
+    ] {
+        let edited = text.replacen("\"version\": 2", &format!("\"version\": {version}"), 1);
+        let error = parse(edited.as_bytes(), &folder).expect_err("refused");
+        assert_eq!(
+            crate::text::with_locale("en", || error.text()),
+            refusal,
+            "version {version}"
+        );
+    }
     // A convolution cannot play without its file.
     let convolution = text.replacen("\"reverb\"", "\"convolution\"", 1);
     assert!(matches!(

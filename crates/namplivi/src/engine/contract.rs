@@ -11,7 +11,7 @@ use namplivi_core::chain::Chain;
 use namplivi_core::levels::Levels;
 use namplivi_core::loudness::Uncorrected;
 use namplivi_core::meter::Snapshot;
-use namplivi_core::tuner::{Reading, TunerSettings};
+use namplivi_core::tuner::{Heard, TunerSettings};
 
 use super::{Failure, LevelReader, ParameterTelemetry, RateInfo, Telemetry};
 
@@ -60,7 +60,6 @@ pub trait Contract: Send + Sync {
     /// before the chain and plays its reference tone at the output.
     fn set_tuner(&self, on: bool, settings: &TunerSettings) -> Result<(), String>;
 
-    /// What the tuner heard last, and how many notes it has locked since it was turned on:
-    /// `None` before a first note.
-    fn tuner_reading(&self) -> Result<Option<(Reading, u64)>, String>;
+    /// What the tuner heard last, and what is worth telling of it: `None` before a first note.
+    fn tuner_reading(&self) -> Result<Option<Heard>, String>;
 }

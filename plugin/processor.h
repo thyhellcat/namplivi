@@ -10,6 +10,7 @@
 #include <array>
 #include <mutex>
 #include <optional>
+#include <utility>
 
 namespace npl {
 
@@ -100,9 +101,9 @@ private:
     void requireEngine() const;
     // Keeps the playing chain's tail as the engine lets go of its plan. Under `control`.
     void rest();
-    // Gives the engine the tuner the application wants, off while the host renders offline. Under
-    // `control`.
-    void applyTuner();
+    // Gives the engine the tuner the application wants, off while the host renders offline, and
+    // returns its status. Under `control`.
+    int32_t applyTuner();
     Message hello() override;
     std::optional<nlohmann::json> answer(const Message& request) override;
     std::optional<Message> hostState() override;

@@ -256,6 +256,33 @@ msgstr "Este delay no tiene modelo de bucle."
 msgid "Select a lane of a parallel section."
 msgstr "Seleccione una vía de una sección paralela."
 
+msgid "Select a lane to paste the copied lane after it."
+msgstr "Seleccione una vía para pegar la vía copiada después de ella."
+
+msgid "A section can only be pasted at the first level."
+msgstr "Una sección solo se pega en el primer nivel."
+
+msgid "A parallel section has {0} lanes at most."
+msgstr "Una sección paralela tiene {0} vías como máximo."
+
+msgid "Block at the top."
+msgstr "Bloque arriba del todo."
+
+msgid "Section at the top."
+msgstr "Sección arriba del todo."
+
+msgid "Lane at the top."
+msgstr "Vía arriba del todo."
+
+msgid "Block at the bottom."
+msgstr "Bloque abajo del todo."
+
+msgid "Section at the bottom."
+msgstr "Sección abajo del todo."
+
+msgid "Lane at the bottom."
+msgstr "Vía abajo del todo."
+
 msgid "Not signed in to TONE3000."
 msgstr "Sin sesión iniciada en TONE3000."
 
@@ -1090,6 +1117,9 @@ msgstr "Retrasa el sonido de la vía, para desplazarlo respecto a las demás ví
 msgid "Delays the faster lanes so that all the lanes of the section stay in time with each other."
 msgstr "Retrasa las vías más rápidas para que todas las vías de la sección sigan a tiempo entre sí."
 
+msgid "Chooses what you hear while the tuner runs: the reference tone alone, or with the dry guitar or the chain under it. The tuner always hears the guitar before the chain."
+msgstr "Elige lo que oye mientras funciona el afinador: el tono de referencia solo, o con la guitarra sin efectos o la cadena debajo. El afinador siempre escucha la guitarra antes de la cadena."
+
 msgid "Chooses the waveform of the tuner's reference tone."
 msgstr "Elige la forma de onda del tono de referencia del afinador."
 
@@ -1310,6 +1340,10 @@ msgstr "Retardo de la vía"
 msgid "Compensate latency differences"
 msgstr "Compensar las diferencias de latencia"
 
+#. TRANSLATORS: The tuner's list of what is heard while it runs.
+msgid "What you hear"
+msgstr "Lo que se oye"
+
 #. TRANSLATORS: The waveform of the tuner's reference tone.
 msgid "Waveform"
 msgstr "Forma de onda"
@@ -1500,6 +1534,16 @@ msgstr "Rápido"
 msgid "Slow"
 msgstr "Lento"
 
+#. TRANSLATORS: What is heard while the tuner runs; dry is without the chain's effects.
+msgid "Reference tone only"
+msgstr "Solo el tono de referencia"
+
+msgid "Reference tone and dry guitar"
+msgstr "Tono de referencia y guitarra sin efectos"
+
+msgid "Reference tone and chain"
+msgstr "Tono de referencia y cadena"
+
 #. TRANSLATORS: The waveforms of the tuner's reference tone.
 msgid "Square"
 msgstr "Cuadrada"
@@ -1577,6 +1621,9 @@ msgstr "No se pudo leer el preajuste: {0}"
 
 msgid "The preset exceeds the size limit of 1 MB."
 msgstr "El preajuste supera el límite de tamaño de 1 MB."
+
+msgid "This preset is in a format too old for this version of Namplivi, which no longer reads it."
+msgstr "Este preajuste tiene un formato demasiado antiguo, que esta versión de Namplivi ya no lee."
 
 msgid "This preset comes from a later version of Namplivi, whose format this one does not know."
 msgstr "Este preajuste procede de una versión posterior de Namplivi, cuyo formato esta no conoce."
@@ -1659,6 +1706,9 @@ msgstr "No se pudo leer el archivo: {0}"
 
 msgid "The project exceeds the size limit of 8 MB."
 msgstr "El proyecto supera el límite de tamaño de 8 MB."
+
+msgid "This project is in a format too old for this version of Namplivi, which no longer reads it."
+msgstr "Este proyecto tiene un formato demasiado antiguo, que esta versión de Namplivi ya no lee."
 
 msgid "This project comes from a later version of Namplivi, whose format this one does not know."
 msgstr "Este proyecto procede de una versión posterior de Namplivi, cuyo formato esta no conoce."
@@ -2077,8 +2127,8 @@ msgstr "Copiar la selección en el portapapeles interno de la cadena."
 msgid "Copy the selection to the internal clipboard, then delete it. Undo is available."
 msgstr "Copiar la selección en el portapapeles interno y luego eliminarla. Se puede deshacer."
 
-msgid "Paste a copy of the internal clipboard after the selection or inside the selected lane."
-msgstr "Pegar una copia del portapapeles interno después de la selección o dentro de la vía seleccionada."
+msgid "Paste a copy of the internal clipboard after the selection or inside the selected lane. A copied lane goes after the selected lane."
+msgstr "Pegar una copia del portapapeles interno después de la selección o dentro de la vía seleccionada. Una vía copiada va después de la vía seleccionada."
 
 msgid "Choose devices, channels, sample rate and requested period. Applying stops audio; start it explicitly afterwards."
 msgstr "Elegir dispositivos, canales, frecuencia de muestreo y período solicitado. Al aplicar se detiene el audio; después hay que iniciarlo explícitamente."
@@ -2086,8 +2136,8 @@ msgstr "Elegir dispositivos, canales, frecuencia de muestreo y período solicita
 msgid "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs."
 msgstr "Una sola tecla para el sonido: inicia el audio si está detenido, reanuda el sonido si la salida se silenció y detiene el audio si está en ejecución."
 
-msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each new note, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
-msgstr "Abre el afinador, que funciona hasta que se cierra su diálogo: escucha la guitarra antes de la cadena, muestra la nota y su desviación en cents, dice cada nota nueva y toca un tono de referencia en la nota más cercana, cuyas octavas entran a medida que se acerca. El audio se inicia si estaba detenido."
+msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each note you play, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
+msgstr "Abre el afinador, que funciona hasta que se cierra su diálogo: escucha la guitarra antes de la cadena, muestra la nota y su desviación en cents, dice cada nota que toca y toca un tono de referencia en la nota más cercana, cuyas octavas entran a medida que se acerca. El audio se inicia si estaba detenido."
 
 msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown."
 msgstr "Explorar una carpeta de modelos NAM y sus subcarpetas, buscar en nombres, carpetas y metadatos, y asignar un archivo al bloque seleccionado; en un delay, cada repetición lo atraviesa. Se pide consentimiento si su frecuencia de muestreo es desconocida."
@@ -2487,6 +2537,9 @@ msgstr "{0} sonidos."
 msgid "TONE3000 could not be reached. Check the Internet connection."
 msgstr "No se pudo contactar con TONE3000. Compruebe la conexión a Internet."
 
+msgid "The secure connection to TONE3000 could not be established. The computer's clock may be wrong, or a program such as an antivirus may be intercepting connections."
+msgstr "No se pudo establecer la conexión segura con TONE3000. Puede que la hora del ordenador sea incorrecta o que un programa, como un antivirus, intercepte las conexiones."
+
 msgid "TONE3000 is receiving too many requests from Namplivi. Wait a minute, then try again."
 msgstr "TONE3000 está recibiendo demasiadas solicitudes de Namplivi. Espere un minuto y vuelva a intentarlo."
 
@@ -2598,6 +2651,26 @@ msgstr "{0}, 1 cent por debajo"
 #. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it {1} cents too low.
 msgid "{0}, {1} cents flat"
 msgstr "{0}, {1} cents por debajo"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar now plays it in tune.
+msgid "in tune"
+msgstr "afinado"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too high.
+msgid "1 cent sharp"
+msgstr "1 cent por encima"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too high by {0} cents.
+msgid "{0} cents sharp"
+msgstr "{0} cents por encima"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too low.
+msgid "1 cent flat"
+msgstr "1 cent por debajo"
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too low by {0} cents.
+msgid "{0} cents flat"
+msgstr "{0} cents por debajo"
 
 msgid "The unsaved changes from before the update are restored."
 msgstr "Se han restaurado los cambios no guardados antes de la actualización."
@@ -3005,6 +3078,21 @@ msgstr "Los preajustes: Arriba y Abajo eligen uno, Intro lo usa. Cancelar no cam
 msgid "The type of block whose presets the list after it shows: Up and Down choose it. Enter uses the preset selected in that list."
 msgstr "El tipo de bloque cuyos preajustes muestra la lista siguiente: Arriba y Abajo lo eligen. Intro usa el preajuste seleccionado en esa lista."
 
+msgid "Powered by TONE3000"
+msgstr "Powered by TONE3000"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Type the code at {0}. Namplivi waits for it, and stops when it expires."
+msgstr "Escriba el código en {0}. Namplivi lo espera y se detiene cuando caduca."
+
+msgid "Sign in in the browser that opened, then come back to Namplivi."
+msgstr "Inicie sesión en el navegador que se abrió y luego vuelva a Namplivi."
+
+msgid "Asking TONE3000 for a code…"
+msgstr "Pidiendo un código a TONE3000…"
+
 msgid "Browse TONE3000"
 msgstr "Explorar TONE3000"
 
@@ -3073,8 +3161,8 @@ msgstr "El código que hay que escribir en la página de activación de TONE3000
 msgid "Copies the code to the clipboard."
 msgstr "Copia el código en el portapapeles."
 
-msgid "Copies the code, then opens the activation page in the browser, to paste it there."
-msgstr "Copia el código y luego abre la página de activación en el navegador, para pegarlo allí."
+msgid "Copies the code, then opens the activation page in the browser, with the code already filled in."
+msgstr "Copia el código y luego abre la página de activación en el navegador, con el código ya rellenado."
 
 msgid "Which tones are shown: a search, the favorites, the trending tones, the new ones, or those downloaded with this account."
 msgstr "Qué sonidos se muestran: una búsqueda, los favoritos, los sonidos en tendencia, las novedades, o los descargados con esta cuenta."
@@ -3133,21 +3221,6 @@ msgstr "Añadido a favoritos."
 msgid "Removed from favorites."
 msgstr "Quitado de favoritos."
 
-msgid "Type the code at {0}. Namplivi waits for it, and stops when it expires."
-msgstr "Escriba el código en {0}. Namplivi lo espera y se detiene cuando caduca."
-
-msgid "Powered by TONE3000"
-msgstr "Powered by TONE3000"
-
-msgid "Close"
-msgstr "Cerrar"
-
-msgid "Sign in in the browser that opened, then come back to Namplivi."
-msgstr "Inicie sesión en el navegador que se abrió y luego vuelva a Namplivi."
-
-msgid "Asking TONE3000 for a code…"
-msgstr "Pidiendo un código a TONE3000…"
-
 msgid "Tuner"
 msgstr "Afinador"
 
@@ -3167,23 +3240,17 @@ msgstr "Decir las &notas"
 msgid "Say the &deviation"
 msgstr "Decir la des&viación"
 
-msgid "&Hear the chain"
-msgstr "&Oír la cadena"
-
 msgid "The note the tuner heard last and how far the guitar is from it, in cents: sharp is too high, flat too low."
 msgstr "La última nota que oyó el afinador y cuánto se aleja la guitarra de ella, en cents: por encima o por debajo."
 
 msgid "Says the note heard and its deviation now, even when Say notes is unchecked; without the deviation when Say the deviation is unchecked."
 msgstr "Dice ahora la nota oída y su desviación, aunque Decir las notas esté desmarcada; sin la desviación cuando Decir la desviación está desmarcada."
 
-msgid "Checked, each new note the tuner takes is said."
-msgstr "Marcada, se dice cada nota nueva que toma el afinador."
+msgid "Checked, the note is said each time you play a string, once its pitch has settled. Its deviation is said again when it changes, and as soon as the string is in tune."
+msgstr "Marcada, se dice la nota cada vez que toca una cuerda, una vez estabilizada su altura. Su desviación se vuelve a decir cuando cambia y en cuanto la cuerda está afinada."
 
 msgid "Checked, the deviation is said with the note; unchecked, the name of the note alone. The field always shows both."
 msgstr "Marcada, la desviación se dice con la nota; desmarcada, solo el nombre de la nota. El campo siempre muestra ambos."
-
-msgid "Unchecked, the guitar is heard dry under the reference tone; checked, the chain is. The tuner always hears the guitar before the chain."
-msgstr "Desmarcada, se oye la guitarra sin efectos bajo el tono de referencia; marcada, la cadena. El afinador siempre escucha la guitarra antes de la cadena."
 
 msgid "Models folder: {0}."
 msgstr "Carpeta de modelos: {0}."
@@ -3266,6 +3333,9 @@ msgstr "Acción deshecha."
 msgid "Action redone."
 msgstr "Acción rehecha."
 
+msgid "Lane copied."
+msgstr "Vía copiada."
+
 msgid "Block copied."
 msgstr "Bloque copiado."
 
@@ -3311,9 +3381,6 @@ msgstr "Ayuda del comando"
 
 msgid "no reader available"
 msgstr "ningún lector disponible"
-
-msgid "{0} ({1} occurrences.)"
-msgstr "{0} ({1} veces.)"
 
 msgid "Announcement not delivered: {0}"
 msgstr "Anuncio no entregado: {0}"
@@ -3588,11 +3655,11 @@ msgstr "La variante de modelo NAM no existe."
 msgid "Nested NAM container: not supported."
 msgstr "Contenedor NAM anidado: no compatible."
 
-msgid "NAM model not found: {0}"
-msgstr "Modelo NAM no encontrado: {0}"
-
 msgid "NAM file empty or too large."
 msgstr "Archivo NAM vacío o demasiado grande."
+
+msgid "NAM model not found: {0}"
+msgstr "Modelo NAM no encontrado: {0}"
 
 msgid "Incomplete NAM read."
 msgstr "Lectura NAM incompleta."
@@ -3651,6 +3718,9 @@ msgstr "Salida NAM no finita durante la sonda."
 msgid "Allocations or releases observed in process: model refused for live use."
 msgstr "Asignaciones o liberaciones observadas en process: modelo rechazado para uso en directo."
 
+msgid "Level metadata of the prepared model not finite."
+msgstr "Metadato de nivel del modelo preparado no finito."
+
 msgid "Inconsistent NAM preparation."
 msgstr "Preparación NAM incoherente."
 
@@ -3672,9 +3742,6 @@ msgstr "La fábrica del compresor de pedal no devolvió ningún procesador o dev
 msgid "An active block has no NAM model."
 msgstr "Un bloque activo no tiene modelo NAM."
 
-msgid "Level metadata of the prepared model not finite."
-msgstr "Metadato de nivel del modelo preparado no finito."
-
 msgid "Select an IR before enabling it."
 msgstr "Seleccione una IR antes de activarla."
 
@@ -3693,14 +3760,14 @@ msgstr "Metadatos de IR fuera de rango."
 msgid "IR memory of the plan over budget ({0} IRs)."
 msgstr "Memoria de IR del plan por encima del presupuesto ({0} IR)."
 
+msgid "IR files of the plan over budget."
+msgstr "Archivos IR del plan por encima del presupuesto."
+
 msgid "IR not found: {0}"
 msgstr "IR no encontrada: {0}"
 
 msgid "IR file empty or too large."
 msgstr "Archivo IR vacío o demasiado grande."
-
-msgid "IR files of the plan over budget."
-msgstr "Archivos IR del plan por encima del presupuesto."
 
 msgid "Incomplete IR read."
 msgstr "Lectura de IR incompleta."
@@ -4080,6 +4147,15 @@ msgstr "Ningún proyecto cargado."
 msgid "Project: {0}."
 msgstr "Proyecto: {0}."
 
+msgid "this is not a Namplivi state"
+msgstr "no es un estado de Namplivi"
+
+msgid "content truncated or altered"
+msgstr "contenido truncado o alterado"
+
+msgid "manifest unreadable"
+msgstr "manifiesto ilegible"
+
 msgid "Application linked."
 msgstr "Aplicación vinculada."
 
@@ -4107,26 +4183,17 @@ msgstr "Motor no disponible."
 msgid "Damaged state package: {0}."
 msgstr "Paquete de estado dañado: {0}."
 
-msgid "this is not a Namplivi state"
-msgstr "no es un estado de Namplivi"
-
 msgid "Namplivi state in format {0}: this plugin reads format {1}."
 msgstr "Estado de Namplivi en formato {0}: este plugin lee el formato {1}."
 
 msgid "announced size out of bounds"
 msgstr "tamaño anunciado fuera de límites"
 
-msgid "content truncated or altered"
-msgstr "contenido truncado o alterado"
-
 msgid "manifest missing"
 msgstr "manifiesto ausente"
 
 msgid "manifest size"
 msgstr "tamaño del manifiesto"
-
-msgid "manifest unreadable"
-msgstr "manifiesto ilegible"
 
 msgid "manifest without {0}"
 msgstr "manifiesto sin {0}"

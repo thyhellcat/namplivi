@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: namplivi-core 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 23:13+0100\n"
+"POT-Creation-Date: 2026-12-20 02:02+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -265,6 +265,33 @@ msgid "This delay has no loop model."
 msgstr ""
 
 msgid "Select a lane of a parallel section."
+msgstr ""
+
+msgid "Select a lane to paste the copied lane after it."
+msgstr ""
+
+msgid "A section can only be pasted at the first level."
+msgstr ""
+
+msgid "A parallel section has {0} lanes at most."
+msgstr ""
+
+msgid "Block at the top."
+msgstr ""
+
+msgid "Section at the top."
+msgstr ""
+
+msgid "Lane at the top."
+msgstr ""
+
+msgid "Block at the bottom."
+msgstr ""
+
+msgid "Section at the bottom."
+msgstr ""
+
+msgid "Lane at the bottom."
 msgstr ""
 
 msgid "Not signed in to TONE3000."
@@ -1124,6 +1151,9 @@ msgstr ""
 msgid "Delays the faster lanes so that all the lanes of the section stay in time with each other."
 msgstr ""
 
+msgid "Chooses what you hear while the tuner runs: the reference tone alone, or with the dry guitar or the chain under it. The tuner always hears the guitar before the chain."
+msgstr ""
+
 msgid "Chooses the waveform of the tuner's reference tone."
 msgstr ""
 
@@ -1344,6 +1374,10 @@ msgstr ""
 msgid "Compensate latency differences"
 msgstr ""
 
+#. TRANSLATORS: The tuner's list of what is heard while it runs.
+msgid "What you hear"
+msgstr ""
+
 #. TRANSLATORS: The waveform of the tuner's reference tone.
 msgid "Waveform"
 msgstr ""
@@ -1534,6 +1568,16 @@ msgstr ""
 msgid "Slow"
 msgstr ""
 
+#. TRANSLATORS: What is heard while the tuner runs; dry is without the chain's effects.
+msgid "Reference tone only"
+msgstr ""
+
+msgid "Reference tone and dry guitar"
+msgstr ""
+
+msgid "Reference tone and chain"
+msgstr ""
+
 #. TRANSLATORS: The waveforms of the tuner's reference tone.
 msgid "Square"
 msgstr ""
@@ -1610,6 +1654,9 @@ msgid "The preset could not be read: {0}"
 msgstr ""
 
 msgid "The preset exceeds the size limit of 1 MB."
+msgstr ""
+
+msgid "This preset is in a format too old for this version of Namplivi, which no longer reads it."
 msgstr ""
 
 msgid "This preset comes from a later version of Namplivi, whose format this one does not know."
@@ -1692,6 +1739,9 @@ msgid "The file could not be read: {0}"
 msgstr ""
 
 msgid "The project exceeds the size limit of 8 MB."
+msgstr ""
+
+msgid "This project is in a format too old for this version of Namplivi, which no longer reads it."
 msgstr ""
 
 msgid "This project comes from a later version of Namplivi, whose format this one does not know."
@@ -2111,7 +2161,7 @@ msgstr ""
 msgid "Copy the selection to the internal clipboard, then delete it. Undo is available."
 msgstr ""
 
-msgid "Paste a copy of the internal clipboard after the selection or inside the selected lane."
+msgid "Paste a copy of the internal clipboard after the selection or inside the selected lane. A copied lane goes after the selected lane."
 msgstr ""
 
 msgid "Choose devices, channels, sample rate and requested period. Applying stops audio; start it explicitly afterwards."
@@ -2120,7 +2170,7 @@ msgstr ""
 msgid "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs."
 msgstr ""
 
-msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each new note, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
+msgid "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each note you play, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped."
 msgstr ""
 
 msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown."
@@ -2521,6 +2571,9 @@ msgstr ""
 msgid "TONE3000 could not be reached. Check the Internet connection."
 msgstr ""
 
+msgid "The secure connection to TONE3000 could not be established. The computer's clock may be wrong, or a program such as an antivirus may be intercepting connections."
+msgstr ""
+
 msgid "TONE3000 is receiving too many requests from Namplivi. Wait a minute, then try again."
 msgstr ""
 
@@ -2631,6 +2684,26 @@ msgstr ""
 
 #. TRANSLATORS: {0} is a note, such as A 2; the guitar plays it {1} cents too low.
 msgid "{0}, {1} cents flat"
+msgstr ""
+
+#. TRANSLATORS: Said alone while a note rings: the guitar now plays it in tune.
+msgid "in tune"
+msgstr ""
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too high.
+msgid "1 cent sharp"
+msgstr ""
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too high by {0} cents.
+msgid "{0} cents sharp"
+msgstr ""
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too low.
+msgid "1 cent flat"
+msgstr ""
+
+#. TRANSLATORS: Said alone while a note rings: the guitar plays it too low by {0} cents.
+msgid "{0} cents flat"
 msgstr ""
 
 msgid "The unsaved changes from before the update are restored."
@@ -3039,6 +3112,21 @@ msgstr ""
 msgid "The type of block whose presets the list after it shows: Up and Down choose it. Enter uses the preset selected in that list."
 msgstr ""
 
+msgid "Powered by TONE3000"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Type the code at {0}. Namplivi waits for it, and stops when it expires."
+msgstr ""
+
+msgid "Sign in in the browser that opened, then come back to Namplivi."
+msgstr ""
+
+msgid "Asking TONE3000 for a code…"
+msgstr ""
+
 msgid "Browse TONE3000"
 msgstr ""
 
@@ -3107,7 +3195,7 @@ msgstr ""
 msgid "Copies the code to the clipboard."
 msgstr ""
 
-msgid "Copies the code, then opens the activation page in the browser, to paste it there."
+msgid "Copies the code, then opens the activation page in the browser, with the code already filled in."
 msgstr ""
 
 msgid "Which tones are shown: a search, the favorites, the trending tones, the new ones, or those downloaded with this account."
@@ -3167,21 +3255,6 @@ msgstr ""
 msgid "Removed from favorites."
 msgstr ""
 
-msgid "Type the code at {0}. Namplivi waits for it, and stops when it expires."
-msgstr ""
-
-msgid "Powered by TONE3000"
-msgstr ""
-
-msgid "Close"
-msgstr ""
-
-msgid "Sign in in the browser that opened, then come back to Namplivi."
-msgstr ""
-
-msgid "Asking TONE3000 for a code…"
-msgstr ""
-
 msgid "Tuner"
 msgstr ""
 
@@ -3201,22 +3274,16 @@ msgstr ""
 msgid "Say the &deviation"
 msgstr ""
 
-msgid "&Hear the chain"
-msgstr ""
-
 msgid "The note the tuner heard last and how far the guitar is from it, in cents: sharp is too high, flat too low."
 msgstr ""
 
 msgid "Says the note heard and its deviation now, even when Say notes is unchecked; without the deviation when Say the deviation is unchecked."
 msgstr ""
 
-msgid "Checked, each new note the tuner takes is said."
+msgid "Checked, the note is said each time you play a string, once its pitch has settled. Its deviation is said again when it changes, and as soon as the string is in tune."
 msgstr ""
 
 msgid "Checked, the deviation is said with the note; unchecked, the name of the note alone. The field always shows both."
-msgstr ""
-
-msgid "Unchecked, the guitar is heard dry under the reference tone; checked, the chain is. The tuner always hears the guitar before the chain."
 msgstr ""
 
 msgid "Models folder: {0}."
@@ -3300,6 +3367,9 @@ msgstr ""
 msgid "Action redone."
 msgstr ""
 
+msgid "Lane copied."
+msgstr ""
+
 msgid "Block copied."
 msgstr ""
 
@@ -3344,9 +3414,6 @@ msgid "Command help"
 msgstr ""
 
 msgid "no reader available"
-msgstr ""
-
-msgid "{0} ({1} occurrences.)"
 msgstr ""
 
 msgid "Announcement not delivered: {0}"
@@ -3685,6 +3752,9 @@ msgstr ""
 msgid "Allocations or releases observed in process: model refused for live use."
 msgstr ""
 
+msgid "Level metadata of the prepared model not finite."
+msgstr ""
+
 msgid "Inconsistent NAM preparation."
 msgstr ""
 
@@ -3706,9 +3776,6 @@ msgstr ""
 msgid "An active block has no NAM model."
 msgstr ""
 
-msgid "Level metadata of the prepared model not finite."
-msgstr ""
-
 msgid "Select an IR before enabling it."
 msgstr ""
 
@@ -3727,13 +3794,13 @@ msgstr ""
 msgid "IR memory of the plan over budget ({0} IRs)."
 msgstr ""
 
+msgid "IR files of the plan over budget."
+msgstr ""
+
 msgid "IR not found: {0}"
 msgstr ""
 
 msgid "IR file empty or too large."
-msgstr ""
-
-msgid "IR files of the plan over budget."
 msgstr ""
 
 msgid "Incomplete IR read."

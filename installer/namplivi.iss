@@ -332,6 +332,40 @@ begin
       Result := True;
 end;
 
+// ---- The user's folders ----
+
+// The user's folders in Documents\Namplivi, by the names Namplivi gives them
+// (namplivi_core::folders::UserFolders::in_documents), made so that files can be put there before
+// Namplivi's first start. They are made here and not by [Dirs], whose folders the uninstaller
+// removes when they are empty. Installed by another account, they are in that account's documents:
+// Namplivi makes its own user's when it starts.
+<event('CurStepChanged')>
+procedure MakeTheUsersFolders(CurStep: TSetupStep);
+var
+  Names: TArrayOfString;
+  Folder: String;
+  I: Integer;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  SetArrayLength(Names, 4);
+  Names[0] := 'Models';
+  Names[1] := 'Impulse responses';
+  Names[2] := 'Chains';
+  Names[3] := 'Presets';
+  try
+    for I := 0 to GetArrayLength(Names) - 1 do
+    begin
+      Folder := ExpandConstant('{userdocs}\Namplivi\') + Names[I];
+      if not DirExists(Folder) and not ForceDirectories(Folder) then
+        Log('folders: ' + Folder + ' is not made.');
+    end;
+  except
+    // An account with no documents folder.
+    Log('folders: none is made: ' + GetExceptionMessage);
+  end;
+end;
+
 // ---- The uninstallation ----
 
 // Windows's settings ask before they uninstall. The uninstaller they start drops its own

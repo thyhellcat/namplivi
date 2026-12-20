@@ -202,15 +202,32 @@ namplivi::NodeParameters parameterValues(const Json& parameters,int processor,in
 }
 using namplivi::ParameterFrame;
 struct Plan;
+// A NAM model and an impulse response as read from their files, whole: what an instance is prepared
+// from, kept while its block is in the chain, bypassed included. key: the asset they come from.
+struct ModelSource {
+    std::string key;
+    Json json;
+    std::string hash;
+    uint64_t bytes=0;
+    double match=1; // The gain that plays it at the level of what enters it, in a delay's loop.
+    namplivi::Tail tail;
+    std::optional<namplivi::ModelLevels> levels; // Of a NAM block's model.
+};
+struct ResponseSource { std::string key;namplivi::ImpulseResponseData data;uint64_t bytes=0; };
 struct ParameterMailbox {
     uint64_t revision=0, published=0,meterPublication=0;
     std::vector<std::string> ids;
+    // Since when each node plays: a number the engine gives once, kept as long as the node goes on
+    // playing from chain to chain; 0 while it does not, bypassed by itself, its lane or its section. Of
+    // two instances of one block, only those of the same start share a state.
+    std::vector<uint64_t> starts;
+    // What was read of each block's files, for control to prepare it again without them.
+    std::vector<std::shared_ptr<const ModelSource>> models;
+    std::vector<std::shared_ptr<const ResponseSource>> responses;
     std::vector<int> processors;
     std::vector<int> kinds;
     std::vector<bool> irReady;
     std::vector<bool> namActive;
-    std::vector<std::optional<namplivi::ModelLevels>> modelLevels;
-    std::vector<std::string> modelHashes;
     std::vector<std::array<uint32_t,2>> namChannels;
     // A delay's input and rendered channels: its mode may change them only with a new plan.
     std::vector<std::array<uint32_t,2>> delayChannels;
@@ -219,6 +236,11 @@ struct ParameterMailbox {
     // The plan of these parameters, for control to read its tail again when one changes; null once
     // the plan is destroyed, which control alone does.
     const Plan* plan=nullptr;
+    // What the node's model says of its levels: nothing without a model. Control only.
+    const std::optional<namplivi::ModelLevels>& modelLevels(size_t index) const {
+        static const std::optional<namplivi::ModelLevels> none;
+        return models[index] ? models[index]->levels : none;
+    }
 };
 class NamNode final : public namplivi::ProcessingNode {
     namplivi::PrepareSpec spec;
@@ -305,9 +327,8 @@ public:
 };
 struct NodeRuntime {
     const std::string signature;
-    uint64_t sourceBytes=0;
-    std::optional<namplivi::ModelLevels> modelLevels;
-    std::string modelHash;
+    std::shared_ptr<const ModelSource> model;
+    std::shared_ptr<const ResponseSource> response;
     std::shared_ptr<namplivi::IrMemoryLease> irMemory;
     std::shared_ptr<namplivi::DelayMemoryLease> delayMemory;
     std::shared_ptr<namplivi::ReverbMemoryLease> reverbMemory;
@@ -662,6 +683,9 @@ struct Plan {
         if(const auto* route=section(index))for(const auto& path:route->lanes)for(const auto block:path.blocks)if(rings(block))return true;
         return false;
     }
+    // Whether node `k` has not stopped playing since node `o` of `old`, the same one: turned off then on
+    // before the sound has taken it, it keeps its place and nothing of what it held.
+    bool goesOnFrom(const Plan& old,size_t o,size_t k) const noexcept { return parameters->starts[k]==old.parameters->starts[o]; }
     // How much node `o` of `old` and node `k` of this plan are worth keeping in place, 0 when they are
     // not one node playing in both. What rings is worth more than all the rest: when an order
     // changes, the other blocks move.
@@ -671,7 +695,7 @@ struct Plan {
             const auto* before=old.section(o);const auto* after=section(k);
             if(!std::any_of(after->lanes.begin(),after->lanes.end(),[&](const LaneRoute& path) {return old.lane(*before,parameters->ids[path.index])!=nullptr;}))return 0;
         }
-        else if(const auto& next=nodes[k].node;next && parameters->processors[k]==old.parameters->processors[o] && old.nodes[o].node!=next
+        else if(const auto& next=nodes[k].node;next && parameters->processors[k]==old.parameters->processors[o] && old.nodes[o].node!=next && goesOnFrom(old,o,k)
             && next->processor->takesOverElsewhere(old.values.nodes[o],values.nodes[k]))return 0;
         return old.rings(o) ? 2*namplivi::MaxPlanNodes : 1;
     }
@@ -753,7 +777,7 @@ struct Plan {
             for(size_t o=0;o<old.nodes.size();++o) {
                 const auto& former=old.nodes[o];
                 if(old.parameters->ids[o]!=parameters->ids[k])continue;
-                if(old.parameters->processors[o]==parameters->processors[k] && !former.bypassed && former.node && former.node!=entry.node)
+                if(old.parameters->processors[o]==parameters->processors[k] && !former.bypassed && former.node && former.node!=entry.node && goesOnFrom(old,o,k))
                     goesOn[k]=entry.node->processor->takeOver(*former.node->processor);
                 break;
             }
@@ -779,9 +803,11 @@ struct Plan {
             if(kept[route.index]==namplivi::NoNode)continue;
             for(const auto& path:route.lanes) {
                 auto& entry=nodes[path.index];
-                if(kept[path.index]==namplivi::NoNode) {from(entry.present,0);feedLane(path,0,1);}
-                else if(entry.bypassed)continue;
-                else if(old.nodes[kept[path.index]].bypassed) {from(entry.heard,0);feedWithin(path,0,1);}
+                if(kept[path.index]==namplivi::NoNode) {from(entry.present,0);feedLane(path,0,1);continue;}
+                // Its section turned off then on before the sound has taken it: the lane never stopped.
+                if(auto& former=old.nodes[kept[path.index]].node;former!=entry.node)entry.node->processor->takeOver(*former->processor);
+                if(entry.bypassed)continue;
+                if(old.nodes[kept[path.index]].bypassed) {from(entry.heard,0);feedWithin(path,0,1);}
                 else enter(path.blocks);
             }
         }
@@ -854,12 +880,16 @@ struct Engine : juce::AudioIODeviceCallback {
     // Weak cache also finds the still-active original after cancellation of a
     // replacement. Cache does not keep removed/cancelled DSPs alive by itself.
     std::unordered_map<std::string,std::weak_ptr<NodeRuntime>> nodeCache;
+    static std::string cacheKey(const std::string& id,uint64_t start,const std::string& signature) {
+        return std::to_string(id.size())+":"+id+std::to_string(start)+":"+signature;
+    }
     std::shared_ptr<namplivi::IrMemoryBudget> irBudget=std::make_shared<namplivi::IrMemoryBudget>();
     std::shared_ptr<namplivi::DelayMemoryBudget> delayBudget=std::make_shared<namplivi::DelayMemoryBudget>();
     std::shared_ptr<namplivi::ReverbMemoryBudget> reverbBudget=std::make_shared<namplivi::ReverbMemoryBudget>();
     std::shared_ptr<namplivi::CompressorMemoryBudget> compressorBudget=std::make_shared<namplivi::CompressorMemoryBudget>();
     std::shared_ptr<namplivi::ModulationMemoryBudget> modulationBudget=std::make_shared<namplivi::ModulationMemoryBudget>();
     uint64_t modelLoads=0,planBuilds=0;
+    uint64_t starts=0; // The last one given (ParameterMailbox::starts).
     namplivi::NamMeter meter;
     struct MeterControl {
         namplivi::MeterCommand command{};
@@ -1018,7 +1048,7 @@ struct Engine : juce::AudioIODeviceCallback {
         if(active)active->tempo=hostTempo.load(std::memory_order_relaxed);
         // While its ramps run the chain may pass through its dry input, louder than what plays before
         // and after: no peak nor clipping is the chain's own then.
-        const bool unread=active && (active->moving() || (tuner.on() && tuner.bypassing()));
+        const bool unread=active && (active->moving() || (tuner.on() && tuner.heardUnder()!=namplivi::tuner::Under::Chain));
         if(active) ok=active->process(input.data(),inputRight.data(),output.data(),outputRight.data(),block,leaving ? nullptr : &meter,configurationRevision,planFrames,meterInput.data(),meterPresent.data(),blockers,
             unread ? nullptr : &outputLevel);
         else {output.fill(0);outputRight.fill(0);}
@@ -1073,19 +1103,20 @@ struct Engine : juce::AudioIODeviceCallback {
             peakOut=std::max({peakOut,std::abs(double(y)),std::abs(double(r))});
         }
     }
-    // The tuner's tone over the chain's output, or over the dry input in place of the chain, with
+    // The tuner's tone over the chain's output, or over the dry input or alone in its place, with
     // the output's gain: the emergency mute and the ramps hold it as they hold the chain.
     void applyTuner(const float* in,float* out,float* right,int frames,double& peakOut) noexcept {
         if(frames<=0 || frames>namplivi::MaximumDeviceFrames)return;
         tuner.render(in,toneBuffer.data(),frames);
-        const bool bypass=tuner.bypassing();
+        const auto under=tuner.heardUnder();
+        const bool overChain=under==namplivi::tuner::Under::Chain,overInput=under==namplivi::tuner::Under::DryInput;
         for(int i=0;i<frames;++i) {
             const float g=gainTrace[i],tone=toneBuffer[i]*g;
-            float dry=in ? in[i] : 0.f;
+            float dry=in && overInput ? in[i] : 0.f;
             if(!std::isfinite(dry))dry=0;
-            const float left=bypass ? dry*g+tone : out[i]+tone;
+            const float left=overChain ? out[i]+tone : dry*g+tone;
             out[i]=left;
-            if(right)right[i]=bypass ? left : right[i]+tone;
+            if(right)right[i]=overChain ? right[i]+tone : left;
             peakOut=std::max({peakOut,std::abs(double(left)),right ? std::abs(double(right[i])) : 0.0});
         }
     }
@@ -1492,20 +1523,31 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         auto& added=plan->nodes.emplace_back();
         added.bypassed=entry.at("bypassed").get<bool>();added.channels=added.outputChannels=channels;added.heard.hold(added.bypassed ? 0 : 1);
         plan->parameters->ids.push_back(id);plan->parameters->processors.push_back(processor);plan->parameters->kinds.push_back(expectedKind);
+        plan->parameters->starts.push_back(0);plan->parameters->models.emplace_back();plan->parameters->responses.emplace_back();
         plan->parameters->irReady.push_back(false);
-        plan->parameters->namActive.push_back(false);plan->parameters->modelLevels.emplace_back();plan->parameters->modelHashes.emplace_back();
+        plan->parameters->namActive.push_back(false);
         plan->parameters->namChannels.push_back({channels,channels});plan->parameters->delayChannels.push_back({channels,channels});
         plan->values.nodes[index]=parameterValues(entry.value("parameters",Json::object()),processor,expectedKind);
         return index;
     };
+    // The chain last given, what this one goes on from, and where a node stands in it.
+    const auto* last=engine.parameterControl.get();
+    auto before=[&](size_t index)->std::optional<size_t> {
+        if(!last)return {};
+        const auto found=std::find(last->ids.begin(),last->ids.end(),plan->parameters->ids[index]);
+        if(found==last->ids.end())return {};
+        return static_cast<size_t>(found-last->ids.begin());
+    };
+    // A node that plays and did not in the chain last given starts anew, on instances prepared anew:
+    // what its former ones held is not heard again.
+    auto start=[&](size_t index) {
+        const auto former=before(index);const uint64_t since=former ? last->starts[*former] : 0;
+        plan->parameters->starts[index]=since ? since : ++engine.starts;
+    };
     auto cached=[&](size_t index,const std::string& signature)->std::shared_ptr<NodeRuntime> {
-        const auto& id=plan->parameters->ids[index];
-        auto found=engine.nodeCache.find(std::to_string(id.size())+":"+id+signature);
+        auto found=engine.nodeCache.find(Engine::cacheKey(plan->parameters->ids[index],plan->parameters->starts[index],signature));
         return found==engine.nodeCache.end() ? nullptr : found->second.lock();
     };
-    // A block's NAM models, one per channel, read, checked against their hash and proven
-    // allocation-free at the chain's block before they may play.
-    struct LoadedModels {std::array<std::unique_ptr<nam::DSP>,2> models;std::string hash;uint64_t bytes=0;double match=1;namplivi::LoudnessMeasurement measured;bool stored=false;namplivi::Tail tail;};
     // The gain of a model on a guitar-like noise of level `rms`, around `offset`, what it plays on silence.
     auto noiseGain=[&](nam::DSP& dsp,double rms,double offset)->double {
         std::array<double,256> in{},out{};double* ip=in.data();double* op=out.data();
@@ -1544,48 +1586,67 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         if(!(loudest>1e-6) || !std::isfinite(loudest))return 1;
         return std::clamp(1/loudest,0.001,15.85);
     };
-    auto loadModels=[&](const Json& asset,uint32_t channels,bool matchLevel=false)->LoadedModels {
-        const auto file=readModel(asset,files,[&](uint64_t size) {
-            totalFileBytes+=size*channels;require(totalFileBytes<=256ULL*1024*1024,npl::tr("The chain's NAM files exceed the loading budget."));
-        });
-        const auto& json=file.json;
-        std::array<std::unique_ptr<nam::DSP>,2> models;double match=1;namplivi::LoudnessMeasurement measured;bool stored=false;namplivi::Tail tail;
+    auto admitModel=[&](uint64_t bytes,uint32_t channels) {
+        totalFileBytes+=bytes*channels;require(totalFileBytes<=256ULL*1024*1024,npl::tr("The chain's NAM files exceed the loading budget."));
+    };
+    // A block's model in memory: read, checked against its hash and proven allocation-free at the
+    // chain's block before it may play. looped: for a delay's loop.
+    auto loadModel=[&](const Json& asset,const std::string& key,uint32_t channels,bool looped)->std::shared_ptr<const ModelSource> {
+        auto file=readModel(asset,files,[&](uint64_t size) {admitModel(size,channels);});
+        auto source=std::make_shared<ModelSource>();source->key=key;source->json=std::move(file.json);source->hash=std::move(file.hash);source->bytes=file.bytes;
+        // The stimulus probe is disposable: its generated tone is not musical input.
+        const auto dsp=buildModel(source->json);
+        const double expected=dsp->GetExpectedSampleRate();
+        if(expected==-1) {
+            require(asset.contains("assumedSampleRate") && asset["assumedSampleRate"].is_number()
+                && asset["assumedSampleRate"].get<double>()==engine.rate,npl::tr("Unknown NAM sample rate: explicit consent required for this rate and this file."));
+        } else require(std::isfinite(expected) && expected>0 && expected==engine.rate,npl::tr("Incompatible NAM sample rate: the chain runs at 48 kHz."));
+        dsp->SetPrewarmOnReset(true);dsp->Reset(engine.rate,engine.block);
+        std::array<double,256> in{},out{};double* ip=in.data();double* op=out.data();
+        // NAM's Reset prewarm can be zero (Linear). Explicitly prepare buffers at
+        // the actual constant block size before observing prepared processing.
+        for(int warm=0;warm<8;++warm) { checkRevision(engine,revision);dsp->process(&ip,&op,engine.block); }
+        uint64_t observed=0;
+        // 96 blocks: silence, alternating values, sine. Same fixed size as live.
+        for(int pass=0;pass<96;++pass) {
+            checkRevision(engine,revision);
+            for(int i=0;i<engine.block;++i) in[i]=pass<32 ? 0 : pass<64 ? (i%2 ? 0.25 : -0.25) : 0.1*std::sin((pass*engine.block+i)*0.071);
+            { namplivi::AllocationScope scope; dsp->process(&ip,&op,engine.block); observed+=namplivi::allocations+namplivi::deallocations; }
+            for(int i=0;i<engine.block;++i) if(!std::isfinite(out[i]))throw Failure(npl::tr("NAM output not finite during the probe."));
+        }
+        require(observed==0,npl::tr("Allocations or releases observed in process: model refused for live use."));
+        if(looped)source->match=levelMatch(*dsp);
+        else {
+            const auto carried=carriedLoudness(asset);auto& levels=source->levels.emplace();levels.stored=carried.has_value();
+            levels.measured=carried ? *carried : namplivi::measureLoudness(*dsp,namplivi::referenceRecording(),[&] {checkRevision(engine,revision);});
+            if(const auto size=asset.value("submodel",Json());size.is_number_integer())levels.submodel=size.get<int64_t>();
+            if(dsp->HasInputLevel())levels.inputLevel=dsp->GetInputLevel();
+            if(dsp->HasOutputLevel())levels.outputLevel=dsp->GetOutputLevel();
+            for(const auto& value:{levels.inputLevel,levels.outputLevel})
+                require(!value || std::isfinite(*value),npl::tr("Level metadata of the prepared model not finite."));
+        }
+        source->tail=modelTail(*dsp);++engine.modelLoads;
+        return source;
+    };
+    // The model of a block that plays: the one the chain last given holds, or its file's.
+    auto modelOf=[&](size_t index,const Json& asset,const std::string& key,uint32_t channels,bool looped) {
+        auto& model=plan->parameters->models[index];
+        if(model)admitModel(model->bytes,channels);
+        else model=loadModel(asset,key,channels,looped);
+        return model;
+    };
+    // Its instances, one per channel, settled on silence: each observed after all its Reset and warmup
+    // allocations, before it is published.
+    auto settledModels=[&](const ModelSource& source,uint32_t channels) {
+        std::array<std::unique_ptr<nam::DSP>,2> models;
         for(uint32_t channel=0;channel<channels;++channel) {
-            auto dsp=buildModel(json);
-            const double expected=dsp->GetExpectedSampleRate();
-            if(expected==-1) {
-                require(asset.contains("assumedSampleRate") && asset["assumedSampleRate"].is_number()
-                    && asset["assumedSampleRate"].get<double>()==engine.rate,npl::tr("Unknown NAM sample rate: explicit consent required for this rate and this file."));
-            } else require(std::isfinite(expected) && expected>0 && expected==engine.rate,npl::tr("Incompatible NAM sample rate: the chain runs at 48 kHz."));
-            dsp->SetPrewarmOnReset(true);dsp->Reset(engine.rate,engine.block);
-            std::array<double,256> in{},out{};double* ip=in.data();double* op=out.data();
-            // NAM's Reset prewarm can be zero (Linear). Explicitly prepare buffers at
-            // the actual constant block size before observing prepared processing.
-            for(int warm=0;warm<8;++warm) { checkRevision(engine,revision);dsp->process(&ip,&op,engine.block); }
-            uint64_t observed=0;
-            // 96 blocks: silence, alternating values, sine. Same fixed size as live.
-            for(int pass=0;pass<96;++pass) {
-                checkRevision(engine,revision);
-                for(int i=0;i<engine.block;++i) in[i]=pass<32 ? 0 : pass<64 ? (i%2 ? 0.25 : -0.25) : 0.1*std::sin((pass*engine.block+i)*0.071);
-                { namplivi::AllocationScope scope; dsp->process(&ip,&op,engine.block); observed+=namplivi::allocations+namplivi::deallocations; }
-                for(int i=0;i<engine.block;++i) if(!std::isfinite(out[i]))throw Failure(npl::tr("NAM output not finite during the probe."));
-            }
-            require(observed==0,npl::tr("Allocations or releases observed in process: model refused for live use."));
-            if(matchLevel && channel==0)match=levelMatch(*dsp);
-            if(!matchLevel && channel==0) {
-                const auto carried=carriedLoudness(asset);stored=carried.has_value();
-                measured=carried ? *carried : namplivi::measureLoudness(*dsp,namplivi::referenceRecording(),[&] {checkRevision(engine,revision);});
-            }
-            if(channel==0)tail=modelTail(*dsp);
-            // The stimulus probe is disposable: its generated tone is not musical input.
-            // Prepare a fresh identical instance on silence, then observe that exact
-            // instance after all Reset/warmup allocations before publishing it.
-            dsp.reset();checkRevision(engine,revision);
-            dsp=nam::get_dsp(json,nam::DspLoadOptions{false});
+            checkRevision(engine,revision);
+            auto dsp=nam::get_dsp(source.json,nam::DspLoadOptions{false});
             require(dsp && dsp->NumInputChannels()==1 && dsp->NumOutputChannels()==1,npl::tr("Inconsistent NAM preparation."));
-            dsp->SetPrewarmOnReset(true);dsp->Reset(engine.rate,engine.block);in.fill(0);out.fill(0);
+            std::array<double,256> in{},out{};double* ip=in.data();double* op=out.data();
+            dsp->SetPrewarmOnReset(true);dsp->Reset(engine.rate,engine.block);
             for(int warm=0;warm<8;++warm) {checkRevision(engine,revision);dsp->process(&ip,&op,engine.block);}
-            observed=0;
+            uint64_t observed=0;
             for(int pass=0;pass<96;++pass) {
                 checkRevision(engine,revision);
                 {namplivi::AllocationScope scope;dsp->process(&ip,&op,engine.block);observed+=namplivi::allocations+namplivi::deallocations;}
@@ -1594,8 +1655,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
             require(observed==0,npl::tr("Allocations or releases after silent preparation: model refused for live use."));
             models[channel]=std::move(dsp);
         }
-        LoadedModels loaded;loaded.models=std::move(models);loaded.hash=file.hash;loaded.bytes=file.bytes;loaded.match=match;loaded.measured=measured;loaded.stored=stored;loaded.tail=tail;
-        return loaded;
+        return models;
     };
     auto prepareBlock=[&](const Json& entry,size_t index,bool inheritedBypass) {
         const auto& values=plan->values.nodes[index];
@@ -1605,6 +1665,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         node.widens=node.channels==1 && node.outputChannels==2;
         if(processor==DelayBlock || processor==ModulationBlock)plan->parameters->delayChannels[index]={node.channels,node.outputChannels};
         const auto channels=preparedChannels(processor,node.channels,node.outputChannels);const bool bypassed=node.bypassed || inheritedBypass;
+        if(!bypassed)start(index);
         // The stored loudness is no part of what the block plays: one that arrives reloads nothing.
         Json assetKey=entry.value("model",Json());
         if(assetKey.is_object())assetKey.erase("measured");
@@ -1614,14 +1675,20 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         if(processor==CompressorBlock || processor==PedalCompressorBlock)namplivi::admitCompressorPlanMemory(totalCompressorMemoryBytes);
         if(processor==ModulationBlock)namplivi::admitModulationPlanMemory(totalModulationMemoryBytes);
         if(processor==ConvolutionBlock)return; // Its IR stage, prepared with the NAM blocks' IRs, is all it plays.
-        // A bypassed delay leaves its loop model unread, as a bypassed NAM block does its own.
-        const bool loopModel=processor==DelayBlock && !assetKey.is_null() && !bypassed;
-        const std::string signature=std::to_string(processor)+":"+std::to_string(channels)+":"+assetKey.dump()+(processor==DelayBlock && !loopModel ? ":dry" : "")
+        const bool modelled=!assetKey.is_null();const std::string key=std::to_string(processor)+":"+assetKey.dump();
+        if(const auto former=before(index);modelled && former)
+            if(const auto& held=last->models[*former];held && held->key==key)plan->parameters->models[index]=held;
+        // A block that does not play is not prepared, and its missing model is legal: what was read of
+        // its file stays for when it is turned on.
+        if(bypassed) {
+            if(const auto& held=plan->parameters->models[index])admitModel(held->bytes,channels);
+            return;
+        }
+        const std::string signature=std::to_string(processor)+":"+std::to_string(channels)+":"+assetKey.dump()
             // A chorus keeps a line per channel it receives: a second one would start from what it last held.
             +(processor==ModulationBlock ? ":"+std::to_string(node.channels) : "");
         if(auto retained=cached(index,signature)) {
-            totalFileBytes+=retained->sourceBytes;
-            require(totalFileBytes<=256ULL*1024*1024,npl::tr("The chain's NAM files exceed the loading budget."));
+            if((plan->parameters->models[index]=retained->model))admitModel(retained->model->bytes,channels);
             plan->nodes[index].node=std::move(retained);return;
         }
         if(processor==BoostBlock) {
@@ -1641,17 +1708,16 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
             plan->nodes[index].node=std::make_shared<NodeRuntime>(signature,std::move(gate));return;
         }
         if(processor==DelayBlock) {
-            std::unique_ptr<namplivi::ProcessingNode> loop;uint64_t loopBytes=0;std::string loopHash;
-            if(loopModel) {
-                auto loaded=loadModels(assetKey,channels,true);
-                loop=std::make_unique<NamLoop>(std::move(loaded.models),channels,engine.rate,loaded.match,loaded.tail.seconds);
-                loopBytes=loaded.bytes*channels;loopHash=loaded.hash;++engine.modelLoads;
+            std::unique_ptr<namplivi::ProcessingNode> loop;std::shared_ptr<const ModelSource> model;
+            if(modelled) {
+                model=modelOf(index,assetKey,key,channels,true);
+                loop=std::make_unique<NamLoop>(settledModels(*model,channels),channels,engine.rate,model->match,model->tail.seconds);
             }
             auto prepared=namplivi::prepareDelay({engine.rate,static_cast<uint32_t>(engine.block),channels},values,engine.delayBudget,
                 [&loop](const auto& spec,const auto& initial) {return namplivi::effects::createDelay(spec,initial,std::move(loop));});
             checkRevision(engine,revision);
             auto runtime=std::make_shared<NodeRuntime>(signature,std::move(prepared.processor));runtime->delayMemory=std::move(prepared.memory);
-            runtime->sourceBytes=loopBytes;runtime->modelHash=loopHash;
+            runtime->model=std::move(model);
             plan->nodes[index].node=std::move(runtime);return;
         }
         if(processor==CompressorBlock) {
@@ -1677,26 +1743,15 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
             auto runtime=std::make_shared<NodeRuntime>(signature,std::move(prepared.processor));runtime->reverbMemory=std::move(prepared.memory);
             plan->nodes[index].node=std::move(runtime);return;
         }
-        if(bypassed)return; // A missing NAM is legal while its containing route is bypassed.
-        require(!assetKey.is_null(),npl::tr("An active block has no NAM model."));
-        auto loaded=loadModels(entry.at("model"),channels);
-        auto& models=loaded.models;const auto& hash=loaded.hash;const auto size=loaded.bytes;
-        ++engine.modelLoads;
-        auto& musical=*models[0];
-        namplivi::ModelLevels levels;
-        levels.measured=loaded.measured;levels.stored=loaded.stored;
-        if(const auto size=entry.at("model").value("submodel",Json());size.is_number_integer())levels.submodel=size.get<int64_t>();
-        if(musical.HasInputLevel())levels.inputLevel=musical.GetInputLevel();
-        if(musical.HasOutputLevel())levels.outputLevel=musical.GetOutputLevel();
-        for(const auto& value:{levels.inputLevel,levels.outputLevel})
-            require(!value || std::isfinite(*value),npl::tr("Level metadata of the prepared model not finite."));
-        auto processorNode=std::make_unique<NamNode>(namplivi::PrepareSpec{engine.rate,static_cast<uint32_t>(engine.block),channels},std::move(models),values,loaded.tail);
+        require(modelled,npl::tr("An active block has no NAM model."));
+        auto model=modelOf(index,entry.at("model"),key,channels,false);
+        auto processorNode=std::make_unique<NamNode>(namplivi::PrepareSpec{engine.rate,static_cast<uint32_t>(engine.block),channels},settledModels(*model,channels),values,model->tail);
         auto prepared=std::make_shared<NodeRuntime>(signature,std::move(processorNode));
-        prepared->modelLevels=levels;prepared->modelHash=hash;
+        prepared->model=std::move(model);
         prepared->nam=static_cast<NamNode*>(prepared->processor.get());
-        prepared->sourceBytes=static_cast<uint64_t>(size)*channels;plan->nodes[index].node=std::move(prepared);
+        plan->nodes[index].node=std::move(prepared);
     };
-    auto prepareIr=[&](const Json& entry,size_t index) {
+    auto prepareIr=[&](const Json& entry,size_t index,bool inheritedBypass) {
         auto& node=plan->nodes[index];const auto ir=entry.value("impulseResponse",Json());
         // Other processors use the slot of IrEnabled for their own settings.
         if(ir.is_null()) {require(plan->parameters->processors[index]!=NamBlock || plan->values.nodes[index][namplivi::IrEnabled]==0,npl::tr("Select an IR before enabling it."));return;}
@@ -1715,55 +1770,73 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
         const uint32_t outputChannels=blockOutputChannels(processor,plan->values.nodes[index],node.channels,ir["channels"].get<uint32_t>());
         const bool convolution=processor==ConvolutionBlock;
         const std::string signature=std::string(convolution ? "convolution:" : "ir:")+std::to_string(engine.rate)+":"+std::to_string(engine.block)+":"+std::to_string(outputChannels)+":"+ir.dump()+":"+(node.node ? node.node->signature : "");
-        auto retained=cached(index,signature);
         totalIrMemoryBytes+=namplivi::IrInstanceMemoryBytes;require(totalIrMemoryBytes<=namplivi::IrMaximumPlanMemoryBytes,npl::fill(npl::tr("IR memory of the plan over budget ({0} IRs)."),{std::to_string(namplivi::IrMaximumPlanCount)}));
+        node.outputChannels=outputChannels;plan->parameters->irReady[index]=true;
+        const std::string key=ir.dump();auto& response=plan->parameters->responses[index];
+        const auto former=before(index);
+        if(former)if(const auto& held=last->responses[*former];held && held->key==key)response=held;
+        // A missing response is legal while its containing route is bypassed, as a missing NAM is: the
+        // channels it gives come from its identity, and turning it on needs another plan.
+        if(node.bypassed || inheritedBypass)return;
+        auto retained=cached(index,signature);
         // Reserve before file buffers and factory scratch; retained runtimes already
         // retain their reservation even while an older plan is still in flight.
         auto lease=retained ? retained->irMemory : std::make_shared<namplivi::IrMemoryLease>(engine.irBudget);
-        const auto* given=files ? givenFile(*files,hashText) : nullptr;
-        require(!files || given,npl::tr("IR not found: {0}"),{hashText});
-        std::ifstream file;
-        if(!given) {
-            file.open(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(pathText.data()),pathText.size())),std::ios::binary|std::ios::ate);
-            require(bool(file),npl::tr("IR not found: {0}"),{pathText});
-        }
-        const auto size=given ? static_cast<int64_t>(given->size) : static_cast<int64_t>(file.tellg());require(size>=44 && size<=static_cast<int64_t>(namplivi::IrMaximumFileBytes),npl::tr("IR file empty or too large."));
-        totalIrFileBytes+=static_cast<uint64_t>(size);require(totalIrFileBytes<=namplivi::IrMaximumPlanFileBytes,npl::tr("IR files of the plan over budget."));
-        std::vector<uint8_t> read;std::span<const uint8_t> bytes;
-        if(given)bytes={static_cast<const uint8_t*>(given->bytes),static_cast<size_t>(size)};
+        const auto admitFile=[&](uint64_t size) {
+            totalIrFileBytes+=size;require(totalIrFileBytes<=namplivi::IrMaximumPlanFileBytes,npl::tr("IR files of the plan over budget."));
+        };
+        // A block turned on again needs no file it had loaded. One that goes on playing has its file
+        // checked at each plan.
+        if(response && last->starts[*former]==0)admitFile(response->bytes);
         else {
-            read.resize(static_cast<size_t>(size));file.seekg(0);
-            for(size_t offset=0;offset<read.size();) {
-                checkRevision(engine,revision);const size_t count=std::min<size_t>(65536,read.size()-offset);
-                file.read(reinterpret_cast<char*>(read.data()+offset),static_cast<std::streamsize>(count));require(bool(file),npl::tr("Incomplete IR read."));offset+=count;
+            const auto* given=files ? givenFile(*files,hashText) : nullptr;
+            require(!files || given,npl::tr("IR not found: {0}"),{hashText});
+            std::ifstream file;
+            if(!given) {
+                file.open(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(pathText.data()),pathText.size())),std::ios::binary|std::ios::ate);
+                require(bool(file),npl::tr("IR not found: {0}"),{pathText});
             }
-            require(file.peek()==std::char_traits<char>::eof(),npl::tr("The IR file changed while being read."));
-            bytes=read;
+            const auto size=given ? static_cast<int64_t>(given->size) : static_cast<int64_t>(file.tellg());require(size>=44 && size<=static_cast<int64_t>(namplivi::IrMaximumFileBytes),npl::tr("IR file empty or too large."));
+            admitFile(static_cast<uint64_t>(size));
+            std::vector<uint8_t> read;std::span<const uint8_t> bytes;
+            if(given)bytes={static_cast<const uint8_t*>(given->bytes),static_cast<size_t>(size)};
+            else {
+                read.resize(static_cast<size_t>(size));file.seekg(0);
+                for(size_t offset=0;offset<read.size();) {
+                    checkRevision(engine,revision);const size_t count=std::min<size_t>(65536,read.size()-offset);
+                    file.read(reinterpret_cast<char*>(read.data()+offset),static_cast<std::streamsize>(count));require(bool(file),npl::tr("Incomplete IR read."));offset+=count;
+                }
+                require(file.peek()==std::char_traits<char>::eof(),npl::tr("The IR file changed while being read."));
+                bytes=read;
+            }
+            const auto hash=juce::SHA256(bytes.data(),bytes.size()).toHexString();
+            require(hash.equalsIgnoreCase(juce::String(hashText)),npl::tr("The IR file has changed. Select it again."));checkRevision(engine,revision);
+            if(retained)response=retained->response;
+            else {
+                auto source=std::make_shared<ResponseSource>();source->key=key;source->bytes=static_cast<uint64_t>(size);
+                auto& decoded=source->data;decoded=namplivi::decodeImpulseResponse(bytes,[&] {checkRevision(engine,revision);});
+                require(decoded.sampleRate==ir["sampleRate"] && decoded.channels==ir["channels"] && decoded.frames==ir["frames"],npl::tr("The IR metadata do not match the file."));
+                namplivi::levelImpulseResponse(decoded,ir["cabinet"].get<bool>());response=std::move(source);
+            }
         }
-        const auto hash=juce::SHA256(bytes.data(),bytes.size()).toHexString();
-        require(hash.equalsIgnoreCase(juce::String(hashText)),npl::tr("The IR file has changed. Select it again."));checkRevision(engine,revision);
         if(!retained) {
-            auto decoded=namplivi::decodeImpulseResponse(bytes,[&] {checkRevision(engine,revision);});
-            require(decoded.sampleRate==ir["sampleRate"] && decoded.channels==ir["channels"] && decoded.frames==ir["frames"],npl::tr("The IR metadata do not match the file."));
-            namplivi::levelImpulseResponse(decoded,ir["cabinet"].get<bool>());
             const namplivi::PrepareSpec spec{engine.rate,static_cast<uint32_t>(engine.block),outputChannels};
-            auto processor=namplivi::effects::createNamIr(spec,decoded,[&] {checkRevision(engine,revision);});checkRevision(engine,revision);
+            auto processor=namplivi::effects::createNamIr(spec,response->data,[&] {checkRevision(engine,revision);});checkRevision(engine,revision);
             std::unique_ptr<namplivi::ProcessingNode> stage;
             if(convolution)stage=std::make_unique<namplivi::ConvolutionStage>(spec,std::move(processor),plan->values.nodes[index]);
             else stage=std::make_unique<namplivi::IrStage>(spec,std::move(processor),plan->values.nodes[index][namplivi::IrEnabled]!=0);
             retained=std::make_shared<NodeRuntime>(signature,std::move(stage));retained->irMemory=std::move(lease);
-            retained->sourceBytes=static_cast<uint64_t>(size);
+            retained->response=response;
         }
-        node.ir=std::move(retained);node.outputChannels=outputChannels;plan->parameters->irReady[index]=true;
+        node.ir=std::move(retained);
     };
     auto prepareOutput=[&](size_t index,bool inheritedBypass) {
         if(plan->parameters->processors[index]!=NamBlock)return;
         auto& node=plan->nodes[index];auto& mailbox=*plan->parameters;
         mailbox.namChannels[index]={node.channels,node.outputChannels};
         mailbox.namActive[index]=!node.bypassed && !inheritedBypass;
-        if(node.node) {mailbox.modelLevels[index]=node.node->modelLevels;mailbox.modelHashes[index]=node.node->modelHash;}
         auto& values=plan->values.nodes[index];
-        namplivi::prepareOutputParameters(values,namplivi::normalizationInfo(mailbox.modelLevels[index]));
+        namplivi::prepareOutputParameters(values,namplivi::normalizationInfo(mailbox.modelLevels(index)));
         if(!node.node)return;
         const std::string signature="output:"+std::to_string(engine.rate)+":"+std::to_string(engine.block)+":"
             +std::to_string(node.outputChannels)+":"+node.node->signature;
@@ -1774,7 +1847,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
     uint32_t channels=engine.inputChannels;plan->inputChannels=channels;plan->secondInput.hold(channels-1);
     for(const auto& entry:board) {
         if(entry.at("kind")==0) {
-            const auto index=addEntry(entry,0,channels);prepareBlock(entry,index,false);prepareIr(entry,index);prepareOutput(index,false);
+            const auto index=addEntry(entry,0,channels);prepareBlock(entry,index,false);prepareIr(entry,index,false);prepareOutput(index,false);
             channels=plan->nodes[index].outputChannels;plan->steps.push_back({index,false});continue;
         }
         const auto index=addEntry(entry,1,channels);
@@ -1789,7 +1862,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
             const bool bypassed=plan->nodes[index].bypassed || plan->nodes[path.index].bypassed;
             uint32_t laneChannels=channels;
             for(const auto& block:blocks) {
-                const auto blockIndex=addEntry(block,0,laneChannels);prepareBlock(block,blockIndex,bypassed);prepareIr(block,blockIndex);prepareOutput(blockIndex,bypassed);path.blocks.push_back(blockIndex);
+                const auto blockIndex=addEntry(block,0,laneChannels);prepareBlock(block,blockIndex,bypassed);prepareIr(block,blockIndex,bypassed);prepareOutput(blockIndex,bypassed);path.blocks.push_back(blockIndex);
                 laneChannels=plan->nodes[blockIndex].outputChannels;
                 const auto& node=plan->nodes[blockIndex];
                 if(!bypassed && !node.bypassed && node.node) {
@@ -1805,6 +1878,8 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& board,uint64_t revision
             auto controls=plan->values.nodes[path.index];
             controls[namplivi::LaneCompensationFrames]=plan->values.nodes[index][namplivi::ParallelCompensate] ? path.compensation : 0;
             if(anySolo && controls[namplivi::LaneSolo]==0)controls[namplivi::LaneMute]=1;
+            if(plan->nodes[index].bypassed)continue; // Its lanes play nothing, their delays included.
+            start(path.index);
             const std::string signature="lane:2";
             auto mixer=cached(path.index,signature);
             if(!mixer)mixer=std::make_shared<NodeRuntime>(signature,std::make_unique<namplivi::LaneMixer>(
@@ -1992,17 +2067,18 @@ NAMPLIVI_API int32_t namplivi_mute(uint64_t h,uint32_t value) { return guard([&]
 NAMPLIVI_API int32_t namplivi_tuner(uint64_t h,const NampliviTunerSettings* in,uint32_t size) { return guard([&] {
     require(in && size==sizeof(NampliviTunerSettings) && in->size==size,npl::tr("Incompatible tuner settings size."));
     namplivi::tuner::Settings s;
-    s.bypassChain=in->bypassChain!=0;s.wave=static_cast<namplivi::tuner::Wave>(in->wave);
+    s.under=static_cast<namplivi::tuner::Under>(in->under);s.wave=static_cast<namplivi::tuner::Wave>(in->wave);
     s.referenceHz=in->referenceHz;s.thresholdCents=in->thresholdCents;s.hysteresisMs=in->hysteresisMs;
     s.toneDb=in->toneDb;s.baseDb=in->baseDb;s.octaveOneDb=in->octaveOneDb;s.octaveTwoDb=in->octaveTwoDb;
-    require(in->enabled<=1 && in->bypassChain<=1 && in->wave<=3 && namplivi::tuner::playable(s),npl::tr("Invalid tuner settings."));
+    require(in->enabled<=1 && namplivi::tuner::playable(s),npl::tr("Invalid tuner settings."));
     auto e=get(h);
     e->tuner.configure(s);e->tuner.enable(in->enabled!=0); }); }
 NAMPLIVI_API int32_t namplivi_tuner_poll(uint64_t h,NampliviTunerReading* out,uint32_t size) { return guard([&] {
-    require(out && size==sizeof(NampliviTunerReading),npl::tr("Incompatible tuner reading size."));
+    require(out && (size==sizeof(NampliviTunerReading) || size==offsetof(NampliviTunerReading,played)),npl::tr("Incompatible tuner reading size."));
     auto e=get(h);const auto r=e->tuner.read();
-    NampliviTunerReading value{};value.size=sizeof(value);value.locked=r.locked;value.note=r.note;value.locks=r.locks;
-    value.cents=r.cents;value.frequency=r.frequency;*out=value; }); }
+    NampliviTunerReading value{};value.size=size;value.locked=r.locked;value.note=r.note;value.locks=r.locks;
+    value.cents=r.cents;value.frequency=r.frequency;
+    value.played=r.played;value.changed=r.changed;value.settledCents=r.settledCents;std::memcpy(out,&value,size); }); }
 NAMPLIVI_API int32_t namplivi_suspend(uint64_t h,uint32_t value) { return guard([&] { require(value<=1,npl::tr("Invalid suspension state."));auto e=get(h);e->suspended=value!=0; }); }
 NAMPLIVI_API int32_t namplivi_stop(uint64_t h) { return guard([&] { auto e=get(h);
     e->meter.cancelCurrent(namplivi::MeterReason::Stopped); // Before control can wait for an in-flight loader.
@@ -2089,7 +2165,7 @@ static int32_t publishPlan(uint64_t h,const char* data,uint32_t length,uint64_t 
     mailbox->meterPublication=e->meterPlanPublication+1;mailbox->plan=next.get();
     // Allocate weak-cache entries before publishing. Failure cannot leave a half-committed plan.
     for(size_t i=0;i<next->nodes.size();++i)for(const auto& node:{next->nodes[i].node,next->nodes[i].ir,next->nodes[i].output})if(node) {
-        const auto& id=mailbox->ids[i];e->nodeCache.insert_or_assign(std::to_string(id.size())+":"+id+node->signature,node);
+        e->nodeCache.insert_or_assign(Engine::cacheKey(mailbox->ids[i],mailbox->starts[i],node->signature),node);
     }
     checkRevision(*e,revision);
     // Even an accepted same-revision publication replaces the prepared identity,
@@ -2144,7 +2220,7 @@ NAMPLIVI_API int32_t namplivi_parameters(uint64_t h,const char* data,uint32_t le
         }
         if(mailbox->kinds[index]==0 && mailbox->processors[index]==NamBlock) {
             require(frame.nodes[index][namplivi::IrEnabled]==0 || mailbox->irReady[index],npl::tr("No IR prepared for this block."));
-            namplivi::prepareOutputParameters(frame.nodes[index],namplivi::normalizationInfo(mailbox->modelLevels[index]));
+            namplivi::prepareOutputParameters(frame.nodes[index],namplivi::normalizationInfo(mailbox->modelLevels(index)));
         }
     }
     checkRevision(*e,revision);e->meter.cancelCurrent(namplivi::MeterReason::ParametersChanged);
@@ -2183,7 +2259,7 @@ NAMPLIVI_API int32_t namplivi_nam_meter_start(uint64_t h,const char* id,uint32_t
         command.availability={namplivi::MeterAvailability::Available,
             mailbox->namActive[index] ? namplivi::MeterAvailability::Available : namplivi::MeterAvailability::Bypassed,
             mailbox->namActive[index] ? namplivi::MeterAvailability::Available : namplivi::MeterAvailability::Bypassed};
-        next.nodeId=nodeId;next.modelHash=mailbox->modelHashes[index];next.rate=e->rate;next.source=e->hosted ? 2u : e->offline ? 1u : 3u;
+        next.nodeId=nodeId;if(const auto& model=mailbox->models[index])next.modelHash=model->hash;next.rate=e->rate;next.source=e->hosted ? 2u : e->offline ? 1u : 3u;
         next.last.id=command.id;next.last.channels=command.channels;next.last.availability=command.availability;
         checkRevision(*e,revision);
         e->meterControl=std::move(next);e->nextMeterId=e->meterControl.command.id;
@@ -2239,13 +2315,13 @@ NAMPLIVI_API int32_t namplivi_nam_output_info(uint64_t h,char* out,uint32_t capa
             snapshot["appliedSequence"]=mailbox->applied.load(std::memory_order_acquire);
             auto number=[](const std::optional<double>& value) {return value ? Json(*value) : Json();};
             for(size_t i=0;i<mailbox->ids.size();++i)if(mailbox->kinds[i]==0 && mailbox->processors[i]==NamBlock) {
-                const auto& levels=mailbox->modelLevels[i];const auto info=namplivi::normalizationInfo(levels);
+                const auto& levels=mailbox->modelLevels(i);const auto info=namplivi::normalizationInfo(levels);
                 const auto& values=frame.nodes[i];
                 const double target=values[namplivi::OutputGainDb]+(values[namplivi::OutputMode]==1 ? info.correction.value_or(0) : 0);
                 const auto reason=namplivi::normalizationReason(info);
                 const Json measured=levels ? Json{{"reference",namplivi::ReferenceVersion},{"failure",static_cast<uint32_t>(levels->measured.failure)},
                     {"loudnessDb",levels->measured.loudness.value_or(0)}} : Json();
-                snapshot["nodes"].push_back({{"nodeId",mailbox->ids[i]},{"modelSha256",levels ? Json(mailbox->modelHashes[i]) : Json()},
+                snapshot["nodes"].push_back({{"nodeId",mailbox->ids[i]},{"modelSha256",levels ? Json(mailbox->models[i]->hash) : Json()},
                     {"modelSubmodel",levels && levels->submodel ? Json(*levels->submodel) : Json()},
                     {"active",mailbox->namActive[i]},
                     {"normalization",{{"availability",static_cast<uint32_t>(info.availability)},{"loudnessDb",number(info.loudness)},{"correctionDb",number(info.correction)},

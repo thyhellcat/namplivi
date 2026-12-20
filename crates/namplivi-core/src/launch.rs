@@ -31,11 +31,13 @@ pub fn data_folder<S: AsRef<str>>(args: &[S], local_data: Option<&Path>) -> Opti
 }
 
 /// The folder that stands in for the user's documents (`folders`): the one `--documents-dir`
-/// names, otherwise `documents`, the system's. A test that runs the application gives each run its
-/// own, so that no test writes in the user's documents. Absent from the menus and the help.
+/// names, otherwise `Documents` in the one `--data-dir` names, otherwise `documents`, the system's.
+/// A start makes and renames folders there: a run with a data folder of its own never reaches the
+/// user's documents. Absent from the menus and the help.
 pub fn documents_folder<S: AsRef<str>>(args: &[S], documents: Option<&Path>) -> Option<PathBuf> {
     option_value(args, "--documents-dir")
         .map(PathBuf::from)
+        .or_else(|| command_line_data_dir(args).map(|data| Path::new(data).join("Documents")))
         .or_else(|| documents.map(Path::to_path_buf))
 }
 
@@ -292,6 +294,12 @@ mod tests {
         assert_eq!(
             documents_folder(&args, Some(documents)).as_deref(),
             Some(Path::new("D:/runs/run-1/Documents"))
+        );
+        let args = ["namplivi.exe", "--data-dir", "D:/runs/run-1"];
+        assert_eq!(
+            documents_folder(&args, Some(documents)).as_deref(),
+            Some(Path::new("D:/runs/run-1/Documents")),
+            "a run with its own data folder leaves the user's documents alone"
         );
         assert_eq!(documents_folder(&["namplivi.exe"], None), None);
     }

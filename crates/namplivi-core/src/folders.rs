@@ -1,4 +1,4 @@
-//! The user's folders, in `Documents\Namplivi`: the projects', the models folder, the impulse
+//! The user's folders, in `Documents\Namplivi`: the chains', the models folder, the impulse
 //! responses folder and the presets folder. A file dialog starts in the folder of the block's file or of the open project,
 //! otherwise in the last folder a file of that type was chosen from, otherwise in the user's folder
 //! for that type. The model browser has no folder of its own: it starts in the last folder it
@@ -8,6 +8,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::settings::Settings;
+
+mod at_start;
+pub use at_start::{AtStart, Moves, at_start};
 
 /// The folder of Namplivi in the user's documents. Its subfolders' names are not translated: a
 /// change of language would otherwise leave the files in the old one's folders.
@@ -45,15 +48,17 @@ impl Kind {
 const MODELS_SETTING: &str = "models_folder";
 const IMPULSE_RESPONSES_SETTING: &str = "impulse_responses_folder";
 const PRESETS_SETTING: &str = "presets_folder";
+/// The settings of the folders the user sets.
+const SET_FOLDERS: [&str; 3] = [MODELS_SETTING, IMPULSE_RESPONSES_SETTING, PRESETS_SETTING];
 
 /// The user's folder for each kind of file: the models folder, the impulse responses folder and
-/// the presets folder as the user set them, otherwise in `Documents\Namplivi`; the projects always
+/// the presets folder as the user set them, otherwise in `Documents\Namplivi`; the chains always
 /// there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserFolders {
     pub models: PathBuf,
     pub impulse_responses: PathBuf,
-    pub projects: PathBuf,
+    pub chains: PathBuf,
     /// One subfolder per type of block (`presets::folder_of`).
     pub presets: PathBuf,
 }
@@ -65,7 +70,7 @@ impl UserFolders {
         UserFolders {
             models: root.join("Models"),
             impulse_responses: root.join("Impulse responses"),
-            projects: root.join("Projects"),
+            chains: root.join("Chains"),
             presets: root.join("Presets"),
         }
     }
@@ -82,7 +87,7 @@ impl UserFolders {
         UserFolders {
             models: set(MODELS_SETTING).unwrap_or(defaults.models),
             impulse_responses: set(IMPULSE_RESPONSES_SETTING).unwrap_or(defaults.impulse_responses),
-            projects: defaults.projects,
+            chains: defaults.chains,
             presets: set(PRESETS_SETTING).unwrap_or(defaults.presets),
         }
     }
@@ -112,7 +117,7 @@ impl UserFolders {
         match kind {
             Kind::Model => &self.models,
             Kind::ImpulseResponse => &self.impulse_responses,
-            Kind::Project => &self.projects,
+            Kind::Project => &self.chains,
         }
     }
 }

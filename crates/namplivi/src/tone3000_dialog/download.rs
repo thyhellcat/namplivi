@@ -25,8 +25,12 @@ use namplivi_core::tone3000::tones::{Architecture, Tone};
 use namplivi_core::tone3000::{Error, Service};
 use wxdragon::prelude::*;
 
-use super::check_list::{self, CheckList};
-use super::{Browse, Controls, Labels, Outcome, favorite_button_text, session_ended};
+use super::Outcome;
+use super::check_list::CheckList;
+use super::controls::{Controls, Group};
+use super::listing::Browse;
+use super::sign_in::session_ended;
+use super::texts::{self, Labels, favorite_button_text};
 use crate::app_log;
 use crate::engine::Loudness;
 
@@ -52,11 +56,14 @@ pub(super) fn row(
 /// The controls of an opened tone: its models before the sheet, its buttons after it.
 pub(super) struct ModelsView {
     /// Adds the opened tone to the favorites, or removes it: its label says which.
-    pub(super) favorite: Button,
+    favorite: Button,
     caption: StaticText,
     models: CheckList,
     download: Button,
+    /// Shown only once a download runs.
     progress: StaticText,
+    /// All of them but the progress.
+    shown: Group,
 }
 
 impl ModelsView {
@@ -81,20 +88,21 @@ impl ModelsView {
             .with_label(&t("No model chosen"))
             .build();
         let progress = StaticText::builder(panel).with_label("").build();
+        let mut shown = Group::default();
+        shown.control(favorite, texts::favorite_help);
+        shown.caption(caption);
+        shown.control(models.control(), texts::models_help);
+        shown.control(download, texts::download_help);
         let view = ModelsView {
             favorite,
             caption,
             models,
             download,
             progress,
+            shown,
         };
         view.show(false);
         (view, made)
-    }
-
-    /// The list of models, the favorite's button and the download's, each with its own help.
-    pub(super) fn helped(&self) -> (check_list::Control, Button, Button) {
-        (self.models.control(), self.favorite, self.download)
     }
 
     /// The models, above the sheet.
@@ -114,13 +122,16 @@ impl ModelsView {
     }
 
     fn show(&self, shown: bool) {
-        self.favorite.show(shown);
-        self.caption.show(shown);
-        self.models.control().show(shown);
-        self.download.show(shown);
+        self.shown.show(shown);
         if !shown {
             self.progress.show(false);
         }
+    }
+
+    /// `pressed` hears each key of the buttons.
+    fn on_button_key_down(&self, pressed: impl Fn(WindowEventData) + Clone + 'static) {
+        self.favorite.on_key_down(pressed.clone());
+        self.download.on_key_down(pressed);
     }
 
     fn checked(&self) -> Vec<bool> {
@@ -222,6 +233,8 @@ pub(super) struct Downloader {
     receiver: Receiver<Message>,
     /// Whether Enter was down as the tones took the focus: its release is not the user's.
     enter_elsewhere: Cell<bool>,
+    /// Whether the download button still says what was chosen before the last download's end.
+    button_behind: Cell<bool>,
 }
 
 impl Downloader {
@@ -253,13 +266,14 @@ impl Downloader {
             sender,
             receiver,
             enter_elsewhere: Cell::new(false),
+            button_behind: Cell::new(false),
         });
         me.bind();
         me
     }
 
     fn bind(self: &Rc<Self>) {
-        let tones = self.controls.tones;
+        let tones = self.controls.tones.list;
         // The panel's keyboard navigation takes Enter's key-down: the list answers its release,
         // unless the press happened before the focus arrived.
         tones.on_set_focus({
@@ -328,24 +342,20 @@ impl Downloader {
         // Escape on each control the focus can reach with a tone open, not by a char hook: wxWidgets
         // makes that hook from the physical keyboard only. The dialog's own Escape is off while a
         // tone is open, and a control without this handler would ignore Escape.
-        let escape = |me: Rc<Downloader>| {
-            move |event: WindowEventData| {
-                if let WindowEventData::Keyboard(key) = &event
-                    && key.get_key_code() == Some(WXK_ESCAPE)
-                    && me.opened.borrow().is_some()
-                {
-                    event.skip(false);
-                    me.escape();
-                    return;
-                }
-                event.skip(true);
+        let me = self.clone();
+        let escape = move |event: WindowEventData| {
+            if let WindowEventData::Keyboard(key) = &event
+                && key.get_key_code() == Some(WXK_ESCAPE)
+                && me.opened.borrow().is_some()
+            {
+                event.skip(false);
+                me.escape();
+                return;
             }
+            event.skip(true);
         };
-        self.view.favorite.on_key_down(escape(self.clone()));
-        self.view.download.on_key_down(escape(self.clone()));
-        self.controls.sheet.on_key_down(escape(self.clone()));
-        self.controls.powered.on_key_down(escape(self.clone()));
-        self.controls.close.on_key_down(escape(self.clone()));
+        self.view.on_button_key_down(escape.clone());
+        self.controls.on_key_down_of_opened(escape);
     }
 
     /// Opens the selected tone: its models are asked for, and shown once they arrive.
@@ -358,6 +368,7 @@ impl Downloader {
             let Some(tone) = self
                 .controls
                 .tones
+                .list
                 .get_selection()
                 .and_then(|i| listing.tones.get(i as usize))
             else {
@@ -401,6 +412,7 @@ impl Downloader {
     }
 
     fn show_button(&self) {
+        self.button_behind.set(false);
         if let Some(opened) = self.opened.borrow().as_ref() {
             self.view.download.set_label(&button_text(
                 opened.tone.title.as_deref(),
@@ -408,6 +420,17 @@ impl Downloader {
                 &self.view.checked(),
                 &opened.present,
             ));
+        }
+    }
+
+    /// The button's text after a download. A screen reader says the new name of the control that
+    /// has the focus, which would come before what the download gave: the button, focused, keeps
+    /// its text until the focus leaves it (`poll`) or it is pressed again (`start`).
+    fn show_button_once_left(&self) {
+        if self.view.download.has_focus() {
+            self.button_behind.set(true);
+        } else {
+            self.show_button();
         }
     }
 
@@ -423,14 +446,17 @@ impl Downloader {
         *self.opened.borrow_mut() = Some(opened);
         self.show_button();
         self.show_favorite();
-        self.controls.show_browsing(false);
-        self.controls.sheet_caption.show(true);
-        self.controls.sheet.show(true);
+        self.controls.show_opened();
         self.view.show(true);
         self.view.progress.set_label("");
         self.controls.panel.layout();
         self.dialog.set_escape_id(wxdragon::id::ID_NONE);
         self.view.models.control().set_focus();
+    }
+
+    /// The help of the opened tone's control that has the focus, if one has it.
+    pub(super) fn help(&self) -> Option<String> {
+        self.view.shown.help()
     }
 
     pub(super) fn favorite_button(&self) -> Button {
@@ -478,7 +504,7 @@ impl Downloader {
         self.controls.show_browsing(true);
         self.controls.panel.layout();
         self.dialog.set_escape_id(ID_CANCEL);
-        self.controls.tones.set_focus();
+        self.controls.tones.list.set_focus();
     }
 
     fn escape(&self) {
@@ -506,8 +532,8 @@ impl Downloader {
                 let architecture = listing.query.choices.architecture;
                 for (i, tone) in listing.tones.iter().enumerate() {
                     let text = row(tone, architecture, &state.on_disk);
-                    if self.controls.tones.get_string(i as u32).as_deref() != Some(&text) {
-                        self.controls.tones.set_string(i as u32, &text);
+                    if self.controls.tones.list.get_string(i as u32).as_deref() != Some(&text) {
+                        self.controls.tones.list.set_string(i as u32, &text);
                     }
                 }
             }
@@ -518,13 +544,16 @@ impl Downloader {
             self.fill(opened);
         }
         drop(opened);
-        self.show_button();
+        self.show_button_once_left();
     }
 
     /// Downloads what is checked into the folder of the tone's files.
     fn start(&self) {
         if self.cancel.borrow().is_some() {
             return;
+        }
+        if self.button_behind.get() {
+            self.show_button();
         }
         let (tone, chosen) = {
             let opened = self.opened.borrow();
@@ -591,6 +620,9 @@ impl Downloader {
 
     /// The workers' results, read by the dialog's timer.
     pub(super) fn poll(&self) {
+        if self.button_behind.get() && !self.view.download.has_focus() {
+            self.show_button();
+        }
         while let Ok(message) = self.receiver.try_recv() {
             match message {
                 Message::Models(listed) => {

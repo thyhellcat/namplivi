@@ -7,10 +7,11 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Instant;
 
 use namplivi_core::parameters::{self, Descriptor, Kind};
 use namplivi_core::text::t;
-use namplivi_core::tuner::{Reading, TunerSettings, reading_text, setting_help};
+use namplivi_core::tuner::{Heard, Telling, TunerSettings, reading_text, setting_help};
 use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
 
@@ -24,8 +25,8 @@ const POLL_MS: i32 = 50;
 pub trait TunerHost {
     /// The settings changed: kept, and sent to the tuner.
     fn apply(&self, settings: &TunerSettings);
-    /// The last note locked, with the count of notes locked since the tuner started.
-    fn reading(&self) -> Option<(Reading, u64)>;
+    /// What the tuner heard last, if it has heard a note.
+    fn reading(&self) -> Option<Heard>;
     /// Says `text` as the tuner's note.
     fn say(&self, text: &str);
 }
@@ -57,10 +58,6 @@ pub fn say_deviation_label() -> String {
     t("Say the &deviation")
 }
 
-pub fn hear_chain_label() -> String {
-    t("&Hear the chain")
-}
-
 pub fn close_label() -> String {
     t("&Close")
 }
@@ -78,18 +75,14 @@ fn say_note_help() -> String {
 }
 
 fn say_notes_help() -> String {
-    t("Checked, each new note the tuner takes is said.")
+    t(
+        "Checked, the note is said each time you play a string, once its pitch has settled. Its deviation is said again when it changes, and as soon as the string is in tune.",
+    )
 }
 
 fn say_deviation_help() -> String {
     t(
         "Checked, the deviation is said with the note; unchecked, the name of the note alone. The field always shows both.",
-    )
-}
-
-fn hear_chain_help() -> String {
-    t(
-        "Unchecked, the guitar is heard dry under the reference tone; checked, the chain is. The tuner always hears the guitar before the chain.",
     )
 }
 
@@ -100,7 +93,6 @@ fn lettered() -> Vec<String> {
         say_note_label(),
         say_notes_label(),
         say_deviation_label(),
-        hear_chain_label(),
         close_label(),
     ]
 }
@@ -118,8 +110,11 @@ struct State {
     host: Rc<dyn TunerHost>,
     note: TextCtrl,
     numbers: Vec<Number>,
-    /// The count of notes locked last seen: a new count is a note to say.
-    locks: Cell<u64>,
+    /// What is said of the notes played, and when, counted from `opened`.
+    telling: RefCell<Telling>,
+    opened: Instant,
+    /// A number is being refused: its message takes the focus, and the field left keeps its text.
+    refusing: Cell<bool>,
 }
 
 impl State {
@@ -148,9 +143,11 @@ impl State {
                 true
             }
             Err(_) => {
+                self.refusing.set(true);
                 crate::window::refuse_typed_value(&self.dialog, number.descriptor, &text);
                 number.field.control.set_focus();
                 number.field.control.select_all();
+                self.refusing.set(false);
                 false
             }
         }
@@ -174,32 +171,24 @@ impl State {
     fn said(&self) -> String {
         let settings = *self.settings.borrow();
         reading_text(
-            self.host.reading().map(|(reading, _)| reading),
+            self.host.reading().map(|heard| heard.reading),
             settings.threshold_cents(),
             settings.say_deviation,
         )
     }
 
-    /// Shows the last reading, and says a note newly locked when Say notes is checked.
+    /// Shows the last reading, and says what `Telling` finds worth saying.
     fn poll(&self) {
-        let reading = self.host.reading();
+        let heard = self.host.reading();
         let settings = *self.settings.borrow();
-        let shown = reading_text(reading.map(|(r, _)| r), settings.threshold_cents(), true);
+        let shown = reading_text(heard.map(|h| h.reading), settings.threshold_cents(), true);
         if self.note.get_value() != shown {
             self.note.change_value(&shown);
         }
-        let Some((reading, locks)) = reading else {
-            return;
-        };
-        if locks == self.locks.replace(locks) {
-            return;
-        }
-        if settings.say_notes {
-            self.host.say(&reading_text(
-                Some(reading),
-                settings.threshold_cents(),
-                settings.say_deviation,
-            ));
+        let now = self.opened.elapsed().as_millis() as u64;
+        let said = self.telling.borrow_mut().hear(heard, &settings, now);
+        if let Some(text) = said {
+            self.host.say(&text);
         }
     }
 }
@@ -232,15 +221,11 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
         .with_label(&say_deviation_label())
         .build();
     say_deviation.set_value(settings.say_deviation);
-    let hear_chain = CheckBox::builder(&panel)
-        .with_label(&hear_chain_label())
-        .build();
-    hear_chain.set_value(settings.hear_chain);
-    for check_box in [&say_notes, &say_deviation, &hear_chain] {
+    for check_box in [&say_notes, &say_deviation] {
         sizer.add(check_box, 0, SizerFlag::All, 8);
     }
 
-    let mut wave = None;
+    let mut lists = Vec::new();
     let mut numbers = Vec::new();
     for descriptor in &parameters::TUNER {
         let caption = StaticText::builder(&panel)
@@ -257,7 +242,7 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
                 list.set_selection(at as u32);
             }
             sizer.add(&list, 0, stretched, 8);
-            wave = Some((descriptor, list));
+            lists.push((descriptor, list));
         } else {
             let field = ValueField::new(&panel);
             field.show(&descriptor.format(settings.value(descriptor)));
@@ -265,7 +250,6 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
             numbers.push(Number { descriptor, field });
         }
     }
-    let (wave_descriptor, wave) = wave.expect("the tuner has a waveform");
 
     let close = Button::builder(&panel)
         .with_id(ID_CANCEL)
@@ -285,7 +269,9 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
         host,
         note,
         numbers,
-        locks: Cell::new(0),
+        telling: RefCell::new(Telling::default()),
+        opened: Instant::now(),
+        refusing: Cell::new(false),
     });
 
     {
@@ -301,17 +287,13 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
         say_deviation
             .on_toggled(move |_| state.change(|s| s.say_deviation = say_deviation.get_value()));
     }
-    {
+    for &(descriptor, list) in &lists {
         let state = state.clone();
-        hear_chain.on_toggled(move |_| state.change(|s| s.hear_chain = hear_chain.get_value()));
-    }
-    {
-        let state = state.clone();
-        wave.on_selection_changed(move |_| {
-            if let Kind::Choice(values) = wave_descriptor.kind
-                && let Some(value) = wave.get_selection().and_then(|at| values.get(at as usize))
+        list.on_selection_changed(move |_| {
+            if let Kind::Choice(values) = descriptor.kind
+                && let Some(value) = list.get_selection().and_then(|at| values.get(at as usize))
             {
-                state.change(|s| s.set(wave_descriptor, *value));
+                state.change(|s| s.set(descriptor, *value));
             }
         });
     }
@@ -325,15 +307,14 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
             if let Some(number) = state.numbers.iter().find(|n| n.field.control.has_focus()) {
                 return setting_help(number.descriptor);
             }
-            if wave.has_focus() {
-                return setting_help(wave_descriptor);
+            if let Some((descriptor, _)) = lists.iter().find(|(_, list)| list.has_focus()) {
+                return setting_help(descriptor);
             }
-            let controls: [crate::help_keys::ControlHelp; 5] = [
+            let controls: [crate::help_keys::ControlHelp; 4] = [
                 (&note, note_help),
                 (&say_note, say_note_help),
                 (&say_notes, say_notes_help),
                 (&say_deviation, say_deviation_help),
-                (&hear_chain, hear_chain_help),
             ];
             crate::help_keys::of_focused(&controls, help)
         })
@@ -395,7 +376,7 @@ fn bind_number(state: &Rc<State>, index: usize) {
     field.on_kill_focus(move |event| {
         if let Some(state) = me.upgrade() {
             let number = &state.numbers[index];
-            if number.field.has_typed() {
+            if number.field.has_typed() && !state.refusing.get() {
                 if let Ok(value) = number.descriptor.parse(&number.field.text()) {
                     state.change(|s| s.set(number.descriptor, value));
                 }

@@ -2,6 +2,7 @@
 // the tone's pitch, layers and silence, the analysis thread end to end, and, in the workshop, the
 // measure on real guitar notes.
 #include "tuner.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <complex>
@@ -274,6 +275,95 @@ void theReferenceFindsTheFirstPartial() {
     near(cents(reference.hz(11025,11025+8192),first),0,.02,"the reference finds the first partial");
 }
 
+// What the tuner tells of `samples`, in order: a note played, at its settled distance, or a distance
+// that changed while a note rang.
+struct Told {
+    bool played=false;
+    double ms=0, cents=0;
+    int note=0;
+};
+std::vector<Told> told(const std::vector<float>& samples,double rate,double threshold) {
+    namplivi::tuner::Tuner t;
+    auto s=defaults();s.thresholdCents=threshold;t.configure(s);
+    namplivi::tuner::Analysis a;a.prepare(rate);
+    std::vector<Told> out;
+    uint64_t played=0,changed=0;
+    a.hear(samples.data(),int(samples.size()),[&](const namplivi::tuner::Estimate& e) {
+        t.hear(e.hz,e.ms,e.steady,e.struck);
+        const auto r=t.read();
+        check(r.played-played+r.changed-changed<=1,"one thing told at a time");
+        if(r.played!=played || r.changed!=changed) out.push_back({r.played!=played,e.ms,r.settledCents,r.note});
+        played=r.played;changed=r.changed;
+    });
+    return out;
+}
+
+// Stands in for a string struck, then turned while it rings: twelve exact harmonics that start at
+// once and fade, their frequency `cents` away from 110 Hz at each moment. It has neither the pick's
+// noise nor a string's inharmonicity, and is heard where a recording cannot be: no recording of the
+// repository has a string's pitch turned under the hand.
+template<class Cents> std::vector<float> struckString(double seconds,double rate,Cents&& off) {
+    std::vector<float> out(static_cast<size_t>(seconds*rate));
+    double phase=0;
+    for(size_t i=0;i<out.size();++i) {
+        const double t=double(i)/rate;
+        double v=0;
+        for(int k=1;k<=12;++k) v+=std::sin(k*phase)/k;
+        out[i]=float(.15*std::exp(-.7*t)*v);
+        phase+=2*Pi*110*std::pow(2.0,off(t)/1200.0)/rate;
+    }
+    return out;
+}
+
+void theNotesPlayedAndTheChangesOfPitchAreToldOnceEach() {
+    const double rate=48000;
+    for(double device : {44100.0,rate,192000.0}) {
+        const auto held=told(struckString(3,device,[](double) { return -12.0; }),device,3);
+        check(held.size()==1 && held[0].played && held[0].note==45,"a string held is told once");
+        near(held[0].cents,-12,1,"at its own distance");
+    }
+    // Turned from 20 cents flat to in tune within a second, then left alone; then turned away.
+    auto turned=[](double t) {
+        return t<1 ? -20.0 : t<2 ? -20+20*(t-1) : t<3 ? 0.0 : t<3.5 ? 20*(t-3) : 10.0;
+    };
+    const auto turns=told(struckString(4.5,rate,turned),rate,3);
+    for(const auto& e : turns) std::printf("tuner_tests: turned, %s at %.0f ms, %.2f cents\n",e.played ? "played" : "changed",e.ms,e.cents);
+    check(turns.size()==3,"a string turned: the note, in tune, then away");
+    check(turns[0].played && !turns[1].played && !turns[2].played,"the note is told once");
+    near(turns[0].cents,-20,1,"the note at its distance before the turn");
+    check(std::abs(turns[1].cents)<3 && turns[1].ms<2200,"in tune as soon as it is, without waiting for the turn's end to settle");
+    near(turns[2].cents,10,1,"the new distance once it has settled");
+    // Told in tune as it crosses the threshold, then settling out of it by less than a change.
+    auto slipping=[](double t) { return t<1 ? -20.0 : t<1.9 ? -20+20*(t-1) : t<2.1 ? -2.0 : -4.0; };
+    const auto slipped=told(struckString(4,rate,slipping),rate,3);
+    for(const auto& e : slipped) std::printf("tuner_tests: slipped, %s at %.0f ms, %.2f cents\n",e.played ? "played" : "changed",e.ms,e.cents);
+    check(slipped.size()==3 && std::abs(slipped[1].cents)<3,"a string that slips back: the note, in tune, then out of tune");
+    near(slipped[2].cents,-4,.5,"out of tune, at the distance it settled at");
+    // Drifting to and fro across the threshold, as little as a ringing string does.
+    for(double wobble : {.2,.4}) {
+        const auto edge=told(struckString(6,rate,[&](double t) { return 3+wobble*std::sin(2*Pi*.5*t); }),rate,3);
+        std::printf("tuner_tests: %.1f cents around the threshold, %d told\n",wobble,int(edge.size()));
+        check(edge.size()<=3,"no chatter at the threshold's edge");
+    }
+    // Struck twice: told twice, though nothing else changed.
+    auto twice=struckString(1.5,rate,[](double) { return 7.0; });
+    const auto again=twice;twice.insert(twice.end(),again.begin(),again.end());
+    const auto both=told(twice,rate,3);
+    check(both.size()==2 && both[0].played && both[1].played,"the same note struck twice is told twice");
+    // Silent in between, and wherever the strike falls among the estimates.
+    for(size_t shift=0;shift<512;shift+=64) {
+        auto apart=again;
+        apart.resize(apart.size()+14400+shift,0.f);
+        apart.insert(apart.end(),again.begin(),again.end());
+        check(told(apart,rate,3).size()==2,"the same note struck again after a silence is told again");
+    }
+    // Damped by the hand: a knock with no pitch after it, then silence.
+    auto damped=struckString(1.5,rate,[](double) { return 7.0; });
+    for(int i=0;i<2400;++i) damped.push_back(float((i*7919%2001-1000)/1000.0*.3*std::exp(-i/300.0)));
+    damped.resize(damped.size()+size_t(rate),0.f);
+    check(told(damped,rate,3).size()==1,"a string damped is not a note played");
+}
+
 #ifdef NAMPLIVI_TUNER_RECORDINGS
 // A recording of IDMT-SMT-Guitar, mono 16-bit PCM, with its annotation's MIDI pitch and onset.
 struct Recording {
@@ -342,7 +432,7 @@ std::vector<Measure> measures(const std::vector<float>& samples,double rate) {
     for(size_t at=0;at<samples.size();at+=256) {
         const int n=int(std::min<size_t>(256,samples.size()-at));
         a.hear(samples.data()+at,n,[&](const namplivi::tuner::Estimate& e) {
-            t.hear(e.hz,e.ms,e.steady);
+            t.hear(e.hz,e.ms,e.steady,e.struck);
             out.push_back({e,t.read()});
         });
     }
@@ -380,6 +470,44 @@ void theTunerIsRightToOneCentOnRealGuitars() {
         " %d of %d measures kept the reading\n",worst,worstName.c_str(),worstStep,worstStepName.c_str(),kept,total);
     near(worst,0,1,"every measure within 1 cent of the first partial");
     near(worstStep,0,1,"a held reading moves less than 1 cent from one measure to the next");
+}
+
+// Every recorded note is told once as played, whole, and once more when it is struck again: the
+// same recording, full or half as loud, over the first stopped by the pick. The distance told is
+// the string's over the half second that follows, but for what the string drifts by itself.
+void theRecordedNotesAreToldAtEachStrike() {
+    std::vector<double> errors,delays;
+    int cameIn=0,wentOut=0,struckAgain=0,toldAgain=0;
+    for(const auto& r : recordings()) {
+        const double nominal=440*std::pow(2.0,(r.pitch-69)/12.0);
+        const FirstPartial reference(r.samples,nominal,r.rate);
+        int played=0;
+        for(const auto& e : told(r.samples,r.rate,3)) {
+            if(!e.played) { ++(std::abs(e.cents)<3 ? cameIn : wentOut);continue; }
+            ++played;
+            check(e.note==r.pitch,"the recorded note is the one told");
+            delays.push_back(e.ms-r.onset*1000);
+            const size_t from=size_t(e.ms*r.rate/1000),to=std::min(r.samples.size(),from+size_t(r.rate/2));
+            errors.push_back(std::abs(e.cents-cents(reference.hz(from,to),nominal)));
+        }
+        check(played==1,"a recorded note that rings and fades is told once");
+        for(float gain : {1.f,.5f}) {
+            std::vector<float> both(r.samples.begin(),r.samples.begin()+long((r.onset+1.2)*r.rate));
+            const size_t join=both.size(),fade=size_t(.005*r.rate);
+            for(size_t i=0;i<fade;++i) both[join-1-i]*=float(i)/float(fade);
+            for(size_t i=size_t(std::max(0.0,r.onset-.005)*r.rate);i<r.samples.size();++i) both.push_back(gain*r.samples[i]);
+            int after=0;
+            for(const auto& e : told(both,r.rate,3)) after+=e.played && e.ms>1000.0*double(join)/r.rate;
+            check(after<=1,"a note struck again is never told twice");
+            ++struckAgain;toldAgain+=after;
+        }
+    }
+    auto at=[](std::vector<double> v,double share) { std::sort(v.begin(),v.end());return v[size_t(share*double(v.size()-1))]; };
+    std::printf("tuner_tests: told %.0f ms after the strike (median), %.0f ms at most; distance told against the string's next half"
+        " second %.2f cents (median), %.2f at most; %d times in tune and %d times out of it told in %d notes; struck again, %d of %d told\n",at(delays,.5),at(delays,1),
+        at(errors,.5),at(errors,1),cameIn,wentOut,int(recordings().size()),toldAgain,struckAgain);
+    near(at(errors,1),0,3,"the distance told is the settled note's");
+    check(toldAgain==struckAgain,"a note struck again is told again");
 }
 
 // An open string, then its twelfth fret: the new note is locked once it has held for the hold
@@ -420,9 +548,11 @@ int main() {
         theRingStaysSafeWhenTheWriterComesRound();
         theAnalysisThreadHearsTheInput();
         theReferenceFindsTheFirstPartial();
+        theNotesPlayedAndTheChangesOfPitchAreToldOnceEach();
 #ifdef NAMPLIVI_TUNER_RECORDINGS
         theTunerIsRightToOneCentOnRealGuitars();
         aNewNoteLocksWithinTheHold();
+        theRecordedNotesAreToldAtEachStrike();
 #endif
     } catch(const std::exception& e) {
         std::fprintf(stderr,"FAIL: %s\n",e.what());

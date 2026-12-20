@@ -392,7 +392,7 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
             t("Copy the selection to the internal clipboard, then delete it. Undo is available.")
         }
         CommandId::Paste => t(
-            "Paste a copy of the internal clipboard after the selection or inside the selected lane.",
+            "Paste a copy of the internal clipboard after the selection or inside the selected lane. A copied lane goes after the selected lane.",
         ),
         CommandId::AudioSettings => t(
             "Choose devices, channels, sample rate and requested period. Applying stops audio; start it explicitly afterwards.",
@@ -401,7 +401,7 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
             "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs.",
         ),
         CommandId::Tuner => t(
-            "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each new note, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped.",
+            "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each note you play, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped.",
         ),
         CommandId::LoadModel => t(
             "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown.",

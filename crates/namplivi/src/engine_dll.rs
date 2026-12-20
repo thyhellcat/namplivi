@@ -6,6 +6,8 @@
 
 #[cfg(test)]
 use std::path::PathBuf;
+#[cfg(test)]
+use std::sync::LazyLock;
 
 #[cfg(not(target_os = "macos"))]
 pub const DLL: &str = "NampliviEngine.dll";
@@ -26,6 +28,12 @@ const BUILD_SCRIPT: &str = "scripts/build_engine.sh";
 /// checkout itself when it is no worktree. `None` without Git.
 #[cfg(test)]
 pub fn main_checkout() -> Option<PathBuf> {
+    static MAIN: LazyLock<Option<PathBuf>> = LazyLock::new(listed_first);
+    MAIN.clone()
+}
+
+#[cfg(test)]
+fn listed_first() -> Option<PathBuf> {
     let listed = std::process::Command::new("git")
         .args(["worktree", "list", "--porcelain"])
         .current_dir(env!("CARGO_MANIFEST_DIR"))

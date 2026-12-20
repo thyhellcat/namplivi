@@ -12,15 +12,19 @@ use namplivi_core::audio::start::InputAccess;
 use super::{AlertAnswer, AlertButton};
 
 mod block;
+mod drop_down;
 mod keys;
+mod link;
 mod menus;
 mod outline;
 mod runtime;
 mod stops;
 mod voiceover;
 use block::Block;
+pub use drop_down::{press_drop_down, say_the_choice_once};
 pub use keys::{KeyWatch, chord_held};
-pub use menus::{MenuWatch, answer_system_chords_in_menus, retitle_system_menus, select_menu_item};
+pub use link::show_as_a_link;
+pub use menus::{answer_system_chords_in_menus, retitle_system_menus};
 pub use outline::{
     OutlineQuiet, RowEdit, outline_beside_selected_row, outline_edit_rows, outline_is_open,
     outline_item_under_pointer, outline_on_press, outline_say, outline_set_label,
@@ -179,18 +183,20 @@ unsafe extern "C" {
     static AVMediaTypeAudio: Id;
 }
 
-/// Shows `text` in an alert with two `buttons`, the first answering Return, and a check box if
-/// `check_box` names one. The `safe` button has the focus and answers Escape, which wxWidgets' message dialog, with no
-/// check box either, leaves unanswered unless the button reads "Cancel" in English.
+/// Shows `text` in an alert with two or three `buttons`, the first answering Return, and a check box
+/// if `check_box` names one. The `safe` button has the focus and answers Escape, which wxWidgets'
+/// message dialog, with no check box either, leaves unanswered unless the button reads "Cancel" in
+/// English.
 pub fn alert(
     text: &str,
-    buttons: [&str; 2],
+    buttons: &[&str],
     safe: AlertButton,
     check_box: Option<&str>,
 ) -> AlertAnswer {
     const WARNING: usize = 0;
     const FIRST_BUTTON: isize = 1000;
-    const SECOND_BUTTON: isize = 1001;
+    const IN_ORDER: [AlertButton; 3] =
+        [AlertButton::First, AlertButton::Second, AlertButton::Third];
     const ON: isize = 1;
     // SAFETY: AppKit's documented methods, with their argument and return types, on the UI thread;
     // the alert owns its window and its buttons, released after the last use of them.
@@ -199,12 +205,13 @@ pub fn alert(
         send1::<usize, ()>(alert, c"setAlertStyle:", WARNING);
         send1::<Id, ()>(alert, c"setMessageText:", ns_string("Namplivi"));
         send1::<Id, ()>(alert, c"setInformativeText:", ns_string(text));
-        let [first, second] =
-            buttons.map(|title| send1::<Id, Id>(alert, c"addButtonWithTitle:", ns_string(title)));
-        let safe_button = match safe {
-            AlertButton::First => first,
-            AlertButton::Second => second,
-        };
+        let mut safe_button: Id = std::ptr::null_mut();
+        for (title, place) in buttons.iter().zip(IN_ORDER) {
+            let button = send1::<Id, Id>(alert, c"addButtonWithTitle:", ns_string(title));
+            if place == safe {
+                safe_button = button;
+            }
+        }
         let ticked: Option<Id> = check_box.map(|label| {
             send1::<bool, ()>(alert, c"setShowsSuppressionButton:", true);
             let ticked = send(alert, c"suppressionButton");
@@ -220,11 +227,10 @@ pub fn alert(
         };
         let ticked = ticked.is_some_and(|box_| send::<isize>(box_, c"state") == ON);
         send::<()>(alert, c"release");
-        let pressed = match pressed {
-            FIRST_BUTTON => AlertButton::First,
-            SECOND_BUTTON => AlertButton::Second,
-            _ => safe,
-        };
+        let pressed = usize::try_from(pressed - FIRST_BUTTON)
+            .ok()
+            .and_then(|place| IN_ORDER.get(place).copied())
+            .unwrap_or(safe);
         AlertAnswer { pressed, ticked }
     }
 }

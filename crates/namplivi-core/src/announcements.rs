@@ -103,6 +103,9 @@ pub enum Announcement {
     CompactSettings,
     /// A command on a lane refused outside a lane.
     NoLane,
+    /// An edit of the chain refused where the selection is: no lane to paste one after, no room for
+    /// one more, or nowhere further to move.
+    EditRefused,
     /// A lane's pan moved, or left where it was, by its command: the lane and the value.
     LanePanned,
     /// A command of the local audio refused in an instance's tab.
@@ -122,8 +125,10 @@ pub enum Announcement {
     DownloadEnded,
     ToneListLoaded,
     Tone3000Failed,
-    /// Signed out of TONE3000, or not signed in.
+    /// Signed out of TONE3000, the answer to its command.
     SignedOut,
+    /// Signing out refused: no session is kept.
+    NotSignedIn,
     /// The sign-in code copied, or not.
     CodeCopied,
     /// A tone added to the TONE3000 favorites, or removed from them.
@@ -159,6 +164,8 @@ pub enum Announcement {
     PresetRefused,
     /// A preset command refused: no preset to choose from.
     NoPreset,
+    /// A file browser's Load pressed while its folder is read: nothing loads yet.
+    FolderBeingRead,
     /// The new state of a check box of the chain or of a TONE3000 list, after a key the screen
     /// reader does not follow.
     CheckState,
@@ -169,7 +176,7 @@ pub enum Announcement {
 }
 
 impl Announcement {
-    pub const ALL: [Announcement; 78] = {
+    pub const ALL: [Announcement; 81] = {
         use Announcement::*;
         [
             LevelChanged,
@@ -214,6 +221,7 @@ impl Announcement {
             LoopModelRemoved,
             CompactSettings,
             NoLane,
+            EditRefused,
             LanePanned,
             HeldByTheDaw,
             TabShown,
@@ -229,6 +237,7 @@ impl Announcement {
             ToneListLoaded,
             Tone3000Failed,
             SignedOut,
+            NotSignedIn,
             CodeCopied,
             Favorite,
             NewChain,
@@ -247,6 +256,7 @@ impl Announcement {
             PresetSetAside,
             PresetRefused,
             NoPreset,
+            FolderBeingRead,
             CheckState,
             FolderNotOpened,
             PluginsNotInstalled,
@@ -262,7 +272,6 @@ impl Announcement {
             | DriverBack
             | DriverAwaited
             | DriverSettings
-            | NoDriver
             | AudioLoading
             | AudioReady
             | AudioStopped
@@ -277,7 +286,6 @@ impl Announcement {
             | MeterComplete
             | ModelChosen
             | ImpulseResponseChosen
-            | TabRefused
             | InstanceClosed
             | Folders
             | PresetSaved
@@ -293,6 +301,7 @@ impl Announcement {
             | DevicesUnavailable
             | DriverAbsent
             | DriverLost
+            | NoDriver
             | AudioBusy
             | EmptyChain
             | ImpulseResponseRemoved
@@ -306,9 +315,11 @@ impl Announcement {
             | LoopModelRemoved
             | CompactSettings
             | NoLane
+            | EditRefused
             | LanePanned
             | HeldByTheDaw
             | TabShown
+            | TabRefused
             | LinkRefused
             | InstanceKeptItsChain
             | InstanceChainUnreadable
@@ -317,6 +328,7 @@ impl Announcement {
             | DownloadEnded
             | ToneListLoaded
             | Tone3000Failed
+            | NotSignedIn
             | CodeCopied
             | Favorite
             | DetailedJournal
@@ -332,10 +344,41 @@ impl Announcement {
             | PresetSetAside
             | PresetRefused
             | NoPreset
+            | FolderBeingRead
             | CheckState
             | FolderNotOpened
             | PluginsNotInstalled => Verbosity::Minimal,
         }
+    }
+
+    /// Whether it answers a gesture the user may repeat at once, such as a key refused: each press
+    /// then has its answer, in place of the one still waiting, and the repeat interval holds none
+    /// back.
+    pub fn answers_each_press(self) -> bool {
+        use Announcement::*;
+        matches!(
+            self,
+            NoBlock
+                | NotNam
+                | NoImpulseResponse
+                | NotDelay
+                | NoLoopModel
+                | NoLane
+                | EditRefused
+                | HeldByTheDaw
+                | TabRefused
+                | NotSignedIn
+                | UpdateRefused
+                | NoTuner
+                | NoPreset
+                | FolderBeingRead
+                | NoDriver
+                | TabShown
+                | LanePanned
+                | CheckState
+                | TunerNote
+                | Help
+        )
     }
 
     /// What it is about: announcements of one key are grouped (`EventKey`).
@@ -378,6 +421,7 @@ impl Announcement {
             NoBlock | NotNam | NoImpulseResponse | BlockGone | NotDelay | NoLoopModel | NoLane => {
                 EventKey::AUDIO_SELECT
             }
+            EditRefused => EventKey::EDIT_REFUSED,
             LanePanned => EventKey::LANE_PAN,
             HeldByTheDaw => EventKey::REMOTE,
             TabShown | TabRefused => EventKey::TAB,
@@ -386,14 +430,14 @@ impl Announcement {
             | InstanceChainUnreadable
             | HostChainUnreadable
             | InstanceClosed => EventKey::LINK,
-            SignedIn | Tone3000Failed | SignedOut | CodeCopied => EventKey::TONE3000,
+            SignedIn | Tone3000Failed | SignedOut | NotSignedIn | CodeCopied => EventKey::TONE3000,
             DownloadEnded => EventKey::TONE3000_DOWNLOAD,
             ToneListLoaded => EventKey::TONE3000_LIST,
             Favorite => EventKey::TONE3000_FAVORITE,
             Help | ManualNotOpened => EventKey::HELP,
             UpdateRefused => EventKey::UPDATE,
             TunerNote => EventKey::TUNER_NOTE,
-            NoTuner | NoPreset => EventKey::AUDIO_SELECT,
+            NoTuner | NoPreset | FolderBeingRead => EventKey::AUDIO_SELECT,
             PresetSaved | PresetLoaded | PresetSetAside | PresetRefused => EventKey::PRESET,
             PluginsNotInstalled => EventKey::PLUGINS,
         }
@@ -431,8 +475,8 @@ impl Priority {
 }
 
 /// What an event is about. Events of one key and priority are grouped: only the latest text is
-/// spoken, with its count. Every key is one of the constants below, so that a key mistyped cannot
-/// split a group in two.
+/// spoken. Every key is one of the constants below, so that a key mistyped cannot split a group in
+/// two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EventKey(&'static str);
 
@@ -443,6 +487,8 @@ impl EventKey {
     pub const PRESET: EventKey = EventKey("preset");
     /// The result of an edit to the chain: undone, redone, copied.
     pub const RESULT: EventKey = EventKey("result");
+    /// Why an edit to the chain is refused where the selection is.
+    pub const EDIT_REFUSED: EventKey = EventKey("chain:refused");
     /// A chain item's check box, checked or unchecked.
     pub const CHECK_STATE: EventKey = EventKey("chain:check");
     /// The interface's language, switched.
@@ -584,7 +630,6 @@ pub struct Utterance {
     pub text: String,
     pub priority: Priority,
     pub key: EventKey,
-    pub occurrences: usize,
 }
 
 impl Utterance {
@@ -682,7 +727,6 @@ pub const EXPIRY_MS: u64 = 10_000;
 struct Pending {
     event: Event,
     first: u64,
-    count: usize,
     order: u64,
     /// The answer to the user's own command: spoken whatever the verbosity, and never held back by
     /// the repeat interval.
@@ -798,38 +842,69 @@ impl AnnouncementPolicy {
 
     /// Says `text`, the answer to a command of the user's, whatever the verbosity. The journal keeps it.
     pub fn answer(&mut self, text: &str, now: u64, time: LocalTime) {
-        self.answer_as(Announcement::LevelChanged, text, now, time);
+        self.answer_as(
+            Announcement::LevelChanged,
+            text,
+            Priority::Urgent,
+            now,
+            time,
+        );
+    }
+
+    /// Says `text`, what `announcement` tells, as an answer or as an event
+    /// ([`Announcement::answers_each_press`]).
+    pub fn announce(
+        &mut self,
+        announcement: Announcement,
+        text: &str,
+        priority: Priority,
+        now: u64,
+        time: LocalTime,
+    ) {
+        if announcement.answers_each_press() {
+            self.answer_in_place(announcement, text, priority, now, time);
+        } else {
+            self.publish(Event::spoken(announcement, text, priority), now, time);
+        }
     }
 
     /// Says `text`, the help F1 asked for, as an answer: at any level, urgent so that it is heard
     /// over a dialog, and in place of a help still waiting.
     pub fn help(&mut self, text: &str, now: u64, time: LocalTime) {
-        self.answer_in_place(Announcement::Help, text, now, time);
+        self.answer_in_place(Announcement::Help, text, Priority::Urgent, now, time);
     }
 
     /// Says `text`, the answer to a command of the user's, as [`AnnouncementPolicy::answer`]
     /// does, in place of an answer of the same kind still waiting: a held key's last result is
-    /// said once.
-    pub fn answer_in_place(
+    /// said once. `priority` says whether it cuts the screen reader: one that comes with a move of
+    /// the focus does not, as the reader is then saying the control reached.
+    fn answer_in_place(
         &mut self,
         announcement: Announcement,
         text: &str,
+        priority: Priority,
         now: u64,
         time: LocalTime,
     ) {
         let key = announcement.key();
         self.withdraw(|p| p.event.key == key);
-        self.answer_as(announcement, text, now, time);
+        self.answer_as(announcement, text, priority, now, time);
     }
 
-    fn answer_as(&mut self, announcement: Announcement, text: &str, now: u64, time: LocalTime) {
-        let event = Event::spoken(announcement, text, Priority::Urgent);
+    fn answer_as(
+        &mut self,
+        announcement: Announcement,
+        text: &str,
+        priority: Priority,
+        now: u64,
+        time: LocalTime,
+    ) {
+        let event = Event::spoken(announcement, text, priority);
         self.record(&event, time);
         self.queued(&event);
         self.pending.push(Pending {
             event,
             first: now,
-            count: 1,
             order: self.sequence,
             answer: true,
         });
@@ -868,7 +943,6 @@ impl AnnouncementPolicy {
                 && p.event.about == event.about
         }) {
             let replaced = std::mem::replace(&mut existing.event, event);
-            existing.count += 1;
             let event = existing.event.clone();
             self.dropped(&replaced, DropReason::Replaced);
             self.queued(&event);
@@ -886,7 +960,7 @@ impl AnnouncementPolicy {
             match oldest {
                 Some(index) if event.priority.interrupts() => {
                     let displaced = self.pending.remove(index);
-                    self.dropped_speech += displaced.count as u64;
+                    self.dropped_speech += 1;
                     self.dropped(&displaced.event, DropReason::Replaced);
                 }
                 _ => {
@@ -900,39 +974,25 @@ impl AnnouncementPolicy {
         self.pending.push(Pending {
             event,
             first: now,
-            count: 1,
             order: self.sequence,
             answer: false,
         });
     }
 
-    /// The next utterance due at `now`, if any. `aggregate(text, count)` words a grouped event.
-    pub fn take(
-        &mut self,
-        now: u64,
-        aggregate: impl Fn(&str, usize) -> String,
-    ) -> Option<Utterance> {
-        self.take_at_least(Priority::Ordinary, now, aggregate)
+    /// The next utterance due at `now`, if any.
+    pub fn take(&mut self, now: u64) -> Option<Utterance> {
+        self.take_at_least(Priority::Ordinary, now)
     }
 
     /// The next urgent utterance due at `now`, for when the user is away from the window: an
     /// emergency mute pressed from another application is heard there. Ordinary events wait.
-    pub fn take_urgent(
-        &mut self,
-        now: u64,
-        aggregate: impl Fn(&str, usize) -> String,
-    ) -> Option<Utterance> {
-        self.take_at_least(Priority::Urgent, now, aggregate)
+    pub fn take_urgent(&mut self, now: u64) -> Option<Utterance> {
+        self.take_at_least(Priority::Urgent, now)
     }
 
     /// The next utterance due at `now` of priority `lowest` or above, urgent first: what a pulse
     /// takes once `due` has decided.
-    pub fn take_at_least(
-        &mut self,
-        lowest: Priority,
-        now: u64,
-        aggregate: impl Fn(&str, usize) -> String,
-    ) -> Option<Utterance> {
+    pub fn take_at_least(&mut self, lowest: Priority, now: u64) -> Option<Utterance> {
         self.prune(now);
         let index = self
             .pending
@@ -964,16 +1024,10 @@ impl AnnouncementPolicy {
         } else {
             self.next_ordinary = now + RATE_MS;
         }
-        let text = if ready.count == 1 {
-            ready.event.text
-        } else {
-            aggregate(&ready.event.text, ready.count)
-        };
         Some(Utterance {
-            text,
+            text: ready.event.text,
             priority: ready.event.priority,
             key: ready.event.key,
-            occurrences: ready.count,
         })
     }
 
@@ -992,7 +1046,7 @@ impl AnnouncementPolicy {
             .partition::<Vec<_>, _>(|p| now - p.first > EXPIRY_MS);
         self.pending = kept;
         for p in expired {
-            self.dropped_speech += p.count as u64;
+            self.dropped_speech += 1;
             self.dropped(&p.event, DropReason::Expired);
         }
         self.spoken.retain(|(_, at)| now - at < REPEAT_MS);
@@ -1021,6 +1075,22 @@ pub fn check_state_said(platform: Platform, by: CheckToggle, active: bool) -> Op
     } else {
         t("Unchecked.")
     })
+}
+
+/// How the tab in front changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabChange {
+    /// By a command that goes to another tab, or closes the one in front.
+    Command,
+    /// By itself, for a plugin instance: its tab just opened, or asked for from the plugin.
+    Instance,
+}
+
+/// Whether the application says the name of the tab now in front. VoiceOver says by itself the tab a
+/// command reaches or leaves in front, but at times says nothing of one that opens by itself. On
+/// Windows the application says it in every case.
+pub fn tab_name_said(platform: Platform, by: TabChange) -> bool {
+    platform != Platform::Mac || by == TabChange::Instance
 }
 
 /// What is in front, for what may be said.
@@ -1105,10 +1175,6 @@ mod tests {
         second: 3,
     };
 
-    fn aggregate(text: &str, count: usize) -> String {
-        format!("{text} x{count}")
-    }
-
     #[test]
     fn on_a_mac_space_on_a_check_box_says_its_new_state_and_a_press_says_nothing() {
         let said = |platform, by, active| {
@@ -1125,6 +1191,15 @@ mod tests {
         assert_eq!(said(Platform::Mac, CheckToggle::Press, true), None);
         for by in [CheckToggle::Space, CheckToggle::Press] {
             assert_eq!(said(Platform::Windows, by, true), None);
+        }
+    }
+
+    #[test]
+    fn on_a_mac_the_tab_s_name_is_said_only_when_it_comes_by_itself() {
+        assert!(!tab_name_said(Platform::Mac, TabChange::Command));
+        assert!(tab_name_said(Platform::Mac, TabChange::Instance));
+        for by in [TabChange::Command, TabChange::Instance] {
+            assert!(tab_name_said(Platform::Windows, by));
         }
     }
 
@@ -1159,7 +1234,7 @@ mod tests {
                 now,
                 T0,
             );
-            let said = policy.take(now + 500, aggregate).unwrap();
+            let said = policy.take(now + 500).unwrap();
             said.is_of_the_emergency_mute()
         };
         assert!(taken(Announcement::EmergencyMute, 0));
@@ -1178,18 +1253,12 @@ mod tests {
             T0,
         );
         assert_eq!(
-            policy
-                .take_at_least(Priority::Urgent, 200, aggregate)
-                .unwrap()
-                .text,
+            policy.take_at_least(Priority::Urgent, 200).unwrap().text,
             "Muted."
         );
-        assert_eq!(policy.take_at_least(Priority::Urgent, 200, aggregate), None);
+        assert_eq!(policy.take_at_least(Priority::Urgent, 200), None);
         assert_eq!(
-            policy
-                .take_at_least(Priority::Ordinary, 200, aggregate)
-                .unwrap()
-                .text,
+            policy.take_at_least(Priority::Ordinary, 200).unwrap().text,
             "Undone."
         );
         assert_eq!(policy.pending_count(), 0);
@@ -1216,19 +1285,18 @@ mod tests {
     }
 
     #[test]
-    fn an_event_waits_for_its_repeats_then_speaks_once_with_its_count() {
+    fn an_event_waits_for_its_repeats_then_speaks_once_with_the_latest_text() {
         let mut policy = AnnouncementPolicy::default();
         policy.publish(ordinary("saved", "Saved"), 1000, T0);
-        assert_eq!(policy.take(1100, aggregate), None, "still grouping");
+        assert_eq!(policy.take(1100), None, "still grouping");
         policy.publish(ordinary("saved", "Saved again"), 1120, T0);
-        let speech = policy.take(1150, aggregate).unwrap();
+        let speech = policy.take(1150).unwrap();
         assert_eq!(
             speech,
             Utterance {
-                text: "Saved again x2".into(),
+                text: "Saved again".into(),
                 priority: Priority::Ordinary,
                 key: EventKey("saved"),
-                occurrences: 2
             }
         );
         assert_eq!(policy.journal().count(), 2, "the journal keeps both");
@@ -1239,11 +1307,11 @@ mod tests {
         let mut policy = AnnouncementPolicy::default();
         policy.publish(ordinary("a", "A"), 0, T0);
         policy.publish(urgent("mute", "Muted"), 10, T0);
-        assert_eq!(policy.take_urgent(100, aggregate), None, "still grouping");
-        assert_eq!(policy.take_urgent(200, aggregate).unwrap().text, "Muted");
-        assert_eq!(policy.take_urgent(5000, aggregate), None);
+        assert_eq!(policy.take_urgent(100), None, "still grouping");
+        assert_eq!(policy.take_urgent(200).unwrap().text, "Muted");
+        assert_eq!(policy.take_urgent(5000), None);
         // Back in the window, the ordinary one is still there.
-        assert_eq!(policy.take(5000, aggregate).unwrap().text, "A");
+        assert_eq!(policy.take(5000).unwrap().text, "A");
     }
 
     #[test]
@@ -1252,7 +1320,7 @@ mod tests {
         policy.publish(ordinary("a", "A"), 0, T0);
         policy.publish(event("clips", "Clips", Priority::Everywhere), 10, T0);
         policy.publish(urgent("mute", "Muted"), 20, T0);
-        let mut away = |now| policy.take_at_least(Priority::Everywhere, now, aggregate);
+        let mut away = |now| policy.take_at_least(Priority::Everywhere, now);
         assert_eq!(away(200).unwrap().text, "Muted");
         assert_eq!(away(200).unwrap().text, "Clips");
         assert_eq!(away(5000), None, "the ordinary one waits for the window");
@@ -1266,7 +1334,7 @@ mod tests {
         policy.publish(ordinary("a", "A"), 0, T0);
         policy.publish(event("clips", "Clips", Priority::Everywhere), 10, T0);
         policy.publish(ordinary("b", "B"), 20, T0);
-        let said = [200, 700, 1200].map(|now| policy.take(now, aggregate).unwrap().text);
+        let said = [200, 700, 1200].map(|now| policy.take(now).unwrap().text);
         assert_eq!(said, ["A", "Clips", "B"]);
     }
 
@@ -1274,7 +1342,7 @@ mod tests {
     fn what_the_screen_reader_says_goes_to_the_journal_only() {
         let mut policy = AnnouncementPolicy::default();
         policy.publish(Event::journal_only(EventKey("start"), "Started"), 0, T0);
-        assert_eq!(policy.take(10_000, aggregate), None);
+        assert_eq!(policy.take(10_000), None);
         assert_eq!(policy.journal().next().unwrap().event.text, "Started");
     }
 
@@ -1284,31 +1352,31 @@ mod tests {
         policy.publish(ordinary("a", "A"), 0, T0);
         policy.publish(ordinary("b", "B"), 0, T0);
         policy.publish(urgent("u", "U"), 10, T0);
-        assert_eq!(policy.take(200, aggregate).unwrap().text, "U");
+        assert_eq!(policy.take(200).unwrap().text, "U");
         assert_eq!(
-            policy.take(200, aggregate).unwrap().text,
+            policy.take(200).unwrap().text,
             "A",
             "ordinary has its own rate"
         );
-        assert_eq!(policy.take(699, aggregate), None);
-        assert_eq!(policy.take(700, aggregate).unwrap().text, "B");
+        assert_eq!(policy.take(699), None);
+        assert_eq!(policy.take(700).unwrap().text, "B");
     }
 
     #[test]
     fn the_same_key_is_not_spoken_twice_within_two_seconds() {
         let mut policy = AnnouncementPolicy::default();
         policy.publish(ordinary("k", "One"), 0, T0);
-        assert_eq!(policy.take(150, aggregate).unwrap().text, "One");
+        assert_eq!(policy.take(150).unwrap().text, "One");
         policy.publish(ordinary("k", "Two"), 200, T0);
-        assert_eq!(policy.take(2149, aggregate), None);
-        assert_eq!(policy.take(2150, aggregate).unwrap().text, "Two");
+        assert_eq!(policy.take(2149), None);
+        assert_eq!(policy.take(2150).unwrap().text, "Two");
     }
 
     #[test]
     fn an_event_not_spoken_within_ten_seconds_is_dropped() {
         let mut policy = AnnouncementPolicy::default();
         policy.publish(ordinary("k", "Late"), 0, T0);
-        assert_eq!(policy.take(10_001, aggregate), None);
+        assert_eq!(policy.take(10_001), None);
         assert_eq!(policy.dropped_speech(), 1);
     }
 
@@ -1320,13 +1388,10 @@ mod tests {
         }
         let mut said = Vec::new();
         for now in [150, 150 + RATE_MS] {
-            said.push(policy.take(now, aggregate).unwrap());
+            said.push(policy.take(now).unwrap());
         }
-        let said: Vec<_> = said.iter().map(|u| (&*u.text, u.occurrences)).collect();
-        assert_eq!(
-            said,
-            [(&*aggregate("Guitar clips", 2), 2), ("Bass clips", 1)]
-        );
+        let said: Vec<_> = said.iter().map(|u| &*u.text).collect();
+        assert_eq!(said, ["Guitar clips", "Bass clips"]);
     }
 
     #[test]
@@ -1342,7 +1407,7 @@ mod tests {
         policy.publish(ordinary("k", "Minimal"), 0, T0);
         assert_eq!(policy.pending_count(), 1);
         policy.set_verbosity(Verbosity::Normal, "Normal.", 0, T0);
-        policy.take(150, aggregate);
+        policy.take(150);
         assert_eq!(policy.pending_count(), 0, "the change withdrew what waited");
         policy.publish(normal(ordinary("detail", "Detail")), 200, T0);
         assert_eq!(policy.pending_count(), 1, "said at normal");
@@ -1360,7 +1425,7 @@ mod tests {
         policy.publish(urgent("u", "U"), 100, T0);
         assert_eq!(policy.dropped_speech(), 2);
         assert_eq!(policy.pending_count(), QUEUE_CAPACITY);
-        assert_eq!(policy.take(250, aggregate).unwrap().text, "U");
+        assert_eq!(policy.take(250).unwrap().text, "U");
         policy.cancel_pending(EventKey("k0"));
         assert_eq!(
             policy.pending_count(),
@@ -1377,10 +1442,10 @@ mod tests {
         policy.set_verbosity(Verbosity::Minimal, "Minimal.", 10, T0);
         assert_eq!(policy.verbosity(), Verbosity::Minimal);
         assert_eq!(policy.pending_count(), 1, "only the answer waits");
-        assert_eq!(policy.take(160, aggregate).unwrap().text, "Minimal.");
+        assert_eq!(policy.take(160).unwrap().text, "Minimal.");
         policy.set_verbosity(Verbosity::Minimal, "Minimal.", 200, T0);
         assert_eq!(
-            policy.take(700, aggregate).unwrap().text,
+            policy.take(700).unwrap().text,
             "Minimal.",
             "the same answer twice in a row is said twice"
         );
@@ -1393,9 +1458,7 @@ mod tests {
     fn a_help_is_said_at_every_level_away_from_the_window_and_each_time_it_is_asked() {
         let mut policy = AnnouncementPolicy::new(Verbosity::Minimal);
         let urgent = |policy: &mut AnnouncementPolicy, now| {
-            policy
-                .take_at_least(Priority::Urgent, now, aggregate)
-                .map(|u| u.text)
+            policy.take_at_least(Priority::Urgent, now).map(|u| u.text)
         };
         policy.help("Gain.", 0, T0);
         assert_eq!(urgent(&mut policy, 150).as_deref(), Some("Gain."));
@@ -1418,20 +1481,90 @@ mod tests {
         let mut policy = AnnouncementPolicy::new(Verbosity::Minimal);
         let said = |policy: &mut AnnouncementPolicy, now| {
             policy
-                .take_at_least(Priority::Ordinary, now, aggregate)
+                .take_at_least(Priority::Ordinary, now)
                 .map(|u| u.text)
         };
-        policy.answer_in_place(Announcement::LanePanned, "A: 10% left.", 0, T0);
-        policy.answer_in_place(Announcement::LanePanned, "A: 20% left.", 50, T0);
+        policy.answer_in_place(
+            Announcement::LanePanned,
+            "A: 10% left.",
+            Priority::Urgent,
+            0,
+            T0,
+        );
+        policy.answer_in_place(
+            Announcement::LanePanned,
+            "A: 20% left.",
+            Priority::Urgent,
+            50,
+            T0,
+        );
         assert_eq!(policy.pending_count(), 1);
         assert_eq!(said(&mut policy, 200).as_deref(), Some("A: 20% left."));
-        policy.answer_in_place(Announcement::LanePanned, "A: 30% left.", 800, T0);
+        policy.answer_in_place(
+            Announcement::LanePanned,
+            "A: 30% left.",
+            Priority::Urgent,
+            800,
+            T0,
+        );
         assert_eq!(
             said(&mut policy, 950).as_deref(),
             Some("A: 30% left."),
             "within the repeat interval"
         );
         assert_eq!(policy.journal().count(), 3);
+    }
+
+    /// A key refused twice in a row, as at the top of the chain or past the last tab: the second
+    /// press has its answer within the repeat interval, and nothing is left to say after it.
+    #[test]
+    fn each_press_refused_has_its_answer_and_is_said_once() {
+        for refused in [
+            Announcement::EditRefused,
+            Announcement::TabRefused,
+            Announcement::NoLane,
+            Announcement::NoDriver,
+        ] {
+            let mut policy = AnnouncementPolicy::new(Verbosity::Minimal);
+            let mut said = Vec::new();
+            for now in (0..4000).step_by(50) {
+                if now == 0 || now == 700 {
+                    policy.announce(refused, "No.", Priority::Ordinary, now, T0);
+                }
+                if policy.take_at_least(Priority::Ordinary, now).is_some() {
+                    said.push(now);
+                }
+            }
+            assert_eq!(said, [150, 850], "{refused:?}");
+        }
+        assert!(!Announcement::Undone.answers_each_press());
+    }
+
+    /// Ctrl held, Tab pressed three times: the last tab's name is said alone, as soon as Ctrl is
+    /// released, and the next one within the repeat interval. It never cuts the screen reader.
+    #[test]
+    fn the_last_tab_gone_through_is_said_once_without_the_repeat_interval_nor_a_cut() {
+        let mut policy = AnnouncementPolicy::new(Verbosity::Minimal);
+        let mut gate = SpeechGate::default();
+        let mut pulse = |policy: &mut AnnouncementPolicy, now, control_down| {
+            let lowest = due(Front::Window, true, gate.can_dispatch(now, control_down))?;
+            policy.take_at_least(lowest, now)
+        };
+        let shown = |policy: &mut AnnouncementPolicy, name, now| {
+            policy.answer_in_place(Announcement::TabShown, name, Priority::Ordinary, now, T0);
+        };
+        shown(&mut policy, "Local", 0);
+        assert_eq!(pulse(&mut policy, 150, false).unwrap().text, "Local");
+        for (name, now) in [("Lead", 400), ("Bass", 700), ("Local", 1000)] {
+            shown(&mut policy, name, now);
+            assert_eq!(pulse(&mut policy, now + 200, true), None);
+        }
+        assert_eq!(pulse(&mut policy, 1220, false), None, "just released");
+        let said = pulse(&mut policy, 1270, false).expect("the last tab");
+        assert_eq!(said.text, "Local");
+        assert!(!said.priority.interrupts());
+        assert_eq!(policy.pending_count(), 0);
+        assert_eq!(policy.journal().count(), 4);
     }
 
     #[test]
@@ -1487,7 +1620,7 @@ mod tests {
         let mut policy = AnnouncementPolicy::default();
         policy.publish(ordinary("k", "Late."), 0, T0);
         policy.take_traces();
-        assert_eq!(policy.take(10_001, aggregate), None);
+        assert_eq!(policy.take(10_001), None);
         assert_eq!(
             policy.take_traces(),
             [dropped("Late.", DropReason::Expired)]
@@ -1574,13 +1707,11 @@ mod tests {
             text: "Annulé.".into(),
             priority: Priority::Ordinary,
             key: EventKey::RESULT,
-            occurrences: 1,
         };
         let cut = Utterance {
             text: "Sortie coupée.".into(),
             priority: Priority::Urgent,
             key: EventKey::AUDIO_MUTE,
-            occurrences: 1,
         };
         let mut policy = AnnouncementPolicy::default();
         policy.delivered(&undone, "JAWS");
@@ -1621,7 +1752,7 @@ mod tests {
             (12, A::DriverBack, N),
             (13, A::DriverAwaited, N),
             (14, A::DriverSettings, N),
-            (15, A::NoDriver, N),
+            (15, A::NoDriver, M),
             (16, A::AudioLoading, N),
             (17, A::AudioReady, N),
             (18, A::AudioStopped, N),
@@ -1643,7 +1774,7 @@ mod tests {
             (35, A::NotNam, M),
             (37, A::HeldByTheDaw, M),
             (38, A::TabShown, M),
-            (39, A::TabRefused, N),
+            (39, A::TabRefused, M),
             (40, A::LinkRefused, M),
             (41, A::InstanceKeptItsChain, M),
             (42, A::InstanceChainUnreadable, M),
@@ -1685,6 +1816,9 @@ mod tests {
             (78, A::ClippingSwitched, M),
             (79, A::BlockGone, M),
             (80, A::HostChainUnreadable, M),
+            (81, A::NotSignedIn, M),
+            (82, A::EditRefused, M),
+            (83, A::FolderBeingRead, M),
         ];
         for (number, announcement, level) in table {
             assert_eq!(

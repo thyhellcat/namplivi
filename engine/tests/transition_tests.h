@@ -376,6 +376,145 @@ void twoInputs() {
     const float largest=step(all,from,all.size());std::cout<<"TWO INPUTS largest step="<<largest<<"\n";
     check(largest<.02f,"no step on the right side");check(poll(e.h).faults==0,"no fault");
 }
+// The chain of one block, of every kind and every stage of a NAM block, that plays at a played level.
+struct Kind { std::string name;Json node; };
+std::vector<Kind> everyKind(const std::filesystem::path& folder) {
+    const auto example=[](const char* file) {return normalizationtest::modelFile(std::filesystem::path(NAMPLIVI_CORE_MODELS)/file);};
+    const auto named=[](Json node) {node["id"]="x";return node;};
+    std::vector<float> taps(9600);for(size_t i=0;i<taps.size();++i)taps[i]=static_cast<float>(.02*std::exp(-.0004*double(i))*(i%2 ? -1 : 1)); // No offset of its own.
+    const auto response=convolutiontest::response(folder,"hall.wav",{taps},false);
+    auto toned=node(example("A2.nam"),"x");toned["parameters"]={{"nam.tone.bass",9},{"nam.tone.treble",2}};
+    auto cabinet=node(example("A2.nam"),"x");cabinet["impulseResponse"]=response;cabinet["parameters"]={{"nam.ir.enabled",1}};
+    auto looped=delay("x",0,50);looped["model"]=example("A2.nam");
+    std::vector<Kind> all{{"NAM",toned},{"NAM LSTM",node(example("lstm.nam"),"x")},{"NAM with a response",cabinet},
+        {"boost",named(boosttest::boost(12,1))},{"delay",delay("x",0,50)},{"ping-pong delay",delay("x",1,50)},{"delay with a model",looped},
+        {"compressor",block("x",4,{{"compressor.threshold.db",-40},{"compressor.ratio",10},{"compressor.attack.ms",5},{"compressor.release.ms",900},{"compressor.output.gain.db",0}})},
+        {"noise gate",named(noisegatetest::gate(-30,200))},{"pedal compressor",named(pedalcompressortest::pedal(10))},
+        {"convolution",named(convolutiontest::convolution(response,Json::object()))}};
+    for(const auto& [type,name]:{std::pair<int,const char*>{0,"digital reverb"},{1,"room reverb"},{2,"plate reverb"},{3,"spring reverb"}})all.push_back({name,reverb("x",type,50)});
+    for(int type=0;type<=7;++type)all.push_back({"modulation "+std::to_string(type),named(modulationtest::block({{"modulation.type",type},{"modulation.mix.percent",50},{"modulation.feedback.percent",50}}))});
+    std::array<bool,namplivi::LastProcessorKind+1> seen{};
+    for(const auto& kind:all)seen[kind.node.value("processor",0)]=true;
+    check(std::all_of(seen.begin(),seen.end(),[](bool one) {return one;}),"every kind of block is tried");
+    return all;
+}
+// The block `on`, fed then bypassed as `off` has it for `away` frames, then turned on again: it is
+// heard as the same block that received nothing before, on silence and then on a note.
+void startsEmpty(const std::string& name,const Json& on,const Json& off,size_t away) {
+    Bench fed(on),silent(on);const auto note=sine(24000);
+    const auto play=[&](const std::vector<float>& played,const std::vector<float>& unplayed) {return std::pair(fed.play(played),silent.play(unplayed));};
+    const auto largest=[&](const std::pair<Stereo,Stereo>& heard,size_t from) {
+        double apart=0;for(int c=0;c<2;++c)for(size_t i=from;i<heard.first[c].size();++i)apart=std::max(apart,std::abs(double(heard.first[c][i])-heard.second[c][i]));
+        return apart;
+    };
+    const auto before=play(note,std::vector<float>(note.size(),0));
+    const std::vector<float> gap(2*Block,0);play(gap,gap); // The note is out of the adapter.
+    const auto both=[&](const Json& chain) {fed.change(chain);silent.change(chain);};
+    both(off);if(away)play(std::vector<float>(away,0),std::vector<float>(away,0));
+    both(on);
+    // Without a moment away, the block that played leaves by a ramp, and the output's offset filter
+    // forgets it in .2 s, two echoes of the delay.
+    const std::vector<float> rest(24000,0);const auto resting=play(rest,rest),playing=play(note,note);
+    fed.sound();silent.sound();
+    const double remains=largest(resting,away ? 0 : 9600),played=largest(playing,0),level=peak(playing.second[0],0,note.size());
+    std::cout<<"EMPTY "<<name<<" away="<<away<<" fed at "<<peak(before.first[0],0,note.size())<<", of the sound before: "<<remains<<", on a note at "<<level<<": "<<played<<"\n";
+    check(peak(before.first[0],0,note.size())>1e-3f && level>1e-3,"it plays");
+    check(remains<1e-4,"nothing of what it received before");check(played<1e-5,"it plays as if it had only known silence");
+}
+void turnedOnAgain(const std::filesystem::path& folder) {
+    std::cout<<"TEST a block of any kind turned on again starts empty, though it is turned on before the sound has taken its bypass\n";
+    const auto a=gain("a",0);const auto kinds=everyKind(folder);
+    for(const auto& [name,node]:kinds)for(const size_t away:{48000u,0u})startsEmpty(name,Json::array({a,node}),Json::array({a,off(node)}),away);
+    std::cout<<"TEST a delay in a lane or in a section turned on again starts empty, and so does a lane that plays late\n";
+    const auto chain=[&](Json inside,bool laneOff,bool sectionOff) {
+        const bool late=inside.empty();auto path=lane("l",std::move(inside),{{"lane.delay.ms",late ? 200 : 0}});if(laneOff)path=off(path);
+        auto both=section("s",Json::array({path}));return Json::array({a,sectionOff ? off(both) : both});
+    };
+    for(const size_t away:{48000u,0u})for(const auto& inside:{Json::array({delay("x",0,50)}),Json::array()}) {
+        const std::string what=inside.empty() ? "an empty late lane" : "a delay";
+        if(!inside.empty())startsEmpty(what+", its lane bypassed",chain(inside,false,false),chain(inside,true,false),away);
+        // A section never heard to stop goes on with what its lanes hold back.
+        if(away)startsEmpty(what+", its section bypassed",chain(inside,false,false),chain(inside,false,true),away);
+    }
+}
+// Once its ramp is over, a block turned on again sounds as one that stayed on, on silence. Apart from
+// those whose sound moves on silence too, which start again as they do once loaded (startsEmpty shows
+// it): the modulation's oscillator, the plate's, and the level a delay holds its loop model at, which
+// follows over seconds what the model gives on silence.
+void asOneLeftOnSilence(const std::filesystem::path& folder) {
+    std::cout<<"TEST a block turned on again sounds as one that stayed on, on silence\n";
+    const auto a=gain("a",0);
+    for(const auto& [name,node]:everyKind(folder)) {
+        if(node.value("processor",0)==namplivi::ModulationBlock || name=="plate reverb" || name=="delay with a model")continue;
+        const auto on=Json::array({a,node});Bench fed(on),left(on);const std::vector<float> rest(24000,0);const auto note=sine(24000);
+        fed.play(note);left.play(rest);fed.change(Json::array({a,off(node)}));for(auto* b:{&fed,&left}) {b->play(rest);b->play(rest);}
+        fed.change(on);fed.play(rest);left.play(rest);const auto heard=fed.play(note),expected=left.play(note);fed.sound();
+        double apart=0;for(int c=0;c<2;++c)for(size_t i=0;i<note.size();++i)apart=std::max(apart,std::abs(double(heard[c][i])-expected[c][i]));
+        std::cout<<"AS LEFT "<<name<<" largest difference="<<apart<<" of "<<peak(expected[0],0,note.size())<<"\n";
+        check(apart<1e-4,"the same sound");
+    }
+}
+// A file the bypassed block had loaded may be gone when it is turned on.
+void readsNoFileAgain(const std::filesystem::path& folder) {
+    std::cout<<"TEST a block turned on again reads no file it had loaded\n";
+    const auto copy=[&](const char* name) {
+        const auto path=folder/name;std::filesystem::copy_file(std::filesystem::path(NAMPLIVI_CORE_MODELS)/"A2.nam",path,std::filesystem::copy_options::overwrite_existing);
+        return normalizationtest::modelFile(path);
+    };
+    std::vector<float> taps(64,0);taps[0]=1;
+    auto amp=node(copy("amp.nam"),"amp");amp["impulseResponse"]=convolutiontest::response(folder,"cabinet.wav",{taps});amp["parameters"]={{"nam.ir.enabled",1}};
+    auto looped=delay("d",0,50);looped["model"]=copy("loop.nam");
+    const auto room=convolutiontest::convolution(convolutiontest::response(folder,"room.wav",{taps},false),Json::object());
+    const auto on=Json::array({amp,looped,room}),none=Json::array({off(amp),off(looped),off(room)});
+    Bench b(on);b.play(sine(4800));const auto loads=parameterPoll(b.e.h).modelLoads;
+    b.change(none);b.play(sine(4800));ok(namplivi_collect(b.e.h));
+    for(const char* file:{"amp.nam","cabinet.wav","loop.nam","room.wav"})std::filesystem::remove(folder/file);
+    // Again bypassed, another block changed meanwhile.
+    auto more=none;more.push_back(gain("g",-1));b.change(more);b.play(sine(4800));ok(namplivi_collect(b.e.h));
+    const auto started=std::chrono::steady_clock::now();b.change(on);
+    std::cout<<"TURNED ON in "<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count()<<" ms, two models and two responses\n";
+    check(peak(b.play(sine(9600))[0],4800,9600)>1e-3f,"it plays");b.sound();
+    check(parameterPoll(b.e.h).modelLoads==loads,"no model loaded again");
+}
+// Bypass and activation, of one block or several, of a lane and of its section, at any moment of the
+// ramps or before the sound has taken the chain before.
+void quickBypass(const Json& manifest,const std::filesystem::path& folder) {
+    std::cout<<"TEST blocks bypassed and turned on again at any speed, in any order, never step\n";
+    auto model=node(asset(manifest,"half-scale"),"n");std::vector<float> taps(64,0);taps[0]=1;taps[63]=.5f;
+    const auto room=convolutiontest::convolution(convolutiontest::response(folder,"quick.wav",{taps},false),{{"convolution.mix.percent",50}});
+    uint32_t seed=23;const auto draw=[&](uint32_t n) {seed=seed*1664525u+1013904223u;return (seed>>8)%n;};
+    const auto turned=[&](Json node) {return draw(3)==0 ? off(node) : node;};
+    const auto chain=[&] {
+        const auto path=turned(lane("l",Json::array({turned(delay("e",0,30)),turned(reverb("r",1,30))}),{{"gain.db",-6},{"lane.delay.ms",20}}));
+        return Json::array({turned(gain("a",-6)),turned(model),turned(delay("d",1,40)),turned(section("s",Json::array({path,lane("m",Json::array(),{{"gain.db",-6}})}))),turned(room)});
+    };
+    Bench b(chain());size_t at=0;std::array<float,2> last{};float largest=0;
+    for(int i=0;i<600;++i) {
+        const size_t frames=draw(4)==0 ? 0 : 1+draw(700);const auto out=b.play(sine(frames,at));at+=frames;
+        for(int c=0;c<2;++c)for(const float value:out[c]) {largest=std::max(largest,std::abs(value-last[c]));last[c]=value;}
+        b.change(chain());
+    }
+    b.play(sine(4800,at));b.sound();std::cout<<"QUICK BYPASS largest step="<<largest<<"\n";
+    check(largest<QuickLimit,"no step");
+}
+// The other block before the one that rings, then after it.
+void othersKeepTheirEchoes(const Json& manifest) {
+    std::cout<<"TEST a delay that stays on keeps its echoes while another block is bypassed then turned on again\n";
+    const auto half=node(asset(manifest,"half-scale"),"nam");
+    for(const auto& other:{gain("a",0),half,reverb("a",1),delay("a",0)}) {
+        const auto d=delay("ring",0,50);const auto on=Json::array({other,d}),without=Json::array({off(other),d});
+        Bench changed(on),witness(Json::array({off(other),d}));const auto burst=sine(2400);
+        // The echoes of the first side of the test come through the other block: bypassed in both here.
+        changed.change(without);changed.play(burst);witness.play(burst);changed.play(std::vector<float>(2400,0));witness.play(std::vector<float>(2400,0));
+        changed.change(on);auto heard=changed.play(std::vector<float>(4800,0)),expected=witness.play(std::vector<float>(4800,0));
+        changed.change(without);const auto more=changed.play(std::vector<float>(24000,0)),rest=witness.play(std::vector<float>(24000,0));
+        changed.sound();double apart=0;
+        for(size_t i=0;i<4800;++i)apart=std::max(apart,std::abs(double(heard[0][i])-expected[0][i]));
+        for(size_t i=0;i<more[0].size();++i)apart=std::max(apart,std::abs(double(more[0][i])-rest[0][i]));
+        std::cout<<"KEEPS ITS ECHOES level="<<peak(rest[0],0,24000)<<" largest difference="<<apart<<"\n";
+        check(peak(rest[0],0,24000)>1e-3f && apart<1e-6,"the echoes go on as if nothing had changed");
+    }
+}
 }
 void transitionTests(const Json& manifest) {
     transitiontest::continuity(manifest);transitiontest::ringing(manifest);transitiontest::bypassedRingingEnds();
@@ -383,5 +522,8 @@ void transitionTests(const Json& manifest) {
     transitiontest::refusedBeforeTheLastIsTaken();transitiontest::twoInputs();transitiontest::anyAfterAny(4800,5184,5);
     for(uint32_t seed=11;seed<15;++seed)transitiontest::anyAfterAny(40,seed%2 ? 600 : 3000,seed);
     transitiontest::sideBack();transitiontest::anyOrder();
+    const auto folder=std::filesystem::temp_directory_path()/"namplivi-transition-tests";std::filesystem::create_directories(folder);
+    transitiontest::othersKeepTheirEchoes(manifest);transitiontest::readsNoFileAgain(folder);transitiontest::turnedOnAgain(folder);transitiontest::asOneLeftOnSilence(folder);transitiontest::quickBypass(manifest,folder);
+    std::filesystem::remove_all(folder);
     std::cout<<"PASS transitions block by block\n";
 }

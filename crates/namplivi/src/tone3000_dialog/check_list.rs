@@ -25,9 +25,6 @@ impl WxEvtHandler for ListWindow {
 
 impl WindowEvents for ListWindow {}
 
-/// The control a dialog places, shows and asks the focus of.
-pub(super) type Control = ListCtrl;
-
 #[derive(Clone, Copy)]
 pub(super) struct CheckList {
     list: ListCtrl,

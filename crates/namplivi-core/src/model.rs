@@ -102,20 +102,23 @@ pub struct Consents {
 }
 
 impl Consents {
-    /// The agreements kept in `path`, one `<sha256> <rate>` line each; none when there is no
-    /// file yet. A file with any line that is not one is refused whole, with the reason for the
-    /// log: an agreement read wrong would let a model play at a rate the user never accepted.
-    pub fn read(path: &std::path::Path) -> Result<Consents, String> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Consents::default());
-            }
-            Err(error) => return Err(format!("{}: {error}", path.display())),
+    /// The agreements kept in `path`, one `<sha256> <rate>` line each, and a text for the log for
+    /// each line that is not one; no agreement when there is no file yet. Such a line is ignored
+    /// rather than guessed: an agreement read wrong would let a model play at a rate the user
+    /// never accepted.
+    pub fn read(path: &std::path::Path) -> std::io::Result<(Consents, Vec<String>)> {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error),
         };
         let mut consents = Consents::default();
-        for (number, line) in text.lines().enumerate() {
-            if line.trim().is_empty() {
+        let mut ignored = Vec::new();
+        for (number, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
+            // Invalid UTF-8 becomes a character that no agreement holds.
+            let line = String::from_utf8_lossy(line);
+            let line = line.trim();
+            if line.is_empty() {
                 continue;
             }
             let agreement = match line.split_whitespace().collect::<Vec<_>>()[..] {
@@ -124,25 +127,31 @@ impl Consents {
                 }
                 _ => None,
             };
-            let Some((hash, rate)) = agreement else {
-                return Err(format!(
-                    "{}: line {} is not an agreement: {line}",
+            match agreement {
+                Some((hash, rate)) => consents.grant(hash, rate),
+                None => ignored.push(format!(
+                    "{}: line {} is not an agreement: {line:?}",
                     path.display(),
                     number + 1
-                ));
-            };
-            consents.grant(hash, rate);
+                )),
+            }
         }
-        Ok(consents)
+        Ok((consents, ignored))
     }
 
-    /// Writes the agreements to `path`, creating its folder. The file is replaced whole, through
-    /// a file beside it, so that a run stopped while writing leaves the previous agreements.
+    /// Adds the agreements to those `path` keeps, creating its folder. A file that cannot be read
+    /// is left as it is, and the error returned: writing would erase agreements this run does not
+    /// know. The file is replaced whole, through a file beside it, so that a run stopped while
+    /// writing leaves the previous agreements.
     pub fn write(&self, path: &std::path::Path) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let text: String = self
+        let (mut kept, _) = Consents::read(path)?;
+        for (hash, rate) in &self.granted {
+            kept.grant(hash, *rate);
+        }
+        let text: String = kept
             .granted
             .iter()
             .map(|(hash, rate)| format!("{hash} {rate}\n"))
@@ -560,13 +569,13 @@ mod tests {
     fn agreements_written_are_read_back_by_the_next_run() {
         let path = consents_file("round-trip");
         // No file yet: a first run, which has agreed to nothing.
-        assert_eq!(Consents::read(&path), Ok(Consents::default()));
-        let mut consents = Consents::default();
+        let (mut consents, _) = Consents::read(&path).expect("no agreement yet");
+        assert_eq!(consents, Consents::default());
         consents.grant(&"AB".repeat(32), CHAIN_SAMPLE_RATE);
         consents.grant(&"cd".repeat(32), 44_100);
         consents.write(&path).expect("written, its folder created");
 
-        let read = Consents::read(&path).expect("read back");
+        let (read, _) = Consents::read(&path).expect("read back");
         assert!(read.has(&"ab".repeat(32), CHAIN_SAMPLE_RATE));
         assert!(read.has(&"cd".repeat(32), 44_100));
         assert!(!read.has(&"cd".repeat(32), CHAIN_SAMPLE_RATE));
@@ -587,22 +596,74 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_agreements_file_is_refused_whole_with_its_reason() {
+    fn a_damaged_agreement_line_costs_only_itself_and_the_next_agreement_keeps_the_others() {
         let path = consents_file("damaged");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let good = format!("{} 48000\n", "ab".repeat(32));
+        let [before, after, new] = ["ab", "cd", "ef"].map(|byte| byte.repeat(32));
         for damaged in [
-            format!("{good}{} 48000\n", "ab".repeat(31)),
-            format!("{good}{} quarante-huit\n", "cd".repeat(32)),
-            format!("{good}{}\n", "cd".repeat(32)),
-            format!("{good}{} 48000 de trop\n", "zz".repeat(32)),
+            format!("{} 48000", "ab".repeat(31)).into_bytes(),
+            format!("{} quarante-huit", "12".repeat(32)).into_bytes(),
+            "12".repeat(32).into_bytes(),
+            format!("{} 48000 de trop", "12".repeat(32)).into_bytes(),
+            [b"12".repeat(31).as_slice(), b"\xff\xfe 48000"].concat(),
         ] {
-            std::fs::write(&path, &damaged).unwrap();
-            let error = Consents::read(&path).expect_err(&damaged);
-            assert!(error.contains(&path.display().to_string()), "{error}");
+            let file = [
+                format!("{before} 48000\r\n").as_bytes(),
+                &damaged,
+                format!("\n\n{after} 44100\n").as_bytes(),
+            ]
+            .concat();
+            std::fs::write(&path, &file).unwrap();
+            let case = String::from_utf8_lossy(&damaged).into_owned();
+
+            let (mut consents, ignored) = Consents::read(&path).expect(&case);
+            assert!(consents.has(&before, 48_000), "{case}");
+            assert!(consents.has(&after, 44_100), "{case}");
+            assert_eq!(ignored.len(), 1, "{case}: {ignored:?}");
+            let place = format!("{}: line 2 ", path.display());
+            assert!(ignored[0].starts_with(&place), "{}", ignored[0]);
+
+            consents.grant(&new, 48_000);
+            consents.write(&path).expect(&case);
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                format!("{before} 48000\n{after} 44100\n{new} 48000\n"),
+                "{case}"
+            );
         }
-        std::fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_agreements_file_that_cannot_be_read_is_not_written_over() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_DELETE: u32 = 4;
+        let path = consents_file("unreadable");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let [kept, new] = ["ab", "cd"].map(|byte| byte.repeat(32));
+        std::fs::write(&path, format!("{kept} 48000\n")).unwrap();
+        // Another program holds the file: it cannot be read, yet it can be replaced.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_DELETE)
+            .open(&path)
+            .unwrap();
         assert!(Consents::read(&path).is_err());
+        let mut consents = Consents::default();
+        consents.grant(&new, 48_000);
+        assert!(consents.write(&path).is_err());
+        drop(held);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            format!("{kept} 48000\n")
+        );
+
+        // Readable again, it gets the agreements of this run beside its own.
+        consents.write(&path).expect("written");
+        let (read, _) = Consents::read(&path).expect("read back");
+        assert!(read.has(&kept, 48_000));
+        assert!(read.has(&new, 48_000));
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 

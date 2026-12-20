@@ -14,6 +14,8 @@ Ctrl+Maiusc+Spazio silenzia subito l'audio, senza dissolvenza, anche quando Namp
 
 Una nuova pressione riporta l'audio. Per 1,5 secondi dopo l'ultima pressione, una pressione silenzia soltanto: la ripetizione del tasto non riporta l'audio per errore. Anche F5 riporta l'audio.
 
+Su Mac, da un'altra applicazione, il silenziamento di emergenza può essere annunciato da una voce di sistema invece che da VoiceOver. Perché sia VoiceOver ad annunciarlo, apri Utility VoiceOver, Generali, e seleziona «Consenti il controllo di VoiceOver con AppleScript».
+
 ## Primo suono
 
 1. Avvia Namplivi.
@@ -61,7 +63,7 @@ Un primo carattere cambia ciò che cerca:
 
 ### Gli annunci e il Registro
 
-Al livello Minimo, quello iniziale, Namplivi annuncia gli errori, gli incidenti audio e il silenziamento di emergenza. Il livello Normale annuncia anche il modello o la risposta all'impulso scelti, l'apertura e il salvataggio di una catena, l'annullamento e il ripristino, l'avvio e l'arresto dell'audio. Il sottomenu Opzioni, Livello degli annunci sceglie il livello. A entrambi i livelli, Namplivi dice quando l'ingresso o l'uscita della scheda locale o di un'istanza collegata satura, con il nome della scheda, al massimo una volta ogni cinque secondi. Opzioni, Annuncia le saturazioni fa tacere questo annuncio; il Registro lo conserva.
+Al livello Minimo, quello iniziale, Namplivi annuncia gli errori, gli incidenti audio, il silenziamento di emergenza e il motivo per cui un comando rifiuta di agire. Il livello Normale annuncia anche il modello o la risposta all'impulso scelti, l'apertura e il salvataggio di una catena, l'annullamento e il ripristino, l'avvio e l'arresto dell'audio. Il sottomenu Opzioni, Livello degli annunci sceglie il livello. A entrambi i livelli, Namplivi dice quando l'ingresso o l'uscita della scheda locale o di un'istanza collegata satura, con il nome della scheda, al massimo una volta ogni cinque secondi. Opzioni, Annuncia le saturazioni fa tacere questo annuncio; il Registro lo conserva.
 
 Ctrl+J apre il Registro: l'elenco degli ultimi 500 eventi dall'avvio di Namplivi. Invio apre il testo di un evento. Esc riporta dove eri.
 
@@ -77,7 +79,7 @@ Ogni effetto ha anche la sua scorciatoia diretta, che apre la stessa finestra di
 
 F2 rinomina l'elemento selezionato. Due elementi vicini non possono avere lo stesso nome. Quando un nome è già in uso, l'aggiunta, l'incolla e la duplicazione aggiungono «(2)», «(3)».
 
-Alt+Freccia su e Alt+Freccia giù spostano l'elemento prima o dopo il suo vicino.
+Alt+Freccia su e Alt+Freccia giù spostano l'elemento prima o dopo il suo vicino. All'estremità, Namplivi dice che non va oltre.
 
 ### Eliminare, copiare, incollare
 
@@ -85,7 +87,7 @@ Canc elimina l'elemento selezionato, senza chiedere: Ctrl+Z lo ripristina. Il fo
 
 Ctrl+X taglia, Ctrl+C copia, Ctrl+V incolla, Ctrl+D duplica. Questi appunti sono quelli della catena, non quelli del sistema.
 
-Un percorso non si sposta, non si elimina e non si copia da solo. Una sezione si incolla solo al primo livello.
+Con il focus su un percorso, questi tasti agiscono sul percorso, con i suoi blocchi e le sue impostazioni. Un percorso copiato si incolla dopo il percorso selezionato, e in nessun altro punto. Alt+Freccia su e Alt+Freccia giù spostano un percorso all'interno della sua sezione; per portarlo in un'altra sezione, taglialo e incollalo lì. Una sezione si incolla solo al primo livello.
 
 ### Annullare e rifare
 
@@ -270,18 +272,18 @@ L'impostazione della sezione, «Compensa le differenze di latenza», selezionata
 
 ## L'accordatore
 
-Ctrl+T, Comando+T su un Mac, apre l'accordatore in un dialogo; l'accordatore funziona finché il dialogo non si chiude, e l'audio parte se era fermo. L'accordatore ascolta sempre la chitarra prima della catena. Per impostazione predefinita senti la chitarra senza effetti sotto un tono di riferimento sulla nota più vicina: la sua prima ottava entra man mano che ti avvicini, la seconda quando la nota è intonata.
+Ctrl+T, Comando+T su un Mac, apre l'accordatore in un dialogo; l'accordatore funziona finché il dialogo non si chiude, e l'audio parte se era fermo. L'accordatore ascolta sempre la chitarra prima della catena. Per impostazione predefinita senti solo un tono di riferimento sulla nota più vicina, senza la chitarra: la sua prima ottava entra man mano che ti avvicini, la seconda quando la nota è intonata.
 
 Il dialogo contiene:
 
 - Nota sentita: la nota e quanto la chitarra se ne discosta, per esempio «La 2, 4 cent crescente»;
 - Pronuncia la nota: la pronuncia subito;
-- Pronuncia le note, selezionata all'inizio: ogni nuova nota viene pronunciata;
+- Pronuncia le note, selezionata all'inizio: ogni nota suonata viene pronunciata quando la sua altezza è stabile, poi il suo scostamento quando cambia;
 - Pronuncia lo scostamento, selezionata all'inizio: non selezionata, viene pronunciato solo il nome della nota;
-- Ascolta la catena, non selezionata all'inizio: selezionata, senti la catena sotto il tono di riferimento invece della chitarra senza effetti;
+- Cosa si sente: solo il tono di riferimento (all'inizio), il tono di riferimento e la chitarra senza effetti, oppure il tono di riferimento e la catena;
 - la forma d'onda del tono di riferimento: quadra, dente di sega (all'inizio), sinusoidale o triangolare;
 - il diapason del La 4, da 400 a 480 Hz, 440 Hz all'inizio;
-- la soglia di intonazione, da 1 a 10 cent, 1 all'inizio;
+- la soglia di intonazione, da 1 a 10 cent, 3 all'inizio;
 - la tenuta della nota, da 50 a 500 ms, 100 all'inizio: quanto a lungo una nuova nota deve durare prima che l'accordatore la prenda;
 - i volumi del tono di riferimento, della sua nota di base e delle sue due ottave.
 
@@ -289,9 +291,9 @@ Ogni impostazione si applica subito e viene conservata per la volta successiva. 
 
 ## Salvare e aprire una catena
 
-Ctrl+S salva la catena; la prima volta, Namplivi chiede dove. Ctrl+Maiusc+S la salva in un altro file. Ctrl+O apre una catena salvata. Ctrl+N svuota la catena. I file di catena hanno l'estensione `.namplivi` e vanno per impostazione predefinita in `Documents\Namplivi\Projects`, su Mac in `~/Documents/Namplivi/Projects`.
+Ctrl+S salva la catena; la prima volta, Namplivi chiede dove. Ctrl+Maiusc+S la salva in un altro file. Ctrl+O apre una catena salvata. Ctrl+N svuota la catena. I file di catena hanno l'estensione `.namplivi` e vanno per impostazione predefinita in `Documents\Namplivi\Chains`, su Mac in `~/Documents/Namplivi/Chains`.
 
-Il file conserva la catena, i suoi nomi e le sue impostazioni, e la posizione dei modelli e delle risposte all'impulso, relativa alla cartella del file quando sono sullo stesso disco. Non contiene quei file: sposta la catena e i suoi file insieme, altrimenti non li trova più. Non conserva nemmeno la configurazione audio, che appartiene al computer. A ogni salvataggio, la versione precedente diventa un file `.bak`.
+Il file conserva la catena, i suoi nomi e le sue impostazioni, e la posizione dei modelli e delle risposte all'impulso, relativa alla cartella del file quando sono sullo stesso disco. Non contiene quei file: sposta la catena e i suoi file insieme, altrimenti non li trova più. Non conserva nemmeno la configurazione audio, che appartiene al computer. Quando un salvataggio modifica il file, la versione precedente diventa un file `.bak`. Se della catena salvata non resta nulla, Ctrl+S chiede dove salvare, per non sostituirla.
 
 Un file danneggiato viene rifiutato, e la catena aperta non cambia.
 
@@ -311,7 +313,7 @@ TONE3000 è un sito gratuito di modelli e di risposte all'impulso. Richiede un a
 
 ### Accedere
 
-«Accedi a TONE3000» apre il tuo browser; una volta effettuato l'accesso, ti riporta a Namplivi. Se non funziona, «Accedi con un codice» mostra un codice da digitare nella pagina di accesso di TONE3000: «Copia il codice» lo copia, «Apri la pagina di accesso» lo copia e apre la pagina. Namplivi conserva l'accesso in Gestione credenziali di Windows, o su Mac nel tuo portachiavi login. TONE3000, Disconnetti da TONE3000 lo dimentica.
+«Accedi a TONE3000» apre il tuo browser; una volta effettuato l'accesso, ti riporta a Namplivi. Se non funziona, «Accedi con un codice» mostra un codice da digitare nella pagina di accesso di TONE3000: «Copia il codice» lo copia, «Apri la pagina di accesso» lo copia e apre la pagina, con il codice già inserito. Namplivi conserva l'accesso in Gestione credenziali di Windows, o su Mac nel tuo portachiavi login. TONE3000, Disconnetti da TONE3000 lo dimentica.
 
 ### Cercare
 

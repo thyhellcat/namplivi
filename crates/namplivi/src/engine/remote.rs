@@ -28,7 +28,7 @@ use namplivi_core::plan::measurements_json;
 use namplivi_core::project::Project;
 use namplivi_core::state_package::{self, InputMode};
 use namplivi_core::tabs::InstanceId;
-use namplivi_core::tuner::{Reading, TunerSettings};
+use namplivi_core::tuner::{Heard, TunerSettings};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -663,7 +663,7 @@ impl Contract for Remote {
         .map_err(failure_text)
     }
 
-    fn tuner_reading(&self) -> Result<Option<(Reading, u64)>, String> {
+    fn tuner_reading(&self) -> Result<Option<Heard>, String> {
         let reply = self
             .ask(
                 json!({ "type": kind::TUNER_POLL }),
@@ -921,6 +921,8 @@ pub struct RemoteWorker {
     errors: Receiver<String>,
     /// The instance linked or took a chain since [`RemoteWorker::take_published`] was last asked.
     published: Arc<AtomicBool>,
+    /// The change still waiting is the last: the link closes once it is sent.
+    finishing: Arc<AtomicBool>,
 }
 
 #[derive(Debug)]
@@ -944,6 +946,8 @@ impl RemoteWorker {
         let working = remote.clone();
         let published = Arc::new(AtomicBool::new(true));
         let taken = published.clone();
+        let finishing = Arc::new(AtomicBool::new(false));
+        let last = finishing.clone();
         let _ = std::thread::Builder::new()
             .name("remote worker".into())
             .spawn(move || {
@@ -969,7 +973,7 @@ impl RemoteWorker {
                         };
                     let result = if !whole {
                         Ok(())
-                    } else if measured(&working, &job.chain, &jobs) {
+                    } else if measured(&working, &job.chain, &jobs, &last) {
                         working
                             .publish_under(&job.chain, &job.own, job.host_states)
                             .inspect(|()| taken.store(true, Ordering::Release))
@@ -990,6 +994,9 @@ impl RemoteWorker {
                         break;
                     }
                 }
+                if last.load(Ordering::Acquire) {
+                    working.close();
+                }
             });
         RemoteWorker {
             remote,
@@ -997,7 +1004,13 @@ impl RemoteWorker {
             wake,
             errors,
             published,
+            finishing,
         }
+    }
+
+    /// Ends the link once the change still waiting is sent, without waiting here.
+    pub fn finish(self) {
+        self.finishing.store(true, Ordering::Release);
     }
 
     /// Whether the instance linked, with the chain it has, or took one, since this was last asked.
@@ -1048,20 +1061,29 @@ impl RemoteWorker {
 }
 
 /// Waits until the models `chain` plays are measured, the instance playing on meanwhile. `false` when a
-/// newer job takes over.
-fn measured(remote: &Remote, chain: &Chain, jobs: &Mutex<Option<Job>>) -> bool {
+/// newer job takes over. A link that is finishing does not wait for a measure.
+fn measured(
+    remote: &Remote,
+    chain: &Chain,
+    jobs: &Mutex<Option<Job>>,
+    finishing: &AtomicBool,
+) -> bool {
     let Some(loudness) = &remote.loudness else {
         return true;
     };
     let newer = || lock(jobs).is_some();
     // Given up without a newer job, the application closes or the instance is gone: the chain goes
     // as it is, and an instance still there measures it.
-    loudness.wait(&played_models(chain), || newer() || !remote.is_open()) || !newer()
+    let given_up = || newer() || !remote.is_open() || finishing.load(Ordering::Acquire);
+    loudness.wait(&played_models(chain), given_up) || !newer()
 }
 
 impl Drop for RemoteWorker {
     fn drop(&mut self) {
-        self.remote.close();
+        // Finishing, its thread closes the link.
+        if !self.finishing.load(Ordering::Acquire) {
+            self.remote.close();
+        }
     }
 }
 

@@ -236,10 +236,19 @@ impl ParameterPane {
         self.address(index)
     }
 
-    /// The focused field's text, while it waits to be accepted.
+    /// The text that waits to be accepted and its setting: the focused field's, otherwise that of
+    /// the first field left with one, as the focus goes with the window.
     pub fn typed(&self) -> Option<(ParameterAddress, String)> {
-        let field = self.focused_field().filter(ValueField::has_typed)?;
-        Some((self.focused_address()?, field.text()))
+        let waiting = |index: usize| match &self.rows.borrow().get(index)?.control {
+            Control::Field { field } if field.has_typed() => Some((index, field.text())),
+            _ => None,
+        };
+        let (index, text) = self
+            .focused
+            .get()
+            .and_then(waiting)
+            .or_else(|| (0..self.rows.borrow().len()).find_map(waiting))?;
+        Some((self.address(index)?, text))
     }
 
     fn address(&self, index: usize) -> Option<ParameterAddress> {
@@ -407,15 +416,15 @@ impl ParameterPane {
 
     /// Scrolls the row `index` into view. wxWidgets does it only for the controls right in the
     /// scroller, not for those in a panel of it.
-    #[cfg(target_os = "macos")]
     fn bring_into_view(&self, index: usize) {
         let rows = self.rows.borrow();
-        let Some(row) = rows.get(index) else {
+        let rows_panel = self.rows_panel.borrow();
+        let (Some(row), Some(rows_panel)) = (rows.get(index), rows_panel.as_ref()) else {
             return;
         };
         let control = row.window();
-        let corner = control.client_to_screen(Point { x: 0, y: 0 });
-        let top = self.scroller.screen_to_client(corner).y;
+        // Its border included, which its client area leaves out.
+        let top = rows_panel.get_position().y + control.get_position().y;
         let below = top + control.get_size().height - self.scroller.get_client_size().height;
         let (_, at) = self.scroller.get_view_start();
         if top < 0 {
@@ -594,7 +603,6 @@ impl ParameterPane {
                 if let Some(address) = pane.address(index) {
                     pane.current.borrow_mut().insert(address.node, address.id);
                 }
-                #[cfg(target_os = "macos")]
                 pane.bring_into_view(index);
             }
             event.skip(true);

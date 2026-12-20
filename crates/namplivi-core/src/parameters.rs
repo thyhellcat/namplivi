@@ -84,6 +84,7 @@ pub const MUTE: &str = "lane.mute";
 pub const SOLO: &str = "lane.solo";
 pub const LANE_DELAY: &str = "lane.delay.ms";
 pub const COMPENSATE: &str = "parallel.compensate";
+pub const TUNER_UNDER: &str = "tuner.under";
 pub const TUNER_WAVE: &str = "tuner.wave";
 pub const TUNER_REFERENCE: &str = "tuner.reference.hz";
 pub const TUNER_THRESHOLD: &str = "tuner.threshold.cents";
@@ -226,6 +227,12 @@ pub const LIMITER: f64 = 4.0;
 /// The pedal compressor's attacks, as the engine numbers them.
 pub const FAST: f64 = 0.0;
 pub const SLOW: f64 = 1.0;
+
+/// What plays under the tuner's reference tone, in the engine's numbering
+/// (`NampliviTunerSettings`).
+pub const UNDER_CHAIN: f64 = 0.0;
+pub const UNDER_GUITAR: f64 = 1.0;
+pub const UNDER_NOTHING: f64 = 2.0;
 
 /// The tuner's waveforms, in the engine's numbering (`NampliviTunerSettings`).
 pub const SQUARE: f64 = 0.0;
@@ -941,7 +948,19 @@ static SECTION: [Descriptor; 1] = [Descriptor {
 
 /// The tuner's settings that are numbers or a choice, in the order of its dialog: they belong to
 /// the application, not to a block. The dialog's boxes are `tuner::TunerSettings`'s own.
-pub static TUNER: [Descriptor; 8] = [
+pub static TUNER: [Descriptor; 9] = [
+    Descriptor {
+        id: TUNER_UNDER,
+        unit: Unit::None,
+        minimum: UNDER_CHAIN,
+        maximum: UNDER_NOTHING,
+        default: UNDER_NOTHING,
+        fine: 1.0,
+        coarse: 1.0,
+        kind: Kind::Choice(&[UNDER_NOTHING, UNDER_GUITAR, UNDER_CHAIN]),
+        activity: Activity::Always,
+        holder: Holder::Block,
+    },
     Descriptor {
         id: TUNER_WAVE,
         unit: Unit::None,
@@ -960,7 +979,7 @@ pub static TUNER: [Descriptor; 8] = [
         (400.0, 480.0, 440.0),
         (0.1, 1.0),
     ),
-    continuous(TUNER_THRESHOLD, Unit::Cents, (1.0, 10.0, 1.0), (0.1, 1.0)),
+    continuous(TUNER_THRESHOLD, Unit::Cents, (1.0, 10.0, 3.0), (0.1, 1.0)),
     Descriptor {
         kind: Kind::Whole,
         ..continuous(
@@ -1346,6 +1365,9 @@ impl Descriptor {
             (COMPENSATE, _) => t(
                 "Delays the faster lanes so that all the lanes of the section stay in time with each other.",
             ),
+            (TUNER_UNDER, _) => t(
+                "Chooses what you hear while the tuner runs: the reference tone alone, or with the dry guitar or the chain under it. The tuner always hears the guitar before the chain.",
+            ),
             (TUNER_WAVE, _) => t("Chooses the waveform of the tuner's reference tone."),
             (TUNER_REFERENCE, _) => {
                 t("Sets the frequency of A4 that the tuner counts the notes from.")
@@ -1461,6 +1483,8 @@ impl Descriptor {
             SOLO => t("Solo this lane"),
             LANE_DELAY => t("Lane delay"),
             COMPENSATE => t("Compensate latency differences"),
+            // TRANSLATORS: The tuner's list of what is heard while it runs.
+            TUNER_UNDER => t("What you hear"),
             // TRANSLATORS: The waveform of the tuner's reference tone.
             TUNER_WAVE => t("Waveform"),
             // TRANSLATORS: The frequency of A4 the tuner counts its notes from, usually 440 Hz.
@@ -1552,6 +1576,10 @@ impl Descriptor {
             (MODULATION_STAGES, 3.0) => t("12 stages"),
             (PEDAL_ATTACK, FAST) => t("Fast"),
             (PEDAL_ATTACK, SLOW) => t("Slow"),
+            // TRANSLATORS: What is heard while the tuner runs; dry is without the chain's effects.
+            (TUNER_UNDER, UNDER_NOTHING) => t("Reference tone only"),
+            (TUNER_UNDER, UNDER_GUITAR) => t("Reference tone and dry guitar"),
+            (TUNER_UNDER, UNDER_CHAIN) => t("Reference tone and chain"),
             // TRANSLATORS: The waveforms of the tuner's reference tone.
             (TUNER_WAVE, SQUARE) => t("Square"),
             (TUNER_WAVE, SAWTOOTH) => t("Sawtooth"),

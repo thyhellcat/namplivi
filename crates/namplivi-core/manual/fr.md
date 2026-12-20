@@ -14,6 +14,8 @@ Ctrl+Maj+Espace coupe le son tout de suite, sans fondu, même quand Namplivi n'a
 
 Un nouvel appui rend le son. Pendant 1,5 seconde après le dernier appui, un appui coupe seulement : la répétition de la touche ne rend pas le son par erreur. F5 rend aussi le son.
 
+Sur Mac, depuis une autre application, la coupure d'urgence peut être annoncée par une voix du système au lieu de VoiceOver. Pour que ce soit VoiceOver, ouvrez Utilitaire VoiceOver, Général, et cochez « Permettre à AppleScript de contrôler VoiceOver ».
+
 ## Premier son
 
 1. Lancez Namplivi.
@@ -61,7 +63,7 @@ Un premier caractère change ce qu'elle cherche :
 
 ### Les annonces et le Journal
 
-Au niveau Minimal, celui de départ, Namplivi annonce les échecs, les incidents audio et la coupure d'urgence. Le niveau Normal annonce aussi le modèle ou la réponse impulsionnelle choisis, l'ouverture et l'enregistrement d'une chaîne, l'annulation et le rétablissement, le démarrage et l'arrêt de l'audio. Le sous-menu Options, Niveau d'annonces choisit le niveau. Aux deux niveaux, Namplivi dit quand l'entrée ou la sortie de l'onglet local ou d'une instance reliée sature, avec le nom de l'onglet, au plus une fois toutes les cinq secondes. Options, Annoncer les saturations fait taire cette annonce ; le Journal la garde.
+Au niveau Minimal, celui de départ, Namplivi annonce les échecs, les incidents audio, la coupure d'urgence et la raison pour laquelle une commande refuse d'agir. Le niveau Normal annonce aussi le modèle ou la réponse impulsionnelle choisis, l'ouverture et l'enregistrement d'une chaîne, l'annulation et le rétablissement, le démarrage et l'arrêt de l'audio. Le sous-menu Options, Niveau d'annonces choisit le niveau. Aux deux niveaux, Namplivi dit quand l'entrée ou la sortie de l'onglet local ou d'une instance reliée sature, avec le nom de l'onglet, au plus une fois toutes les cinq secondes. Options, Annoncer les saturations fait taire cette annonce ; le Journal la garde.
 
 Ctrl+J ouvre le Journal : la liste des 500 derniers événements depuis le lancement de Namplivi. Entrée ouvre le texte d'un événement. Échap ramène là où vous étiez.
 
@@ -77,7 +79,7 @@ Chaque effet a aussi son raccourci direct, qui ouvre le même dialogue avec le t
 
 F2 renomme l'élément sélectionné. Deux éléments voisins ne peuvent pas porter le même nom. Quand un nom est déjà pris, l'ajout, le collage et la duplication ajoutent « (2) », « (3) ».
 
-Alt+Haut et Alt+Bas déplacent l'élément avant ou après son voisin.
+Alt+Haut et Alt+Bas déplacent l'élément avant ou après son voisin. Au bout, Namplivi dit qu'il ne va pas plus loin.
 
 ### Supprimer, copier, coller
 
@@ -85,7 +87,7 @@ Suppr supprime l'élément sélectionné, sans question : Ctrl+Z le rend. Le foc
 
 Ctrl+X coupe, Ctrl+C copie, Ctrl+V colle, Ctrl+D duplique. Ce presse-papiers est celui de la chaîne, pas celui du système.
 
-Une voie ne se déplace, ne se supprime ni ne se copie seule. Une section ne se colle qu'au premier niveau.
+Quand le focus est sur une voie, ces touches agissent sur la voie, avec ses blocs et ses réglages. Une voie copiée se colle après la voie sélectionnée, et nulle part ailleurs. Alt+Haut et Alt+Bas déplacent une voie dans sa section ; pour la mettre dans une autre section, coupez-la et collez-la là-bas. Une section ne se colle qu'au premier niveau.
 
 ### Annuler et rétablir
 
@@ -270,18 +272,18 @@ Le réglage de la section, « Compenser les différences de latence », coché a
 
 ## L'accordeur
 
-Ctrl+T, Commande+T sur Mac, ouvre l'accordeur dans un dialogue ; l'accordeur tourne jusqu'à la fermeture du dialogue, et l'audio démarre s'il était arrêté. L'accordeur écoute toujours la guitare avant la chaîne. Par défaut, vous entendez votre guitare sans effet sous une note de référence à la note la plus proche : sa première octave arrive à mesure que vous vous en approchez, la deuxième une fois la note juste.
+Ctrl+T, Commande+T sur Mac, ouvre l'accordeur dans un dialogue ; l'accordeur tourne jusqu'à la fermeture du dialogue, et l'audio démarre s'il était arrêté. L'accordeur écoute toujours la guitare avant la chaîne. Par défaut, vous entendez seulement une note de référence à la note la plus proche, sans votre guitare : sa première octave arrive à mesure que vous vous en approchez, la deuxième une fois la note juste.
 
 Le dialogue contient :
 
 - Note entendue : la note et l'écart de la guitare, par exemple « La 2, 4 cents trop haut » ;
 - Dire la note : la dit tout de suite ;
-- Dire les notes, cochée au départ : chaque nouvelle note est dite ;
+- Dire les notes, cochée au départ : chaque note jouée est dite une fois sa hauteur posée, puis son écart est redit quand il change ;
 - Dire l'écart, cochée au départ : décochée, seul le nom de la note est dit ;
-- Entendre la chaîne, décochée au départ : cochée, vous entendez la chaîne sous la note de référence au lieu de la guitare sans effet ;
+- Ce qu'on entend : la note de référence seule (au départ), la note de référence et la guitare sèche, c'est-à-dire sans effet, ou la note de référence et la chaîne ;
 - la forme d'onde de la note de référence : carrée, dent de scie (au départ), sinusoïdale ou triangulaire ;
 - le diapason du La 4, de 400 à 480 Hz, 440 Hz au départ ;
-- le seuil de justesse, de 1 à 10 cents, 1 au départ ;
+- le seuil de justesse, de 1 à 10 cents, 3 au départ ;
 - la tenue de note, de 50 à 500 ms, 100 au départ : combien de temps une nouvelle note doit tenir avant que l'accordeur la prenne ;
 - les volumes de la note de référence, de sa note de base et de ses deux octaves.
 
@@ -289,9 +291,9 @@ Chaque réglage s'applique aussitôt et est gardé pour la fois suivante. Pour r
 
 ## Enregistrer et ouvrir une chaîne
 
-Ctrl+S enregistre la chaîne ; la première fois, Namplivi demande où. Ctrl+Maj+S l'enregistre dans un autre fichier. Ctrl+O ouvre une chaîne enregistrée. Ctrl+N vide la chaîne. Les fichiers de chaîne portent l'extension `.namplivi` et vont par défaut dans `Documents\Namplivi\Projects`, sur Mac `~/Documents/Namplivi/Projects`.
+Ctrl+S enregistre la chaîne ; la première fois, Namplivi demande où. Ctrl+Maj+S l'enregistre dans un autre fichier. Ctrl+O ouvre une chaîne enregistrée. Ctrl+N vide la chaîne. Les fichiers de chaîne portent l'extension `.namplivi` et vont par défaut dans `Documents\Namplivi\Chains`, sur Mac `~/Documents/Namplivi/Chains`.
 
-Le fichier garde la chaîne, ses noms et ses réglages, et l'emplacement des modèles et des réponses impulsionnelles, par rapport au dossier du fichier quand ils sont sur le même disque. Il ne contient pas ces fichiers : déplacez la chaîne et ses fichiers ensemble, sinon elle ne les trouve plus. Il ne garde pas non plus la configuration audio, qui appartient à l'ordinateur. À chaque enregistrement, la version précédente devient un fichier `.bak`.
+Le fichier garde la chaîne, ses noms et ses réglages, et l'emplacement des modèles et des réponses impulsionnelles, par rapport au dossier du fichier quand ils sont sur le même disque. Il ne contient pas ces fichiers : déplacez la chaîne et ses fichiers ensemble, sinon elle ne les trouve plus. Il ne garde pas non plus la configuration audio, qui appartient à l'ordinateur. Quand un enregistrement change le fichier, la version précédente devient un fichier `.bak`. S'il ne reste rien de la chaîne enregistrée, Ctrl+S demande où enregistrer, pour ne pas la remplacer.
 
 Un fichier abîmé est refusé, et la chaîne ouverte ne change pas.
 
@@ -311,7 +313,7 @@ TONE3000 est un site gratuit de modèles et de réponses impulsionnelles. Il dem
 
 ### Se connecter
 
-« Se connecter à TONE3000 » ouvre votre navigateur ; une fois connecté, il vous renvoie à Namplivi. Si cela ne marche pas, « Se connecter par un code » affiche un code à taper sur la page de connexion de TONE3000 : « Copier le code » le copie, « Ouvrir la page de connexion » le copie et ouvre la page. Namplivi garde la connexion dans le gestionnaire d'identifiants de Windows, ou sur Mac dans votre trousseau de session. TONE3000, Se déconnecter de TONE3000 l'oublie.
+« Se connecter à TONE3000 » ouvre votre navigateur ; une fois connecté, il vous renvoie à Namplivi. Si cela ne marche pas, « Se connecter par un code » affiche un code à taper sur la page de connexion de TONE3000 : « Copier le code » le copie, « Ouvrir la page de connexion » le copie et ouvre la page, le code déjà rempli. Namplivi garde la connexion dans le gestionnaire d'identifiants de Windows, ou sur Mac dans votre trousseau de session. TONE3000, Se déconnecter de TONE3000 l'oublie.
 
 ### Chercher
 

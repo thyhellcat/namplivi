@@ -54,6 +54,14 @@ public:
         if(level==0)return {0,TailMuted};
         return {p[LaneDelayMs]/1000+p[LaneCompensationFrames]/spec.sampleRate,p[LaneGainDb]+tailDecibels(level)};
     }
+    // The lane goes on from what it holds back, at the level and the delay it had reached.
+    bool takeOver(ProcessingNode& previous) noexcept override {
+        auto& other=static_cast<LaneMixer&>(previous);
+        if(history.size()!=other.history.size())return false;
+        std::swap(history,other.history);cursor=other.cursor;
+        gainDb=other.gainDb;gain=other.gain;left=other.left;right=other.right;delay=other.delay;
+        return true;
+    }
     bool process(const ProcessBlock& block,const NodeParameters& p) noexcept override {
         if(block.channels!=2 || block.frames>spec.maxBlockFrames || !block.input || !block.output
             || !block.input[0] || !block.input[1] || !block.output[0] || !block.output[1] || !valid(p,spec.sampleRate))return false;

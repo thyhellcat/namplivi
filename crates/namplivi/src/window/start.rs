@@ -51,7 +51,7 @@ impl MainWindow {
         let AlertAnswer { pressed, ticked } = self.modal(|| {
             platform::alert(
                 &start::feedback_question(),
-                [&plain(&t("&No")), &plain(&t("&Yes"))],
+                &[&plain(&t("&No")), &plain(&t("&Yes"))],
                 NO,
                 Some(&start::never_ask_label()),
             )
@@ -78,7 +78,7 @@ impl MainWindow {
         let answer = self.modal(|| {
             platform::alert(
                 &start::refused_text(),
-                [&start::open_settings_label(), &t("Cancel")],
+                &[&start::open_settings_label(), &t("Cancel")],
                 CANCEL,
                 None,
             )

@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use namplivi_core::audio::State;
+use namplivi_core::folders::Moves;
 use namplivi_core::project::Document;
 use namplivi_core::updates::rescue::{self, Rescue};
 use namplivi_core::updates::{Step, UpdateState};
@@ -50,14 +51,16 @@ impl MainWindow {
 
     /// Before the window shows: the rescue, if any, replaces the start's empty chain, attached to
     /// its project file and modified, and is removed. A damaged one leaves the chain as it is and
-    /// is set aside, never removed.
-    pub(super) fn restore_rescue(&self) -> RescueFound {
+    /// is set aside, never removed. `moves` is what this start moved: the project file may have
+    /// been in it.
+    pub(super) fn restore_rescue(&self, moves: &Moves) -> RescueFound {
         let Some(path) = self.rescue_path.as_deref() else {
             return RescueFound::None;
         };
         match rescue::read(path) {
             None => RescueFound::None,
-            Some(Ok(Rescue { project, origin })) => {
+            Some(Ok(found)) => {
+                let Rescue { project, origin } = found.follow(moves);
                 *self.session.borrow_mut() = Session::new(project.chain);
                 app_log::write(
                     LogKind::Landmark,
@@ -92,9 +95,11 @@ impl MainWindow {
         }
     }
 
-    /// As Namplivi leaves for an installation: unsaved changes go into the rescue. Whether they
-    /// did, so that the window closes without asking about them.
+    /// As Namplivi leaves for an installation: unsaved changes go into the rescue, a text typed in
+    /// a setting among them when it is a value the setting takes, and given up otherwise. Whether
+    /// they did, so that the window closes without asking about them.
     fn rescue_changes(&self) -> bool {
+        self.settle_typed();
         let Some(path) = self.rescue_path.as_deref() else {
             return false;
         };

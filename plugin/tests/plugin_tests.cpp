@@ -1607,10 +1607,13 @@ struct Linked {
         }
         throw std::runtime_error("no reply to request "+std::to_string(next));
     }
-    // The tuner on or off with the application's default settings; `hearChain` as the dialog's box.
-    Json tuner(bool on,bool hearChain=true) {
-        return ask({{"type","tuner"},{"on",on},{"hearChain",hearChain},{"wave",1},{"referenceHz",440.0},{"thresholdCents",1.0},
-            {"holdMs",100.0},{"toneDb",-6.0},{"baseDb",-12.0},{"octaveOneDb",-8.0},{"octaveTwoDb",-6.0}});
+    // The tuner on or off; `under` as the application sends it: 0 the chain, 1 the dry guitar,
+    // 2 nothing. `changed` replaces any of the settings.
+    Json tuner(bool on,uint32_t under=0,const Json& changed=Json::object()) {
+        Json request{{"type","tuner"},{"on",on},{"under",under},{"wave",1},{"referenceHz",440.0},{"thresholdCents",1.0},
+            {"holdMs",100.0},{"toneDb",-6.0},{"baseDb",-12.0},{"octaveOneDb",-8.0},{"octaveTwoDb",-6.0}};
+        request.update(changed);
+        return ask(std::move(request));
     }
     Json reading() { return ask({{"type","tunerPoll"}}).at("reading"); }
     // Plays the guitar at a device's pace for `seconds`, or until the tuner locks a note when
@@ -1641,11 +1644,39 @@ void theInstancesTunerHearsItsTrackAndPlaysItsToneThere() {
     const auto reading=linked.play(5,true);
     std::cout<<"READING "<<reading.dump()<<"\n";
     check(reading.is_object() && reading["note"]==45 && std::abs(reading["cents"].get<double>()-8)<1,"A2 eight cents sharp");
+    check(reading.contains("played") && reading.contains("changed") && reading.contains("settledCents"),"what is worth telling");
     check(reading["locks"].get<uint64_t>()>=1 && reading["frequency"].get<double>()>109,"the locks and the frequency");
     // The tone's base note, -6 dB and -12 dB down, a sawtooth: 0.125 at its peak, 0.072 RMS.
     const auto [left,right]=linked.level();
     std::cout<<"TONE "<<left<<" "<<right<<"\n";
     check(left>.05 && right>.05,"the reference tone comes out of the track, both sides");
+    check(linked.tuner(false).value("ok",false),"the tuner turned off");
+    check(linked.level().first<1e-3,"off, the quiet chain alone again");
+}
+
+void theInstanceKeepsTheGuitarOutOfItsTrackAsChosen() {
+    std::cout<<"TEST the instance's track plays the tone alone, over the dry guitar or over the chain, as the application asks\n";
+    Linked linked("tuner-under");
+    check(linked.tuner(true,2).value("ok",false),"the tuner turned on, its tone alone");
+    check(linked.play(5,true).is_object(),"a note locked, the guitar out of the track");
+    // The guitar's level eight cents sharp would hide in the tone's: the tone's volume at its
+    // lowest leaves the guitar.
+    auto level=[&](uint32_t under,double toneDb) {
+        check(linked.tuner(true,under,{{"toneDb",toneDb},{"octaveOneDb",-60.0},{"octaveTwoDb",-60.0}}).value("ok",false),"the choice taken");
+        linked.level();return linked.level();
+    };
+    const auto about=[](std::pair<double,double> both,double expected) {
+        return std::abs(both.first-expected)<.003 && std::abs(both.second-expected)<.003;
+    };
+    const double dry=rms(sharpA2(0,24000),12000);
+    check(about(level(2,-60),0),"nothing under the tone: no guitar in the track, left and right");
+    check(about(level(1,-60),dry),"the dry guitar, left and right");
+    check(about(level(0,-60),0),"the quiet chain");
+    // A sawtooth 18 dB down: 0.072 RMS.
+    const auto alone=level(2,-6);
+    std::cout<<"TONE ALONE "<<alone.first<<" "<<alone.second<<"\n";
+    check(about(alone,.0727),"the tone itself, alone");
+    check(!linked.tuner(true,3).value("ok",true),"an unknown choice is refused");
     check(linked.tuner(false).value("ok",false),"the tuner turned off");
     check(linked.level().first<1e-3,"off, the quiet chain alone again");
 }
@@ -2190,6 +2221,7 @@ int main(int argc,char** argv) {
         run("meter",aMeasurementNamesThePluginsHostAsItsSource);
         run("tempo",aSyncedDelayFollowsTheHostsTempo);
         run("tuner",theInstancesTunerHearsItsTrackAndPlaysItsToneThere);
+        run("tuner",theInstanceKeepsTheGuitarOutOfItsTrackAsChosen);
         run("tuner",theInstancesTunerStopsWhenTheLinkCloses);
         run("tuner",noReferenceToneInAnOfflineRender);
         run("tuner",theEmergencyMuteCutsTheTone);

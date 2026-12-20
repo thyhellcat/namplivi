@@ -64,8 +64,10 @@ pub enum ProjectError {
     /// The file could not be read: the system's error in full, for the log.
     Read(String),
     TooLarge,
-    /// Any version but [`READ`]'s.
-    UnknownVersion,
+    /// A version before [`READ`]'s.
+    TooOld,
+    /// A version after [`VERSION`].
+    LaterVersion,
     /// Not a project, or a damaged one: what was wrong, for the log.
     Damaged(String),
     /// The file could not be written: the system's error in full, for the log.
@@ -81,7 +83,10 @@ impl ProjectError {
                 &[&system_words(error)],
             ),
             ProjectError::TooLarge => t("The project exceeds the size limit of 8 MB."),
-            ProjectError::UnknownVersion => t(
+            ProjectError::TooOld => t(
+                "This project is in a format too old for this version of Namplivi, which no longer reads it.",
+            ),
+            ProjectError::LaterVersion => t(
                 "This project comes from a later version of Namplivi, whose format this one does not know.",
             ),
             ProjectError::Damaged(_) => t("this file is damaged or is not a Namplivi project."),
@@ -163,7 +168,7 @@ pub struct Document {
     path: Option<PathBuf>,
     saved: Project,
     /// Changes restored from before an update: modified until the next save, whatever the chain
-    /// holds, since no saved state is known to compare with.
+    /// holds.
     restored: bool,
 }
 
@@ -177,11 +182,13 @@ impl Document {
     }
 
     /// Unsaved changes restored from before an update, attached to the project they came from,
-    /// if any.
+    /// if any. Its file, read again, is what was saved last; one that cannot be read leaves nothing
+    /// to compare with.
     pub fn restored(path: Option<PathBuf>) -> Document {
+        let saved = path.as_deref().and_then(|path| load(path).ok());
         Document {
             path,
-            saved: Project::default(),
+            saved: saved.unwrap_or_default(),
             restored: true,
         }
     }
@@ -194,6 +201,18 @@ impl Document {
     /// Whether `current` differs from the last save or opening. A change undone is no change.
     pub fn is_modified(&self, current: &Project) -> bool {
         self.restored || *current != self.saved
+    }
+
+    /// Whether nothing of the last save or opening is left in `current`, no block, section or lane:
+    /// a save would replace in its file a chain the user made another in place of. A chain saved
+    /// empty has nothing to lose.
+    pub fn is_another_chain(&self, current: &Project) -> bool {
+        let saved = &self.saved.chain;
+        !saved.is_empty()
+            && saved
+                .nodes()
+                .iter()
+                .all(|node| current.chain.node(node.id).is_none())
     }
 
     pub fn saved(&mut self, path: PathBuf, project: Project) {
@@ -215,11 +234,19 @@ pub fn parse(bytes: &[u8], folder: &Path) -> Result<Project, ProjectError> {
 /// Reads a project from its JSON document, validated in full; relative asset paths are taken
 /// from `folder`.
 pub(crate) fn from_value(root: &Value, folder: &Path) -> Result<Project, ProjectError> {
-    let root = object(root, &["version", "board"])?;
-    let version = integer(root, "version")?;
-    if !READ.contains(&version) {
-        return Err(ProjectError::UnknownVersion);
+    // The version before the other properties: which ones a project holds depends on it.
+    let map = root
+        .as_object()
+        .filter(|map| map.contains_key("version"))
+        .ok_or_else(|| damaged("no version"))?;
+    let version = integer(map, "version")?;
+    if version > VERSION {
+        return Err(ProjectError::LaterVersion);
     }
+    if !READ.contains(&version) {
+        return Err(ProjectError::TooOld);
+    }
+    let root = object(root, &["version", "board"])?;
     let board = object(&root["board"], &["roots"])?;
     let mut count = 0;
     let roots = nodes(&board["roots"], folder, version, 1, &mut count)?;
@@ -241,7 +268,9 @@ pub fn load(path: &Path) -> Result<Project, ProjectError> {
 }
 
 /// Writes the project at `path`, through a temporary file beside it, then keeps the previous
-/// save, if any, as `<name>.bak`. A failure leaves the previous save where it was.
+/// save, if any, as `<name>.bak`. A file that already holds exactly this is left as it is, and the
+/// `.bak` with it: it still holds the version before the last change. A failure leaves the previous
+/// save where it was.
 pub fn save(path: &Path, project: &Project) -> Result<(), ProjectError> {
     let write = |e: std::io::Error| ProjectError::Write(e.to_string());
     let path = std::path::absolute(path).map_err(write)?;
@@ -251,6 +280,9 @@ pub fn save(path: &Path, project: &Project) -> Result<(), ProjectError> {
     let bytes = to_json(project, folder);
     if bytes.len() > MAX_BYTES {
         return Err(ProjectError::TooLarge);
+    }
+    if holds(&path, &bytes) {
+        return Ok(());
     }
     let name = name.to_string_lossy();
     let temporary = folder.join(format!(".{name}.{}.tmp", NodeId::new()));
@@ -268,6 +300,12 @@ pub fn save(path: &Path, project: &Project) -> Result<(), ProjectError> {
         }
     })
     .map_err(write)
+}
+
+/// Whether the file at `path` holds exactly `bytes`: not when it is missing or cannot be read.
+fn holds(path: &Path, bytes: &[u8]) -> bool {
+    std::fs::metadata(path).is_ok_and(|found| found.len() == bytes.len() as u64)
+        && std::fs::read(path).is_ok_and(|found| found == bytes)
 }
 
 /// Writes `bytes` into `temporary`, a file it creates, and onto the disk before `place` moves it
@@ -921,10 +959,21 @@ mod tests {
     }
 
     #[test]
-    fn a_version_no_published_build_wrote_is_refused() {
-        for version in [0, 1, 4, 8] {
-            let file = edited("\"version\": 7", &format!("\"version\": {version}"));
-            assert_eq!(parse(&file, &folder()), Err(ProjectError::UnknownVersion));
+    fn a_version_this_one_does_not_read_is_refused_as_too_old_or_as_later() {
+        let said = |version: i64, section: &str| {
+            let file = edited(
+                "\"version\": 7,",
+                &format!("\"version\": {version},{section}"),
+            );
+            let error = parse(&file, &folder()).expect_err("refused");
+            crate::text::with_locale("en", || refused_text(&error))
+        };
+        let old = "Project not opened: This project is in a format too old for this version of Namplivi, which no longer reads it. The open chain is unchanged.";
+        let later = "Project not opened: This project comes from a later version of Namplivi, whose format this one does not know. The open chain is unchanged.";
+        for (version, text) in [(0, old), (1, old), (4, old), (8, later)] {
+            assert_eq!(said(version, ""), text, "version {version}");
+            // Formats differ by their sections too: versions 1 to 4 hold the audio devices.
+            assert_eq!(said(version, " \"audio\": {},"), text, "version {version}");
         }
     }
 
@@ -1067,6 +1116,149 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["Chaîne.namplivi", "Chaîne.namplivi.bak"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Every type of block and both containers, each setting away from its default, through each
+    /// place a chain is written to: a project file, a block's preset and an instance's package.
+    #[test]
+    fn every_setting_of_every_type_of_block_comes_back_from_each_file_that_holds_it() {
+        use crate::chain::Processor;
+        use crate::presets::{self, Preset};
+        use crate::state_package::{self, InputMode};
+
+        /// Settings a value gives rise to, a compressor's other type's, are set in their turn.
+        fn off_default(node: &mut Node) {
+            loop {
+                let left = parameters::for_node(node)
+                    .iter()
+                    .find(|d| node.parameters.value(d) == d.default);
+                let Some(descriptor) = left else { break };
+                let up = descriptor.step(descriptor.default, 1, false);
+                let value = if up == descriptor.default {
+                    descriptor.step(descriptor.default, -1, false)
+                } else {
+                    up
+                };
+                assert!(descriptor.is_valid(value) && value != descriptor.default);
+                node.parameters.set(descriptor, value);
+            }
+            node.bypassed = true;
+            node.children.iter_mut().for_each(off_default);
+        }
+
+        let dir = scratch("every-setting");
+        let blocks = Processor::ALL.map(|processor| {
+            let mut block = Node::block_of(processor, processor.key());
+            block.output_mode_chosen = processor == Processor::Nam;
+            // A gain block given a model is a NAM block.
+            if processor.takes_model() && processor != Processor::Gain {
+                block.model = Some(ModelAsset {
+                    path: dir.join("Tape.nam").display().to_string(),
+                    sha256: "3".repeat(64),
+                    assumed_sample_rate: Some(44_100),
+                    submodel: Some(2),
+                });
+            }
+            if processor.takes_impulse_response() {
+                block.impulse_response = Some(ImpulseResponseAsset {
+                    path: dir.join("Room.wav").display().to_string(),
+                    sha256: "ab".repeat(32),
+                    sample_rate: 44_100,
+                    channels: 2,
+                    frames: 22_050,
+                    cabinet: true,
+                });
+            }
+            block
+        });
+        let mut section = Node::section(
+            "both",
+            vec![
+                Node::lane("left", blocks.to_vec()),
+                Node::lane("right", vec![Node::block("last")]),
+            ],
+        );
+        off_default(&mut section);
+        let project = Project {
+            chain: Chain::new(vec![section]).unwrap(),
+        };
+
+        let path = dir.join("all.namplivi");
+        save(&path, &project).unwrap();
+        assert_eq!(load(&path), Ok(project.clone()), "the project file");
+
+        for block in &project.chain.roots()[0].children[0].children {
+            let preset = Preset::of(block).unwrap();
+            let path = presets::save(&dir, &block.name, &preset).unwrap();
+            assert_eq!(presets::load(&path), Ok(preset), "{}", block.name);
+        }
+
+        let package = state_package::build(
+            &project,
+            &dir,
+            "all",
+            &crate::tabs::InstanceId("instance".into()),
+            InputMode::Left,
+            &mut |path, _| Ok(path.as_bytes().to_vec()),
+        )
+        .unwrap();
+        let contents = state_package::read(&package).unwrap();
+        assert_eq!(
+            from_value(&contents.project, &dir),
+            Ok(project),
+            "the instance's package"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A chain of one block named `name`.
+    fn chain_of(name: &str) -> Project {
+        Project {
+            chain: Chain::new(vec![Node::block(name)]).unwrap(),
+        }
+    }
+
+    #[test]
+    fn saving_without_a_change_keeps_in_the_bak_the_version_before_the_last_change() {
+        let dir = scratch("unchanged");
+        let (path, backup) = (dir.join("a.namplivi"), dir.join("a.namplivi.bak"));
+        let (first, second) = (chain_of("good"), chain_of("mistake"));
+        save(&path, &first).unwrap();
+        save(&path, &first).unwrap();
+        assert!(!backup.exists(), "nothing was replaced");
+        save(&path, &second).unwrap();
+        save(&path, &second).unwrap();
+        assert_eq!(load(&path), Ok(second));
+        assert_eq!(load(&backup), Ok(first));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_deleted_since_the_last_save_is_written_again() {
+        let dir = scratch("deleted");
+        let path = dir.join("a.namplivi");
+        let project = chain_of("amp");
+        save(&path, &project).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        save(&path, &project).unwrap();
+        assert_eq!(load(&path), Ok(project));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_another_program_changed_is_replaced_and_kept_in_the_bak() {
+        let dir = scratch("changed");
+        let path = dir.join("a.namplivi");
+        let project = chain_of("amp");
+        save(&path, &project).unwrap();
+        // As long as what was saved, and different in its last byte alone.
+        let mut theirs = std::fs::read(&path).unwrap();
+        *theirs.last_mut().unwrap() = b' ';
+        std::fs::write(&path, &theirs).unwrap();
+        save(&path, &project).unwrap();
+        assert_eq!(load(&path), Ok(project));
+        assert_eq!(std::fs::read(dir.join("a.namplivi.bak")).unwrap(), theirs);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1218,6 +1410,105 @@ mod tests {
         let opened = Document::opened(PathBuf::from("C:\\b.namplivi"), opened_project.clone());
         assert!(!opened.is_modified(&opened_project));
         assert_eq!(opened.path(), Some(Path::new("C:\\b.namplivi")));
+    }
+
+    /// The session's chain, as a save would write it.
+    fn held(session: &Session) -> Project {
+        Project {
+            chain: session.chain().clone(),
+        }
+    }
+
+    /// A session on a chain of two blocks, `amp` selected, and its document, just saved.
+    fn saved_chain() -> (Session, Document) {
+        let mut session = Session::new(Chain::empty());
+        session.add("echo").unwrap();
+        session.add("amp").unwrap();
+        let document = Document::opened(PathBuf::from("a.namplivi"), held(&session));
+        (session, document)
+    }
+
+    #[test]
+    fn a_saved_chain_emptied_then_made_anew_is_another_chain() {
+        let (mut session, document) = saved_chain();
+        session.delete();
+        session.delete();
+        assert!(document.is_another_chain(&held(&session)), "emptied");
+        // Of the same name and type: its identity is another.
+        session.add("amp").unwrap();
+        assert!(document.is_another_chain(&held(&session)));
+    }
+
+    #[test]
+    fn a_chain_that_keeps_one_saved_block_is_the_same_chain() {
+        let (mut session, document) = saved_chain();
+        assert!(!document.is_another_chain(&held(&session)));
+        session.delete();
+        session.add("delay").unwrap();
+        assert!(!document.is_another_chain(&held(&session)));
+    }
+
+    #[test]
+    fn a_block_kept_in_a_new_section_is_enough_to_be_the_same_chain() {
+        let amp = Node::block("amp");
+        let document = Document::opened(
+            PathBuf::from("a.namplivi"),
+            Project {
+                chain: Chain::new(vec![amp.clone()]).unwrap(),
+            },
+        );
+        let section = Node::section(
+            "both",
+            vec![
+                Node::lane("left", vec![amp]),
+                Node::lane("right", vec![Node::block("new")]),
+            ],
+        );
+        let current = Project {
+            chain: Chain::new(vec![section]).unwrap(),
+        };
+        assert!(!document.is_another_chain(&current));
+    }
+
+    #[test]
+    fn a_deletion_undone_gives_the_saved_chain_back() {
+        let (mut session, document) = saved_chain();
+        session.delete();
+        session.delete();
+        assert!(document.is_another_chain(&held(&session)));
+        session.undo();
+        assert!(!document.is_another_chain(&held(&session)));
+    }
+
+    /// After a restoration, the file is what was saved last. Without it nothing is known to have been,
+    /// as without a file at all.
+    #[test]
+    fn a_chain_restored_is_compared_with_its_file() {
+        let dir = scratch("restored");
+        let file = dir.join("a.namplivi");
+        let saved = chain_of("amp");
+        save(&file, &saved).unwrap();
+        let anew = chain_of("amp");
+        let document = Document::restored(Some(file.clone()));
+        assert!(document.is_another_chain(&anew));
+        assert!(!document.is_another_chain(&saved));
+        assert!(document.is_modified(&saved), "until the next save");
+        std::fs::write(&file, b"{").unwrap();
+        assert!(!Document::restored(Some(file.clone())).is_another_chain(&anew));
+        std::fs::remove_file(&file).unwrap();
+        let gone = Document::restored(Some(file.clone()));
+        assert!(!gone.is_another_chain(&anew));
+        assert!(gone.is_modified(&anew));
+        assert_eq!(gone.path(), Some(file.as_path()));
+        assert!(!Document::restored(None).is_another_chain(&anew));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_chain_saved_empty_has_nothing_to_protect() {
+        let document = Document::opened(PathBuf::from("a.namplivi"), Project::default());
+        assert!(!document.is_another_chain(&chain_of("amp")));
+        assert!(!document.is_another_chain(&Project::default()));
     }
 
     #[test]

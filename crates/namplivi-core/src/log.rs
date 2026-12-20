@@ -42,9 +42,9 @@ pub enum LogKind {
     /// device event. The journal-only entries are written under this kind.
     Event,
     /// A line that finds a run in the log whatever the setting: its start and version, a second
-    /// copy sent back to the running one, the answer of an update search, the load and the levels
-    /// of the sound. It speaks to no ordinary
-    /// user, so the Journal lists it only while the Detailed journal is on.
+    /// copy sent back to the running one, the user's folders settled at start, the answer of an
+    /// update search, the load and the levels of the sound. It speaks to no ordinary user, so the
+    /// Journal lists it only while the Detailed journal is on.
     Landmark,
     Error,
 }

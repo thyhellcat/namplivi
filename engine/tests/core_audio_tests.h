@@ -13,8 +13,8 @@ struct Candidate { uint32_t device=0;std::string name;double rate=0,other=0; };
 Candidate playingDeviceWithTwoRates();
 double rate(uint32_t device);
 bool setRate(uint32_t device,double rate);
-// The private aggregate JUCE made for its open device, or 0.
-uint32_t privateAggregate();
+// A private aggregate JUCE made for an open device, other than `except`, or 0.
+uint32_t privateAggregate(uint32_t except=0);
 // A device's period for this process, the bounds it takes, and setting it.
 uint32_t frames(uint32_t device);
 std::pair<uint32_t,uint32_t> frameRange(uint32_t device);
@@ -91,15 +91,15 @@ void coreAudioRateChangeTests() {
     ok(namplivi_stop(e.h));
 }
 
+// A device createAggregate made, destroyed on every way out.
+struct TestAggregate { uint32_t device;~TestAggregate(){if(device)coreaudio::destroyAggregate(device);} };
+
 // Core Audio gives JUCE's aggregate another period than the one it opened at, here set by this
 // process, whose own the period is: JUCE then stops calling the engine. The engine's thread
 // reopens the device at its next namplivi_device_settle and plays on at the period it played.
-void coreAudioPeriodChangeTests() {
-    std::cout<<"TEST a period changed outside the engine is followed by the engine's thread\n";
-    const auto candidate=coreaudio::playingDeviceWithTwoRates();
-    if(!candidate.device) {std::cout<<"SKIP period change: no device that only plays offers 44100 and 48000 Hz\n";return;}
+void periodChange(const std::string& device,double rate) {
     Handle e;
-    const auto text=Json{{"driver",candidate.name},{"sampleRate",candidate.rate},{"requestedFrames",0},{"inputChannel",0},{"outputLeft",0},{"outputRight",1}}.dump();
+    const auto text=Json{{"driver",device},{"sampleRate",rate},{"requestedFrames",0},{"inputChannel",0},{"outputLeft",0},{"outputRight",1}}.dump();
     ok(namplivi_open(e.h,text.data(),static_cast<uint32_t>(text.size())));
     const auto aggregate=coreaudio::privateAggregate();
     check(aggregate!=0,"JUCE's aggregate is found");
@@ -125,7 +125,7 @@ void coreAudioPeriodChangeTests() {
     check(coreaudio::setFrames(aggregate,other),"Core Audio takes the other period");
     const auto before=poll(e.h).callbacks;
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    std::cout<<"PERIOD CHANGE device="<<candidate.name<<" from="<<opened<<" to="<<other<<" callbacks in 300 ms without settle="<<poll(e.h).callbacks-before<<"\n";
+    std::cout<<"PERIOD CHANGE device="<<device<<" from="<<opened<<" to="<<other<<" callbacks in 300 ms without settle="<<poll(e.h).callbacks-before<<"\n";
     auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
     while(std::chrono::steady_clock::now()<deadline && deviceState(e.h).at("restarts").get<uint64_t>()==0) {
         ok(namplivi_device_settle(e.h));std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -142,6 +142,50 @@ void coreAudioPeriodChangeTests() {
     check(t.effectiveFrames==opened,"the engine plays at the period it played");
     ok(namplivi_stop(e.h));
 }
+// Two engines open, one on a device, the other on an aggregate of it: JUCE's two aggregates are made
+// alike, so the second engine can tell neither for its own and watches none. A new period of either
+// is tried: whichever it had picked, one of the two would reopen it.
+void periodOfTwoAlike(const std::string& device,const std::string& aggregate,double rate) {
+    const auto open=[&](uint64_t handle,const std::string& name) {
+        const auto text=Json{{"driver",name},{"sampleRate",rate},{"requestedFrames",0},{"inputChannel",0},{"outputLeft",0},{"outputRight",1}}.dump();
+        ok(namplivi_open(handle,text.data(),static_cast<uint32_t>(text.size())));
+    };
+    Handle first,second;
+    open(first.h,device);const auto firsts=coreaudio::privateAggregate();
+    open(second.h,aggregate);const auto seconds=coreaudio::privateAggregate(firsts);
+    check(firsts!=0 && seconds!=0,"JUCE's two aggregates are found");
+    const auto change=[](uint32_t changed) {
+        const uint32_t opened=coreaudio::frames(changed);
+        const uint32_t other=opened/2>=coreaudio::frameRange(changed).first ? opened/2 : opened*2;
+        check(coreaudio::setFrames(changed,other),"Core Audio takes the other period");
+    };
+    const auto settle=[](uint64_t handle) {
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);
+        while(std::chrono::steady_clock::now()<deadline) {ok(namplivi_device_settle(handle));std::this_thread::sleep_for(std::chrono::milliseconds(10));}
+        return deviceState(handle);
+    };
+    change(firsts);const auto before=poll(second.h).callbacks;
+    const auto ofFirst=settle(second.h);const auto callbacks=poll(second.h).callbacks-before;
+    change(seconds);const auto ofSecond=settle(second.h);
+    std::cout<<"PERIOD OF TWO ALIKE the first's: restarts="<<ofFirst.at("restarts")<<" callbacks in 500 ms="<<callbacks
+        <<", the second's: restarts="<<ofSecond.at("restarts")<<" lost="<<ofSecond.at("lost")<<"\n";
+    check(ofFirst.at("restarts").get<uint64_t>()==0 && callbacks>8,"the other engine's aggregate is not taken for this one's");
+    check(ofSecond.at("restarts").get<uint64_t>()==0 && !ofSecond.at("lost").get<bool>(),"neither of two aggregates alike is picked");
+    ok(namplivi_stop(second.h));ok(namplivi_stop(first.h));
+}
+// On a device, then on an aggregate of it, as the user composes one in Audio MIDI Setup: JUCE's own
+// is then made of the aggregate's devices, not of the aggregate.
+void coreAudioPeriodChangeTests() {
+    std::cout<<"TEST a period changed outside the engine is followed by the engine's thread\n";
+    const auto candidate=coreaudio::playingDeviceWithTwoRates();
+    if(!candidate.device) {std::cout<<"SKIP period change: no device that only plays offers 44100 and 48000 Hz\n";return;}
+    periodChange(candidate.name,candidate.rate);
+    const std::string name="Namplivi test aggregate";
+    const TestAggregate aggregate{coreaudio::createAggregate(candidate.device,name)};
+    check(aggregate.device!=0,"Core Audio makes the test aggregate");
+    periodChange(name,candidate.rate);
+    periodOfTwoAlike(candidate.name,name,candidate.rate);
+}
 
 // A device gone while it plays, as one unplugged: here a private aggregate this process made and
 // destroys. JUCE only stops its processing; the engine's thread takes the device for lost at its
@@ -151,7 +195,7 @@ void coreAudioLossTests() {
     const auto candidate=coreaudio::playingDeviceWithTwoRates();
     if(!candidate.device) {std::cout<<"SKIP loss: no device that only plays offers 44100 and 48000 Hz\n";return;}
     const std::string name="Namplivi test device";
-    struct Aggregate { uint32_t device;~Aggregate(){if(device)coreaudio::destroyAggregate(device);} } aggregate{coreaudio::createAggregate(candidate.device,name)};
+    TestAggregate aggregate{coreaudio::createAggregate(candidate.device,name)};
     check(aggregate.device!=0,"Core Audio makes the test device");
     Handle e;
     const auto text=Json{{"driver",name},{"sampleRate",0},{"requestedFrames",0},{"inputChannel",0},{"outputLeft",0},{"outputRight",1}}.dump();

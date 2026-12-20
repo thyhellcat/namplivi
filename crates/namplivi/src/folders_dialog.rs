@@ -110,7 +110,7 @@ impl Row {
 }
 
 /// Shows the dialog over `parent` on `folders`: the folders chosen once OK is pressed, `None` on
-/// Cancel. The projects folder is not one of them.
+/// Cancel. The chains folder is not one of them.
 pub fn show(parent: &dyn WxWidget, folders: &UserFolders) -> Option<UserFolders> {
     let dialog = Dialog::builder(parent, &title()).build();
     answer_emergency_mute(&dialog);
@@ -149,13 +149,13 @@ pub fn show(parent: &dyn WxWidget, folders: &UserFolders) -> Option<UserFolders>
 
     let accepted = Rc::new(RefCell::new(None));
     let chosen = accepted.clone();
-    let projects = folders.projects.clone();
+    let chains = folders.chains.clone();
     ok.on_click(move |event| {
         event.event.skip(false);
         *chosen.borrow_mut() = Some(UserFolders {
             models: models.folder(),
             impulse_responses: impulse_responses.folder(),
-            projects: projects.clone(),
+            chains: chains.clone(),
             presets: presets.folder(),
         });
         dialog.end_modal(ID_OK);

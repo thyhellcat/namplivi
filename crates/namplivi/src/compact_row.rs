@@ -311,6 +311,19 @@ impl CompactRow {
         self.field_open.get() && self.field.control.has_focus() && self.field.has_typed()
     }
 
+    /// The text typed in the field that waits to be accepted and its setting, wherever the focus
+    /// is: it goes with the window.
+    pub fn typed(&self) -> Option<(ParameterAddress, String)> {
+        let waits = self.field_open.get() && self.field.has_typed();
+        waits.then(|| Some((self.current_address()?, self.field.text())))?
+    }
+
+    /// Gives up the text typed in the field, which shows the setting's value again.
+    pub fn give_up_typed(&self) {
+        self.field.give_up_typed();
+        self.show_in_field();
+    }
+
     /// Whether the row's field has the focus.
     pub fn field_has_focus(&self) -> bool {
         self.field.control.has_focus()
@@ -512,13 +525,12 @@ impl CompactRow {
     /// opened sets nothing. The text is left to the caller, which closes the field or shows a
     /// value in it: written once, it is read once.
     fn take_typed(&self) -> bool {
-        if !self.has_typed() {
+        let Some((_, text)) = self.typed() else {
             return true;
-        }
+        };
         let Some(descriptor) = self.current_descriptor() else {
             return true;
         };
-        let text = self.field.text();
         let Ok(value) = descriptor.parse(&text) else {
             let _ = self.emit(Change::Refused { descriptor, text });
             self.field.control.set_focus();
@@ -534,9 +546,8 @@ impl CompactRow {
     /// on the value taken. `false` when it is refused.
     pub fn accept_typed(&self) -> bool {
         let taken = self.take_typed();
-        if taken && self.has_typed() {
-            self.field.give_up_typed();
-            self.show_in_field();
+        if taken && self.typed().is_some() {
+            self.give_up_typed();
         }
         taken
     }

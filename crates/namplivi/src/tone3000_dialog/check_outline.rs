@@ -13,9 +13,6 @@ use wxdragon::widgets::dataview::{
 
 use crate::platform;
 
-/// The control a dialog places, shows and asks the focus of.
-pub(super) type Control = DataViewCtrl;
-
 /// What the model's callbacks read and the press writes: each row's text and state.
 type Rows = Rc<RefCell<Vec<(String, bool)>>>;
 

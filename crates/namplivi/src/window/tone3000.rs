@@ -255,12 +255,15 @@ impl MainWindow {
 
     /// "Sign out of TONE3000": the session is forgotten, or the user is told there is none.
     pub(super) fn sign_out_of_tone3000(&self) {
-        let text = if self.tone3000.clear() {
+        let (announcement, text) = if self.tone3000.clear() {
             app_log::write(LogKind::Event, "TONE3000: signed out");
-            t("Signed out of TONE3000.")
+            (Announcement::SignedOut, t("Signed out of TONE3000."))
         } else {
-            Hindrance::SignedOut.refusal().unwrap_or_default()
+            (
+                Announcement::NotSignedIn,
+                Hindrance::SignedOut.refusal().unwrap_or_default(),
+            )
         };
-        self.announce(Announcement::SignedOut, &text, Priority::Ordinary);
+        self.announce(announcement, &text, Priority::Ordinary);
     }
 }

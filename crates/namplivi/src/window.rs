@@ -21,7 +21,7 @@ use namplivi_core::audio::{
 };
 use namplivi_core::availability::{Hindrance, Situation};
 use namplivi_core::block_types::{addable, added_processor, proposed_name};
-use namplivi_core::chain::{Chain, NameError, Processor};
+use namplivi_core::chain::{Chain, NameError, NodeKind, Processor};
 use namplivi_core::channel;
 use namplivi_core::chord::{Chord, Key};
 use namplivi_core::commands::{
@@ -247,6 +247,11 @@ trait SettingsView {
     fn setting_has_focus(&self) -> bool;
     /// Whether text typed in the setting that has the focus waits to be accepted.
     fn has_typed(&self) -> bool;
+    /// The text typed in a setting that waits to be accepted, and that setting, wherever the focus
+    /// is: the window may have lost it.
+    fn typed(&self) -> Option<(ParameterAddress, String)>;
+    /// Gives that text up, the value in force shown in its place.
+    fn give_up_typed(&self);
     /// Accepts that text, if any: `false` when it is refused, which is said. `commit` takes a typed
     /// text for a setting, and gives whether it was accepted, where the view does not itself.
     fn accept_typed(&self, commit: &dyn Fn(ParameterAddress, &str) -> bool) -> bool;
@@ -273,9 +278,16 @@ impl SettingsView for ParameterPane {
         ParameterPane::has_typed(self)
     }
 
+    fn typed(&self) -> Option<(ParameterAddress, String)> {
+        ParameterPane::typed(self)
+    }
+
+    fn give_up_typed(&self) {
+        ParameterPane::give_up_typed(self);
+    }
+
     fn accept_typed(&self, commit: &dyn Fn(ParameterAddress, &str) -> bool) -> bool {
-        self.typed()
-            .is_none_or(|(address, text)| commit(address, &text))
+        ParameterPane::typed(self).is_none_or(|(address, text)| commit(address, &text))
     }
 
     /// The hidden pane may still hold the row it had before a switch: only while it has the
@@ -308,6 +320,14 @@ impl SettingsView for CompactRow {
 
     fn has_typed(&self) -> bool {
         CompactRow::has_typed(self)
+    }
+
+    fn typed(&self) -> Option<(ParameterAddress, String)> {
+        CompactRow::typed(self)
+    }
+
+    fn give_up_typed(&self) {
+        CompactRow::give_up_typed(self);
     }
 
     fn accept_typed(&self, _commit: &dyn Fn(ParameterAddress, &str) -> bool) -> bool {
@@ -492,6 +512,8 @@ pub struct Startup {
     pub tone3000: tone3000::Setup,
     /// The user's documents, or the folder `--documents-dir` names.
     pub documents: PathBuf,
+    /// What this start moved in them, before anything reads a file there.
+    pub moves: namplivi_core::folders::Moves,
     /// Where this run looks for Namplivi's own updates; `None`: it looks for none.
     pub updates: Option<Box<dyn namplivi_core::updates::UpdatePort>>,
     /// Where the outcomes of the plugins' installation arrive; `None`: nothing is installed.
@@ -753,7 +775,7 @@ impl MainWindow {
                 w.come_to_front();
                 return;
             }
-            if vetoable && w.is_modified() && !w.protect_changes() {
+            if vetoable && !w.protect_changes() {
                 if let WindowEventData::General(e) = &event {
                     e.veto();
                 }
@@ -777,6 +799,13 @@ impl MainWindow {
             app_log::write(LogKind::Event, "closed");
         });
         let w = window.clone();
+        // Before the strip shows another tab: a refused value keeps this one, its field focused.
+        window.notebook.on_page_changing(move |event| {
+            if !w.accept_typed() {
+                event.base.veto();
+            }
+        });
+        let w = window.clone();
         // A tab chosen on the strip itself, by its arrows or a click: the strip says its name.
         window.notebook.on_page_changed(move |event| {
             if let Some(index) = event.get_selection().and_then(|i| usize::try_from(i).ok()) {
@@ -797,7 +826,7 @@ impl MainWindow {
             window.journal(&fill(&t("Speech channel: {0}."), &[FAKE_VOICE]));
         }
         window.refresh_speech();
-        let rescue = window.restore_rescue();
+        let rescue = window.restore_rescue(&startup.moves);
         window.show_chain();
         frame.centre();
         frame.show(true);
@@ -1680,11 +1709,16 @@ impl MainWindow {
                     Priority::Ordinary,
                 ),
                 // Nothing changes in the tree: the reader would say nothing.
-                CommandId::Copy => self.announce(
-                    Announcement::BlockCopied,
-                    &t("Block copied."),
-                    Priority::Ordinary,
-                ),
+                CommandId::Copy => {
+                    let lane =
+                        self.session.borrow().selected().map(|n| n.kind) == Some(NodeKind::Lane);
+                    let text = if lane {
+                        t("Lane copied.")
+                    } else {
+                        t("Block copied.")
+                    };
+                    self.announce(Announcement::BlockCopied, &text, Priority::Ordinary);
+                }
                 _ => {
                     // The tree already says what changed: the journal and the log only.
                     let target = match id {
@@ -1771,8 +1805,8 @@ impl MainWindow {
 
     /// Ctrl+M: the model browser for the selected block, then the sample-rate rule, then the
     /// model set on the block and heard if the sound passes. `run` refuses it without a block
-    /// that takes a model. The focus then goes to the chain, or back where it was when no model was
-    /// set.
+    /// that takes a model. The focus then goes back where it was, as
+    /// [`MainWindow::focus_after_choice`] says.
     fn choose_model(&self) {
         self.browsing(|| self.choose_model_browsing());
     }
@@ -2172,11 +2206,40 @@ impl MainWindow {
         }
     }
 
-    /// Accepts the text typed in the focused setting, if any: `false` when it is refused.
+    /// Accepts the text typed in a setting, if any: `false` when it is refused, which is said and
+    /// gives that setting the focus.
     fn accept_typed(&self) -> bool {
         self.page()
             .settings()
             .accept_typed(&|address, text| self.commit_parameter(address, text))
+    }
+
+    /// Accepts the text typed in a setting when it is a value the setting takes, and gives it up
+    /// otherwise, without a word: for a departure, or a tab that comes by itself, which cannot wait
+    /// for a correction.
+    fn settle_typed(&self) {
+        let page = self.page();
+        let Some((address, text)) = page.settings().typed() else {
+            return;
+        };
+        if self
+            .described(address)
+            .is_some_and(|descriptor| descriptor.parse(&text).is_ok())
+        {
+            self.accept_typed();
+        } else {
+            page.settings().give_up_typed();
+            self.sync_pane();
+        }
+    }
+
+    /// The setting at `address` of the tab in front, if its chain holds it.
+    fn described(&self, address: ParameterAddress) -> Option<&'static parameters::Descriptor> {
+        let session = self.session.borrow();
+        session
+            .chain()
+            .node(address.node)
+            .and_then(|node| parameters::find(node, address.id))
     }
 
     fn parameter_event(&self, event: PaneEvent) {
@@ -2257,14 +2320,7 @@ impl MainWindow {
     /// Enter, Tab, Up, Down or a save, with text typed in a field: the text, accepted or
     /// refused with the limits said.
     fn commit_parameter(&self, address: ParameterAddress, text: &str) -> bool {
-        let descriptor = {
-            let session = self.session.borrow();
-            session
-                .chain()
-                .node(address.node)
-                .and_then(|node| parameters::find(node, address.id))
-        };
-        let Some(descriptor) = descriptor else {
+        let Some(descriptor) = self.described(address) else {
             return true;
         };
         match descriptor.parse(text) {
@@ -2788,15 +2844,18 @@ impl MainWindow {
                 });
                 self.restore(origin);
             }
+            // Text typed in the setting left is accepted first, as Tab does; refused, it keeps the
+            // focus.
             Target::Block(id) => {
+                if !self.accept_typed() {
+                    return;
+                }
                 if !self.block_gone(id) && self.session.borrow_mut().select(Some(id)) {
                     self.show_chain();
                     self.page().chain.tree.set_focus();
                 }
             }
             Target::Parameter(id) => {
-                // Text typed in the setting left is accepted first, as Tab does; refused, it keeps
-                // the focus.
                 if !self.accept_typed() {
                     return;
                 }
@@ -2854,8 +2913,17 @@ impl MainWindow {
 
     /// Something the application says: the result of a command, a failure, an audio event. The
     /// log records its entry into the queue, then its delivery, as it was worded then, or its drop.
-    fn announce(&self, announcement: Announcement, text: &str, priority: Priority) {
-        self.publish(Event::spoken(announcement, text, priority));
+    pub(crate) fn announce(&self, announcement: Announcement, text: &str, priority: Priority) {
+        self.take_written();
+        app_log::event(text);
+        self.policy.borrow_mut().announce(
+            announcement,
+            text,
+            priority,
+            self.now(),
+            app_log::local_now(),
+        );
+        self.write_traces();
     }
 
     fn publish(&self, event: Event) {
@@ -2873,15 +2941,7 @@ impl MainWindow {
         let Some(text) = check_state_said(platform::current(), by, active) else {
             return;
         };
-        self.take_written();
-        app_log::event(&text);
-        self.policy.borrow_mut().answer_in_place(
-            Announcement::CheckState,
-            &text,
-            self.now(),
-            app_log::local_now(),
-        );
-        self.write_traces();
+        self.announce(Announcement::CheckState, &text, Priority::Urgent);
     }
 
     /// Writes to the log the moments the announcements went through since the last call.
@@ -2963,12 +3023,7 @@ impl MainWindow {
     /// Hands the next utterance of priority `lowest` or above to the voice, and writes its
     /// delivery, or why no voice said it, to the log.
     fn hand_over(&self, lowest: Priority, now: u64) {
-        let aggregated = t("{0} ({1} occurrences.)");
-        let aggregate = |text: &str, count: usize| fill(&aggregated, &[text, &count.to_string()]);
-        let message = self
-            .policy
-            .borrow_mut()
-            .take_at_least(lowest, now, aggregate);
+        let message = self.policy.borrow_mut().take_at_least(lowest, now);
         // What expired on the way is written before what is said.
         self.write_traces();
         let Some(message) = message else {

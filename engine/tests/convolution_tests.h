@@ -109,6 +109,58 @@ void countsInTheIrBudget(const std::filesystem::path& folder) {
     Json bare=convolution(ir,Json::object());bare.erase("impulseResponse");ok(namplivi_cancel(e.h,3));
     check(submit(e.h,Json::array({bare}),3)==NAMPLIVI_ERROR,"a convolution without its IR refused");
 }
+// A block that does not play, by itself or by its lane or its section, needs no response: the chain
+// plays with its file gone, as with a NAM model's. Turned on, it does.
+void aMissingResponse(const Json& manifest,const std::filesystem::path& folder) {
+    std::cout<<"TEST a bypassed block whose response is missing leaves the chain playing, and is refused once active\n";
+    std::vector<float> left(64,0),right(64,0);left[0]=1;right[10]=.5f;
+    const auto there=response(folder,"there.wav",{left,right});auto gone=there;gone["path"]=utf8(folder/"gone.wav");
+    const auto half=asset(manifest,"half-scale");
+    const auto amp=[&](const Json& ir,bool bypassed) {
+        auto block=node(half,"cabinet");block["impulseResponse"]=ir;block["parameters"]={{"nam.ir.enabled",1}};block["bypassed"]=bypassed;return block;
+    };
+    const auto room=[&](const Json& ir,bool bypassed) {auto block=convolution(ir,Json::object());block["bypassed"]=bypassed;return block;};
+    const auto section=[](Json block,bool laneOff,bool sectionOff) {
+        const Json lane{{"id","lane"},{"kind",2},{"bypassed",laneOff},{"parameters",Json::object()},{"children",Json::array({std::move(block)})}};
+        return Json{{"id","section"},{"kind",1},{"bypassed",sectionOff},{"children",Json::array({lane})}};
+    };
+    struct Case {const char* name;std::function<Json(const Json&,bool)> chain;};
+    const std::vector<Case> cases{
+        {"NAM block",[&](const Json& ir,bool off) {return amp(ir,off);}},
+        {"convolution",[&](const Json& ir,bool off) {return room(ir,off);}},
+        {"NAM block in a bypassed lane",[&](const Json& ir,bool off) {return section(amp(ir,false),off,false);}},
+        {"convolution in a bypassed lane",[&](const Json& ir,bool off) {return section(room(ir,false),off,false);}},
+        {"NAM block in a bypassed section",[&](const Json& ir,bool off) {return section(amp(ir,false),false,off);}},
+        {"convolution in a bypassed section",[&](const Json& ir,bool off) {return section(room(ir,false),false,off);}}};
+    const auto after=node(half,"after");const auto held=alternating(24000,.2f);
+    for(const auto& [name,chain]:cases) {
+        std::cout<<"MISSING RESPONSE "<<name<<"\n";
+        // The channels the next block receives.
+        const auto channels=[&](const Json& ir) {
+            Handle e;ok(namplivi_offline(e.h,Rate,128));load(e.h,Json::array({chain(ir,true),after}),1);ok(namplivi_mute(e.h,0));
+            near(levelOf(render(e.h,held)),.1f,"the rest of the chain plays");
+            check(poll(e.h).faults==0 && poll(e.h).rtAllocations==0,"without fault or allocation");
+            nammetertest::start(e.h,"after");return nammetertest::poll(e.h)["taps"][1]["channels"].size();
+        };
+        const auto expected=channels(there),found=channels(gone);
+        check(expected==2 && found==expected,"a bypassed block gives the next one as many channels, its file there or not");
+        Handle e;ok(namplivi_offline(e.h,Rate,128));load(e.h,Json::array({chain(gone,true),after}),1);
+        // The settings of the whole chain still go through, with the response turned on.
+        Json values=Json::array();
+        const std::function<void(const Json&)> collect=[&](const Json& item) {
+            values.push_back({{"id",item.at("id")},{"parameters",item.value("parameters",Json::object())}});
+            for(const auto& child:item.value("children",Json::array()))collect(child);
+        };
+        collect(chain(gone,true));collect(after);ok(::parameters(e.h,values,1));
+        const auto refused=[&](uint64_t engine,uint64_t revision,const char* what) {
+            ok(namplivi_cancel(engine,revision));
+            check(submit(engine,Json::array({chain(gone,false),after}),revision)==NAMPLIVI_ERROR,what);
+            check(lastError().find("IR not found: "+gone["path"].get<std::string>())==0,"the refusal names the file");
+        };
+        refused(e.h,2,"turning the block on is refused");
+        Handle fresh;ok(namplivi_offline(fresh.h,Rate,128));refused(fresh.h,1,"an active block whose response is missing is refused");
+    }
+}
 }
 void convolutionTests(const Json& manifest) {
     if(!(namplivi_features()&NAMPLIVI_FEATURE_CONVOLUTION))return;
@@ -118,6 +170,7 @@ void convolutionTests(const Json& manifest) {
     convolutiontest::levelScalesTheResponseAlone(folder);
     convolutiontest::stereoResponseWidens(folder);
     convolutiontest::countsInTheIrBudget(folder);
+    convolutiontest::aMissingResponse(manifest,folder);
     std::filesystem::remove_all(folder);
     std::cout<<"PASS convolution block\n";
 }

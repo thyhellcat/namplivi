@@ -135,6 +135,27 @@ fn the_models_of_a_tone_are_every_page_of_the_chosen_architecture() {
 }
 
 #[test]
+fn a_tone_of_fewer_than_300_models_is_listed_in_one_request() {
+    // Pages of the size asked for, as the service gives them, 300 at most.
+    const COUNT: u64 = 299;
+    let server = TestServer::start(|request| {
+        let number = |name: &str| request.query(name).unwrap().parse::<u64>().unwrap();
+        let (page, size) = (number("page"), number("page_size"));
+        assert!(size <= 300, "{size}");
+        let data: Vec<Value> = ((page - 1) * size..(page * size).min(COUNT))
+            .map(|id| json!({ "id": id, "model_url": format!("/api/v1/models/{id}/m.nam") }))
+            .collect();
+        let body = json!({ "data": data, "total_pages": COUNT.div_ceil(size) });
+        Reply::json(200, &body.to_string())
+    });
+    let listed = Service::new(&server.base)
+        .models(&Session::new(session()), &jcm800(), Architecture::A2)
+        .unwrap();
+    assert_eq!(listed.len() as u64, COUNT);
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[test]
 fn the_button_says_what_the_boxes_take_in_each_case() {
     with_locale("en", || {
         let title = Some("Peavey 5150");
@@ -770,4 +791,48 @@ fn an_impulse_response_is_listed_and_downloaded_as_a_model() {
             "1 réponse impulsionnelle téléchargée dans Cab Man - 4x12 V30."
         );
     });
+}
+
+/// TONE3000 that refuses every file and answers a refresh with `status` and `body`.
+fn refusing_files(status: u16, body: &'static str) -> TestServer {
+    TestServer::start(move |request| match request.path() {
+        "/api/v1/oauth/token" => Reply::json(status, body),
+        _ => Reply::json(401, r#"{"message":"Unauthorized"}"#),
+    })
+}
+
+#[test]
+fn only_an_explicit_refusal_of_the_session_ends_a_download() {
+    let token = r#"{"access_token":"at-new","refresh_token":"rt-new","expires_in":3600}"#;
+    let invalid_grant = r#"{"error":"invalid_grant"}"#;
+    // The refresh's answer; whether the session ends, how many files fail.
+    for (n, (status, body, ended, failed)) in [
+        (200, token, false, 3),
+        (400, "<html>", false, 3),
+        (401, "", false, 3),
+        (400, invalid_grant, true, 1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let server = refusing_files(status, body);
+        let root = folder(&format!("refused-{n}"));
+        let summary = Service::new(&server.base)
+            .download(
+                &Session::new(session()),
+                &root,
+                &jcm800(),
+                &models(&server),
+                &AtomicBool::new(false),
+                |_| {},
+            )
+            .unwrap();
+        assert_eq!(
+            (summary.ended, summary.done, summary.failed.len()),
+            (ended, 0, failed),
+            "{status} {body:?}: {:?}",
+            summary.failed
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

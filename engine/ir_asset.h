@@ -29,6 +29,7 @@ inline constexpr uint64_t IrMaximumPlanFileBytes=IrMaximumPlanCount*IrMaximumFil
 inline constexpr uint64_t IrDspMemoryBytes=80ULL*1024*1024;
 // Includes the file and its decoded samples (each at most IrMaximumFileBytes: only the frames
 // before the cut are decoded, at most the longest IR), conversion scratch, FFT partitions and histories.
+// The decoded samples stay with the IR; those a bypassed block keeps, alone, are not counted.
 inline constexpr uint64_t IrInstanceMemoryBytes=IrDspMemoryBytes+2*IrMaximumFileBytes;
 inline constexpr uint64_t IrMaximumPlanMemoryBytes=IrMaximumPlanCount*IrInstanceMemoryBytes,
     IrMaximumLiveMemoryBytes=2*IrMaximumPlanMemoryBytes;

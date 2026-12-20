@@ -14,6 +14,8 @@ Ctrl+Shift+Space cuts the sound at once, with no fade, even when Namplivi does n
 
 Pressing it again brings the sound back. For 1.5 seconds after the last press, a press only cuts: key repeat does not bring the sound back by mistake. F5 also brings the sound back.
 
+On a Mac, from another application, the emergency mute may be announced by a system voice instead of VoiceOver. To have VoiceOver announce it, open VoiceOver Utility, General, and check “Allow VoiceOver to be controlled with AppleScript”.
+
 ## First sound
 
 1. Start Namplivi.
@@ -61,7 +63,7 @@ A first character changes what it searches for:
 
 ### Announcements and the Journal
 
-At the Minimal level, the starting one, Namplivi announces failures, audio incidents and the emergency mute. The Normal level also announces the chosen model or impulse response, opening and saving a chain, undo and redo, and starting and stopping the audio. The Options, Announcement level submenu chooses the level. At both levels, Namplivi says when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Options, Announce clipping silences it; the Journal still keeps it.
+At the Minimal level, the starting one, Namplivi announces failures, audio incidents, the emergency mute and the reason a command refuses to act. The Normal level also announces the chosen model or impulse response, opening and saving a chain, undo and redo, and starting and stopping the audio. The Options, Announcement level submenu chooses the level. At both levels, Namplivi says when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Options, Announce clipping silences it; the Journal still keeps it.
 
 Ctrl+J opens the Journal: the list of the last 500 events since Namplivi started. Enter opens the text of an event. Escape takes you back to where you were.
 
@@ -77,7 +79,7 @@ Each effect also has its own direct shortcut, which opens the same dialog with t
 
 F2 renames the selected element. Two neighboring elements cannot have the same name. When a name is already taken, adding, pasting and duplicating add “(2)”, “(3)”.
 
-Alt+Up and Alt+Down move the element before or after its neighbor.
+Alt+Up and Alt+Down move the element before or after its neighbor. At the end, Namplivi says that it goes no further.
 
 ### Delete, copy, paste
 
@@ -85,7 +87,7 @@ Delete deletes the selected element, without asking: Ctrl+Z brings it back. The 
 
 Ctrl+X cuts, Ctrl+C copies, Ctrl+V pastes, Ctrl+D duplicates. This clipboard belongs to the chain, not to the system.
 
-A lane cannot be moved, deleted or copied on its own. A section can only be pasted at the first level.
+With the focus on a lane, these keys act on the lane, with its blocks and its settings. A copied lane is pasted after the selected lane, and nowhere else. Alt+Up and Alt+Down move a lane within its section; to take it to another section, cut it and paste it there. A section can only be pasted at the first level.
 
 ### Undo and redo
 
@@ -270,18 +272,18 @@ The section's setting, “Compensate latency differences”, checked at the star
 
 ## The tuner
 
-Ctrl+T, Command-T on a Mac, opens the tuner in a dialog; the tuner runs until the dialog closes, and the audio starts if it was stopped. The tuner always listens to the guitar before the chain. By default you hear your guitar dry under a reference tone at the nearest note: its first octave comes in as you get closer, and its second once the note is in tune.
+Ctrl+T, Command-T on a Mac, opens the tuner in a dialog; the tuner runs until the dialog closes, and the audio starts if it was stopped. The tuner always listens to the guitar before the chain. By default you hear only a reference tone at the nearest note, without your guitar: its first octave comes in as you get closer, and its second once the note is in tune.
 
 The dialog holds:
 
 - Note heard: the note and how far the guitar is from it, for example “A 2, 4 cents sharp”;
 - Say the note: says it now;
-- Say notes, checked at the start: each new note is said;
+- Say notes, checked at the start: each note you play is said once its pitch has settled, then its deviation again when it changes;
 - Say the deviation, checked at the start: unchecked, only the name of the note is said;
-- Hear the chain, unchecked at the start: checked, you hear the chain under the reference tone instead of the dry guitar;
+- What you hear: the reference tone only (at the start), the reference tone and the dry guitar, or the reference tone and the chain;
 - the waveform of the reference tone: square, sawtooth (at the start), sine or triangle;
 - the reference pitch of A4, from 400 to 480 Hz, 440 Hz at the start;
-- the in-tune threshold, from 1 to 10 cents, 1 at the start;
+- the in-tune threshold, from 1 to 10 cents, 3 at the start;
 - the note hold, from 50 to 500 ms, 100 at the start: how long a new note must hold before the tuner takes it;
 - the volumes of the reference tone, of its base note and of its two octaves.
 
@@ -289,9 +291,9 @@ Each setting applies at once and is kept for the next time. To set the intonatio
 
 ## Saving and opening a chain
 
-Ctrl+S saves the chain; the first time, Namplivi asks where. Ctrl+Shift+S saves it to another file. Ctrl+O opens a saved chain. Ctrl+N empties the chain. Chain files have the `.namplivi` extension and go by default to `Documents\Namplivi\Projects`, on a Mac `~/Documents/Namplivi/Projects`.
+Ctrl+S saves the chain; the first time, Namplivi asks where. Ctrl+Shift+S saves it to another file. Ctrl+O opens a saved chain. Ctrl+N empties the chain. Chain files have the `.namplivi` extension and go by default to `Documents\Namplivi\Chains`, on a Mac `~/Documents/Namplivi/Chains`.
 
-The file keeps the chain, its names and its settings, and the location of the models and impulse responses, relative to the file's folder when they are on the same drive. It does not contain these files: move the chain and its files together, otherwise it no longer finds them. It does not keep the audio configuration either, which belongs to the computer. At each save, the previous version becomes a `.bak` file.
+The file keeps the chain, its names and its settings, and the location of the models and impulse responses, relative to the file's folder when they are on the same drive. It does not contain these files: move the chain and its files together, otherwise it no longer finds them. It does not keep the audio configuration either, which belongs to the computer. When a save changes the file, the previous version becomes a `.bak` file. If nothing is left of the saved chain, Ctrl+S asks where to save, so as not to replace it.
 
 A damaged file is refused, and the open chain does not change.
 
@@ -311,7 +313,7 @@ TONE3000 is a free website of models and impulse responses. It requires an accou
 
 ### Sign in
 
-“Sign in to TONE3000” opens your browser; once you are signed in, it sends you back to Namplivi. If that does not work, “Sign in with a code” shows a code to type on TONE3000's sign-in page: “Copy the code” copies it, “Open the sign-in page” copies it and opens the page. Namplivi keeps the sign-in in the Windows Credential Manager, or on a Mac in your login keychain. TONE3000, Sign out of TONE3000 forgets it.
+“Sign in to TONE3000” opens your browser; once you are signed in, it sends you back to Namplivi. If that does not work, “Sign in with a code” shows a code to type on TONE3000's sign-in page: “Copy the code” copies it, “Open the sign-in page” copies it and opens the page, with the code already filled in. Namplivi keeps the sign-in in the Windows Credential Manager, or on a Mac in your login keychain. TONE3000, Sign out of TONE3000 forgets it.
 
 ### Search
 

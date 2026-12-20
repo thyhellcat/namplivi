@@ -22,6 +22,10 @@ impl MainWindow {
     /// a preset of that name and type is replaced only once the user agrees (Enter answers No: a
     /// replaced file cannot be undone), otherwise the name is asked again.
     pub(super) fn save_block_preset(&self) {
+        // Text typed in a setting is part of the sound to save; a refused one keeps the focus.
+        if !self.accept_typed() {
+            return;
+        }
         let Some(block) = self.session.borrow().selected().cloned() else {
             return;
         };
@@ -75,8 +79,9 @@ impl MainWindow {
     }
 
     /// "Load preset…": a preset of the selected block's type chosen, then its sound given to the
-    /// block, one undo step, and the focus to the chain; given up or refused, the focus goes back
-    /// where it was. A file it names that is missing or changed is set aside and said.
+    /// block, one undo step, a text typed in one of its settings given up; the focus goes back
+    /// where it was, as [`MainWindow::focus_after_choice`] says. A file it names that is missing or
+    /// changed is set aside and said.
     pub(super) fn load_block_preset(&self) {
         let Some((id, processor)) = self
             .session
@@ -111,8 +116,10 @@ impl MainWindow {
                 if !self.block_gone(id) {
                     let plan = engine::snapshot(&self.session.borrow().heard());
                     loaded = true;
-                    if self.session.borrow_mut().load_preset(id, &checked) {
-                        self.show_chain();
+                    let changed = self.session.borrow_mut().load_preset(id, &checked);
+                    self.page().settings().give_up_typed();
+                    self.show_chain();
+                    if changed {
                         self.reload_if_changed(&plan);
                     }
                     let mut said = vec![presets::loaded_text(&entry.name)];
@@ -126,7 +133,7 @@ impl MainWindow {
 
     /// "Add from preset…": a preset of any type the engine plays chosen, after its type or "All",
     /// then an active block with its sound added where Ctrl+B adds one, named after it, one undo
-    /// step. The focus as for "Load preset…".
+    /// step. The focus goes to the chain, or back where it was if none is added.
     pub(super) fn add_from_preset(&self) {
         let playable = addable(self.features());
         let entries: Vec<Entry> = presets::list(&self.presets_folder())
@@ -184,7 +191,7 @@ impl MainWindow {
                 }
             }
         }
-        self.focus_after_choice(added, origin);
+        self.restore(if added { Origin::Chain } else { origin });
     }
 
     /// "Open presets folder": the Explorer or the Finder on it, made first if it is missing.

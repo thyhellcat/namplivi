@@ -193,7 +193,7 @@ impl Session {
             | CommandId::AddNoiseGate
             | CommandId::AddConvolution => true,
             CommandId::Rename | CommandId::Bypass => selected.is_some(),
-            CommandId::Delete => selected.is_some_and(|n| n.kind != NodeKind::Lane),
+            CommandId::Delete | CommandId::Copy | CommandId::Cut => selected.is_some(),
             CommandId::MoveUp => self.neighbour(-1).is_some(),
             CommandId::MoveDown => self.neighbour(1).is_some(),
             CommandId::AddParallel => self.parallel_place().is_some(),
@@ -202,16 +202,19 @@ impl Session {
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => {
                 self.panned_lane().is_some()
             }
-            CommandId::Duplicate | CommandId::Copy | CommandId::Cut => {
-                selected.is_some_and(|n| n.kind != NodeKind::Lane)
+            CommandId::Duplicate => {
+                selected.is_some_and(|n| n.kind != NodeKind::Lane || self.room_after(n))
             }
-            // A section goes at the first level only: one layer of parallel in the interface.
-            CommandId::Paste => self.clipboard.as_ref().is_some_and(|node| {
-                node.kind != NodeKind::Section
-                    || selected.is_none_or(|n| {
-                        n.kind != NodeKind::Lane
-                            && self.chain.locate(n.id).is_some_and(|l| l.parent.is_none())
-                    })
+            CommandId::Paste => self.clipboard.as_ref().is_some_and(|node| match node.kind {
+                NodeKind::Block => true,
+                // At the first level only: one layer of parallel in the interface.
+                NodeKind::Section => selected.is_none_or(|n| {
+                    n.kind != NodeKind::Lane
+                        && self.chain.locate(n.id).is_some_and(|l| l.parent.is_none())
+                }),
+                NodeKind::Lane => {
+                    selected.is_some_and(|n| n.kind == NodeKind::Lane && self.room_after(n))
+                }
             }),
             CommandId::Undo => {
                 !self.undo.is_empty()
@@ -264,6 +267,11 @@ impl Session {
             | CommandId::Verbosity(_)
             | CommandId::Help => true,
         }
+    }
+
+    /// Whether the section of `lane` takes one more lane.
+    fn room_after(&self, lane: &Node) -> bool {
+        self.chain.siblings(lane.id).len() < MAX_LANES
     }
 
     /// The host of a remote tab's instance gave it another chain, which the session shows from now
@@ -489,7 +497,7 @@ impl Session {
     }
 
     /// Puts a copy of the selection, with new identities all the way down, right after it, and
-    /// selects the copy. A lane is not duplicated.
+    /// selects the copy. A lane is refused in a section that has [`MAX_LANES`].
     pub fn duplicate(&mut self) -> bool {
         let Some(copy) = self
             .selected()
@@ -550,9 +558,8 @@ impl Session {
     /// Deletes the selection, without confirmation since it can be undone. The selection goes to
     /// the next sibling, otherwise the previous one, otherwise the nearest parent left, otherwise
     /// the next node left in reading order, otherwise the previous one; none when the chain is
-    /// left empty. A lane is not deleted on its own, but one left empty goes, and a section left
-    /// with one lane gives its blocks back to the chain when neither has settings of its own,
-    /// all in the same undo step.
+    /// left empty. A lane left empty goes, and a section left with one lane gives its blocks back
+    /// to the chain when neither has settings of its own, all in the same undo step.
     pub fn delete(&mut self) -> bool {
         let Some(id) = self.selection.filter(|_| self.available(CommandId::Delete)) else {
             return false;
@@ -571,7 +578,7 @@ impl Session {
     }
 
     /// Moves the selection before its previous sibling, keeping its identity, its name and the
-    /// selection. A lane does not move; nothing moves past the edge of its siblings.
+    /// selection. Nothing moves past the edge of its siblings: a lane stays in its section.
     pub fn move_up(&mut self) -> bool {
         self.move_by(-1)
     }
@@ -594,20 +601,24 @@ impl Session {
 
     /// Where the selection is, and the index of the sibling `offset` away it would swap with.
     fn neighbour(&self, offset: isize) -> Option<(Location, usize)> {
-        let selected = self.selected().filter(|n| n.kind != NodeKind::Lane)?;
-        let location = self.chain.locate(selected.id)?;
+        let location = self.chain.locate(self.selected()?.id)?;
         let target = location.index.checked_add_signed(offset)?;
         (target < self.chain.children(location.parent).len()).then_some((location, target))
     }
 
     /// Keeps the selection, as it is now, in the internal clipboard. Records nothing: the chain
-    /// does not change. A lane is not copied.
+    /// does not change.
     pub fn copy(&mut self) -> bool {
         let Some(node) = self.selected().filter(|_| self.available(CommandId::Copy)) else {
             return false;
         };
         self.clipboard = Some(node.clone());
         true
+    }
+
+    /// What was copied or cut last, for Paste.
+    pub(crate) fn clipboard(&self) -> Option<&Node> {
+        self.clipboard.as_ref()
     }
 
     /// Hands the internal clipboard over, leaving this session's empty: the window has one
@@ -635,7 +646,8 @@ impl Session {
     }
 
     /// Puts a copy of the clipboard, with new identities, where [`Session::add`] puts a block,
-    /// numbered if a new sibling has its name, and selects it.
+    /// numbered if a new sibling has its name, and selects it. A lane goes after the selected lane,
+    /// and nowhere else.
     pub fn paste(&mut self) -> bool {
         let Some(copy) = self
             .clipboard
@@ -838,11 +850,11 @@ impl Session {
     }
 
     /// Inserts `node` where [`Session::add`] puts a block, numbered if a new sibling has its
-    /// name, as one undo step that selects it.
+    /// name, as one undo step that selects it. A lane goes after the selected lane.
     fn insert(&mut self, mut node: Node) -> NodeId {
         let (parent, index) = match self.selected() {
             None => (None, self.chain.roots().len()),
-            Some(selected) if selected.kind == NodeKind::Lane => {
+            Some(selected) if selected.kind == NodeKind::Lane && node.kind != NodeKind::Lane => {
                 (Some(selected.id), selected.children.len())
             }
             Some(selected) => {
@@ -897,44 +909,45 @@ impl Session {
     }
 }
 
-/// `chain` without the node `id`, and without the lane it may leave empty (see
-/// [`without_empty_lane`]).
+/// `chain` without the node `id`, and without the lane or the section it may leave with nothing to
+/// do (see [`without_empty_lane`], [`dissolved`]).
 fn removed(mut chain: Chain, id: NodeId) -> Chain {
     let location = chain.locate(id).expect("the node is in the chain");
+    let lane = chain.node(id).is_some_and(|n| n.kind == NodeKind::Lane);
     chain.children_mut(location.parent).remove(location.index);
     match location.parent {
+        Some(section) if lane => dissolved(chain, section),
         Some(parent) => without_empty_lane(chain, parent),
         None => chain,
     }
 }
 
-/// `chain` without `lane` if it is an empty lane: its section goes if no lane is left, and a
-/// section left with one lane, neither bypassed nor set away from its defaults, is dissolved:
-/// that lane's blocks take its place, numbered against their new siblings.
-fn without_empty_lane(mut chain: Chain, lane: NodeId) -> Chain {
-    let Some(node) = chain.node(lane) else {
-        return chain;
-    };
-    if node.kind != NodeKind::Lane || !node.children.is_empty() {
-        return chain;
-    }
-    let at = chain.locate(lane).expect("the lane is in the chain");
-    let section = at.parent.expect("a lane sits in a section");
-    chain.children_mut(Some(section)).remove(at.index);
+/// `chain` without `lane` if it is an empty lane.
+fn without_empty_lane(chain: Chain, lane: NodeId) -> Chain {
+    let empty = chain
+        .node(lane)
+        .is_some_and(|n| n.kind == NodeKind::Lane && n.children.is_empty());
+    if empty { removed(chain, lane) } else { chain }
+}
+
+/// `chain` once `section` has lost a lane: the section goes if no lane is left, and one left with
+/// one lane, neither bypassed nor set away from its defaults, is dissolved: that lane's blocks take
+/// its place, numbered against their new siblings.
+fn dissolved(mut chain: Chain, section: NodeId) -> Chain {
     let place = chain.locate(section).expect("the section is in the chain");
     let left = chain.node(section).expect("the section is in the chain");
     let plain = |n: &Node| !n.bypassed && n.parameters == Parameters::default();
-    let dissolved = match left.children.as_slice() {
+    let lifted = match left.children.as_slice() {
         [] => Vec::new(),
         [only] if plain(left) && plain(only) => only.children.clone(),
         _ => return chain,
     };
-    if dissolved.is_empty() {
+    if lifted.is_empty() {
         return removed(chain, section);
     }
     let siblings = chain.children_mut(place.parent);
     siblings.remove(place.index);
-    for (offset, mut child) in dissolved.into_iter().enumerate() {
+    for (offset, mut child) in lifted.into_iter().enumerate() {
         child.name = unique_name(&child.name, siblings);
         siblings.insert(place.index + offset, child);
     }
@@ -2216,11 +2229,49 @@ mod tests {
     }
 
     #[test]
-    fn a_section_is_deleted_whole_but_a_lane_is_not_deleted_on_its_own() {
+    fn a_lane_is_deleted_with_its_blocks_and_the_focus_goes_to_the_next_lane_else_the_previous() {
+        let mut session = selecting(three_lanes(), "B");
+        assert!(session.delete());
+        assert_eq!(outline(&session), "amp par(A(drive) C(chorus)) cab");
+        assert_eq!(selected_name(&session), Some("C"));
+        assert!(session.undo());
+        assert_eq!(outline(&session), "amp par(A(drive) B(fuzz) C(chorus)) cab");
+        assert_eq!(selected_name(&session), Some("B"));
+        assert!(!session.available(CommandId::Undo), "one undo step");
+        let mut session = selecting(session, "C");
+        assert!(session.delete());
+        assert_eq!(selected_name(&session), Some("B"));
+    }
+
+    #[test]
+    fn deleting_one_of_two_lanes_dissolves_a_plain_section_in_the_same_undo_step() {
+        let mut session = selecting(parallel_session(), "B");
+        assert!(session.delete());
+        assert_eq!(outline(&session), "amp drive fuzz cab");
+        // No lane nor section left: the next node in reading order.
+        assert_eq!(selected_name(&session), Some("cab"));
+        assert!(session.undo());
+        assert_eq!(outline(&session), "amp par(A(drive fuzz) B()) cab");
+        assert_eq!(selected_name(&session), Some("B"));
+        // The lane left is empty: nothing of the section stays.
+        let mut session = selecting(session, "A");
+        assert!(session.delete());
+        assert_eq!(outline(&session), "amp cab");
+
+        // A lane with settings of its own stays, then goes with its section.
         let mut session = selecting(parallel_session(), "A");
-        assert!(!session.available(CommandId::Delete));
-        assert!(!session.delete());
-        let mut session = selecting(session, "par");
+        session.toggle_bypass();
+        let mut session = selecting(session, "B");
+        assert!(session.delete());
+        assert_eq!(outline(&session), "amp par(-A(drive fuzz)) cab");
+        assert_eq!(selected_name(&session), Some("A"));
+        assert!(session.delete());
+        assert_eq!(outline(&session), "amp cab");
+    }
+
+    #[test]
+    fn a_section_is_deleted_whole() {
+        let mut session = selecting(parallel_session(), "par");
         assert!(session.delete());
         assert_eq!(outline(&session), "amp cab");
         assert_eq!(selected_name(&session), Some("cab"));
@@ -2323,11 +2374,30 @@ mod tests {
     }
 
     #[test]
-    fn a_section_moves_whole_but_a_lane_does_not_move() {
+    fn a_section_moves_whole() {
         let mut session = selecting(parallel_session(), "par");
         assert!(session.move_up());
         assert_eq!(outline(&session), "par(A(drive fuzz) B()) amp cab");
-        let mut session = selecting(session, "A");
+    }
+
+    #[test]
+    fn a_lane_moves_among_the_lanes_of_its_section_with_its_blocks_and_stays_selected() {
+        let mut session = selecting(three_lanes(), "B");
+        let id = session.selection();
+        assert!(session.move_up());
+        assert_eq!(outline(&session), "amp par(B(fuzz) A(drive) C(chorus)) cab");
+        assert_eq!(session.selection(), id);
+        assert!(
+            !session.available(CommandId::MoveUp),
+            "never out of its section"
+        );
+        assert!(!session.move_up());
+        assert!(session.undo());
+        assert_eq!(outline(&session), "amp par(A(drive) B(fuzz) C(chorus)) cab");
+        assert!(!session.available(CommandId::Undo), "one undo step");
+        assert!(session.move_down());
+        assert_eq!(outline(&session), "amp par(A(drive) C(chorus) B(fuzz)) cab");
+        assert_eq!(session.selection(), id);
         assert!(!session.available(CommandId::MoveDown));
         assert!(!session.move_down());
     }
@@ -2395,17 +2465,104 @@ mod tests {
         assert_eq!(unique.len(), all.len());
     }
 
+    /// Lane B of [`three_lanes`], bypassed, each of its settings moved from its default.
+    fn adjusted_lane() -> (Session, Parameters) {
+        let mut session = selecting(three_lanes(), "B");
+        let node = session.selection().unwrap();
+        for (id, value) in [
+            (parameters::GAIN, -6.0),
+            (parameters::PAN, -0.5),
+            (parameters::INVERT, 1.0),
+            (parameters::MUTE, 1.0),
+            (parameters::SOLO, 1.0),
+            (parameters::LANE_DELAY, 2.0),
+        ] {
+            assert_eq!(
+                session.set_parameter(ParameterAddress { node, id }, value),
+                Ok(true),
+                "{id}"
+            );
+        }
+        assert!(session.toggle_bypass());
+        let kept = session.selected().unwrap().parameters.clone();
+        (session, kept)
+    }
+
     #[test]
-    fn a_lane_is_not_duplicated_nor_copied_nor_cut() {
-        let mut session = selecting(parallel_session(), "A");
-        for command in [CommandId::Duplicate, CommandId::Copy, CommandId::Cut] {
+    fn a_lane_is_duplicated_right_after_itself_with_its_blocks_and_every_setting() {
+        let (mut session, settings) = adjusted_lane();
+        let before = session.clone();
+        assert!(session.duplicate());
+        assert_eq!(
+            outline(&session),
+            "amp par(A(drive) -B(fuzz) -B (2)(fuzz) C(chorus)) cab"
+        );
+        assert_eq!(selected_name(&session), Some("B (2)"));
+        assert_eq!(session.selected().unwrap().parameters, settings);
+        assert!(session.undo());
+        assert_eq!(session.chain(), before.chain(), "one undo step");
+        assert_eq!(selected_name(&session), Some("B"));
+        assert!(!Session::new(Chain::empty()).duplicate());
+    }
+
+    #[test]
+    fn a_lane_copied_or_cut_is_pasted_after_the_selected_lane_with_every_setting() {
+        let (mut session, settings) = adjusted_lane();
+        let steps = session.undo.len();
+        assert!(session.copy());
+        assert_eq!(session.undo.len(), steps, "copying records nothing");
+        let mut session = selecting(session, "C");
+        assert!(session.paste());
+        assert_eq!(
+            outline(&session),
+            "amp par(A(drive) -B(fuzz) C(chorus) -B (2)(fuzz)) cab"
+        );
+        assert_eq!(session.selected().unwrap().parameters, settings);
+        assert_eq!(session.undo.len(), steps + 1);
+
+        let mut session = selecting(three_lanes(), "B");
+        assert!(session.cut());
+        assert_eq!(outline(&session), "amp par(A(drive) C(chorus)) cab");
+        assert_eq!(selected_name(&session), Some("C"));
+        assert!(session.paste());
+        assert_eq!(outline(&session), "amp par(A(drive) C(chorus) B(fuzz)) cab");
+        assert_eq!(selected_name(&session), Some("B"));
+        assert_eq!(session.undo.len(), 2);
+    }
+
+    #[test]
+    fn a_lane_is_pasted_on_a_lane_only() {
+        let mut session = selecting(three_lanes(), "B");
+        assert!(session.copy());
+        for elsewhere in ["amp", "par", "drive"] {
+            session = selecting(session, elsewhere);
+            assert!(!session.available(CommandId::Paste), "{elsewhere}");
+            assert!(!session.paste(), "{elsewhere}");
+        }
+        session.select(None);
+        assert!(!session.paste());
+        assert!(!session.available(CommandId::Undo));
+    }
+
+    #[test]
+    fn a_section_takes_no_ninth_lane() {
+        let mut session = selecting(three_lanes(), "B");
+        assert!(session.copy());
+        for _ in 3..MAX_LANES {
+            assert!(session.duplicate());
+        }
+        let full = session.chain().clone();
+        for command in [CommandId::Duplicate, CommandId::Paste] {
             assert!(!session.available(command), "{command:?}");
         }
         assert!(!session.duplicate());
-        assert!(!session.copy());
-        assert!(!session.cut());
-        assert!(!session.available(CommandId::Undo));
-        assert!(!Session::new(Chain::empty()).duplicate());
+        assert!(!session.paste());
+        assert_eq!(session.chain(), &full);
+        // A block still goes in the lane.
+        let mut session = selecting(session, "drive");
+        assert!(session.copy());
+        let session = selecting(session, "C");
+        assert!(session.available(CommandId::Paste));
     }
 
     #[test]

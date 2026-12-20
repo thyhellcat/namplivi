@@ -30,7 +30,7 @@ use namplivi_core::meter::{
 };
 use namplivi_core::plan::measured_plan_json;
 pub use namplivi_core::plan::{PlanSnapshot, parameters_json, plan_json, snapshot};
-use namplivi_core::tuner::Reading;
+use namplivi_core::tuner::{Heard, Reading};
 use serde_json::Value;
 
 use crate::engine_dll::{DLL, DLL_VARIABLE};
@@ -135,7 +135,7 @@ impl LevelReader {
 struct TunerSettings {
     size: u32,
     enabled: u32,
-    bypass_chain: u32,
+    under: u32,
     wave: u32,
     reference_hz: f64,
     threshold_cents: f64,
@@ -147,7 +147,8 @@ struct TunerSettings {
 }
 
 /// `NampliviTunerReading`, field for field: the note last locked, a MIDI number, and the input's
-/// distance from it; `locks` counts the locks.
+/// distance from it; `locks` counts the locks. `played` and `changed` count what is worth telling,
+/// at the distance `settled_cents`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct TunerReading {
@@ -158,6 +159,9 @@ struct TunerReading {
     locks: u64,
     cents: f64,
     frequency: f64,
+    played: u64,
+    changed: u64,
+    settled_cents: f64,
 }
 
 /// `NampliviRateInfo`, field for field: the device's rate, the chain's, and the resampling boundary
@@ -957,7 +961,7 @@ impl Contract for Engine {
         let value = TunerSettings {
             size: size_of::<TunerSettings>() as u32,
             enabled: u32::from(on),
-            bypass_chain: u32::from(!settings.hear_chain),
+            under: settings.under(),
             wave: settings.wave(),
             reference_hz: settings.reference_hz(),
             threshold_cents: settings.threshold_cents(),
@@ -973,19 +977,21 @@ impl Contract for Engine {
         })
     }
 
-    fn tuner_reading(&self) -> Result<Option<(Reading, u64)>, String> {
+    fn tuner_reading(&self) -> Result<Option<Heard>, String> {
         let mut reading = TunerReading::default();
         // SAFETY: `reading` is the `NampliviTunerReading` layout, of the size passed.
         self.api.check(unsafe {
             (self.api.tuner_poll)(self.handle, &mut reading, size_of::<TunerReading>() as u32)
         })?;
-        Ok((reading.locked != 0).then_some((
-            Reading {
+        Ok((reading.locked != 0).then_some(Heard {
+            reading: Reading {
                 note: reading.note,
                 cents: reading.cents,
             },
-            reading.locks,
-        )))
+            played: reading.played,
+            changed: reading.changed,
+            settled_cents: reading.settled_cents,
+        }))
     }
 }
 
@@ -1764,11 +1770,11 @@ mod tests {
     }
 
     /// The tuner through the engine: it locks the note played, and its reference tone is heard
-    /// over the dry guitar by default or over the chain when "Hear the chain" is checked; off, the
-    /// chain alone again. The guitar is fed at the device's pace until the tuner locks a note.
+    /// alone by default, over the dry guitar or over the chain; off, the chain alone again. The
+    /// guitar is fed at the device's pace until the tuner locks a note.
     #[test]
-    fn the_tuner_locks_the_note_played_and_is_heard_over_the_dry_guitar_or_the_chain() {
-        use namplivi_core::tuner::TunerSettings;
+    fn the_tuner_locks_the_note_played_and_is_heard_alone_over_the_dry_guitar_or_the_chain() {
+        use namplivi_core::tuner::{TunerSettings, descriptor};
         let engine = engine!();
         engine.offline(RATE, BLOCK).unwrap();
         // A chain that all but silences the guitar.
@@ -1800,13 +1806,14 @@ mod tests {
                 .collect()
         };
         assert!(half(play(a2(0, 9600))) < 1e-3, "the quiet chain");
-        let dry = TunerSettings::default();
-        engine.set_tuner(true, &dry).unwrap();
+        let mut settings = TunerSettings::default();
+        settings.set(descriptor(parameters::TUNER_THRESHOLD), 1.0);
+        engine.set_tuner(true, &settings).unwrap();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let mut fed = 0;
         let reading = loop {
-            if let Some((reading, _)) = engine.tuner_reading().unwrap() {
-                break reading;
+            if let Some(heard) = engine.tuner_reading().unwrap() {
+                break heard.reading;
             }
             assert!(std::time::Instant::now() < until, "no note locked in 5 s");
             engine.process(&a2(fed, 1024)).unwrap();
@@ -1815,17 +1822,21 @@ mod tests {
         };
         assert_eq!(reading.note, 45, "{reading:?}");
         assert!((reading.cents - 12.0).abs() < 1.0, "{reading:?}");
+        let alone = half(play(a2(fed, 48_000)));
+        assert!((alone - 0.125).abs() < 0.01, "the tone alone: {alone}");
+        let under = descriptor(parameters::TUNER_UNDER);
+        settings.set(under, parameters::UNDER_GUITAR);
+        engine.set_tuner(true, &settings).unwrap();
         let over_dry = half(play(a2(fed, 48_000)));
         assert!(over_dry > 0.2, "the dry guitar and the tone: {over_dry}");
-        let mut chain = dry;
-        chain.hear_chain = true;
-        engine.set_tuner(true, &chain).unwrap();
+        settings.set(under, parameters::UNDER_CHAIN);
+        engine.set_tuner(true, &settings).unwrap();
         let over_chain = half(play(a2(0, 48_000)));
         assert!(
             (over_chain - 0.125).abs() < 0.01,
             "the tone over the quiet chain: {over_chain}"
         );
-        engine.set_tuner(false, &chain).unwrap();
+        engine.set_tuner(false, &settings).unwrap();
         assert!(
             half(play(a2(0, 9600))) < 1e-3,
             "off: the quiet chain alone again"

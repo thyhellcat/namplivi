@@ -3,6 +3,9 @@
 //! or Down, Home, End, Enter, Space, and on Windows F4 or Alt+Up or Down, opens a menu of every
 //! value, the one in force checked; its arrows move without changing anything, Enter chooses, Escape closes it.
 //! Each value chosen asks TONE3000 for its list: one key, one request, never one per arrow.
+//!
+//! On a Mac the menu is the drop-down list's own, which VO-Space opens too: whatever opened it, the
+//! value chosen comes as the list's change of selection.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,10 +17,13 @@ use namplivi_core::platform::Platform;
 use wxdragon::prelude::*;
 
 use crate::app_log;
-use crate::platform::{self, MenuSeen, MenuWatch};
+use crate::platform;
+#[cfg(not(target_os = "macos"))]
+use crate::platform::{MenuSeen, MenuWatch};
 
 /// The menu's first item id, one per value after it: below wxWidgets' own ids and the commands',
 /// and its events stop at the list, so no other menu handler sees them.
+#[cfg(not(target_os = "macos"))]
 const FIRST_ITEM: i32 = 1000;
 
 thread_local! {
@@ -100,6 +106,7 @@ pub(super) fn list_key(code: i32, ctrl: bool, alt: bool, platform: Platform) -> 
 }
 
 /// A value as a menu item shows it: an `&` in a label is no access letter.
+#[cfg(not(target_os = "macos"))]
 pub(super) fn item_text(value: &str) -> String {
     value.replace('&', "&&")
 }
@@ -108,14 +115,38 @@ fn is_enter(code: i32) -> bool {
     code == WXK_RETURN || code == WXK_NUMPAD_ENTER
 }
 
-/// The keys, the mouse and the selection of `list`: the list never changes by itself; `open`
-/// opens its menu, and `in_force` gives the place of the value it shows.
+/// The keys, the mouse and the selection of `list`, which `name` names in the log: the list never
+/// changes by itself. Its menu offers `values`, the one at the place `in_force` gives checked;
+/// `closed` gets the place of the value chosen, or none.
 pub(super) fn bind(
     list: Choice,
-    open: impl Fn() + 'static,
+    name: String,
+    values: impl Fn() -> Vec<String> + 'static,
     in_force: impl Fn() -> usize + 'static,
+    closed: impl Fn(Option<usize>) + 'static,
 ) {
-    let open: Rc<dyn Fn()> = Rc::new(open);
+    let in_force = Rc::new(in_force);
+    let name: Rc<str> = name.into();
+    #[cfg(not(target_os = "macos"))]
+    let open: Rc<dyn Fn()> = {
+        let in_force = in_force.clone();
+        Rc::new(move || closed(open(&list, &name, &values(), in_force())))
+    };
+    #[cfg(target_os = "macos")]
+    let open: Rc<dyn Fn()> = {
+        platform::say_the_choice_once(list.get_handle());
+        let (in_force, name) = (in_force.clone(), name.clone());
+        Rc::new(move || {
+            if !values().is_empty() {
+                let in_force = in_force();
+                app_log::write(
+                    LogKind::Event,
+                    &format!("TONE3000 menu {name} opened on {in_force}"),
+                );
+                platform::press_drop_down(list.get_handle());
+            }
+        })
+    };
     // The panel's keyboard navigation may take Enter's key-down, and the menu takes the key-down
     // of the Enter that chooses: the list answers Enter's release, unless its press happened
     // elsewhere, before the focus arrived or in the menu.
@@ -185,14 +216,26 @@ pub(super) fn bind(
     list.on_mouse_left_down({
         let open = open.clone();
         move |event| {
-            event.skip(false);
             list.set_focus();
-            open();
+            // A Mac's list follows the button from its press to its release by itself.
+            event.skip(cfg!(target_os = "macos"));
+            if cfg!(not(target_os = "macos")) {
+                open();
+            }
         }
     });
     list.on_mouse_wheel(|event| event.skip(false));
+    #[cfg(target_os = "macos")]
+    list.on_selection_changed(move |_| {
+        let chosen = list.get_selection().map(|at| at as usize);
+        if let Some(at) = chosen {
+            app_log::write(LogKind::Event, &format!("TONE3000 menu {name} chose {at}"));
+        }
+        closed(chosen);
+    });
     // Whatever still reaches the list's own selection is put back: the list shows the value in
     // force.
+    #[cfg(not(target_os = "macos"))]
     list.on_selection_changed(move |_| {
         let at = in_force() as u32;
         if list.get_selection() != Some(at) {
@@ -203,7 +246,8 @@ pub(super) fn bind(
 
 /// Opens the menu of `values` below `list`, the one at `in_force` checked, and gives the place of
 /// the value chosen, if one was. `name` names the list in the log.
-pub(super) fn open(list: &Choice, name: &str, values: &[String], in_force: usize) -> Option<usize> {
+#[cfg(not(target_os = "macos"))]
+fn open(list: &Choice, name: &str, values: &[String], in_force: usize) -> Option<usize> {
     if values.is_empty() {
         return None;
     }
@@ -221,16 +265,7 @@ pub(super) fn open(list: &Choice, name: &str, values: &[String], in_force: usize
     let count = values.len();
     // Not skipped: no other menu handler sees these ids.
     let token = list.bind_internal(EventType::MENU, move |event| {
-        let id = event.get_id();
-        took.set(Some(id));
-        // Outside Windows no hook sees the menu's Enter: the list shows the value chosen as the
-        // menu sends it, before the call that opened the menu returns and the reader reads it.
-        if cfg!(not(windows))
-            && let Ok(at) = u32::try_from(id - FIRST_ITEM)
-            && (at as usize) < count
-        {
-            shown.set_selection(at);
-        }
+        took.set(Some(event.get_id()));
     });
     let below = list.client_to_screen(Point::new(0, list.get_size().height));
     app_log::write(
@@ -263,7 +298,7 @@ pub(super) fn open(list: &Choice, name: &str, values: &[String], in_force: usize
     });
     list.popup_menu(&mut menu, Some(below));
     // The watch ends with the menu. Where no menu is watched it has no Drop.
-    #[cfg_attr(not(any(windows, target_os = "macos")), allow(clippy::drop_non_drop))]
+    #[cfg_attr(not(windows), allow(clippy::drop_non_drop))]
     drop(watch);
     list.unbind(token);
     menu.destroy_menu();
@@ -338,6 +373,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn an_ampersand_in_a_value_is_no_access_letter() {
         assert_eq!(item_text("Rock & Roll"), "Rock && Roll");

@@ -14,11 +14,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 
-use super::tones::{Architecture, PAGE_SIZE, Tone};
+use super::tones::{Architecture, Tone};
 use super::{Error, Service, Session};
 use crate::flush;
 use crate::text::{fill, t};
 
+/// How many models one request asks for: the most the service gives in a page.
+const MODELS_PAGE_SIZE: u32 = 300;
 /// The record of a tone folder.
 pub const RECORD: &str = "tone3000.json";
 /// The version of the record's format.
@@ -94,7 +96,7 @@ impl Model {
 pub fn models_path(tone: &Tone, architecture: Architecture, page: u32) -> String {
     let id = tone.id.to_string();
     let page = page.to_string();
-    let page_size = PAGE_SIZE.to_string();
+    let page_size = MODELS_PAGE_SIZE.to_string();
     let mut pairs = vec![
         ("tone_id", id.as_str()),
         ("page", &page),
@@ -725,7 +727,7 @@ impl Service {
                 .build()
                 .header("Authorization", format!("Bearer {access}"))
                 .call()
-                .map_err(|e| Error::Network(e.to_string()))
+                .map_err(Error::from)
         };
         let access = self.access(session)?;
         let mut response = call(&access)?;
@@ -734,7 +736,6 @@ impl Service {
         }
         match response.status().as_u16() {
             200 => {}
-            401 => return Err(Error::SessionEnded),
             status => {
                 let body = response.body_mut().read_to_string().unwrap_or_default();
                 return Err(super::refusal(&super::Answer { status, body }));

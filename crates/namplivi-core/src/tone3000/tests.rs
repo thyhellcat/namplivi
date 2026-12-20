@@ -310,6 +310,51 @@ fn the_device_code_answer_is_read_from_its_fixture() {
 }
 
 #[test]
+fn the_activation_page_is_the_service_s_with_the_code_when_it_is_on_its_site() {
+    let page = |complete: Option<&str>| {
+        let mut answer: Value = serde_json::from_str(DEVICE).unwrap();
+        match complete {
+            Some(url) => answer["verification_uri_complete"] = url.into(),
+            None => {
+                answer
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("verification_uri_complete");
+            }
+        }
+        DeviceCode::from_answer(&answer.to_string())
+            .unwrap()
+            .activation_page()
+            .to_string()
+    };
+    for given in [
+        "https://www.tone3000.com/activate?user_code=WDJB-MJHT",
+        "https://tone3000.com/activate?user_code=WDJB-MJHT",
+    ] {
+        assert_eq!(page(Some(given)), given);
+    }
+    assert_eq!(page(None), "https://www.tone3000.com/activate");
+    for refused in [
+        "",
+        "http://www.tone3000.com/activate?user_code=WDJB-MJHT",
+        "file:///C:/Windows/System32/calc.exe",
+        "https://example.com/activate?user_code=WDJB-MJHT",
+        "https://www.tone3000.com.example.com/activate",
+        "https://www.tone3000.com@127.0.0.1/activate",
+        "https://www.tone3000.com:8443/activate",
+        r"https://www.tone3000.com\@example.com/activate",
+        "https://www.tone3000.com/activate code",
+        r#"https://www.tone3000.com/activate?user_code=" --flag"#,
+    ] {
+        assert_eq!(
+            page(Some(refused)),
+            "https://www.tone3000.com/activate",
+            "{refused}"
+        );
+    }
+}
+
+#[test]
 fn the_code_sign_in_polls_until_the_account_lets_the_application_in() {
     let polls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = polls.clone();
@@ -460,6 +505,61 @@ fn a_refresh_the_service_refuses_ends_the_session() {
 }
 
 #[test]
+fn a_refresh_refused_without_a_readable_reason_keeps_the_session() {
+    for status in [400, 401, 429] {
+        for body in [
+            "<html>Bad gateway</html>",
+            "",
+            r#"{"error":"invalid_client"}"#,
+        ] {
+            let server = TestServer::start(move |_| Reply::json(status, body));
+            let service = Service::new(&server.base);
+            let (session, kept) = recorded(old_session(Some(0)));
+            let error = service.account(&session).unwrap_err();
+            assert!(
+                matches!(error, Error::Refused { status: s, .. } if s == status),
+                "{status} {body:?}: {error:?}"
+            );
+            assert_eq!(session.tokens(), old_session(Some(0)));
+            assert!(kept.lock().unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_refresh_that_takes_too_long_keeps_the_session() {
+    let release = Arc::new(AtomicBool::new(false));
+    let held = release.clone();
+    let server = TestServer::start(move |_| Reply::held(TOKEN, held.clone()));
+    let limit = Duration::from_millis(300);
+    let service = Service::with_limits(&server.base, limit, limit);
+    let session = Session::new(old_session(Some(0)));
+    let error = service.account(&session).unwrap_err();
+    release.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(error, Error::Network(_)), "{error:?}");
+    assert_eq!(session.tokens(), old_session(Some(0)));
+}
+
+#[test]
+fn a_request_still_refused_after_a_refresh_keeps_the_session() {
+    let server = TestServer::start(|request| match request.path() {
+        "/api/v1/oauth/token" => Reply::json(200, TOKEN),
+        _ => Reply::json(401, r#"{"message":"Unauthorized"}"#),
+    });
+    let service = Service::new(&server.base);
+    let session = Session::new(old_session(None));
+    assert_eq!(
+        service.account(&session).unwrap_err(),
+        Error::Refused {
+            status: 401,
+            reason: Some("Unauthorized".into())
+        }
+    );
+    assert_eq!(session.tokens().access, "at-fixture-1");
+    assert_eq!(refreshes(&server), 1);
+}
+
+#[test]
 fn a_refresh_that_fails_otherwise_keeps_the_session() {
     let server = TestServer::start(|_| Reply::json(503, "Service Unavailable"));
     let service = Service::new(&server.base);
@@ -472,6 +572,78 @@ fn a_refresh_that_fails_otherwise_keeps_the_session() {
         }
     );
     assert_eq!(session.tokens(), old_session(Some(0)));
+}
+
+/// A server that answers a secure connection in clear text: the handshake fails.
+fn clear_text_server() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut buffer = [0u8; 8192];
+            // The client's whole hello is read before the answer: closing on bytes left unread
+            // would reset the connection, which is a network failure.
+            let _ = stream.read(&mut buffer);
+            let _ = stream.write_all(b"HTTP/1.1 400 Bad Request, in clear text");
+            let _ = stream.read(&mut buffer);
+        }
+    });
+    format!("https://{address}")
+}
+
+#[test]
+fn a_failed_secure_connection_has_its_own_message() {
+    let base = clear_text_server();
+    let service = Service::new(&base);
+    let error = service
+        .account(&Session::new(old_session(None)))
+        .unwrap_err();
+    assert!(matches!(error, Error::SecureConnection(_)), "{error:?}");
+    crate::text::with_locale("en", || {
+        assert_eq!(
+            error.text(),
+            "The secure connection to TONE3000 could not be established. The computer's clock may be wrong, or a program such as an antivirus may be intercepting connections."
+        );
+    });
+
+    // A file's download says the same.
+    let root = std::env::temp_dir().join(format!("namplivi-tls-{}", std::process::id()));
+    let model = download::Model {
+        id: 1,
+        name: None,
+        size: None,
+        url: "/api/v1/models/1/file.nam".into(),
+    };
+    let tone = tones::Tone::from_value(&serde_json::json!({ "id": 1 })).unwrap();
+    let summary = service
+        .download(
+            &Session::new(old_session(None)),
+            &root,
+            &tone,
+            &[model],
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    assert!(
+        matches!(summary.failed[0].1, Error::SecureConnection(_)),
+        "{:?}",
+        summary.failed
+    );
+}
+
+#[test]
+fn a_secure_connection_nobody_answers_stays_out_of_reach() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("https://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let error = Service::new(&base)
+        .account(&Session::new(old_session(None)))
+        .unwrap_err();
+    assert!(matches!(error, Error::Network(_)), "{error:?}");
 }
 
 /// Each refresh a keeper heard: (old refresh token, new access token).

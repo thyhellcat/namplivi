@@ -14,6 +14,8 @@ Ctrl+Shift+Espaço silencia o som na hora, sem fade, mesmo quando o Namplivi nã
 
 Pressionar de novo devolve o som. Durante 1,5 segundo após o último pressionamento, pressionar apenas silencia: a repetição da tecla não devolve o som por engano. F5 também devolve o som.
 
+No Mac, a partir de outro aplicativo, o silenciamento de emergência pode ser anunciado por uma voz do sistema em vez do VoiceOver. Para que seja o VoiceOver, abra Utilitário do VoiceOver, Geral, e marque “Permitir que o VoiceOver seja controlado com AppleScript”.
+
 ## Primeiro som
 
 1. Inicie o Namplivi.
@@ -61,7 +63,7 @@ Um primeiro caractere muda o que ela procura:
 
 ### Os anúncios e o Diário
 
-No nível Mínimo, o inicial, o Namplivi anuncia as falhas, os incidentes de áudio e o silenciamento de emergência. O nível Normal anuncia também o modelo ou a resposta ao impulso escolhidos, a abertura e o salvamento de uma cadeia, o desfazer e o refazer, o início e a parada do áudio. O submenu Opções, Nível de anúncios escolhe o nível. Nos dois níveis, o Namplivi diz quando a entrada ou a saída da aba local ou de uma instância vinculada satura, com o nome da aba, no máximo uma vez a cada cinco segundos. Opções, Anunciar as saturações silencia esse anúncio; o Diário o conserva.
+No nível Mínimo, o inicial, o Namplivi anuncia as falhas, os incidentes de áudio, o silenciamento de emergência e o motivo pelo qual um comando se recusa a agir. O nível Normal anuncia também o modelo ou a resposta ao impulso escolhidos, a abertura e o salvamento de uma cadeia, o desfazer e o refazer, o início e a parada do áudio. O submenu Opções, Nível de anúncios escolhe o nível. Nos dois níveis, o Namplivi diz quando a entrada ou a saída da aba local ou de uma instância vinculada satura, com o nome da aba, no máximo uma vez a cada cinco segundos. Opções, Anunciar as saturações silencia esse anúncio; o Diário o conserva.
 
 Ctrl+J abre o Diário: a lista dos últimos 500 eventos desde que o Namplivi foi iniciado. Enter abre o texto de um evento. Esc volta para onde você estava.
 
@@ -77,7 +79,7 @@ Cada efeito também tem seu atalho direto, que abre a mesma caixa de diálogo co
 
 F2 renomeia o elemento selecionado. Dois elementos vizinhos não podem ter o mesmo nome. Quando um nome já está em uso, adicionar, colar e duplicar acrescentam “(2)”, “(3)”.
 
-Alt+Seta para cima e Alt+Seta para baixo movem o elemento para antes ou depois do seu vizinho.
+Alt+Seta para cima e Alt+Seta para baixo movem o elemento para antes ou depois do seu vizinho. Na ponta, o Namplivi diz que ele não vai mais longe.
 
 ### Excluir, copiar, colar
 
@@ -85,7 +87,7 @@ Del exclui o elemento selecionado, sem perguntar: Ctrl+Z o devolve. O foco vai p
 
 Ctrl+X recorta, Ctrl+C copia, Ctrl+V cola, Ctrl+D duplica. Esta área de transferência é a da cadeia, não a do sistema.
 
-Uma via não pode ser movida, excluída nem copiada sozinha. Uma seção só pode ser colada no primeiro nível.
+Com o foco em uma via, estas teclas agem sobre a via, com seus blocos e seus ajustes. Uma via copiada é colada depois da via selecionada, e em nenhum outro lugar. Alt+Seta para cima e Alt+Seta para baixo movem uma via dentro da sua seção; para levá-la a outra seção, recorte-a e cole-a lá. Uma seção só pode ser colada no primeiro nível.
 
 ### Desfazer e refazer
 
@@ -270,18 +272,18 @@ O ajuste da seção, “Compensar diferenças de latência”, marcado de iníci
 
 ## O afinador
 
-Ctrl+T, Command+T no Mac, abre o afinador em um diálogo; o afinador funciona até o diálogo fechar, e o áudio inicia se estava parado. O afinador sempre ouve a guitarra antes da cadeia. Por padrão você ouve a sua guitarra sem efeitos sob um tom de referência na nota mais próxima: a primeira oitava entra à medida que você se aproxima, e a segunda quando a nota está afinada.
+Ctrl+T, Command+T no Mac, abre o afinador em um diálogo; o afinador funciona até o diálogo fechar, e o áudio inicia se estava parado. O afinador sempre ouve a guitarra antes da cadeia. Por padrão você ouve só um tom de referência na nota mais próxima, sem a sua guitarra: a primeira oitava entra à medida que você se aproxima, e a segunda quando a nota está afinada.
 
 O diálogo contém:
 
 - Nota ouvida: a nota e o quanto a guitarra está longe dela, por exemplo “Lá 2, 4 cents acima”;
 - Dizer a nota: diz na hora;
-- Dizer as notas, marcada no início: cada nota nova é dita;
+- Dizer as notas, marcada no início: cada nota tocada é dita assim que a altura se estabiliza, e depois o desvio quando muda;
 - Dizer o desvio, marcada no início: desmarcada, só o nome da nota é dito;
-- Ouvir a cadeia, desmarcada no início: marcada, você ouve a cadeia sob o tom de referência em vez da guitarra sem efeitos;
+- O que se ouve: só o tom de referência (no início), o tom de referência e a guitarra sem efeitos, ou o tom de referência e a cadeia;
 - a forma de onda do tom de referência: quadrada, dente de serra (no início), senoidal ou triangular;
 - o diapasão do Lá 4, de 400 a 480 Hz, 440 Hz no início;
-- o limiar de afinação, de 1 a 10 cents, 1 no início;
+- o limiar de afinação, de 1 a 10 cents, 3 no início;
 - a duração da nota, de 50 a 500 ms, 100 no início: quanto tempo uma nota nova deve durar antes de o afinador adotá-la;
 - os volumes do tom de referência, da sua nota base e das suas duas oitavas.
 
@@ -289,9 +291,9 @@ Cada configuração é aplicada na hora e guardada para a próxima vez. Para aju
 
 ## Salvar e abrir uma cadeia
 
-Ctrl+S salva a cadeia; na primeira vez, o Namplivi pergunta onde. Ctrl+Shift+S a salva em outro arquivo. Ctrl+O abre uma cadeia salva. Ctrl+N esvazia a cadeia. Os arquivos de cadeia têm a extensão `.namplivi` e vão por padrão para `Documents\Namplivi\Projects`, no Mac para `~/Documents/Namplivi/Projects`.
+Ctrl+S salva a cadeia; na primeira vez, o Namplivi pergunta onde. Ctrl+Shift+S a salva em outro arquivo. Ctrl+O abre uma cadeia salva. Ctrl+N esvazia a cadeia. Os arquivos de cadeia têm a extensão `.namplivi` e vão por padrão para `Documents\Namplivi\Chains`, no Mac para `~/Documents/Namplivi/Chains`.
 
-O arquivo guarda a cadeia, seus nomes e seus ajustes, e o local dos modelos e das respostas ao impulso, em relação à pasta do arquivo quando estão no mesmo disco. Ele não contém esses arquivos: mova a cadeia e seus arquivos juntos, senão ela não os encontra mais. Ele também não guarda a configuração de áudio, que pertence ao computador. A cada salvamento, a versão anterior se torna um arquivo `.bak`.
+O arquivo guarda a cadeia, seus nomes e seus ajustes, e o local dos modelos e das respostas ao impulso, em relação à pasta do arquivo quando estão no mesmo disco. Ele não contém esses arquivos: mova a cadeia e seus arquivos juntos, senão ela não os encontra mais. Ele também não guarda a configuração de áudio, que pertence ao computador. Quando um salvamento muda o arquivo, a versão anterior se torna um arquivo `.bak`. Se não restar nada da cadeia salva, Ctrl+S pergunta onde salvar, para não substituí-la.
 
 Um arquivo danificado é recusado, e a cadeia aberta não muda.
 
@@ -311,7 +313,7 @@ O TONE3000 é um site gratuito de modelos e respostas ao impulso. Ele exige uma 
 
 ### Entrar
 
-“Entrar no TONE3000” abre o seu navegador; depois de entrar, ele leva você de volta ao Namplivi. Se isso não funcionar, “Entrar com um código” mostra um código para digitar na página de acesso do TONE3000: “Copiar o código” o copia, “Abrir a página de acesso” o copia e abre a página. O Namplivi guarda o acesso no Gerenciador de Credenciais do Windows, ou no Mac nas suas chaves de início de sessão. TONE3000, Sair do TONE3000 o esquece.
+“Entrar no TONE3000” abre o seu navegador; depois de entrar, ele leva você de volta ao Namplivi. Se isso não funcionar, “Entrar com um código” mostra um código para digitar na página de acesso do TONE3000: “Copiar o código” o copia, “Abrir a página de acesso” o copia e abre a página, com o código já preenchido. O Namplivi guarda o acesso no Gerenciador de Credenciais do Windows, ou no Mac nas suas chaves de início de sessão. TONE3000, Sair do TONE3000 o esquece.
 
 ### Pesquisar
 

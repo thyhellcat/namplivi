@@ -388,6 +388,19 @@ impl<F: Clone> Tabs<F> {
             .ok_or(TabError::NoSuchTab(number))
     }
 
+    /// Whether the tab command `id` takes the tab in front away: one that designates it changes
+    /// nothing.
+    pub fn leaves_the_current(&self, id: CommandId) -> bool {
+        match id {
+            CommandId::NextTab | CommandId::PreviousTab => self.tabs.len() > 1,
+            CommandId::GoToTab(number) => self
+                .index_of(usize::from(number))
+                .is_ok_and(|index| index != self.current),
+            CommandId::CloseTab => self.current != 0,
+            _ => false,
+        }
+    }
+
     /// Why the tab command `id` cannot act on these tabs now; `None` for one that can, and for
     /// any other command.
     pub fn refusal(&self, id: CommandId) -> Option<TabError> {
@@ -572,6 +585,32 @@ mod tests {
         );
         assert!(!switched.moved());
         assert_eq!(tabs.previous(Some(Focus::Chain)).to, 0);
+    }
+
+    #[test]
+    fn a_tab_command_leaves_the_current_tab_unless_it_designates_it_or_is_refused() {
+        let mut tabs = three_tabs();
+        tabs.go_to(2, None).unwrap();
+        let leaves = |tabs: &Tabs<Focus>, ids: &[CommandId]| {
+            ids.iter()
+                .map(|id| tabs.leaves_the_current(*id))
+                .collect::<Vec<_>>()
+        };
+        let asked = [
+            CommandId::NextTab,
+            CommandId::PreviousTab,
+            CommandId::GoToTab(1),
+            CommandId::GoToTab(2),
+            CommandId::GoToTab(4),
+            CommandId::CloseTab,
+            CommandId::Undo,
+        ];
+        assert_eq!(
+            leaves(&tabs, &asked),
+            [true, true, true, false, false, true, false]
+        );
+        let alone = Tabs::new("Song", Session::new(Chain::empty()));
+        assert_eq!(leaves(&alone, &asked), [false; 7]);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 #ifdef __APPLE__
 #include <mach/mach.h>
 #include <sys/sysctl.h>
+#include <ctime>
 #endif
 namespace irtest {
 std::vector<uint8_t> wave(uint32_t bits=16,uint32_t channels=1,uint32_t rate=48000,uint32_t frames=16,bool floating=false) {
@@ -214,26 +215,19 @@ void stage() {
     }
     std::cout<<"PASS IR stage dry/wet wrapper; no production IR capability supplied\n";
 }
-void integration(const Json& manifest) {
-    if(namplivi_features()&NAMPLIVI_FEATURE_NAM_IR)return; // real IR behaviour is tested by the IR bench, engine/tests/effects/ir
-    Handle e;ok(namplivi_offline(e.h,48000,128));auto nam=node(asset(manifest,"half-scale"));
-    nam["impulseResponse"]={{"path","IR-absente.wav"},{"sha256",std::string(64,'a')},{"sampleRate",44100},{"channels",2},{"frames",88200},{"cabinet",false}};
-    nam["parameters"]={{"nam.ir.enabled",0}};load(e.h,Json::array({nam}),1200);ok(namplivi_mute(e.h,0));
-    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"IR asset dormant without DSP is preserved without file I/O");
-    nam["impulseResponse"]["sha256"]=std::string(64,'b');load(e.h,Json::array({nam}),1201);ok(namplivi_mute(e.h,0));
-    near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"IR identity change without DSP keeps NAM audio");
-    check(parameterPoll(e.h).modelLoads==1,"IR asset change does not rebuild attached NAM");
-    auto values=Json::array({Json{{"id","one"},{"parameters",{{"nam.ir.enabled",1}}}}});
-    const auto sequence=parameterPoll(e.h).publishedSequence;
-    check(::parameters(e.h,values,1201)==NAMPLIVI_ERROR && parameterPoll(e.h).publishedSequence==sequence,"absent IR capability refuses activation atomically");
-    values[0]["parameters"]["nam.ir.enabled"]=.5;check(::parameters(e.h,values,1201)==NAMPLIVI_ERROR,"IR rejects fractional activation");
-    auto bad=nam;bad["impulseResponse"]["channels"]=3;ok(namplivi_cancel(e.h,1202));auto text=Json::array({bad}).dump();
-    check(namplivi_plan(e.h,text.data(),static_cast<uint32_t>(text.size()),1202)==NAMPLIVI_ERROR,"IR metadata rejected without DSP");
-    bad=nam;bad["impulseResponse"]["frames"]=std::numeric_limits<uint64_t>::max();text=Json::array({bad}).dump();
-    check(namplivi_plan(e.h,text.data(),static_cast<uint32_t>(text.size()),1202)==NAMPLIVI_ERROR,"IR frame metadata cannot wrap through unsigned conversion");
-    ok(namplivi_mute(e.h,0));near(levelOf(render(e.h,alternating(1024,.2f))),.1f,"failed IR plan retains previous NAM plan");
-    check(parameterPoll(e.h).modelLoads==1 && poll(e.h).faults==0 && poll(e.h).rtAllocations==0,"IR contract retains NAM allocation guards");
-    std::cout<<"PASS dormant IR identity, metadata and unavailable activation (factory absent)\n";
+void identity(const Json& manifest) {
+    std::cout<<"TEST a response's identity is checked though its block is bypassed and its file not read\n";
+    Handle e;ok(namplivi_offline(e.h,48000,128));auto nam=node(asset(manifest,"half-scale"));nam["bypassed"]=true;
+    nam["impulseResponse"]={{"path","absent.wav"},{"sha256",std::string(64,'a')},{"sampleRate",44100},{"channels",2},{"frames",88200},{"cabinet",false}};
+    nam["parameters"]={{"nam.ir.enabled",1}};load(e.h,Json::array({nam}),1200);
+    ok(namplivi_cancel(e.h,1201));
+    const auto refused=[&](const char* field,Json value,const char* what) {
+        auto bad=nam;bad["impulseResponse"][field]=std::move(value);check(submit(e.h,Json::array({bad}),1201)==NAMPLIVI_ERROR,what);
+    };
+    refused("channels",3,"three channels refused");
+    refused("frames",std::numeric_limits<uint64_t>::max(),"a count of frames cannot wrap through a signed conversion");
+    refused("sha256","none","a hash that is none refused");
+    std::cout<<"PASS identity of a response not read\n";
 }
 // A cabinet IR is played 18 dB below its file, whatever the file's rate: a unit impulse after the
 // half-scale model turns a 3 kHz sine of 0.2 into 0.1 without the IR and 0.1*10^(-18/20) with it. Each file
@@ -329,10 +323,20 @@ bool virtualMachine() {
     return false;
 #endif
 }
+#ifdef __APPLE__
+// The processor time the calling thread has used, in seconds: it stands still while macOS gives
+// the processor to another thread.
+double threadSeconds() {
+    timespec time{};check(clock_gettime(CLOCK_THREAD_CPUTIME_ID,&time)==0,"the thread's processor time");
+    return double(time.tv_sec)+double(time.tv_nsec)*1e-9;
+}
+#endif
 // A stereo IR of 15 seconds, then one of the longest duration, at 48 kHz, the chain's rate, play
 // through a NAM block within the memory budget, without a fault, an allocation or, outside a
-// virtual machine, a block rendered slower than real time; a frame more is refused. Run first in its own process (suite ir-length),
-// the peak memory of the first is its preparation's.
+// virtual machine, a block rendered slower than real time; a frame more is refused. On a Mac, a
+// block's time is the processor time of the thread that renders it, so that the other programs'
+// share does not count; elsewhere it is the engine's own measure, on the clock. Run first in its
+// own process (suite ir-length), the peak memory of the first is its preparation's.
 void longest(const Json& manifest) {
     if(!(namplivi_features()&NAMPLIVI_FEATURE_NAM_IR))return;
     std::cout<<"TEST stereo IRs of 15 seconds and of the longest duration play at 48 kHz; a frame more is refused\n";
@@ -364,17 +368,30 @@ void longest(const Json& manifest) {
         std::vector<float> guitar(480000);
         for(size_t i=0;i<guitar.size();++i)guitar[i]=static_cast<float>(.3*std::sin(.0288*double(i))*std::exp(-4.*double(i%24000)/24000));
         std::vector<float> left(guitar.size()),right(guitar.size());
-        for(size_t offset=0;offset<guitar.size();offset+=128)
-            ok(namplivi_process_stereo(e.h,guitar.data()+offset,left.data()+offset,right.data()+offset,static_cast<uint32_t>(std::min<size_t>(128,guitar.size()-offset))));
+        double slowest=0;uint64_t overloads=0;
+        for(size_t offset=0;offset<guitar.size();offset+=128) {
+            const auto frames=static_cast<uint32_t>(std::min<size_t>(128,guitar.size()-offset));
+#ifdef __APPLE__
+            const double from=threadSeconds();
+#endif
+            ok(namplivi_process_stereo(e.h,guitar.data()+offset,left.data()+offset,right.data()+offset,frames));
+#ifdef __APPLE__
+            const double load=(threadSeconds()-from)*48000/frames;
+            slowest=std::max(slowest,load);if(load>1)++overloads;
+#endif
+        }
         const auto telemetry=poll(e.h);
+#ifndef __APPLE__
+        slowest=telemetry.cpuMax;overloads=telemetry.overloads;
+#endif
         const bool timed=!virtualMachine();
-        std::cout<<"IR "<<seconds<<" s stereo 48 kHz: slowest block "<<telemetry.cpuMax*100<<" % of real time, overloads="<<telemetry.overloads
+        std::cout<<"IR "<<seconds<<" s stereo 48 kHz: slowest block "<<slowest*100<<" % of real time, overloads="<<overloads
             <<(timed ? "" : " (not checked in a virtual machine)")<<", faults="<<telemetry.faults<<", allocations="<<telemetry.rtAllocations<<"\n";
         check(telemetry.faults==0,"the IR plays without fault");
         check(telemetry.rtAllocations==0,"the IR plays without allocation");
         // In a virtual machine, a block's wall-clock time and even the thread's CPU time include
         // the stretches the hypervisor keeps the processor: neither measures the engine's work.
-        if(timed)check(telemetry.overloads==0,"the IR plays without overload");
+        if(timed)check(overloads==0,"the IR plays without overload");
         double energy=0;for(float v:left)energy+=double(v)*v;
         check(energy>0 && left!=right,"the IR sounds, on both sides");
         if(seconds!=namplivi::IrMaximumSeconds)continue;
@@ -385,4 +402,4 @@ void longest(const Json& manifest) {
     std::cout<<"PASS stereo IRs of 15 seconds and of the longest duration at 48 kHz\n";
 }
 }
-void irContractTests(const Json& manifest) {irtest::decoder();irtest::trim();irtest::variants();irtest::stage();irtest::integration(manifest);irtest::cabinetLevel(manifest);irtest::longest(manifest);}
+void irContractTests(const Json& manifest) {irtest::decoder();irtest::trim();irtest::variants();irtest::stage();irtest::identity(manifest);irtest::cabinetLevel(manifest);irtest::longest(manifest);}

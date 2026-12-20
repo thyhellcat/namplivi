@@ -90,27 +90,42 @@ bool alive(AudioObjectID device) {
     UInt32 value=0;UInt32 size=sizeof(value);
     return AudioObjectGetPropertyData(device,&address,0,nullptr,&size,&value)==noErr && value!=0;
 }
-// JUCE's private aggregate of this process made of `devices` and nothing else, or
+// The devices an aggregate plays and records through now; nothing for a device that is no aggregate.
+std::optional<std::vector<uint32_t>> activeSubDevices(AudioObjectID device) {
+    const AudioObjectPropertyAddress address{kAudioAggregateDevicePropertyActiveSubDeviceList,kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain};
+    UInt32 size=0;
+    if(AudioObjectGetPropertyDataSize(device,&address,0,nullptr,&size)!=noErr)return std::nullopt;
+    std::vector<uint32_t> sub(size/sizeof(AudioObjectID));
+    if(AudioObjectGetPropertyData(device,&address,0,nullptr,&size,sub.data())!=noErr)return std::nullopt;
+    return sub;
+}
+void sortUnique(std::vector<uint32_t>& devices) {
+    std::sort(devices.begin(),devices.end());devices.erase(std::unique(devices.begin(),devices.end()),devices.end());
+}
+// JUCE's private aggregate of this process made of `opened` and nothing else, or
 // kAudioObjectUnknown unless there is exactly one: the engine's thread alone creates JUCE's
 // devices, so the open one's is the only such aggregate while no other handle lists the devices.
-AudioObjectID aggregateOf(std::vector<uint32_t> devices) {
+// JUCE puts the devices of an opened aggregate, not the aggregate itself, in its own.
+AudioObjectID aggregateOf(const std::vector<uint32_t>& opened) {
+    std::vector<uint32_t> devices;
+    for(const auto device:opened) {
+        const auto sub=activeSubDevices(device);
+        if(sub)devices.insert(devices.end(),sub->begin(),sub->end());else devices.push_back(device);
+    }
+    sortUnique(devices);
     const AudioObjectPropertyAddress address{kAudioHardwarePropertyDevices,kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain};
     UInt32 size=0;
     if(AudioObjectGetPropertyDataSize(kAudioObjectSystemObject,&address,0,nullptr,&size)!=noErr)return kAudioObjectUnknown;
     std::vector<AudioObjectID> all(size/sizeof(AudioObjectID));
     if(AudioObjectGetPropertyData(kAudioObjectSystemObject,&address,0,nullptr,&size,all.data())!=noErr)return kAudioObjectUnknown;
     const auto own="_JucePrivateAggregateDevice_"+juce::String(static_cast<int>(getpid()));
-    std::sort(devices.begin(),devices.end());
     AudioObjectID found=kAudioObjectUnknown;
     for(const auto device:all) {
         if(text(device,kAudioObjectPropertyName,kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain)!=own)continue;
-        const AudioObjectPropertyAddress subAddress{kAudioAggregateDevicePropertyActiveSubDeviceList,kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain};
-        UInt32 subSize=0;
-        if(AudioObjectGetPropertyDataSize(device,&subAddress,0,nullptr,&subSize)!=noErr)continue;
-        std::vector<AudioObjectID> sub(subSize/sizeof(AudioObjectID));
-        if(AudioObjectGetPropertyData(device,&subAddress,0,nullptr,&subSize,sub.data())!=noErr)continue;
-        std::sort(sub.begin(),sub.end());sub.erase(std::unique(sub.begin(),sub.end()),sub.end());
-        if(std::vector<uint32_t>(sub.begin(),sub.end())!=devices)continue;
+        auto sub=activeSubDevices(device);
+        if(!sub)continue;
+        sortUnique(*sub);
+        if(*sub!=devices)continue;
         if(found!=kAudioObjectUnknown)return kAudioObjectUnknown;
         found=device;
     }

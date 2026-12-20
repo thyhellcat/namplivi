@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use namplivi_core::project::{self, Document, Project};
 
 use super::*;
+use crate::platform::AlertButton;
 
 impl MainWindow {
     /// The local tab's chain as it is now: what a save writes, and what closing protects. The
@@ -43,10 +44,15 @@ impl MainWindow {
     }
 
     /// Ctrl+O. The chosen file is read and validated in full first: a refused one leaves the
-    /// open chain as it was. Then the changes are protected, and the project replaces the chain,
-    /// its history and the internal clipboard. Sound that plays goes on with the new chain;
-    /// stopped, it stays stopped. The audio configuration stays as it was.
+    /// open chain as it was. Then the changes are protected, and the project, as the file holds it
+    /// after that, replaces the chain, its history and the internal clipboard. Sound that plays
+    /// goes on with the new chain; stopped, it stays stopped. The audio configuration stays as it
+    /// was.
     pub(super) fn open_project(&self) {
+        // Before the dialog takes the focus: a refused text keeps it.
+        if !self.accept_typed() {
+            return;
+        }
         let origin = self.origin();
         let folder = self.project_folder();
         let path = self.modal(|| {
@@ -64,22 +70,15 @@ impl MainWindow {
             self.restore(origin);
             return;
         };
-        let project = match project::load(&path) {
-            Ok(project) => project,
-            Err(error) => {
-                app_log::write(
-                    LogKind::Error,
-                    &format!("project {} refused: {error:?}", path.display()),
-                );
-                self.warn(&project::refused_text(&error));
-                self.restore(origin);
-                return;
-            }
-        };
-        if !self.protect_changes() {
+        if self.read_project(&path).is_none() || !self.protect_changes() {
             self.restore(origin);
             return;
         }
+        // Read again: the question may have saved the changes onto this very file.
+        let Some(project) = self.read_project(&path) else {
+            self.restore(origin);
+            return;
+        };
         self.close_meter(false);
         *self.session.borrow_mut() = Session::new(project.chain.clone());
         *self.document.borrow_mut() = Document::opened(path.clone(), project);
@@ -102,6 +101,21 @@ impl MainWindow {
             Priority::Ordinary,
         );
         self.follow(outcome);
+    }
+
+    /// The project at `path`, validated in full; a refused one is said, and none is given.
+    fn read_project(&self, path: &Path) -> Option<Project> {
+        match project::load(path) {
+            Ok(project) => Some(project),
+            Err(error) => {
+                app_log::write(
+                    LogKind::Error,
+                    &format!("project {} refused: {error:?}", path.display()),
+                );
+                self.warn(&project::refused_text(&error));
+                None
+            }
+        }
     }
 
     /// Ctrl+N. Once the changes are protected, an empty chain replaces the chain, its history and
@@ -131,15 +145,22 @@ impl MainWindow {
     /// Ctrl+S, or Ctrl+Shift+S with `choose`: writes the chain,
     /// keeping the previous save as `.bak`. A first save asks where, and so does the first save
     /// of a project opened from a name without an extension: the name with the project's
-    /// extension is proposed, never written over unasked. Whether it was saved.
+    /// extension is proposed, never written over unasked. It asks too once nothing of the saved
+    /// chain is left: another chain made in its place would replace it. Whether it was saved.
     pub(super) fn save_project(&self, choose: bool) -> bool {
         // Text typed in a setting is part of the chain to save; a refused one keeps the focus.
         if !self.accept_typed() {
             return false;
         }
-        let known = self.document.borrow().path().map(Path::to_path_buf);
+        let (known, another) = {
+            let document = self.document.borrow();
+            (
+                document.path().map(Path::to_path_buf),
+                document.is_another_chain(&self.current_project()),
+            )
+        };
         let path = match known {
-            Some(path) if !choose && !project::needs_new_name(&path) => path,
+            Some(path) if !choose && !another && !project::needs_new_name(&path) => path,
             known => {
                 let file = known
                     .map(|path| project::save_path(&path))
@@ -219,28 +240,45 @@ impl MainWindow {
     }
 
     /// Before what would lose unsaved changes: asks whether to save them. `false` when the user
-    /// cancels, or a save fails or is cancelled. Nothing is asked without changes.
+    /// cancels, or a save fails or is cancelled. Nothing is asked without changes. Text typed in a
+    /// setting is one of them, accepted first; a refused one keeps the focus: `false`.
     pub(super) fn protect_changes(&self) -> bool {
+        if !self.accept_typed() {
+            return false;
+        }
         if !self.is_modified() {
             return true;
         }
         app_log::write(LogKind::Event, "unsaved changes: asked");
-        let answer = self.modal(|| {
-            MessageDialog::builder(&self.frame, &project::unsaved_question(), "Namplivi")
-                .with_style(
-                    MessageDialogStyle::YesNo
-                        | MessageDialogStyle::Cancel
-                        | MessageDialogStyle::IconQuestion,
-                )
-                .build()
-                .show_modal()
-        });
+        let answer = self.modal(|| self.ask_to_save());
         app_log::write(LogKind::Event, &format!("unsaved changes: answer {answer}"));
         match answer {
             ID_YES => self.save_project(false),
             ID_NO => true,
             _ => false,
         }
+    }
+
+    /// Puts the question on unsaved changes: `ID_YES`, `ID_NO`, or `ID_CANCEL`, which Escape answers.
+    fn ask_to_save(&self) -> i32 {
+        let question = project::unsaved_question();
+        if platform::current() == Platform::Mac {
+            let titles = [plain(&t("&Yes")), plain(&t("&No")), t("Cancel")];
+            let titles = titles.each_ref().map(String::as_str);
+            return match platform::alert(&question, &titles, AlertButton::Third, None).pressed {
+                AlertButton::First => ID_YES,
+                AlertButton::Second => ID_NO,
+                AlertButton::Third => ID_CANCEL,
+            };
+        }
+        MessageDialog::builder(&self.frame, &question, "Namplivi")
+            .with_style(
+                MessageDialogStyle::YesNo
+                    | MessageDialogStyle::Cancel
+                    | MessageDialogStyle::IconQuestion,
+            )
+            .build()
+            .show_modal()
     }
 
     pub(super) fn warn(&self, text: &str) {

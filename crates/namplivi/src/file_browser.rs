@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
+use namplivi_core::announcements::{Announcement, Priority};
 use namplivi_core::chord::{Chord, Key};
 use namplivi_core::commands::CommandId;
 use namplivi_core::dialog_keys::DialogKey;
@@ -354,6 +355,7 @@ struct State {
     /// Indexes into `catalog` of the entries the search finds, in list order.
     matches: Vec<usize>,
     reading: Option<(Arc<AtomicBool>, Receiver<ScanResult>)>,
+    /// The folder `catalog` was read in, or the one the browser opened on.
     folder: String,
     /// The last folder a read started on; a read left unfinished still counts.
     read: Option<PathBuf>,
@@ -434,13 +436,18 @@ impl Controls {
                 .unwrap_or(0);
             self.list.set_selection(at as u32, true);
         }
+        self.write_count(state);
+        self.show_details(state);
+    }
+
+    /// The line that names the list: the reading under way, or how many files the search finds.
+    fn write_count(&self, state: &State) {
         let count = if state.reading.is_some() {
             (self.kind.reading)()
         } else {
             (self.kind.count)(state.matches.len())
         };
         self.count.set_label(&count);
-        self.show_details(state);
     }
 
     /// The details of the selection, after the preview has been asked to hear it.
@@ -481,8 +488,21 @@ impl Controls {
             text
         };
         self.details.set_value(&text.replace('\n', "\r\n"));
-        self.load
-            .enable(state.reading.is_none() && entry.is_some_and(|e| e.info.is_ok()));
+        self.enable_load(
+            entry.is_some_and(|e| e.info.is_ok()),
+            state.reading.is_some(),
+        );
+    }
+
+    /// Load available for a `readable` selection. Greyed, it would lose the focus: while a folder
+    /// is read it stays available when it has the focus, its press then saying so, and with
+    /// nothing to load it hands the focus to the search.
+    fn enable_load(&self, readable: bool, reading: bool) {
+        let focused = self.load.has_focus();
+        if focused && !readable {
+            self.query.set_focus();
+        }
+        self.load.enable(readable && (focused || !reading));
     }
 
     /// The size list brought to the selected model: shown, filled and on its default size for a
@@ -521,7 +541,9 @@ impl Controls {
             .map(|i| i as usize)
     }
 
-    /// Reads the folder typed in the field, off the UI thread; what was read before is forgotten.
+    /// Reads the folder typed in the field, off the UI thread. What was read before stays until the
+    /// result arrives: emptied meanwhile, the list would lose its selection, the size list its
+    /// choice and the focus, and the preview would stop.
     fn read_folder(&self, state: &mut State) {
         if let Some((cancelled, _)) = state.reading.take() {
             cancelled.store(true, Ordering::Relaxed);
@@ -539,9 +561,9 @@ impl Controls {
         std::thread::spawn(move || {
             let _ = sender.send(read_folder(kind, Path::new(&folder), &loudness, &flag));
         });
-        state.catalog.clear();
         state.reading = Some((cancelled, receiver));
-        self.refresh(state);
+        self.write_count(state);
+        self.write_details(state);
     }
 
     /// The file `path`, a model at `size` or at its largest, read again: the file may have changed
@@ -754,7 +776,6 @@ pub fn show(
     }));
     with!(controls, state; refresh.on_click(move |_| {
         controls.read_folder(&mut state.borrow_mut());
-        controls.query.set_focus();
     }));
     with!(controls, state; choose.on_click(move |_| {
         let title = (controls.kind.picker)();
@@ -765,7 +786,6 @@ pub fn show(
         {
             controls.folder.set_value(&path);
             controls.read_folder(&mut state.borrow_mut());
-            controls.query.set_focus();
         }
     }));
     with!(controls, state; open.on_click(move |_| {
@@ -802,6 +822,14 @@ pub fn show(
         let controls = controls.clone();
         let state = state.clone();
         move || {
+            if state.borrow().reading.is_some() {
+                let text = (controls.kind.reading)();
+                // Urgent: the dialog is in front.
+                crate::with_window(|w| {
+                    w.announce(Announcement::FolderBeingRead, &text, Priority::Urgent);
+                });
+                return;
+            }
             let path = {
                 let state = state.borrow();
                 controls
@@ -809,9 +837,7 @@ pub fn show(
                     .and_then(|e| e.info.as_ref().ok())
                     .map(|info| info.path().to_string())
             };
-            if let Some(path) = path
-                && state.borrow().reading.is_none()
-            {
+            if let Some(path) = path {
                 let size = controls.chosen_size();
                 controls.accept(&mut state.borrow_mut(), &path, size);
             }
@@ -921,16 +947,19 @@ pub fn show(
         match arrived {
             None => {}
             Some(Ok(scan)) => {
-                let listed = state
-                    .block_file
-                    .take()
+                let block_file = state.block_file.take();
+                let listed = controls
+                    .selected(&state)
+                    .map(|entry| Path::new(&state.folder).join(&entry.relative))
+                    .or(block_file)
                     .and_then(|file| listed_as(&scan, &file));
                 state.folder = scan.folder.display().to_string();
                 state.catalog = scan.entries;
                 controls.refresh_on(&mut state, listed);
             }
             Some(Err(error)) => {
-                controls.refresh(&mut state);
+                state.catalog.clear();
+                controls.refresh_on(&mut state, None);
                 controls.count.set_label(&t("Reading failed; see the details."));
                 controls.details.set_value(&error);
             }

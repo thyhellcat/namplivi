@@ -43,6 +43,7 @@ use std::sync::Mutex;
 
 use namplivi_core::channel::discovery_path;
 use namplivi_core::commands::CommandId;
+use namplivi_core::folders::Moves;
 use namplivi_core::journal;
 use namplivi_core::language::{choose, command_line_language};
 #[cfg(target_os = "macos")]
@@ -174,13 +175,17 @@ fn main() {
         let consents = consents_path
             .as_ref()
             .map(|path| {
-                Consents::read(path).unwrap_or_else(|reason| {
+                let (consents, ignored) = Consents::read(path).unwrap_or_else(|error| {
+                    let unread = format!("{}: {error}", path.display());
+                    (Consents::default(), vec![unread])
+                });
+                for reason in ignored {
                     app_log::write(
                         LogKind::Error,
                         &format!("model rate agreements ignored: {reason}"),
                     );
-                    Consents::default()
-                })
+                }
+                consents
             })
             .unwrap_or_default();
         let (loudness, unread) =
@@ -214,6 +219,11 @@ fn main() {
                 &format!("ASIO drivers read from HKCU\\{key}"),
             );
         }
+        let documents = documents_folder(&args, platform::documents_folder().as_deref())
+            .or_else(platform::local_data_folder)
+            .unwrap_or_default();
+        let mut settings = settings;
+        let moves = settle_folders(&mut settings, settings_path.as_deref(), &documents);
         let window = MainWindow::open(Startup {
             language,
             settings,
@@ -228,9 +238,8 @@ fn main() {
             fake_voice: command_line_fake_voice(&args),
             no_system_shortcut: command_line_no_system_shortcut(&args),
             channel: channel.clone(),
-            documents: documents_folder(&args, platform::documents_folder().as_deref())
-                .or_else(platform::local_data_folder)
-                .unwrap_or_default(),
+            documents,
+            moves,
             tone3000: window::tone3000::Setup::new(
                 command_line_tone3000(&args)
                     .unwrap_or(namplivi_core::tone3000::SITE)
@@ -259,6 +268,33 @@ fn main() {
     if let Err(error) = result {
         app_log::write(LogKind::Error, &format!("wxWidgets: {error}"));
     }
+}
+
+/// Settles the user's folders in `documents` (`folders::at_start`), and gives what it moved. All of
+/// it goes to the log alone, failures included: none keeps Namplivi from starting.
+fn settle_folders(
+    settings: &mut Settings,
+    settings_path: Option<&Path>,
+    documents: &Path,
+) -> Moves {
+    // No documents known: a relative path would reach the folder Namplivi was started from.
+    if documents.as_os_str().is_empty() {
+        return Moves::default();
+    }
+    let done = namplivi_core::folders::at_start(settings, documents);
+    for line in &done.log {
+        app_log::write(LogKind::Landmark, line);
+    }
+    if done.settings_changed
+        && let Some(path) = settings_path
+        && let Err(error) = std::fs::write(path, settings.to_text())
+    {
+        app_log::write(
+            LogKind::Landmark,
+            &format!("folders: settings not saved: {error}"),
+        );
+    }
+    done.moves
 }
 
 /// Writes `InfoPlist.strings` in each language's folder of `resources`, the bundle's. English has its

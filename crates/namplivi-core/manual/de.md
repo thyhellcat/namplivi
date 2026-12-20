@@ -14,6 +14,8 @@ Strg+Umschalt+Leertaste schaltet den Ton sofort stumm, ohne Ausblenden, auch wen
 
 Ein erneuter Druck bringt den Ton zurück. In den 1,5 Sekunden nach dem letzten Druck schaltet ein Druck nur stumm: Die Tastenwiederholung bringt den Ton nicht versehentlich zurück. F5 bringt den Ton ebenfalls zurück.
 
+Auf dem Mac kann die Not-Stummschaltung aus einer anderen Anwendung heraus von einer Systemstimme statt von VoiceOver angesagt werden. Damit VoiceOver sie ansagt, öffnen Sie VoiceOver-Dienstprogramm, Allgemein, und aktivieren Sie „Steuerung von VoiceOver mit AppleScript erlauben“.
+
 ## Der erste Ton
 
 1. Starten Sie Namplivi.
@@ -61,7 +63,7 @@ Ein erstes Zeichen ändert, wonach sie sucht:
 
 ### Die Ansagen und das Protokoll
 
-Auf der Ebene Minimal, der anfänglichen, sagt Namplivi Fehlschläge, Audiostörungen und die Not-Stummschaltung an. Die Ebene Normal sagt außerdem das gewählte Modell oder die gewählte Impulsantwort an, das Öffnen und Speichern einer Kette, Rückgängig und Wiederherstellen, das Starten und Stoppen des Audios. Das Untermenü Optionen, Ebene der Ansagen wählt die Ebene. Auf beiden Ebenen sagt Namplivi mit dem Namen des Tabs, wenn der Eingang oder der Ausgang des lokalen Tabs oder einer verbundenen Instanz übersteuert, höchstens einmal alle fünf Sekunden. Optionen, Übersteuerungen ansagen schaltet diese Ansage ab; das Protokoll behält sie.
+Auf der Ebene Minimal, der anfänglichen, sagt Namplivi Fehlschläge, Audiostörungen, die Not-Stummschaltung und den Grund an, aus dem ein Befehl nicht ausgeführt wird. Die Ebene Normal sagt außerdem das gewählte Modell oder die gewählte Impulsantwort an, das Öffnen und Speichern einer Kette, Rückgängig und Wiederherstellen, das Starten und Stoppen des Audios. Das Untermenü Optionen, Ebene der Ansagen wählt die Ebene. Auf beiden Ebenen sagt Namplivi mit dem Namen des Tabs, wenn der Eingang oder der Ausgang des lokalen Tabs oder einer verbundenen Instanz übersteuert, höchstens einmal alle fünf Sekunden. Optionen, Übersteuerungen ansagen schaltet diese Ansage ab; das Protokoll behält sie.
 
 Strg+J öffnet das Protokoll: die Liste der letzten 500 Ereignisse seit dem Start von Namplivi. Eingabe öffnet den Text eines Ereignisses. Esc führt dorthin zurück, wo Sie waren.
 
@@ -77,7 +79,7 @@ Jeder Effekt hat auch eine eigene direkte Tastenkombination, die dasselbe Dialog
 
 F2 benennt das ausgewählte Element um. Zwei benachbarte Elemente können nicht denselben Namen tragen. Ist ein Name schon vergeben, hängen Hinzufügen, Einfügen und Duplizieren „(2)“, „(3)“ an.
 
-Alt+Nach-oben und Alt+Nach-unten verschieben das Element vor oder hinter seinen Nachbarn.
+Alt+Nach-oben und Alt+Nach-unten verschieben das Element vor oder hinter seinen Nachbarn. Am Ende sagt Namplivi, dass es nicht weiter geht.
 
 ### Löschen, kopieren, einfügen
 
@@ -85,7 +87,7 @@ Entf löscht das ausgewählte Element, ohne Rückfrage: Strg+Z bringt es zurück
 
 Strg+X schneidet aus, Strg+C kopiert, Strg+V fügt ein, Strg+D dupliziert. Diese Zwischenablage gehört der Kette, nicht dem System.
 
-Ein Pfad lässt sich nicht allein verschieben, löschen oder kopieren. Ein Abschnitt lässt sich nur auf der ersten Ebene einfügen.
+Liegt der Fokus auf einem Pfad, wirken diese Tasten auf den Pfad, mit seinen Blöcken und Einstellungen. Ein kopierter Pfad wird hinter dem ausgewählten Pfad eingefügt, und nirgendwo sonst. Alt+Nach-oben und Alt+Nach-unten verschieben einen Pfad innerhalb seines Abschnitts; um ihn in einen anderen Abschnitt zu bringen, schneiden Sie ihn aus und fügen ihn dort ein. Ein Abschnitt lässt sich nur auf der ersten Ebene einfügen.
 
 ### Rückgängig und wiederherstellen
 
@@ -270,18 +272,18 @@ Die Einstellung des Abschnitts, „Latenzunterschiede ausgleichen“, anfangs ak
 
 ## Das Stimmgerät
 
-Strg+T, auf dem Mac Befehl+T, öffnet das Stimmgerät in einem Dialog; das Stimmgerät läuft, bis der Dialog geschlossen wird, und das Audio startet, falls es gestoppt war. Das Stimmgerät hört die Gitarre immer vor der Kette. Standardmäßig hören Sie Ihre Gitarre trocken unter einem Referenzton auf der nächstgelegenen Note: Seine erste Oktave setzt ein, je näher Sie kommen, die zweite, sobald die Note gestimmt ist.
+Strg+T, auf dem Mac Befehl+T, öffnet das Stimmgerät in einem Dialog; das Stimmgerät läuft, bis der Dialog geschlossen wird, und das Audio startet, falls es gestoppt war. Das Stimmgerät hört die Gitarre immer vor der Kette. Standardmäßig hören Sie nur einen Referenzton auf der nächstgelegenen Note, ohne Ihre Gitarre: Seine erste Oktave setzt ein, je näher Sie kommen, die zweite, sobald die Note gestimmt ist.
 
 Der Dialog enthält:
 
 - Gehörte Note: die Note und wie weit die Gitarre davon entfernt ist, zum Beispiel „A 2, 4 Cent zu hoch“;
 - Note ansagen: sagt sie sofort an;
-- Noten ansagen, anfangs aktiviert: Jede neue Note wird angesagt;
+- Noten ansagen, anfangs aktiviert: Jede gespielte Note wird angesagt, sobald ihre Tonhöhe stabil ist, danach ihre Abweichung erneut, wenn sie sich ändert;
 - Abweichung ansagen, anfangs aktiviert: deaktiviert, wird nur der Name der Note angesagt;
-- Kette hören, anfangs deaktiviert: aktiviert, hören Sie die Kette unter dem Referenzton statt der trockenen Gitarre;
+- Was zu hören ist: nur der Referenzton (anfangs), der Referenzton und die trockene Gitarre oder der Referenzton und die Kette;
 - die Wellenform des Referenztons: Rechteck, Sägezahn (anfangs), Sinus oder Dreieck;
 - der Kammerton A4, von 400 bis 480 Hz, anfangs 440 Hz;
-- die Stimm-Schwelle, von 1 bis 10 Cent, anfangs 1;
+- die Stimm-Schwelle, von 1 bis 10 Cent, anfangs 3;
 - die Notenhaltezeit, von 50 bis 500 ms, anfangs 100: wie lange eine neue Note anhalten muss, bevor das Stimmgerät sie übernimmt;
 - die Lautstärken des Referenztons, seines Grundtons und seiner zwei Oktaven.
 
@@ -289,9 +291,9 @@ Jede Einstellung gilt sofort und bleibt für das nächste Mal erhalten. Um die B
 
 ## Eine Kette speichern und öffnen
 
-Strg+S speichert die Kette; beim ersten Mal fragt Namplivi, wohin. Strg+Umschalt+S speichert sie in einer anderen Datei. Strg+O öffnet eine gespeicherte Kette. Strg+N leert die Kette. Kettendateien haben die Endung `.namplivi` und kommen standardmäßig nach `Documents\Namplivi\Projects`, auf dem Mac nach `~/Documents/Namplivi/Projects`.
+Strg+S speichert die Kette; beim ersten Mal fragt Namplivi, wohin. Strg+Umschalt+S speichert sie in einer anderen Datei. Strg+O öffnet eine gespeicherte Kette. Strg+N leert die Kette. Kettendateien haben die Endung `.namplivi` und kommen standardmäßig nach `Documents\Namplivi\Chains`, auf dem Mac nach `~/Documents/Namplivi/Chains`.
 
-Die Datei speichert die Kette, ihre Namen und ihre Einstellungen sowie den Speicherort der Modelle und Impulsantworten, relativ zum Ordner der Datei, wenn sie auf demselben Laufwerk liegen. Sie enthält diese Dateien nicht: Verschieben Sie die Kette und ihre Dateien zusammen, sonst findet sie sie nicht mehr. Sie speichert auch nicht die Audiokonfiguration, die zum Computer gehört. Bei jedem Speichern wird die vorherige Version zu einer `.bak`-Datei.
+Die Datei speichert die Kette, ihre Namen und ihre Einstellungen sowie den Speicherort der Modelle und Impulsantworten, relativ zum Ordner der Datei, wenn sie auf demselben Laufwerk liegen. Sie enthält diese Dateien nicht: Verschieben Sie die Kette und ihre Dateien zusammen, sonst findet sie sie nicht mehr. Sie speichert auch nicht die Audiokonfiguration, die zum Computer gehört. Wenn ein Speichern die Datei ändert, wird die vorherige Version zu einer `.bak`-Datei. Ist von der gespeicherten Kette nichts mehr übrig, fragt Strg+S nach dem Speicherort, um sie nicht zu ersetzen.
 
 Eine beschädigte Datei wird abgelehnt, und die geöffnete Kette ändert sich nicht.
 
@@ -311,7 +313,7 @@ TONE3000 ist eine kostenlose Website mit Modellen und Impulsantworten. Sie verla
 
 ### Anmelden
 
-„Bei TONE3000 anmelden“ öffnet Ihren Browser; sobald Sie angemeldet sind, schickt er Sie zu Namplivi zurück. Wenn das nicht funktioniert, zeigt „Mit einem Code anmelden“ einen Code, den Sie auf der Anmeldeseite von TONE3000 eintippen: „Code kopieren“ kopiert ihn, „Anmeldeseite öffnen“ kopiert ihn und öffnet die Seite. Namplivi bewahrt die Anmeldung in der Windows-Anmeldeinformationsverwaltung auf, auf dem Mac in Ihrem Anmeldeschlüsselbund. TONE3000, Von TONE3000 abmelden vergisst sie.
+„Bei TONE3000 anmelden“ öffnet Ihren Browser; sobald Sie angemeldet sind, schickt er Sie zu Namplivi zurück. Wenn das nicht funktioniert, zeigt „Mit einem Code anmelden“ einen Code, den Sie auf der Anmeldeseite von TONE3000 eintippen: „Code kopieren“ kopiert ihn, „Anmeldeseite öffnen“ kopiert ihn und öffnet die Seite, in der der Code bereits eingetragen ist. Namplivi bewahrt die Anmeldung in der Windows-Anmeldeinformationsverwaltung auf, auf dem Mac in Ihrem Anmeldeschlüsselbund. TONE3000, Von TONE3000 abmelden vergisst sie.
 
 ### Suchen
 

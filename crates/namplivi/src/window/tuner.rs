@@ -1,11 +1,11 @@
 //! The tuner (Ctrl+T): it runs while its modal dialog is open. The dialog keeps each setting as
 //! soon as it changes and sends it to the tuner; the notes it says go through the announcements,
-//! urgent so that they are heard while the dialog is open.
+//! urgent so that they are heard while the dialog is open, each in place of one still waiting.
 //!
 //! The tuner is the engine's of the tab in front: the local engine, or in a remote tab its
 //! instance's, which hears its track and plays the reference tone into it.
 
-use namplivi_core::tuner::{Reading, TunerSettings};
+use namplivi_core::tuner::{Heard, TunerSettings};
 
 use super::*;
 use crate::tuner_dialog::{self, TunerHost};
@@ -40,7 +40,7 @@ impl TunerHost for WindowTuner {
         });
     }
 
-    fn reading(&self) -> Option<(Reading, u64)> {
+    fn reading(&self) -> Option<Heard> {
         match self.engine.tuner_reading() {
             Ok(reading) => reading,
             Err(error) => {

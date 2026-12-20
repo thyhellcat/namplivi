@@ -17,7 +17,7 @@ fn made(path: &Path) -> PathBuf {
 fn the_users_folders_are_in_documents_namplivi_unless_set() {
     let docs = Path::new("D:/Profile/Documents");
     let defaults = UserFolders::read(&Settings::default(), docs);
-    assert_eq!(defaults.projects, docs.join("Namplivi").join("Projects"));
+    assert_eq!(defaults.chains, docs.join("Namplivi").join("Chains"));
     assert_eq!(defaults.models, docs.join("Namplivi").join("Models"));
     assert_eq!(
         defaults.impulse_responses,
@@ -29,7 +29,7 @@ fn the_users_folders_are_in_documents_namplivi_unless_set() {
     UserFolders {
         models: PathBuf::from("D:/NAM"),
         impulse_responses: PathBuf::from("D:/IR"),
-        projects: PathBuf::from("ignored"),
+        chains: PathBuf::from("ignored"),
         presets: PathBuf::from("D:/Presets"),
     }
     .write_to(&mut settings, docs);
@@ -37,7 +37,7 @@ fn the_users_folders_are_in_documents_namplivi_unless_set() {
     assert_eq!(read.models, PathBuf::from("D:/NAM"));
     assert_eq!(read.impulse_responses, PathBuf::from("D:/IR"));
     assert_eq!(read.presets, PathBuf::from("D:/Presets"));
-    assert_eq!(read.projects, docs.join("Namplivi").join("Projects"));
+    assert_eq!(read.chains, docs.join("Namplivi").join("Chains"));
 
     // Set back to the default, a folder follows the documents again.
     defaults.write_to(&mut settings, docs);
@@ -105,7 +105,7 @@ fn with_nothing_remembered_a_dialog_starts_in_the_users_folder_of_its_kind_made_
             Kind::ImpulseResponse,
             docs.join("Namplivi").join("Impulse responses"),
         ),
-        (Kind::Project, docs.join("Namplivi").join("Projects")),
+        (Kind::Project, docs.join("Namplivi").join("Chains")),
     ];
     for (kind, folder) in expected {
         assert!(!folder.exists());
@@ -139,7 +139,7 @@ fn a_remembered_folder_gone_is_passed_over_for_the_next_choice() {
     std::fs::remove_dir_all(&last).unwrap();
     assert_eq!(
         start(&settings, &folders, Kind::Project, Some(&gone_own)),
-        docs.join("Namplivi").join("Projects")
+        docs.join("Namplivi").join("Chains")
     );
 }
 

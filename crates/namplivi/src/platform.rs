@@ -98,11 +98,12 @@ pub fn ask_for_the_input(answered: impl FnOnce() + Send + 'static) {
     answered();
 }
 
-/// One of the two buttons of an [`alert`], in the order they are given.
+/// One of the buttons of an [`alert`], in the order they are given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AlertButton {
     First,
     Second,
+    Third,
 }
 
 /// What the user answered an [`alert`].
@@ -113,11 +114,11 @@ pub struct AlertAnswer {
     pub ticked: bool,
 }
 
-/// An alert of two `buttons`: macOS alone has one to show. Elsewhere, the `safe` one.
+/// An alert of two or three `buttons`: macOS alone has one to show. Elsewhere, the `safe` one.
 #[cfg(not(target_os = "macos"))]
 pub fn alert(
     _text: &str,
-    _buttons: [&str; 2],
+    _buttons: &[&str],
     safe: AlertButton,
     _check_box: Option<&str>,
 ) -> AlertAnswer {
@@ -2294,7 +2295,10 @@ mod menu_watch {
 pub use menu_watch::select_menu_item;
 
 #[cfg(target_os = "macos")]
-pub use mac::{MenuWatch, answer_system_chords_in_menus, retitle_system_menus, select_menu_item};
+pub use mac::{
+    answer_system_chords_in_menus, press_drop_down, retitle_system_menus, say_the_choice_once,
+    show_as_a_link,
+};
 
 /// Nothing is set up outside the Mac: on Windows a list's menu answers them through its
 /// [`MenuWatch`].

@@ -37,10 +37,10 @@ use crate::project::{self, Project};
 use crate::state_package::{self, InputMode, MAX_BODY_BYTES};
 use crate::tabs::InstanceId;
 use crate::text::{fill, t};
-use crate::tuner::{Reading, TunerSettings};
+use crate::tuner::{Heard, Reading, TunerSettings};
 
 /// The version of everything the channel carries after the welcome. Both sides refuse any other.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 /// "NPLC", read as a little-endian u32: the first bytes of every frame.
 pub const FRAME_MAGIC: u32 = u32::from_le_bytes(*b"NPLC");
 /// The largest payload: a state package and its message.
@@ -451,7 +451,7 @@ pub fn tuner_request(on: bool, settings: &TunerSettings) -> Value {
     json!({
         "type": kind::TUNER,
         "on": on,
-        "hearChain": settings.hear_chain,
+        "under": settings.under(),
         "wave": settings.wave(),
         "referenceHz": settings.reference_hz(),
         "thresholdCents": settings.threshold_cents(),
@@ -463,21 +463,22 @@ pub fn tuner_request(on: bool, settings: &TunerSettings) -> Value {
     })
 }
 
-/// The reading a reply to [`kind::TUNER_POLL`] carries: the note last locked and how many notes
-/// were locked since the tuner was turned on; `None` before a first note.
-pub fn tuner_reading(reply: &Value) -> Result<Option<(Reading, u64)>, String> {
+/// The reading a reply to [`kind::TUNER_POLL`] carries; `None` before a first note.
+pub fn tuner_reading(reply: &Value) -> Result<Option<Heard>, String> {
     let reading = reply.get("reading").ok_or("tuner: no reading")?;
     if reading.is_null() {
         return Ok(None);
     }
     let parsed = (|| {
-        Some((
-            Reading {
+        Some(Heard {
+            reading: Reading {
                 note: i32::try_from(reading.get("note")?.as_i64()?).ok()?,
                 cents: reading.get("cents")?.as_f64()?,
             },
-            reading.get("locks")?.as_u64()?,
-        ))
+            played: reading.get("played")?.as_u64()?,
+            changed: reading.get("changed")?.as_u64()?,
+            settled_cents: reading.get("settledCents")?.as_f64()?,
+        })
     })();
     parsed
         .map(Some)
@@ -639,36 +640,42 @@ mod tests {
             Admission::Intruder
         );
     }
-    /// The tuner's request carries every setting the engine needs, "Hear the chain" among them;
-    /// its reply's reading is the note locked and the locks counted, or nothing before a note.
+    /// The tuner's request carries every setting the engine needs, what plays under the tone among them;
+    /// its reply's reading is the note locked and what is worth telling, or nothing before a note.
     /// Only an instance whose first message says it answers the tuner is asked: a plugin that
     /// predates the request says nothing of it.
     #[test]
     fn a_tuner_request_carries_every_setting_and_only_an_instance_that_says_so_is_asked() {
         let mut settings = TunerSettings::default();
-        settings.hear_chain = true;
+        settings.set(
+            crate::tuner::descriptor(crate::parameters::TUNER_UNDER),
+            crate::parameters::UNDER_GUITAR,
+        );
         let request = through_the_channel(&Message::new(tuner_request(true, &settings)));
         assert_eq!(
             request.body,
             json!({
-                "type": "tuner", "on": true, "hearChain": true, "wave": 1,
-                "referenceHz": 440.0, "thresholdCents": 1.0, "holdMs": 100.0,
+                "type": "tuner", "on": true, "under": 1, "wave": 1,
+                "referenceHz": 440.0, "thresholdCents": 3.0, "holdMs": 100.0,
                 "toneDb": -6.0, "baseDb": -12.0, "octaveOneDb": -8.0, "octaveTwoDb": -6.0,
             })
         );
         assert_eq!(tuner_request(false, &settings)["on"], json!(false));
 
         let reply = json!({ "type": "reply", "id": 3, "ok": true,
-            "reading": { "note": 45, "cents": 7.5, "frequency": 110.48, "locks": 2 } });
+            "reading": { "note": 45, "cents": 7.5, "frequency": 110.48, "locks": 2,
+                "played": 3, "changed": 1, "settledCents": 8.25 } });
         assert_eq!(
             tuner_reading(&reply),
-            Ok(Some((
-                Reading {
+            Ok(Some(Heard {
+                reading: Reading {
                     note: 45,
                     cents: 7.5
                 },
-                2
-            )))
+                played: 3,
+                changed: 1,
+                settled_cents: 8.25,
+            }))
         );
         let nothing = json!({ "type": "reply", "id": 4, "ok": true, "reading": null });
         assert_eq!(tuner_reading(&nothing), Ok(None));

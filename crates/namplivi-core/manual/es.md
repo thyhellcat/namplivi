@@ -14,6 +14,8 @@ Ctrl+Mayús+Espacio silencia el sonido al instante, sin fundido, incluso cuando 
 
 Una nueva pulsación devuelve el sonido. Durante 1,5 segundos después de la última pulsación, una pulsación solo silencia: la repetición de la tecla no devuelve el sonido por error. F5 también devuelve el sonido.
 
+En Mac, desde otra aplicación, el silencio de emergencia puede anunciarse con una voz del sistema en lugar de VoiceOver. Para que lo anuncie VoiceOver, abra Utilidad VoiceOver, General, y marque «Permitir que AppleScript controle VoiceOver».
+
 ## Primer sonido
 
 1. Inicie Namplivi.
@@ -61,7 +63,7 @@ Un primer carácter cambia lo que busca:
 
 ### Los anuncios y el Registro
 
-En el nivel Mínimo, el inicial, Namplivi anuncia los fallos, los incidentes de audio y el silencio de emergencia. El nivel Normal anuncia también el modelo o la respuesta al impulso elegidos, la apertura y el guardado de una cadena, el deshacer y el rehacer, el inicio y la parada del audio. El submenú Opciones, Nivel de anuncios elige el nivel. En los dos niveles, Namplivi dice cuándo se satura la entrada o la salida de la pestaña local o de una instancia vinculada, con el nombre de la pestaña, como mucho una vez cada cinco segundos. Opciones, Anunciar las saturaciones silencia este anuncio; el Registro lo conserva.
+En el nivel Mínimo, el inicial, Namplivi anuncia los fallos, los incidentes de audio, el silencio de emergencia y el motivo por el que un comando se niega a actuar. El nivel Normal anuncia también el modelo o la respuesta al impulso elegidos, la apertura y el guardado de una cadena, el deshacer y el rehacer, el inicio y la parada del audio. El submenú Opciones, Nivel de anuncios elige el nivel. En los dos niveles, Namplivi dice cuándo se satura la entrada o la salida de la pestaña local o de una instancia vinculada, con el nombre de la pestaña, como mucho una vez cada cinco segundos. Opciones, Anunciar las saturaciones silencia este anuncio; el Registro lo conserva.
 
 Ctrl+J abre el Registro: la lista de los 500 últimos eventos desde el inicio de Namplivi. Entrar abre el texto de un evento. Esc vuelve a donde usted estaba.
 
@@ -77,7 +79,7 @@ Cada efecto tiene también su atajo directo, que abre el mismo diálogo con el t
 
 F2 cambia el nombre del elemento seleccionado. Dos elementos vecinos no pueden tener el mismo nombre. Cuando un nombre ya está en uso, agregar, pegar y duplicar añaden «(2)», «(3)».
 
-Alt+Arriba y Alt+Abajo mueven el elemento antes o después de su vecino.
+Alt+Arriba y Alt+Abajo mueven el elemento antes o después de su vecino. En el extremo, Namplivi dice que no va más allá.
 
 ### Eliminar, copiar, pegar
 
@@ -85,7 +87,7 @@ Supr elimina el elemento seleccionado, sin preguntar: Ctrl+Z lo devuelve. El foc
 
 Ctrl+X corta, Ctrl+C copia, Ctrl+V pega, Ctrl+D duplica. Este portapapeles es el de la cadena, no el del sistema.
 
-Una vía no se mueve, ni se elimina, ni se copia sola. Una sección solo se pega en el primer nivel.
+Con el foco en una vía, estas teclas actúan sobre la vía, con sus bloques y sus ajustes. Una vía copiada se pega después de la vía seleccionada, y en ningún otro lugar. Alt+Arriba y Alt+Abajo mueven una vía dentro de su sección; para llevarla a otra sección, córtela y péguela allí. Una sección solo se pega en el primer nivel.
 
 ### Deshacer y rehacer
 
@@ -270,18 +272,18 @@ El ajuste de la sección, «Compensar las diferencias de latencia», marcado al 
 
 ## El afinador
 
-Ctrl+T, Comando+T en un Mac, abre el afinador en un diálogo; el afinador funciona hasta que se cierra el diálogo, y el audio se inicia si estaba detenido. El afinador siempre escucha la guitarra antes de la cadena. De forma predeterminada oye su guitarra sin efectos bajo un tono de referencia en la nota más cercana: su primera octava entra a medida que se acerca, y la segunda cuando la nota está afinada.
+Ctrl+T, Comando+T en un Mac, abre el afinador en un diálogo; el afinador funciona hasta que se cierra el diálogo, y el audio se inicia si estaba detenido. El afinador siempre escucha la guitarra antes de la cadena. De forma predeterminada oye solo un tono de referencia en la nota más cercana, sin su guitarra: su primera octava entra a medida que se acerca, y la segunda cuando la nota está afinada.
 
 El diálogo contiene:
 
 - Nota oída: la nota y cuánto se aleja la guitarra de ella, por ejemplo «La 2, 4 cents por encima»;
 - Decir la nota: la dice en el acto;
-- Decir las notas, marcada al principio: se dice cada nota nueva;
+- Decir las notas, marcada al principio: cada nota que toca se dice una vez estabilizada su altura, y luego su desviación cuando cambia;
 - Decir la desviación, marcada al principio: desmarcada, solo se dice el nombre de la nota;
-- Oír la cadena, desmarcada al principio: marcada, oye la cadena bajo el tono de referencia en lugar de la guitarra sin efectos;
+- Lo que se oye: solo el tono de referencia (al principio), el tono de referencia y la guitarra sin efectos, o el tono de referencia y la cadena;
 - la forma de onda del tono de referencia: cuadrada, diente de sierra (al principio), senoidal o triangular;
 - el diapasón del La 4, de 400 a 480 Hz, 440 Hz al principio;
-- el umbral de afinación, de 1 a 10 cents, 1 al principio;
+- el umbral de afinación, de 1 a 10 cents, 3 al principio;
 - la duración de nota, de 50 a 500 ms, 100 al principio: cuánto debe mantenerse una nota nueva antes de que el afinador la tome;
 - los volúmenes del tono de referencia, de su nota base y de sus dos octavas.
 
@@ -289,9 +291,9 @@ Cada ajuste se aplica en el acto y se conserva para la próxima vez. Para ajusta
 
 ## Guardar y abrir una cadena
 
-Ctrl+S guarda la cadena; la primera vez, Namplivi pregunta dónde. Ctrl+Mayús+S la guarda en otro archivo. Ctrl+O abre una cadena guardada. Ctrl+N vacía la cadena. Los archivos de cadena llevan la extensión `.namplivi` y van por defecto a `Documents\Namplivi\Projects`, en Mac a `~/Documents/Namplivi/Projects`.
+Ctrl+S guarda la cadena; la primera vez, Namplivi pregunta dónde. Ctrl+Mayús+S la guarda en otro archivo. Ctrl+O abre una cadena guardada. Ctrl+N vacía la cadena. Los archivos de cadena llevan la extensión `.namplivi` y van por defecto a `Documents\Namplivi\Chains`, en Mac a `~/Documents/Namplivi/Chains`.
 
-El archivo guarda la cadena, sus nombres y sus ajustes, y la ubicación de los modelos y de las respuestas al impulso, relativa a la carpeta del archivo cuando están en el mismo disco. No contiene esos archivos: mueva la cadena y sus archivos juntos; si no, ya no los encuentra. Tampoco guarda la configuración de audio, que pertenece al equipo. En cada guardado, la versión anterior pasa a ser un archivo `.bak`.
+El archivo guarda la cadena, sus nombres y sus ajustes, y la ubicación de los modelos y de las respuestas al impulso, relativa a la carpeta del archivo cuando están en el mismo disco. No contiene esos archivos: mueva la cadena y sus archivos juntos; si no, ya no los encuentra. Tampoco guarda la configuración de audio, que pertenece al equipo. Cuando un guardado cambia el archivo, la versión anterior pasa a ser un archivo `.bak`. Si no queda nada de la cadena guardada, Ctrl+S pregunta dónde guardar, para no reemplazarla.
 
 Un archivo dañado se rechaza, y la cadena abierta no cambia.
 
@@ -311,7 +313,7 @@ TONE3000 es un sitio gratuito de modelos y de respuestas al impulso. Pide una cu
 
 ### Iniciar sesión
 
-«Iniciar sesión en TONE3000» abre su navegador; una vez iniciada la sesión, le devuelve a Namplivi. Si esto no funciona, «Iniciar sesión con un código» muestra un código que hay que escribir en la página de inicio de sesión de TONE3000: «Copiar el código» lo copia, «Abrir la página de inicio de sesión» lo copia y abre la página. Namplivi guarda la sesión en el Administrador de credenciales de Windows, o en Mac en su llavero de inicio de sesión. TONE3000, Cerrar sesión en TONE3000 la olvida.
+«Iniciar sesión en TONE3000» abre su navegador; una vez iniciada la sesión, le devuelve a Namplivi. Si esto no funciona, «Iniciar sesión con un código» muestra un código que hay que escribir en la página de inicio de sesión de TONE3000: «Copiar el código» lo copia, «Abrir la página de inicio de sesión» lo copia y abre la página, con el código ya rellenado. Namplivi guarda la sesión en el Administrador de credenciales de Windows, o en Mac en su llavero de inicio de sesión. TONE3000, Cerrar sesión en TONE3000 la olvida.
 
 ### Buscar
 

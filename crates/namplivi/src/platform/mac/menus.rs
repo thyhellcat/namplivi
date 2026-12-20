@@ -1,17 +1,9 @@
-//! The menus a list opens: AppKit tracks a menu in a run loop mode of its own, where neither
+//! The application's menus. AppKit tracks an open menu in a run loop mode of its own, where neither
 //! wxWidgets' idle work nor the system's hot keys run until the menu closes.
 
-use std::cell::RefCell;
 use std::ffi::c_void;
 
 use super::{Id, application, cf_string, ns_string, send, send1};
-use crate::platform::MenuSeen;
-
-type Seen = Box<dyn FnMut(MenuSeen)>;
-
-thread_local! {
-    static WATCHER: RefCell<Option<Seen>> = const { RefCell::new(None) };
-}
 
 #[repr(C)]
 struct TimerContext {
@@ -32,7 +24,6 @@ unsafe extern "C" {
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
-    static kCFRunLoopCommonModes: *const c_void;
     fn CFAbsoluteTimeGetCurrent() -> f64;
     fn CFRunLoopGetMain() -> *mut c_void;
     fn CFRunLoopTimerCreate(
@@ -45,77 +36,10 @@ unsafe extern "C" {
         context: *mut TimerContext,
     ) -> *mut c_void;
     fn CFRunLoopAddTimer(run_loop: *mut c_void, timer: *mut c_void, mode: *const c_void);
-    fn CFRunLoopTimerInvalidate(timer: *mut c_void);
-    fn CFRelease(object: *const c_void);
 }
 
-/// How often the watch looks in while a menu is open, in seconds.
+/// How often the waiting hot keys are looked for while a menu is open, in seconds.
 const PERIOD: f64 = 0.05;
-
-/// Watches the menu a list opens while it lives: every [`PERIOD`], in every run loop mode, the
-/// menu's own included, the system's hot keys reach their handlers and `seen` is called on the
-/// interface thread with [`MenuSeen::Message`]. Enter is not seen here: the list shows the value
-/// chosen from the menu's event. One at a time.
-pub struct MenuWatch {
-    timer: *mut c_void,
-}
-
-impl MenuWatch {
-    pub fn install(seen: impl FnMut(MenuSeen) + 'static) -> Option<MenuWatch> {
-        let mut context = TimerContext {
-            version: 0,
-            info: std::ptr::null_mut(),
-            retain: std::ptr::null(),
-            release: std::ptr::null(),
-            copy_description: std::ptr::null(),
-        };
-        // SAFETY: a repeating timer of the main run loop, its context copied by the call; it is
-        // invalidated and released on drop.
-        let timer = unsafe {
-            CFRunLoopTimerCreate(
-                std::ptr::null(),
-                CFAbsoluteTimeGetCurrent() + PERIOD,
-                PERIOD,
-                0,
-                0,
-                tick,
-                &mut context,
-            )
-        };
-        if timer.is_null() {
-            return None;
-        }
-        // SAFETY: the main run loop, in its common modes, which include the menus' tracking.
-        unsafe { CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopCommonModes) };
-        WATCHER.with_borrow_mut(|watcher| *watcher = Some(Box::new(seen)));
-        Some(MenuWatch { timer })
-    }
-}
-
-impl Drop for MenuWatch {
-    fn drop(&mut self) {
-        // SAFETY: the timer this watch created.
-        unsafe {
-            CFRunLoopTimerInvalidate(self.timer);
-            CFRelease(self.timer);
-        }
-        WATCHER.with_borrow_mut(|watcher| *watcher = None);
-    }
-}
-
-unsafe extern "C" fn tick(_timer: *mut c_void, _info: *mut c_void) {
-    dispatch_hot_keys();
-    // Taken out while it runs: what it does may run the loop, which comes back here.
-    let watcher = WATCHER.with_borrow_mut(Option::take);
-    if let Some(mut watcher) = watcher {
-        watcher(MenuSeen::Message);
-        WATCHER.with_borrow_mut(|slot| {
-            if slot.is_none() {
-                *slot = Some(watcher);
-            }
-        });
-    }
-}
 
 #[repr(C)]
 struct EventTypeSpec {
@@ -233,10 +157,4 @@ pub fn retitle_system_menus(titles: &[(String, String)]) {
             retitle(windows);
         }
     }
-}
-
-/// No way to put the keys on an item of an open menu is known here: Down arrows posted to the
-/// application's queue left an open menu's highlighted item where it was.
-pub fn select_menu_item(_position: usize) -> bool {
-    false
 }

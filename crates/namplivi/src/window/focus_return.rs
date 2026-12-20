@@ -70,9 +70,10 @@ impl MainWindow {
         }
     }
 
-    /// After a dialog that chooses what to put in the chain: on the chain once it is `done`, back at
-    /// `origin` otherwise.
+    /// After a dialog that chooses a sound for the selected block: back at `origin`, as a dialog
+    /// given up, where it is a setting or nothing was chosen; on the chain otherwise.
     pub(super) fn focus_after_choice(&self, done: bool, origin: Origin) {
-        self.restore(if done { Origin::Chain } else { origin });
+        let back = !done || matches!(origin, Origin::Setting(_));
+        self.restore(if back { origin } else { Origin::Chain });
     }
 }

@@ -37,20 +37,25 @@ struct NampliviRateInfo {
     uint32_t boundaryActive, boundaryLatency, totalLatency, reserved;
 };
 // Additive ABI-1 extension: the tuner (tuner.h). On, it hears the device's input and adds its
-// tone to the output, the chain's or, with bypassChain, the dry input's; wave is 0 square,
+// tone to the output. under is what plays under the tone: 0 the chain, 1 the dry input in its
+// place, 2 nothing, the tone alone; wave is 0 square,
 // 1 sawtooth, 2 sine, 3 triangle. Levels in dB. The caller keeps the values within its bounds;
 // a value that is not finite, or a reference or threshold not above zero, is refused.
 struct NampliviTunerSettings {
-    uint32_t size, enabled, bypassChain, wave;
+    uint32_t size, enabled, under, wave;
     double referenceHz, thresholdCents, hysteresisMs, toneDb, baseDb, octaveOneDb, octaveTwoDb;
 };
 // The note last locked (a MIDI number) and the input's distance from it; locks counts the locks,
-// so that a reader sees a new lock of the same note.
+// so that a reader sees a new lock of the same note. played counts the notes struck whose pitch has
+// settled, changed the times the distance changed while a note rang; settledCents is the distance at
+// the last of these. A reader of the struct as it was before played passes its smaller size.
 struct NampliviTunerReading {
     uint32_t size, locked;
     int32_t note, reserved;
     uint64_t locks;
     double cents, frequency;
+    uint64_t played, changed;
+    double settledCents;
 };
 // Additive ABI-1 extension: a NAM model's loudness on the engine's reference recording, by which
 // the output mode Normalized corrects it, to -18. reference is the version of the recording and of

@@ -71,8 +71,10 @@ pub enum PresetError {
     /// The file could not be read: the system's error in full, for the log.
     Read(String),
     TooLarge,
-    /// Any format but [`VERSION`] and the one before.
-    UnknownVersion,
+    /// A format before [`PREVIOUS`].
+    TooOld,
+    /// A format after [`VERSION`].
+    LaterVersion,
     /// Not a preset, or a damaged one: what was wrong, for the log.
     Damaged(String),
     /// The file could not be written: the system's error in full, for the log.
@@ -88,7 +90,10 @@ impl PresetError {
                 &[&system_words(error)],
             ),
             PresetError::TooLarge => t("The preset exceeds the size limit of 1 MB."),
-            PresetError::UnknownVersion => t(
+            PresetError::TooOld => t(
+                "This preset is in a format too old for this version of Namplivi, which no longer reads it.",
+            ),
+            PresetError::LaterVersion => t(
                 "This preset comes from a later version of Namplivi, whose format this one does not know.",
             ),
             PresetError::Damaged(_) => t("This file is damaged or is not a Namplivi preset."),
@@ -104,7 +109,8 @@ impl From<ProjectError> for PresetError {
         match error {
             ProjectError::Read(e) => PresetError::Read(e),
             ProjectError::TooLarge => PresetError::TooLarge,
-            ProjectError::UnknownVersion => PresetError::UnknownVersion,
+            ProjectError::TooOld => PresetError::TooOld,
+            ProjectError::LaterVersion => PresetError::LaterVersion,
             ProjectError::Damaged(e) => PresetError::Damaged(e),
             ProjectError::Write(e) => PresetError::Write(e),
         }
@@ -137,7 +143,8 @@ pub fn parse(bytes: &[u8], folder: &Path) -> Result<Preset, PresetError> {
     let chosen = match project::integer(map, "version")? {
         PREVIOUS => project::RAW_OUTPUT_CHOSEN,
         VERSION => project::OUTPUT_MODE_CHOSEN,
-        _ => return Err(PresetError::UnknownVersion),
+        version if version > VERSION => return Err(PresetError::LaterVersion),
+        _ => return Err(PresetError::TooOld),
     };
     let mut fields = project::fields(&project::BLOCK_FIELDS, Some(chosen));
     fields.push("version");

@@ -31,6 +31,8 @@ const REAL_TOKEN: &str = "NAMPLIVI_TONE3000_TOKEN";
 pub const SITE: &str = "https://www.tone3000.com";
 /// Where a code of the fallback sign-in is typed.
 pub const ACTIVATE: &str = "https://www.tone3000.com/activate";
+/// The hosts the site answers under.
+const SITE_HOSTS: [&str; 2] = ["www.tone3000.com", "tone3000.com"];
 /// The application's publishable key: made to be shipped, unlike the secret key, which never is.
 pub const CLIENT_ID: &str = "t3k_pub_JTU9L_STItZ5WNf1JATDzaqxDRqaDbXd";
 /// What the application calls itself on the network. Cloudflare, in front of TONE3000, refuses
@@ -214,8 +216,10 @@ const REFRESH_MARGIN: u64 = 60;
 /// line, which never holds a token, a code or a verifier; [`Error::text`] is what the user hears.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// The service could not be reached: no network, no name resolution, a TLS failure.
+    /// The service could not be reached: no network, no name resolution.
     Network(String),
+    /// The service was reached, but the encrypted connection to it was not established.
+    SecureConnection(String),
     /// The service answered with an error status, and the `error` or `message` it gave.
     Refused { status: u16, reason: Option<String> },
     /// The service refused the session itself: it is cleared, and the user signs in again.
@@ -245,6 +249,9 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Network(detail) => write!(f, "TONE3000 out of reach: {detail}"),
+            Error::SecureConnection(detail) => {
+                write!(f, "secure connection to TONE3000 failed: {detail}")
+            }
             Error::Refused { status, reason } => write!(
                 f,
                 "TONE3000 refused: HTTP {status}{}",
@@ -272,6 +279,9 @@ impl Error {
     pub fn text(&self) -> String {
         match self {
             Error::Network(_) => t("TONE3000 could not be reached. Check the Internet connection."),
+            Error::SecureConnection(_) => t(
+                "The secure connection to TONE3000 could not be established. The computer's clock may be wrong, or a program such as an antivirus may be intercepting connections.",
+            ),
             Error::Refused { status: 429, .. } => t(
                 "TONE3000 is receiving too many requests from Namplivi. Wait a minute, then try again.",
             ),
@@ -293,6 +303,30 @@ impl Error {
             Error::Internal(_) => t("The download stopped on an error in Namplivi."),
         }
     }
+}
+
+impl From<ureq::Error> for Error {
+    fn from(error: ureq::Error) -> Error {
+        let detail = error.to_string();
+        match error {
+            ureq::Error::NativeTls(_) | ureq::Error::Tls(_) => Error::SecureConnection(detail),
+            _ => Error::Network(detail),
+        }
+    }
+}
+
+/// Whether `url`, received from the service, is a page of its own site, reached by https: the
+/// system opens an address of another kind with whatever program claims it. A character an
+/// address must escape is refused, since the address ends up on the browser's command line.
+pub fn on_site(url: &str) -> bool {
+    let clean = url
+        .bytes()
+        .all(|b| b.is_ascii_graphic() && !br#""'<>\^`{|}"#.contains(&b));
+    let host = url
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split_once('/'))
+        .map(|(host, _)| host);
+    clean && host.is_some_and(|host| SITE_HOSTS.contains(&host))
 }
 
 /// The text field `name` of `value`, trimmed; `None` when it is absent or blank.
@@ -351,6 +385,8 @@ pub struct DeviceCode {
     /// "XXXX-XXXX", to type at `verification_uri`.
     pub user_code: String,
     pub verification_uri: String,
+    /// The same page with the code filled in, when the service gives it.
+    verification_uri_complete: Option<String>,
     /// Its lifetime in seconds.
     pub expires_in: u64,
     /// The seconds to wait between two polls.
@@ -381,6 +417,7 @@ impl DeviceCode {
             device_code: text("device_code")?,
             user_code: text("user_code")?,
             verification_uri: text("verification_uri")?,
+            verification_uri_complete: text_field(&value, "verification_uri_complete"),
             expires_in: value
                 .get("expires_in")
                 .and_then(Value::as_u64)
@@ -390,6 +427,15 @@ impl DeviceCode {
                 .and_then(Value::as_u64)
                 .unwrap_or(DEFAULT_INTERVAL),
         })
+    }
+
+    /// The page to open in the browser: the service's, with the code filled in, if it gives one
+    /// on its own site; otherwise the one where the code is typed.
+    pub fn activation_page(&self) -> &str {
+        self.verification_uri_complete
+            .as_deref()
+            .filter(|url| on_site(url))
+            .unwrap_or(ACTIVATE)
     }
 }
 
@@ -471,12 +517,9 @@ impl Service {
     fn answer(
         result: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
     ) -> Result<Answer, Error> {
-        let mut response = result.map_err(|e| Error::Network(e.to_string()))?;
+        let mut response = result?;
         let status = response.status().as_u16();
-        let body = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| Error::Network(e.to_string()))?;
+        let body = response.body_mut().read_to_string()?;
         Ok(Answer { status, body })
     }
 
@@ -558,8 +601,9 @@ impl Service {
         }
     }
 
-    /// A new access token for `tokens`. A refusal of the refresh token itself (400 or 401) ends
-    /// the session; any other failure leaves it as it is, to try again later.
+    /// A new access token for `tokens`. Only an explicit refusal of the refresh token,
+    /// `invalid_grant`, ends the session; any other failure, a 400 or a 401 without that reason
+    /// included, leaves it as it is, to try again later.
     pub fn refresh(&self, tokens: &Tokens) -> Result<Tokens, Error> {
         let answer = self.post_form(
             "/oauth/token",
@@ -579,8 +623,13 @@ impl Service {
                     .or_insert_with(|| Value::String(tokens.refresh.clone()));
                 Tokens::from_answer(&Value::Object(fresh).to_string(), now())
             }
-            400 | 401 => Err(Error::SessionEnded),
-            _ => Err(refusal(&answer)),
+            _ => Err(match refusal(&answer) {
+                Error::Refused {
+                    reason: Some(reason),
+                    ..
+                } if reason == "invalid_grant" => Error::SessionEnded,
+                refused => refused,
+            }),
         }
     }
 
@@ -637,17 +686,14 @@ impl Service {
         }
     }
 
-    /// `method` on `path` with the session, as `get` sends it; a refusal of the session after
-    /// its refresh ends it.
+    /// `method` on `path` with the session, as `get` sends it. A 401 after a successful refresh
+    /// is the request's own refusal: the service has just renewed the session.
     fn send(&self, session: &Session, method: Method, path: &str) -> Result<Answer, Error> {
         let access = self.access(session)?;
         let mut answer = self.send_with(&access, method, path)?;
         if answer.status == 401 {
             let access = self.access_after_refusal(session, &access)?;
             answer = self.send_with(&access, method, path)?;
-        }
-        if answer.status == 401 {
-            return Err(Error::SessionEnded);
         }
         Ok(answer)
     }

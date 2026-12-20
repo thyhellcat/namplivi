@@ -12,8 +12,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use namplivi_core::announcements::{CheckToggle, check_state_said};
 use namplivi_core::chain::{Chain, Node, NodeId, NodeKind};
 use namplivi_core::chord::{Chord, Key};
+use namplivi_core::platform::Platform;
 use namplivi_core::text::{fill, t};
 use wxdragon::event::MenuEvents;
 use wxdragon::prelude::*;
@@ -296,15 +298,11 @@ impl ChainTree {
     /// Brings the outline to `chain`, with `selection` selected.
     pub fn sync(&self, chain: &Chain, selection: Option<NodeId>) {
         self.syncing.set(true);
-        // VoiceOver may or may not read again the same row selected at another place, measured: it
-        // hears nothing of the move, then is told of it.
-        let moved = selection.filter(|id| {
-            let place = |chain: &Chain| chain.locate(*id).map(|l| (l.parent, l.index));
-            self.selected() == Some(*id) && place(&self.shown.chain.borrow()) != place(chain)
-        });
+        let was = self.selected();
         let handle = self.tree.get_handle();
         let old = std::mem::replace(&mut *self.shown.chain.borrow_mut(), chain.clone());
         let changes = changes(&old, chain);
+        let told = told_text(&old, chain, was, selection);
         let pressed: Vec<NodeId> = self
             .shown
             .pressed_to
@@ -320,7 +318,7 @@ impl ChainTree {
             };
         }
         let quiet = OutlineQuiet::new(handle);
-        quiet.set(moved.is_some());
+        quiet.set(told.is_some());
         self.apply(&changes.children);
         // The rows opened here are not the user's doing: VoiceOver would say each.
         quiet.set(true);
@@ -331,7 +329,7 @@ impl ChainTree {
                 self.tree.expand(&self.item(id));
             }
         }
-        quiet.set(moved.is_some());
+        quiet.set(told.is_some());
         match selection {
             Some(id) if self.selected() != Some(id) => {
                 let item = self.item(id);
@@ -342,8 +340,8 @@ impl ChainTree {
             None => self.tree.unselect_all(),
         }
         drop(quiet);
-        if let Some(id) = moved {
-            platform::outline_say(handle, &moved_text(&old, chain, id));
+        if let Some(text) = told {
+            platform::outline_say(handle, &text);
         }
         self.shown.release_gone();
         self.syncing.set(false);
@@ -480,6 +478,29 @@ fn children_changes(parent: Option<NodeId>, old: &[Node], new: &[Node], found: &
             children_changes(Some(node.id), &before.children, &node.children, found);
         }
     }
+}
+
+/// What VoiceOver must be told of the selection when the outline goes from showing `old` with `was`
+/// selected to showing `new` with `selection`; `None` when it reads the row by itself. It then hears
+/// nothing of the change itself. Measured: the same row selected at another place, it may or may not
+/// read again; nor does it always read a section or a lane that an edit selects after another.
+fn told_text(
+    old: &Chain,
+    new: &Chain,
+    was: Option<NodeId>,
+    selection: Option<NodeId>,
+) -> Option<String> {
+    let (was, id) = (was?, selection?);
+    if was == id {
+        return (old.locate(id) != new.locate(id)).then(|| moved_text(old, new, id));
+    }
+    let (left, node) = (old.node(was)?, new.node(id)?);
+    let ids = |chain: &Chain| -> Vec<NodeId> { chain.nodes().iter().map(|n| n.id).collect() };
+    let containers = left.kind != NodeKind::Block && node.kind != NodeKind::Block;
+    (containers && ids(old) != ids(new)).then(|| {
+        let state = check_state_said(Platform::Mac, CheckToggle::Space, !node.bypassed);
+        fill(&t("{0}, {1}"), &[&node.name, &state.unwrap_or_default()])
+    })
 }
 
 /// What is said of the node `id` moved between `old` and `new`: its name, then the lane it arrives
@@ -686,6 +707,44 @@ mod tests {
             roots.push(drive);
         });
         assert_eq!(said(&old, &first_level), "drive");
+    }
+
+    #[test]
+    fn a_lane_or_a_section_an_edit_selects_after_another_is_told_with_its_box() {
+        let old = edited(&chain(), |roots| {
+            roots[1].children[1].bypassed = true;
+            roots.push(Node::section(
+                "other",
+                vec![Node::lane("c", vec![block("chorus")])],
+            ));
+        });
+        let told = |from: &Chain, to: &Chain, was: &str, now: &str| {
+            with_locale("en", || {
+                told_text(from, to, Some(id(from, was)), Some(id(to, now)))
+            })
+        };
+        let without_a = edited(&old, |roots| {
+            roots[1].children.remove(0);
+        });
+        assert_eq!(
+            told(&old, &without_a, "a", "b").as_deref(),
+            Some("b, Unchecked.")
+        );
+        // Undone: the lane comes back where b was.
+        assert_eq!(
+            told(&without_a, &old, "b", "a").as_deref(),
+            Some("a, Checked.")
+        );
+        let without_split = edited(&old, |roots| {
+            roots.remove(1);
+        });
+        assert_eq!(
+            told(&old, &without_split, "split", "other").as_deref(),
+            Some("other, Checked.")
+        );
+        // VoiceOver reads these by itself: a block, and a selection that moves with no edit.
+        assert_eq!(told(&old, &without_split, "split", "reverb"), None);
+        assert_eq!(told(&old, &old, "a", "b"), None);
     }
 
     #[test]

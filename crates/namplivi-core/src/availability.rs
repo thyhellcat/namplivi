@@ -7,8 +7,9 @@ use crate::chain::{NodeKind, Processor};
 use crate::channel::older_plugin_text;
 use crate::commands::CommandId;
 use crate::features::Features;
+use crate::session::{MAX_LANES, Session};
 use crate::tabs::{TabError, TabKind, Tabs, held_by_the_daw, remote_refusal_text};
-use crate::text::t;
+use crate::text::{fill, t};
 use crate::updates::UpdateState;
 
 /// What a command's availability depends on, read once for every command it is asked about.
@@ -47,6 +48,16 @@ pub enum Hindrance {
     NoLoopModel,
     /// Neither a lane nor a block of a lane is selected, for a command on a lane.
     NoLane,
+    /// Pasting a copied lane where no lane is selected: it goes after one.
+    NoLaneToPasteAfter,
+    /// Pasting a copied section where a lane or a block of a lane is selected.
+    SectionOffTheFirstLevel,
+    /// One more lane in a section that holds [`MAX_LANES`].
+    NoRoomForALane,
+    /// Moving up what is already the first of its siblings.
+    AtTheTop(NodeKind),
+    /// Moving down what is already the last of its siblings.
+    AtTheBottom(NodeKind),
     /// The tab in front is an instance's: the DAW holds its sound.
     Remote,
     Tab(TabError),
@@ -76,6 +87,22 @@ impl Hindrance {
             Hindrance::NotDelay => Some(t("This block is not a delay.")),
             Hindrance::NoLoopModel => Some(t("This delay has no loop model.")),
             Hindrance::NoLane => Some(t("Select a lane of a parallel section.")),
+            Hindrance::NoLaneToPasteAfter => {
+                Some(t("Select a lane to paste the copied lane after it."))
+            }
+            Hindrance::SectionOffTheFirstLevel => {
+                Some(t("A section can only be pasted at the first level."))
+            }
+            Hindrance::NoRoomForALane => Some(fill(
+                &t("A parallel section has {0} lanes at most."),
+                &[&MAX_LANES.to_string()],
+            )),
+            Hindrance::AtTheTop(NodeKind::Block) => Some(t("Block at the top.")),
+            Hindrance::AtTheTop(NodeKind::Section) => Some(t("Section at the top.")),
+            Hindrance::AtTheTop(NodeKind::Lane) => Some(t("Lane at the top.")),
+            Hindrance::AtTheBottom(NodeKind::Block) => Some(t("Block at the bottom.")),
+            Hindrance::AtTheBottom(NodeKind::Section) => Some(t("Section at the bottom.")),
+            Hindrance::AtTheBottom(NodeKind::Lane) => Some(t("Lane at the bottom.")),
             Hindrance::Remote => Some(remote_refusal_text()),
             Hindrance::Tab(error) => Some(error.text()),
             Hindrance::SignedOut => Some(t("Not signed in to TONE3000.")),
@@ -102,9 +129,14 @@ impl Hindrance {
             Hindrance::NotDelay => Some(Announcement::NotDelay),
             Hindrance::NoLoopModel => Some(Announcement::NoLoopModel),
             Hindrance::NoLane => Some(Announcement::NoLane),
+            Hindrance::NoLaneToPasteAfter
+            | Hindrance::SectionOffTheFirstLevel
+            | Hindrance::NoRoomForALane
+            | Hindrance::AtTheTop(_)
+            | Hindrance::AtTheBottom(_) => Some(Announcement::EditRefused),
             Hindrance::Remote => Some(Announcement::HeldByTheDaw),
             Hindrance::Tab(_) => Some(Announcement::TabRefused),
-            Hindrance::SignedOut => Some(Announcement::SignedOut),
+            Hindrance::SignedOut => Some(Announcement::NotSignedIn),
             Hindrance::Update(_) => Some(Announcement::UpdateRefused),
             Hindrance::NoTuner | Hindrance::NoRemoteTuner => Some(Announcement::NoTuner),
             Hindrance::NoPresetOfType | Hindrance::NoPreset => Some(Announcement::NoPreset),
@@ -181,7 +213,7 @@ impl<F: Clone> Situation<'_, F> {
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => {
                 session.panned_lane().is_none().then_some(Hindrance::NoLane)
             }
-            _ if !session.available(id) => Some(Hindrance::Chain),
+            _ if !session.available(id) => Some(refused_edit(session, id)),
             _ if self.features.is_some_and(|f| !f.permits(id)) => Some(Hindrance::Feature),
             _ => None,
         }
@@ -192,15 +224,34 @@ impl<F: Clone> Situation<'_, F> {
     }
 }
 
+/// Why `session` does not allow the edit `id`.
+fn refused_edit(session: &Session, id: CommandId) -> Hindrance {
+    let selected = session.selected().map(|n| n.kind);
+    let copied = session.clipboard().map(|n| n.kind);
+    match (id, selected) {
+        (CommandId::MoveUp, Some(kind)) => Hindrance::AtTheTop(kind),
+        (CommandId::MoveDown, Some(kind)) => Hindrance::AtTheBottom(kind),
+        (CommandId::Duplicate | CommandId::AddParallel, Some(_)) => Hindrance::NoRoomForALane,
+        (CommandId::Paste, Some(NodeKind::Lane)) if copied == Some(NodeKind::Lane) => {
+            Hindrance::NoRoomForALane
+        }
+        (CommandId::Paste, _) if copied == Some(NodeKind::Lane) => Hindrance::NoLaneToPasteAfter,
+        (CommandId::Paste, _) if copied == Some(NodeKind::Section) => {
+            Hindrance::SectionOffTheFirstLevel
+        }
+        _ => Hindrance::Chain,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::announcements::Verbosity;
     use crate::chain::{Chain, Node, NodeId};
     use crate::commands::Registry;
     use crate::impulse::ImpulseResponseAsset;
     use crate::model::ModelAsset;
     use crate::platform::Platform;
-    use crate::session::Session;
     use crate::tabs::InstanceId;
     use crate::text::{command_label, plain, with_locale};
 
@@ -639,6 +690,119 @@ mod tests {
         assert_eq!(Features::TUNER, 16384);
     }
 
+    #[test]
+    fn a_block_a_lane_or_a_section_already_at_the_end_says_so() {
+        let drive = Node::block("drive");
+        let a = Node::lane("A", vec![drive.clone()]);
+        let b = Node::lane("B", vec![]);
+        let section = Node::section("par", vec![a.clone(), b.clone()]);
+        let amp = Node::block("amp");
+        let mut session = Session::new(Chain::new(vec![amp.clone(), section.clone()]).unwrap());
+        for (selected, up, down) in [
+            (amp.id, Some("Bloc tout en haut."), None),
+            (section.id, None, Some("Section tout en bas.")),
+            (a.id, Some("Voie tout en haut."), None),
+            (b.id, None, Some("Voie tout en bas.")),
+            (
+                drive.id,
+                Some("Bloc tout en haut."),
+                Some("Bloc tout en bas."),
+            ),
+        ] {
+            session.select(Some(selected));
+            let tabs = local(session.clone());
+            for (id, expected) in [(CommandId::MoveUp, up), (CommandId::MoveDown, down)] {
+                let said = with_locale("fr", || hindrance(&tabs, id).map(|h| h.refusal()));
+                assert_eq!(said, expected.map(|text| Some(text.to_string())), "{id:?}");
+            }
+        }
+        // Nothing selected: nothing to move, nothing said.
+        session.select(None);
+        assert_eq!(
+            hindrance(&local(session), CommandId::MoveUp),
+            Some(Hindrance::Chain)
+        );
+    }
+
+    #[test]
+    fn a_copied_lane_is_refused_with_the_reason_outside_a_lane_and_past_the_eighth() {
+        let lane = Node::lane("A", vec![Node::block("drive")]);
+        let drive = lane.children[0].id;
+        let section = Node::section("par", vec![lane.clone(), Node::lane("B", vec![])]);
+        let amp = Node::block("amp");
+        let mut session = Session::new(Chain::new(vec![amp.clone(), section.clone()]).unwrap());
+        session.select(Some(lane.id));
+        assert!(session.copy());
+        let asked = |session: &Session, id| hindrance(&local(session.clone()), id);
+        for elsewhere in [Some(amp.id), Some(section.id), Some(drive), None] {
+            session.select(elsewhere);
+            assert_eq!(
+                asked(&session, CommandId::Paste),
+                Some(Hindrance::NoLaneToPasteAfter)
+            );
+        }
+        session.select(Some(lane.id));
+        assert_eq!(asked(&session, CommandId::Paste), None);
+        for _ in 2..8 {
+            assert_eq!(asked(&session, CommandId::Duplicate), None);
+            assert!(session.duplicate());
+        }
+        for id in [
+            CommandId::Duplicate,
+            CommandId::Paste,
+            CommandId::AddParallel,
+        ] {
+            assert_eq!(
+                asked(&session, id),
+                Some(Hindrance::NoRoomForALane),
+                "{id:?}"
+            );
+        }
+        // A lane gone makes room again.
+        assert!(session.delete());
+        assert_eq!(asked(&session, CommandId::Duplicate), None);
+        with_locale("fr", || {
+            assert_eq!(
+                Hindrance::NoLaneToPasteAfter.refusal().as_deref(),
+                Some("Sélectionnez une voie pour coller la voie copiée après elle.")
+            );
+            assert_eq!(
+                Hindrance::NoRoomForALane.refusal().as_deref(),
+                Some("Une section parallèle a 8 voies au plus.")
+            );
+        });
+    }
+
+    #[test]
+    fn a_copied_section_is_refused_with_the_reason_in_a_section() {
+        let lane = Node::lane("A", vec![Node::block("drive")]);
+        let drive = lane.children[0].id;
+        let section = Node::section("par", vec![lane.clone(), Node::lane("B", vec![])]);
+        let amp = Node::block("amp");
+        let mut session = Session::new(Chain::new(vec![amp.clone(), section.clone()]).unwrap());
+        session.select(Some(section.id));
+        assert!(session.copy());
+        let mut paste = |selected| {
+            session.select(selected);
+            hindrance(&local(session.clone()), CommandId::Paste)
+        };
+        for inside in [lane.id, drive] {
+            assert_eq!(
+                paste(Some(inside)),
+                Some(Hindrance::SectionOffTheFirstLevel)
+            );
+        }
+        for first_level in [Some(amp.id), Some(section.id), None] {
+            assert_eq!(paste(first_level), None);
+        }
+        with_locale("fr", || {
+            assert_eq!(
+                Hindrance::SectionOffTheFirstLevel.refusal().as_deref(),
+                Some("Une section ne se colle qu’au premier niveau.")
+            );
+        });
+    }
+
     /// The chain's commands keep the session's answer, and every other command without a
     /// condition can always act.
     #[test]
@@ -691,6 +855,39 @@ mod tests {
                 assert_eq!(silent.refusal(), None, "{silent:?}");
             }
         });
+    }
+
+    /// A key that refuses in silence would seem to do nothing, and Minimal is the default level.
+    #[test]
+    fn each_refusal_is_said_at_the_minimal_level() {
+        for hindrance in [
+            Hindrance::NoBlock,
+            Hindrance::NotNam,
+            Hindrance::NoImpulseResponse,
+            Hindrance::NotDelay,
+            Hindrance::NoLoopModel,
+            Hindrance::NoLane,
+            Hindrance::NoLaneToPasteAfter,
+            Hindrance::SectionOffTheFirstLevel,
+            Hindrance::NoRoomForALane,
+            Hindrance::AtTheTop(NodeKind::Block),
+            Hindrance::AtTheBottom(NodeKind::Section),
+            Hindrance::Remote,
+            Hindrance::Tab(TabError::LocalTab),
+            Hindrance::Tab(TabError::NoSuchTab(4)),
+            Hindrance::SignedOut,
+            Hindrance::Update(UpdateState::Running),
+            Hindrance::NoTuner,
+            Hindrance::NoRemoteTuner,
+            Hindrance::NoPresetOfType,
+            Hindrance::NoPreset,
+        ] {
+            assert_eq!(
+                hindrance.announcement().map(Announcement::minimum),
+                Some(Verbosity::Minimal),
+                "{hindrance:?}"
+            );
+        }
     }
 
     #[test]

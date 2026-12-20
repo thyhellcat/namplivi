@@ -18,7 +18,7 @@
 namespace npl {
 
 // The version of everything after the welcome; the application refuses any other.
-inline constexpr uint32_t Protocol=3;
+inline constexpr uint32_t Protocol=4;
 inline constexpr uint32_t FrameMagic=0x434C504Eu; // "NPLC", little-endian
 
 struct Message {

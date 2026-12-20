@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::chain::NodeId;
+use crate::chain::{Chain, Node, NodeId};
+use crate::folders::Moves;
 use crate::project::{self, MAX_BYTES, Project, ProjectError};
 use crate::text::{fill, t};
 
@@ -28,6 +29,35 @@ pub struct Rescue {
     /// The project file the chain was opened from or saved to, if any: never written by the
     /// rescue.
     pub origin: Option<PathBuf>,
+}
+
+impl Rescue {
+    /// The same rescue once the start has moved files: its project file and the models and
+    /// impulse responses of its blocks are where `moves` says.
+    pub fn follow(mut self, moves: &Moves) -> Rescue {
+        fn followed(node: &mut Node, moves: &Moves) {
+            let model = node.model.iter_mut().map(|model| &mut model.path);
+            let response = node.impulse_response.iter_mut().map(|r| &mut r.path);
+            for path in model.chain(response) {
+                let now = moves.follow(Path::new(path));
+                if now != Path::new(path) {
+                    *path = now.display().to_string();
+                }
+            }
+            for child in &mut node.children {
+                followed(child, moves);
+            }
+        }
+        self.origin = self.origin.map(|origin| moves.follow(&origin));
+        let mut roots = self.project.chain.roots().to_vec();
+        for root in &mut roots {
+            followed(root, moves);
+        }
+        if let Ok(chain) = Chain::new(roots) {
+            self.project.chain = chain;
+        }
+        self
+    }
 }
 
 /// The rescue's document.
@@ -190,6 +220,32 @@ mod tests {
         let files: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
         assert_eq!(files.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rescue_follows_its_project_file_and_its_models_where_the_start_moved_them() {
+        let documents = scratch("followed");
+        let former = documents.join("Namplivi").join("Projects");
+        std::fs::create_dir_all(&former).unwrap();
+        std::fs::write(former.join("Soirée.namplivi"), "an older save").unwrap();
+        let written = Rescue {
+            project: project::parse(PROJECT, &former).unwrap(),
+            origin: Some(former.join("Soirée.namplivi")),
+        };
+        let moves = crate::folders::at_start(&mut Default::default(), &documents).moves;
+        let followed = written.follow(&moves);
+        let chains = documents.join("Namplivi").join("Chains");
+        assert_eq!(followed.origin, Some(chains.join("Soirée.namplivi")));
+        let amp = &followed.project.chain.roots()[0];
+        assert_eq!(
+            Path::new(&amp.model.as_ref().unwrap().path),
+            chains.join("models").join("Clean amp.nam")
+        );
+        assert_eq!(
+            Path::new(&amp.impulse_response.as_ref().unwrap().path),
+            chains.join("ir").join("Cab 4x12.wav")
+        );
+        let _ = std::fs::remove_dir_all(&documents);
     }
 
     #[test]
