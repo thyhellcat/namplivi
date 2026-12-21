@@ -56,5 +56,62 @@ void testSoundTests() {
     ok(namplivi_mute(e.h,0));
     auto lifted=deviceOutputs(e.h,96000);check(silent(lifted.left) && silent(lifted.right),"lifted, the rest is not heard");
     check(poll(e.h).rtAllocations==0,"no allocation");
+    ok(namplivi_stop(e.h));
+    std::cout<<"TEST the test sound alone, in place of the chain, on a device just opened\n";
+    {
+        uint32_t playing=1;
+        check(namplivi_sound_test_alone(e.h)==NAMPLIVI_ERROR,"without a device, no test sound alone");
+        check(namplivi_sound_test_playing(e.h,nullptr)==NAMPLIVI_ERROR,"its state needs somewhere to go");
+        // A chain that plays the input, a steady tone, never let in: the device as an open leaves it.
+        ok(namplivi_test_device_open(e.h,48000,128));
+        ok(namplivi_suspend(e.h,1));load(e.h,Json::array(),1);
+        std::vector<float> tone(128,.3f),l(128),r(128);
+        for(int i=0;i<64 && poll(e.h).appliedRevision!=1;++i)ok(namplivi_test_device_render(e.h,tone.data(),l.data(),r.data(),128,2));
+        check(poll(e.h).muted,"the output starts cut");
+        ok(namplivi_sound_test_playing(e.h,&playing));check(playing==0,"nothing plays before it is asked for");
+        ok(namplivi_sound_test_alone(e.h));
+        ok(namplivi_sound_test_playing(e.h,&playing));check(playing==1,"asked, it plays");
+        Outputs out;
+        while(out.left.size()<96000) {
+            ok(namplivi_test_device_render(e.h,tone.data(),l.data(),r.data(),128,2));
+            out.left.insert(out.left.end(),l.begin(),l.end());out.right.insert(out.right.end(),r.begin(),r.end());
+        }
+        const auto [leftFrom,leftTo]=sounding(out.left);const auto [rightFrom,rightTo]=sounding(out.right);
+        check(leftFrom<128 && rightFrom>leftTo && rightTo<out.right.size(),"on the left, then on the right, and it ends");
+        const float peak=peakOf(out.left.begin(),out.left.end());
+        check(peak>.17f && peak<.19f,"at its own level, the chain's tone not in it");
+        // Below what `sounding` hears: the beeps' ramps end under it, where the chain's tone is .3.
+        check(peakOf(out.left.begin()+leftTo,out.left.begin()+rightFrom)<1e-3f,"the chain silent between the two");
+        check(peakOf(out.right.begin()+rightTo,out.right.end())<1e-3f && peakOf(out.left.begin()+rightFrom,out.left.end())<1e-3f,"and after");
+        ok(namplivi_sound_test_playing(e.h,&playing));check(playing==0,"over once it has ended");
+        ok(namplivi_sound_test_alone(e.h));
+        ok(namplivi_test_device_render(e.h,tone.data(),l.data(),r.data(),128,2));check(!silent(l),"asked again, it plays");
+        ok(namplivi_mute(e.h,1));
+        ok(namplivi_test_device_render(e.h,tone.data(),l.data(),r.data(),128,2));check(silent(l) && silent(r),"the emergency mute cuts it");
+        ok(namplivi_sound_test_playing(e.h,&playing));check(playing==0,"and ends it");
+        check(poll(e.h).rtAllocations==0,"no allocation alone");
+        ok(namplivi_stop(e.h));
+    }
+    std::cout<<"TEST the test sound alone plays wherever the device's callbacks fall while it is asked for\n";
+    {
+        ok(namplivi_test_device_open(e.h,48000,128));
+        ok(namplivi_suspend(e.h,1));load(e.h,Json::array(),1);
+        std::atomic<bool> over{false},failed{false};std::atomic<uint64_t> callbacks{0};
+        std::thread driver([&] {
+            std::vector<float> in(1),l(1),r(1);
+            while(!over) {if(namplivi_test_device_render(e.h,in.data(),l.data(),r.data(),1,2)!=NAMPLIVI_OK)failed=true;++callbacks;}
+        });
+        // Past a callback begun after now: what was asked before is taken.
+        const auto taken=[&] {for(const auto from=callbacks.load();callbacks<from+3 && !failed;)std::this_thread::yield();};
+        int lost=0;
+        for(int i=0;i<200000 && !failed;++i) {
+            ok(namplivi_mute(e.h,1));taken(); // As an open leaves the output, no sound under way.
+            ok(namplivi_sound_test_alone(e.h));taken();
+            uint32_t playing=0;ok(namplivi_sound_test_playing(e.h,&playing));lost+=playing==0;
+        }
+        over=true;driver.join();
+        check(!failed,"the callbacks");check(lost==0,"every one asked for plays");
+        ok(namplivi_stop(e.h));
+    }
     std::cout<<"PASS the test sound\n";
 }

@@ -14,6 +14,7 @@ use super::{AlertAnswer, AlertButton};
 mod block;
 mod drop_down;
 mod keys;
+mod layout;
 mod link;
 mod menus;
 mod outline;
@@ -23,6 +24,7 @@ mod voiceover;
 use block::Block;
 pub use drop_down::{press_drop_down, say_the_choice_once};
 pub use keys::{KeyWatch, chord_held};
+pub use layout::use_keyboard_layout;
 pub use link::show_as_a_link;
 pub use menus::{answer_system_chords_in_menus, retitle_system_menus};
 pub use outline::{
@@ -1138,4 +1140,14 @@ pub fn record_application_path(path: &str) -> bool {
         }
         recorded
     }
+}
+
+/// Has VoiceOver read the view `view` as dimmed, or not, without disabling it: it keeps the focus
+/// and its presses.
+pub fn set_accessibility_enabled(view: *mut c_void, enabled: bool) {
+    if view.is_null() {
+        return;
+    }
+    // SAFETY: a live view of this process; `setAccessibilityEnabled:` takes a BOOL.
+    unsafe { send1::<bool, ()>(view, c"setAccessibilityEnabled:", enabled) }
 }

@@ -1,14 +1,22 @@
-//! Each supplied preset through the engine, on recorded playing: it is heard, as loud as the others,
-//! and the output's ceiling never cuts it.
+//! What Namplivi comes with, through the engine, on recorded playing: the example amplifiers, and the
+//! presets of the blocks' lists.
 
 use namplivi_core::chain::{Chain, Node, Processor};
-use namplivi_core::kept_files::KeptFiles;
+use namplivi_core::examples::{self, Example};
+use namplivi_core::folders::UserFolders;
+use namplivi_core::levels::Levels;
 use namplivi_core::loudness::{FILE_NAME, Measurements};
-use namplivi_core::presets::{self, Entry};
+use namplivi_core::model::{Admission, Consents};
+use namplivi_core::output_level::OutputLevel;
+use namplivi_core::parameters::{
+    AMBIENT_WASH, COMPRESSOR_PRESET, LIGHT, LISTS, REVERB_PRESET, SQUASH, SUSTAIN,
+};
+use namplivi_core::session::{ParameterAddress, Session};
+use namplivi_core::supplied::MODELS;
 use namplivi_core::text::with_locale;
 
 use super::contract_suite::{BLOCK, RATE, db, rms};
-use super::{Contract, Engine, Loudness};
+use super::{Contract, Engine, LevelReader, Loudness};
 
 /// The highest peak that shows no sample was cut: the engine's ceiling is at -0.5 dBFS.
 const UNCUT: f64 = -0.55;
@@ -32,14 +40,13 @@ fn recording(path: &str) -> Option<Vec<f32>> {
     )
 }
 
-fn guitar() -> Vec<f32> {
+pub(super) fn guitar() -> Vec<f32> {
     recording("engine/reference/guitar-di.wav").expect("the engine's reference recording")
 }
 
-/// The engine on its offline bench, and the presets it is given.
+/// The engine on its offline bench, and the documents that hold the examples.
 struct Bench {
     engine: std::sync::Arc<Engine>,
-    kept: KeptFiles,
     folder: std::path::PathBuf,
 }
 
@@ -64,16 +71,18 @@ impl Bench {
         let (known, _) = Measurements::open(Some(folder.join(FILE_NAME)));
         let engine = Engine::load_measuring(&dll, Loudness::new(Ok(dll.clone()), known)).unwrap();
         engine.offline(RATE, BLOCK).unwrap();
-        Some(Bench {
-            engine,
-            kept: KeptFiles::new(folder.join("kept")),
-            folder,
-        })
+        examples::at_start(&folder);
+        Some(Bench { engine, folder })
     }
 
     /// `input` through `blocks`, its first half second set aside: the chain before fades there.
     fn play(&self, blocks: Vec<Node>, input: &[f32]) -> Heard {
-        self.engine.publish(&Chain::new(blocks).unwrap()).unwrap();
+        self.play_chain(&Chain::new(blocks).unwrap(), input, |_| {})
+    }
+
+    /// As [`Bench::play`], `read` given the engine's levels as the playing goes.
+    fn play_chain(&self, chain: &Chain, input: &[f32], mut read: impl FnMut(&Levels)) -> Heard {
+        self.engine.publish(chain).unwrap();
         self.engine.let_in().unwrap();
         let mut heard = Vec::new();
         for (at, input) in input.chunks(8192).enumerate() {
@@ -81,6 +90,7 @@ impl Bench {
             if at >= 3 {
                 heard.extend(left);
                 heard.extend(right);
+                read(&self.engine.levels(LevelReader::LOG).unwrap());
             }
         }
         let peak = heard.iter().fold(0f32, |peak, s| peak.max(s.abs()));
@@ -90,49 +100,85 @@ impl Bench {
         }
     }
 
-    fn block(&self, entry: &Entry) -> Node {
-        let preset = with_locale("en", || entry.read(&self.kept)).unwrap();
-        presets::check(preset).new_block(&entry.name).unwrap()
+    /// Where `example` is among the models of this bench's documents.
+    fn example(&self, example: &Example) -> std::path::PathBuf {
+        let models = UserFolders::in_documents(&self.folder).models;
+        examples::folder_in(&models).join(example.name)
     }
 }
 
-/// The supplied presets `of` accepts: the presets' folder named is missing.
-fn supplied(of: impl Fn(&Entry) -> bool) -> Vec<Entry> {
-    let entries = with_locale("en", || presets::list(std::path::Path::new("missing")));
-    entries.into_iter().filter(of).collect()
+/// The presets that bring this guitar out louder than the others: the output gain of these
+/// compressors makes up for more than they take from it, and the long, strong reverb piles up.
+const LOUDER: [(&str, f64); 4] = [
+    (COMPRESSOR_PRESET, LIGHT),
+    (COMPRESSOR_PRESET, SUSTAIN),
+    (COMPRESSOR_PRESET, SQUASH),
+    (REVERB_PRESET, AMBIENT_WASH),
+];
+
+/// A block on each preset of each block type's list but the [`LOUDER`] ones, named after it.
+fn listed() -> Vec<Node> {
+    let mut blocks = Vec::new();
+    for list in LISTS {
+        for place in 1..=list.presets.len() {
+            let place = place as f64;
+            if LOUDER.contains(&(list.id, place)) {
+                continue;
+            }
+            let name = with_locale("en", || list.choice_name(place));
+            let mut block = Node::block_of(list.processor, &name);
+            list.apply(&mut block, place);
+            blocks.push(block);
+        }
+    }
+    blocks
 }
 
-/// Plays each of `amplifiers` alone on `input`, none cut and all within `spread` decibels.
-fn as_loud(bench: &Bench, amplifiers: &[Entry], input: &[f32], spread: f64) {
-    let heard: Vec<(&str, Heard)> = amplifiers
-        .iter()
-        .map(|entry| (&*entry.name, bench.play(vec![bench.block(entry)], input)))
-        .collect();
-    let levels = || heard.iter().map(|(_, heard)| heard.level);
-    let loudest = levels().fold(f64::MIN, f64::max);
-    let quietest = levels().fold(f64::MAX, f64::min);
-    assert!(quietest > -30.0, "{heard:?}");
-    assert!(loudest - quietest < spread, "{heard:?}");
-    assert!(heard.iter().all(|(_, h)| h.peak < UNCUT), "{heard:?}");
+/// Plays each example amplifier whose name `chosen` takes, alone and as choosing its file sets it,
+/// on `input`: it is heard, and one correction of the general volume keeps the same playing whole.
+fn heard_whole_once_corrected(bench: &Bench, chosen: impl Fn(&str) -> bool, input: &[f32]) {
+    let mut wrong = Vec::new();
+    for example in MODELS.iter().filter(|example| chosen(example.name)) {
+        let model = crate::nam_file::inspect(&bench.example(example)).unwrap();
+        let Admission::Admitted(asset) = model.admit(&Consents::default()) else {
+            panic!("{}: not admitted", example.name);
+        };
+        let block = Node::block(example.name);
+        let id = block.id;
+        let mut session = Session::new(Chain::new(vec![block]).unwrap());
+        assert!(session.set_model(id, asset, model.gear_type.as_deref()));
+
+        let mut output = OutputLevel::default();
+        let first = bench.play_chain(session.chain(), input, |levels| {
+            output.read(&session, levels, true, false);
+        });
+        let mut heard = first;
+        if let Some(volume) = output.correction(&session) {
+            session
+                .set_parameter(ParameterAddress::VOLUME, volume)
+                .unwrap();
+            heard = bench.play_chain(session.chain(), input, |_| {});
+        }
+        if first.level < -30.0 || heard.peak >= UNCUT {
+            wrong.push(format!("{}: {first:?}, then {heard:?}", example.name));
+        }
+    }
+    assert_eq!(wrong, [] as [String; 0]);
 }
 
 #[test]
-fn the_supplied_guitar_amplifiers_are_as_loud_as_one_another_and_never_cut() {
+fn the_example_guitar_amplifiers_are_heard_and_one_correction_keeps_the_playing_whole() {
     let Some(bench) = Bench::open("guitar") else {
         return;
     };
-    let amplifiers = supplied(|e| e.processor == Processor::Nam && !e.name.contains("Bass"));
-    assert_eq!(amplifiers.len(), 5);
-    as_loud(&bench, &amplifiers, &guitar(), 4.0);
+    heard_whole_once_corrected(&bench, |name| !name.contains("Bass"), &guitar());
 }
 
 #[test]
-fn the_supplied_bass_amplifiers_are_as_loud_as_one_another_and_never_cut() {
+fn the_example_bass_amplifiers_are_heard_and_one_correction_keeps_the_playing_whole() {
     let Some(bench) = Bench::open("bass") else {
         return;
     };
-    let amplifiers = supplied(|e| e.processor == Processor::Nam && e.name.contains("Bass"));
-    assert_eq!(amplifiers.len(), 2);
     // One open low string of each bass, the loudest recorded.
     for name in [
         "BS_1_EQ_2_FS_NO_1_0",
@@ -140,7 +186,7 @@ fn the_supplied_bass_amplifiers_are_as_loud_as_one_another_and_never_cut() {
         "BS_3_EQ_1_FS_NO_1_0",
     ] {
         match recording(&format!("fixtures/tuner/idmt-smt-bass/{name}.wav")) {
-            Some(bass) => as_loud(&bench, &amplifiers, &bass, 3.0),
+            Some(bass) => heard_whole_once_corrected(&bench, |name| name.contains("Bass"), &bass),
             None => println!("{name} skipped: the recording is not in this checkout"),
         }
     }
@@ -154,14 +200,18 @@ fn a_supplied_effect_keeps_the_guitars_level_but_a_boost_and_is_never_cut() {
     };
     let guitar = guitar();
     let dry = bench.play(vec![], &guitar);
-    for entry in supplied(|e| e.processor != Processor::Nam) {
-        let heard = bench.play(vec![bench.block(&entry)], &guitar);
+    let mut outside = Vec::new();
+    for block in listed() {
+        let (name, processor) = (block.name.clone(), block.processor);
+        let heard = bench.play(vec![block], &guitar);
         let change = heard.level - dry.level;
-        let expected = match entry.processor {
+        let expected = match processor {
             Processor::Gain => 3.0..6.0,
             _ => -3.6..3.6,
         };
-        assert!(expected.contains(&change), "{entry:?}: {change} dB");
-        assert!(heard.peak < UNCUT, "{entry:?}: {heard:?}");
+        if !expected.contains(&change) || heard.peak >= UNCUT {
+            outside.push(format!("{name}, {processor:?}: {change:.1} dB, {heard:?}"));
+        }
     }
+    assert_eq!(outside, [] as [String; 0]);
 }

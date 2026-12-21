@@ -15,7 +15,7 @@
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -41,6 +41,8 @@ pub mod contract;
 #[cfg(test)]
 pub mod contract_suite;
 pub mod loudness;
+#[cfg(test)]
+mod output_correction;
 pub mod remote;
 #[cfg(test)]
 mod supplied_presets;
@@ -398,6 +400,8 @@ api! {
     tuner = "namplivi_tuner": unsafe extern "C" fn(u64, *const TunerSettings, u32) -> i32,
     tuner_poll = "namplivi_tuner_poll": unsafe extern "C" fn(u64, *mut TunerReading, u32) -> i32,
     sound_test = "namplivi_sound_test": unsafe extern "C" fn(u64) -> i32,
+    sound_test_alone = "namplivi_sound_test_alone": unsafe extern "C" fn(u64) -> i32,
+    sound_test_playing = "namplivi_sound_test_playing": unsafe extern "C" fn(u64, *mut u32) -> i32,
     suspend = "namplivi_suspend": unsafe extern "C" fn(u64, u32) -> i32,
     poll = "namplivi_poll": unsafe extern "C" fn(u64, *mut Telemetry, u32) -> i32,
     levels = "namplivi_levels": unsafe extern "C" fn(u64, u32, *mut NativeLevels, u32) -> i32,
@@ -508,6 +512,9 @@ pub struct Engine {
     /// A lock, not an atomic, so that a start checking it cannot let the sound in between the
     /// mute's check and its cut.
     muted_through: Mutex<u64>,
+    /// How many emergency cuts came, counted under `muted_through`'s lock: a cut of a generation
+    /// already covered still counts.
+    cuts: AtomicU64,
     /// The rates read once the device or the bench opened, and again after each publication, which may
     /// change the chain's delay. `namplivi_rate_info` takes the engine's control lock, which a publication
     /// holds while models load: read on each Ctrl+I, it could stall the UI thread.
@@ -545,6 +552,7 @@ impl Engine {
             revision: AtomicU64::new(0),
             published: AtomicU64::new(0),
             muted_through: Mutex::new(0),
+            cuts: AtomicU64::new(0),
             rate: Mutex::new(None),
         }))
     }
@@ -727,7 +735,39 @@ impl Engine {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         *muted_through = (*muted_through).max(generation);
+        self.cuts.fetch_add(1, Ordering::AcqRel);
         self.cut()
+    }
+
+    /// How many emergency cuts came so far: [`Engine::play_the_test_sound_alone`] plays only if none
+    /// came since.
+    pub fn emergency_cuts(&self) -> u64 {
+        self.cuts.load(Ordering::Acquire)
+    }
+
+    /// Plays the test sound alone on the open device, in place of the chain, which stays silent,
+    /// unless an emergency cut came since `cuts` was read. `Ok(false)`: the output stays cut.
+    pub fn play_the_test_sound_alone(&self, cuts: u64) -> Result<bool, String> {
+        let _cutting = self
+            .muted_through
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.cuts.load(Ordering::Acquire) != cuts {
+            return Ok(false);
+        }
+        // SAFETY: plain value.
+        self.api
+            .check(unsafe { (self.api.sound_test_alone)(self.handle) })?;
+        Ok(true)
+    }
+
+    /// Whether a test sound asked for still plays.
+    pub fn test_sound_playing(&self) -> Result<bool, String> {
+        let mut playing = 0u32;
+        // SAFETY: `playing` is written on success.
+        self.api
+            .check(unsafe { (self.api.sound_test_playing)(self.handle, &mut playing) })?;
+        Ok(playing != 0)
     }
 
     /// Lets the sound in for a job of `generation`, unless the emergency mute covers it since.
@@ -941,6 +981,7 @@ impl Contract for Engine {
             load_peak: levels.load_peak,
             busy_seconds: levels.busy_seconds,
             played_seconds: levels.played_seconds,
+            host: None,
         })
     }
 
@@ -1313,9 +1354,26 @@ pub enum Job {
     Devices(Sender<Result<Devices, String>>),
     /// Show an ASIO driver's panel, answered where asked once it is closed.
     Panel(String, Sender<Result<(), String>>),
+    /// Play the test sound alone with other choices than the open device's, answered where asked
+    /// once it has played: no generation, nothing cancelled.
+    TestSound(Trial, Sender<Result<(), String>>),
     #[cfg(test)]
     /// Keeps the worker until released, as a driver's panel keeps it in its modal loop.
     Hold(Receiver<()>),
+}
+
+/// The test sound played alone: the device opens with `configuration`, the chain silent, plays it,
+/// then goes back to what it was. Open before, it opens again with `back` and plays `chain`, let in
+/// if it was, unless the emergency mute came meanwhile; closed before, it closes.
+#[derive(Debug)]
+pub struct Trial {
+    pub configuration: AudioConfiguration,
+    pub back: AudioConfiguration,
+    pub chain: Chain,
+    /// The latest request as the test sound was asked for: a newer one decides of the chain.
+    generation: u64,
+    /// The emergency cuts as it was asked for: one more, and it does not play.
+    cuts: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1394,6 +1452,33 @@ fn device_event(
     (event != DeviceEvent::default()).then_some(event)
 }
 
+/// How many pieces of work a worker still has, the one under way included.
+#[derive(Clone, Default)]
+struct Pending(Arc<AtomicUsize>);
+
+/// One of them, over once dropped.
+struct UnderWay<'a>(&'a Pending);
+
+impl Pending {
+    fn add(&self) {
+        self.0.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn take(&self) -> UnderWay<'_> {
+        UnderWay(self)
+    }
+
+    fn is_none(&self) -> bool {
+        self.0.load(Ordering::Acquire) == 0
+    }
+}
+
+impl Drop for UnderWay<'_> {
+    fn drop(&mut self) {
+        self.0.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 /// The thread that makes the engine's control calls, one at a time.
 pub struct Worker {
     engine: Arc<Engine>,
@@ -1401,6 +1486,8 @@ pub struct Worker {
     /// is let in, so that a cancellation cannot fall between the check and the ramp.
     wanted: Arc<Mutex<u64>>,
     jobs: Option<Sender<Job>>,
+    /// The work queued or under way, the lists and the panels of the devices apart.
+    pending: Pending,
     /// The chain whose parameter values are to be sent next: changes that come faster than the
     /// engine takes them are sent once, the latest.
     parameters: Arc<Mutex<Option<Chain>>>,
@@ -1436,6 +1523,8 @@ impl Worker {
         let current = wanted.clone();
         let parameters = Arc::new(Mutex::new(None));
         let latest = parameters.clone();
+        let pending = Pending::default();
+        let working = pending.clone();
         let thread = std::thread::Builder::new()
             .name("engine".into())
             .spawn(move || {
@@ -1451,7 +1540,12 @@ impl Worker {
                 let mut watch = Watch::default();
                 watch.check(&engine);
                 loop {
-                    let reply = match inbox.recv_timeout(PUMP) {
+                    let job = inbox.recv_timeout(PUMP);
+                    let _under_way = match &job {
+                        Err(_) | Ok(Job::Devices(_) | Job::Panel(..)) => None,
+                        Ok(_) => Some(working.take()),
+                    };
+                    let reply = match job {
                         Ok(Job::Parameters) => send_parameters(&engine, &latest),
                         Ok(Job::Sound(settings)) => engine
                             .set_sound_settings(&settings)
@@ -1464,6 +1558,11 @@ impl Worker {
                         Ok(Job::Panel(name, sender)) => {
                             let _ = sender.send(engine.driver_panel(&name).map(drop));
                             None
+                        }
+                        Ok(Job::TestSound(trial, sender)) => {
+                            let (played, reply) = play_alone(&engine, &current, trial);
+                            let _ = sender.send(played);
+                            reply
                         }
                         #[cfg(test)]
                         Ok(Job::Hold(release)) => {
@@ -1506,6 +1605,7 @@ impl Worker {
             engine,
             wanted,
             jobs: Some(jobs),
+            pending,
             parameters,
             replies,
             done,
@@ -1518,6 +1618,18 @@ impl Worker {
         &self.engine
     }
 
+    fn queue(&self, job: Job) {
+        if let Some(jobs) = &self.jobs {
+            self.pending.add();
+            let _ = jobs.send(job);
+        }
+    }
+
+    /// Whether the engine has taken every chain and every value given so far.
+    pub fn is_idle(&self) -> bool {
+        self.pending.is_none()
+    }
+
     /// Queues `job`, making the work in flight stale: a chain still loading is cancelled. A stop
     /// fades the sound out at once, from here: the worker may be kept by a driver's panel, or a
     /// chain loading, and closes the device after.
@@ -1528,10 +1640,14 @@ impl Worker {
             | Job::Stop { generation } => *generation,
             #[cfg(test)]
             Job::Hold(_) => 0,
-            Job::Parameters | Job::Sound(_) | Job::Devices(_) | Job::Panel(..) => {
+            Job::Parameters
+            | Job::Sound(_)
+            | Job::Devices(_)
+            | Job::Panel(..)
+            | Job::TestSound(..) => {
                 debug_assert!(
                     false,
-                    "parameters, sound settings, lists and panels go through their own calls"
+                    "parameters, sound settings, lists, panels and test sounds go through their own calls"
                 );
                 return;
             }
@@ -1541,9 +1657,7 @@ impl Worker {
         if matches!(job, Job::Stop { .. }) {
             let _ = self.engine.fade_out();
         }
-        if let Some(jobs) = &self.jobs {
-            let _ = jobs.send(job);
-        }
+        self.queue(job);
     }
 
     /// Queues the parameter values of `chain` for the plan in place, behind the work already
@@ -1553,22 +1667,39 @@ impl Worker {
             .parameters
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(chain);
-        if let Some(jobs) = &self.jobs {
-            let _ = jobs.send(Job::Parameters);
-        }
+        self.queue(Job::Parameters);
     }
 
     /// Gives the engine the machine's sound settings, behind the work already queued: a chain
     /// published later takes them, the one that plays follows them at once.
     pub fn set_sound_settings(&self, settings: SoundSettings) {
-        if let Some(jobs) = &self.jobs {
-            let _ = jobs.send(Job::Sound(settings));
-        }
+        self.queue(Job::Sound(settings));
     }
 
     /// Asks for the device list without making the work in flight stale.
     pub fn lister(&self) -> Lister {
         Lister(self.jobs.clone().expect("a running worker"))
+    }
+
+    /// Plays the test sound alone with `configuration`, behind the work already queued: a start in
+    /// flight ends first. The device then goes back to what it was, to `back` and `chain` if it was
+    /// open. The answer comes once it has played.
+    pub fn test_sound(
+        &self,
+        configuration: AudioConfiguration,
+        back: AudioConfiguration,
+        chain: Chain,
+    ) -> Receiver<Result<(), String>> {
+        let (sender, receiver) = mpsc::channel();
+        let trial = Trial {
+            configuration,
+            back,
+            chain,
+            generation: *lock(&self.wanted),
+            cuts: self.engine.emergency_cuts(),
+        };
+        self.queue(Job::TestSound(trial, sender));
+        receiver
     }
 
     /// The next reply, if one has arrived.
@@ -1678,7 +1809,7 @@ fn send_parameters(engine: &Engine, latest: &Mutex<Option<Chain>>) -> Option<Rep
 
 fn run(engine: &Engine, wanted: &Mutex<u64>, job: Job) -> Reply {
     match job {
-        Job::Parameters | Job::Sound(_) | Job::Devices(_) | Job::Panel(..) => {
+        Job::Parameters | Job::Sound(_) | Job::Devices(_) | Job::Panel(..) | Job::TestSound(..) => {
             unreachable!("answered before run")
         }
         #[cfg(test)]
@@ -1780,6 +1911,75 @@ fn failure(generation: u64, error: String, lost: Option<DeviceState>) -> Reply {
         }),
         None => Reply::Failed { generation, error },
     }
+}
+
+/// Longer than the test sound with the device's buffers: past it, a device whose callbacks stopped
+/// does not keep the worker.
+const TEST_SOUND_LIMIT: Duration = Duration::from_secs(5);
+
+/// Plays `trial`'s test sound alone, then puts the device back as it was. Returns whether it played,
+/// or why not, and what the transport must hear of the device put back: only its failure.
+fn play_alone(
+    engine: &Engine,
+    wanted: &Mutex<u64>,
+    trial: Trial,
+) -> (Result<(), String>, Option<Reply>) {
+    let before = engine.poll().unwrap_or_default();
+    let open = before.running != 0;
+    let heard = open && before.muted == 0;
+    crate::app_log::write(
+        namplivi_core::log::LogKind::Event,
+        &format!(
+            "test sound alone on {}",
+            configuration_json(&trial.configuration)
+        ),
+    );
+    let played = fade_out_heard(engine)
+        .and_then(|()| engine.open(&trial.configuration))
+        .and_then(|()| {
+            if engine.play_the_test_sound_alone(trial.cuts)? {
+                let began = std::time::Instant::now();
+                while engine.test_sound_playing()? && began.elapsed() < TEST_SOUND_LIMIT {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                // Its end reaches the speakers before the device closes: a separate output drops
+                // what it still holds.
+                let telemetry = engine.poll().unwrap_or_default();
+                let queued =
+                    f64::from(telemetry.output_latency) / telemetry.sample_rate.max(8000.0);
+                std::thread::sleep(
+                    stop_ramp(telemetry.sample_rate, telemetry.effective_frames)
+                        + Duration::from_secs_f64(queued.min(1.0)),
+                );
+            }
+            Ok(())
+        });
+    crate::app_log::write(
+        namplivi_core::log::LogKind::Event,
+        &format!("test sound {played:?}"),
+    );
+    if !open {
+        let _ = engine.cut();
+        let _ = engine.stop();
+        return (played, None);
+    }
+    // A fault meanwhile muted the transport: the chain waits for an explicit request.
+    let heard = heard
+        && engine
+            .poll()
+            .is_some_and(|now| now.fault_count() == before.fault_count());
+    let generation = trial.generation;
+    let reply = match engine.cut().and_then(|()| engine.open(&trial.back)) {
+        Ok(()) => match start(engine, wanted, generation, &trial.chain, heard, || Ok(())) {
+            Reply::Started { .. } | Reply::Cancelled { .. } => None,
+            reply => Some(reply),
+        },
+        Err(error) => {
+            let _ = engine.stop();
+            Some(Reply::Failed { generation, error })
+        }
+    };
+    (played, reply)
 }
 
 /// The ordinary stop: a fade, the time for it to be heard, then the device closes.
@@ -1888,8 +2088,8 @@ mod tests {
         engine.publish(&Chain::new(vec![quiet]).unwrap()).unwrap();
         engine.let_in().unwrap();
         // A2 twelve cents sharp, with two harmonics: beyond eight thresholds of a cent by more
-        // than the reading strays, so the tone plays its base note alone, -6 dB and -12 dB down:
-        // 0.125.
+        // than the reading strays, so the tone, set at -6 dB, plays its base note alone, -12 dB
+        // down: 0.125.
         let a2 = |from: usize, frames: usize| -> Vec<f32> {
             let hz = 110.0 * 2f64.powf(12.0 / 1200.0);
             (from..from + frames)
@@ -1911,6 +2111,7 @@ mod tests {
         assert!(half(play(a2(0, 9600))) < 1e-3, "the quiet chain");
         let mut settings = TunerSettings::default();
         settings.set(descriptor(parameters::TUNER_THRESHOLD), 1.0);
+        settings.set(descriptor(parameters::TUNER_TONE), -6.0);
         engine.set_tuner(true, &settings).unwrap();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let mut fed = 0;
@@ -2128,6 +2329,7 @@ mod tests {
         for (id, value) in [
             (parameters::PITCH_SHIFT, -5.0),
             (parameters::PITCH_MIX, 50.0),
+            (parameters::PITCH_ALIGNED, 1.0),
         ] {
             assert_eq!(structure_json(&with(id, value)), structure_json(&chain));
         }
@@ -2226,6 +2428,43 @@ mod tests {
         let raised = played(&[(parameters::EQUALIZER_GAIN[2], 12.0)]);
         let gain = 20.0 * (rms(&raised[4096..]) / rms(&flat[4096..])).log10();
         assert!((gain - 12.0).abs() < 0.1, "{gain} dB");
+    }
+
+    /// The five settings of a harmonizer change while it plays, without loading the chain again.
+    #[test]
+    fn a_harmonizers_settings_all_change_live_and_its_mix_at_zero_is_the_original_at_its_delay() {
+        let engine = engine!();
+        let block = effect(Processor::Harmonizer, &[]);
+        let with = |id: &str, value: f64| {
+            Chain::new(vec![effect_on(block.clone(), &[(id, value)])]).unwrap()
+        };
+        let chain = Chain::new(vec![block.clone()]).unwrap();
+        for (id, value) in [
+            (parameters::HARMONIZER_TONIC, 0.0),
+            (parameters::HARMONIZER_SCALE, parameters::MAJOR),
+            (parameters::HARMONIZER_INTERVAL, 6.0),
+            (parameters::HARMONIZER_DIRECTION, parameters::BELOW),
+            (parameters::HARMONIZER_MIX, 100.0),
+        ] {
+            assert_eq!(structure_json(&with(id, value)), structure_json(&chain));
+        }
+        let sine: Vec<f32> = (0..8192)
+            .map(|i| (0.1 * (i as f64 * 329.63 * std::f64::consts::TAU / 48_000.0).sin()) as f32)
+            .collect();
+        let plain = render_input(&engine, &Chain::new(vec![]).unwrap(), &sine);
+        let original = render_input(&engine, &with(parameters::HARMONIZER_MIX, 0.0), &sine);
+        let played = render_input(&engine, &chain, &sine);
+        // Halfway between 2 ms and the 30 ms window, at 48 kHz.
+        let late = 768;
+        let away = |heard: &[f32]| {
+            heard[late + 4096..]
+                .iter()
+                .zip(&plain[4096..])
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0, f32::max)
+        };
+        assert!(away(&original) < 1e-5, "{}", away(&original));
+        assert!(away(&played) > 0.05, "the voice is heard");
     }
 
     #[test]
@@ -2337,7 +2576,7 @@ mod tests {
         let engine = engine!();
         // NAMPLIVI_FEATURE_DELAY, NAMPLIVI_FEATURE_REVERB, NAMPLIVI_FEATURE_COMPRESSOR, NAMPLIVI_FEATURE_NOISE_GATE,
         // NAMPLIVI_FEATURE_PEDAL_COMPRESSOR, NAMPLIVI_FEATURE_MODULATION, NAMPLIVI_FEATURE_EQUALIZER,
-        // NAMPLIVI_FEATURE_STEREO_WIDENER, NAMPLIVI_FEATURE_PITCH.
+        // NAMPLIVI_FEATURE_STEREO_WIDENER, NAMPLIVI_FEATURE_PITCH, NAMPLIVI_FEATURE_HARMONIZER.
         let features = namplivi_core::features::Features(engine.features());
         for processor in [
             Processor::Delay,
@@ -2349,6 +2588,7 @@ mod tests {
             Processor::Equalizer,
             Processor::StereoWidener,
             Processor::Pitch,
+            Processor::Harmonizer,
         ] {
             assert!(features.plays(processor), "{processor:?}");
         }

@@ -317,7 +317,10 @@ fn search_results_are_read_from_their_fixture() {
         );
         let mut listing = Listing::new(q);
         listing.add(page);
-        assert_eq!((listing.count(), listing.next_page()), (1, None));
+        assert_eq!(
+            (listing.count(), listing.next_page()),
+            (Count::Exact(1), None)
+        );
         assert_eq!(
             listing.tones[0].sheet(Architecture::A2),
             "Title: 5150 Block Letter\n\
@@ -569,21 +572,24 @@ fn trending_tones_are_kept_by_the_chosen_type_and_architecture() {
 #[test]
 fn the_end_of_a_load_is_said_with_the_number_of_tones() {
     with_locale("en", || {
-        assert_eq!(count_text(0), "No tones.");
-        assert_eq!(count_text(1), "1 tone.");
-        assert_eq!(count_text(23), "23 tones.");
+        assert_eq!(count_text(Count::Exact(0)), "No tones.");
+        assert_eq!(count_text(Count::Exact(1)), "1 tone.");
+        assert_eq!(count_text(Count::Exact(23)), "23 tones.");
         // A paged list counts what the service says it holds, less what this side filtered out.
         let mut listing = Listing::new(favorites());
         listing.add(page(PAGE_1, &favorites()));
-        assert_eq!(listing.count(), 3);
+        assert_eq!(listing.count(), Count::Exact(3));
         let a1 = query(List::Favorited, Kind::Nam, Architecture::A1, "");
         let mut filtered = Listing::new(a1.clone());
         filtered.add(page(PAGE_1, &a1));
-        assert_eq!(filtered.count(), 2);
+        assert_eq!(filtered.count(), Count::Exact(2));
         let trending = query(List::Trending, Kind::Nam, Architecture::A2, "");
         let mut one_page = Listing::new(trending.clone());
         one_page.add(page(TRENDING, &trending));
-        assert_eq!((one_page.count(), one_page.next_page()), (1, None));
+        assert_eq!(
+            (one_page.count(), one_page.next_page()),
+            (Count::Exact(1), None)
+        );
     })
 }
 
@@ -607,7 +613,7 @@ fn a_list_of_two_pages_is_read_to_the_end() {
         .map(|t| t.title.as_deref().unwrap())
         .collect();
     assert_eq!(titles, ["5150", "JCM800 Crunch", "Untitled capture"]);
-    assert_eq!(listing.count(), 3);
+    assert_eq!(listing.count(), Count::Exact(3));
     let requests = server.requests();
     assert_eq!(requests.len(), 2, "one request per page, no more");
     assert_eq!(requests[0].path(), "/api/v1/tones/favorited");
@@ -1100,12 +1106,12 @@ fn the_real_service_adds_a_tone_to_the_favorites_then_removes_it() {
 fn a_tone_taken_out_of_a_list_leaves_its_count_and_another_tone_keeps_its_state() {
     let mut listing = Listing::new(favorites());
     listing.add(page(PAGE_1, &favorites()));
-    assert_eq!(listing.count(), 3);
+    assert_eq!(listing.count(), Count::Exact(3));
     listing.set_favorite(97208, false);
     assert_eq!(listing.tones[1].favorite, Some(false));
     assert_eq!(listing.remove(47176), Some(0));
     assert_eq!(listing.remove(47176), None);
-    assert_eq!(listing.count(), 2);
+    assert_eq!(listing.count(), Count::Exact(2));
     assert_eq!(listing.tones[0].id, 97208);
 }
 
@@ -1144,7 +1150,7 @@ fn after_a_tone_is_taken_out_the_next_page_asked_for_skips_no_tone_and_repeats_n
     let ids: Vec<u64> = listing.tones.iter().map(|tone| tone.id).collect();
     let expected: Vec<u64> = (1..=30).filter(|id| *id != 3).collect();
     assert_eq!(ids, expected);
-    assert_eq!(listing.count(), 29);
+    assert_eq!(listing.count(), Count::Exact(29));
 }
 
 fn with_gears(list: List, kind: Kind, gears: &[Gear], filter: &str) -> Query {
@@ -1544,4 +1550,102 @@ fn a_favorite_changed_in_another_tab_has_the_favorites_asked_for_again() {
         })
         .is_none()
     );
+}
+
+/// Page 1 of a list of `total` tones as the service sends it, each of the gear `gear`, the first
+/// `verified` of them by verified creators and the others not.
+fn first_page_of(total: u64, gear: &str, verified: usize, query: &Query) -> Page {
+    let data: Vec<serde_json::Value> = (1..=u64::from(PAGE_SIZE))
+        .map(|id| {
+            serde_json::json!({
+                "id": id,
+                "format": "nam",
+                "gear": gear,
+                "user": { "username": "someone", "is_verified": id as usize <= verified },
+            })
+        })
+        .collect();
+    let answer = serde_json::json!({
+        "data": data,
+        "page": 1,
+        "total": total,
+        "total_pages": total.div_ceil(u64::from(PAGE_SIZE)),
+    });
+    Page::from_answer(&answer, query).unwrap()
+}
+
+fn listed(query: &Query, page: Page) -> Count {
+    let mut listing = Listing::new(query.clone());
+    listing.add(page);
+    listing.count()
+}
+
+#[test]
+fn a_list_filtered_here_with_pages_to_come_says_at_least_the_tones_shown() {
+    with_locale("en", || {
+        let favorites = verified(favorites());
+        let count = listed(&favorites, first_page_of(300, "amp", 2, &favorites));
+        assert_eq!(count, Count::AtLeast(2));
+        assert_eq!(count_text(count), "At least 2 tones.");
+        assert_eq!(count_text(Count::AtLeast(1)), "At least 1 tone.");
+
+        let two_gears = with_gears(List::Favorited, Kind::Nam, &[Gear::Cab, Gear::Pedal], "");
+        let mixed = |gear| first_page_of(300, gear, 0, &two_gears);
+        assert_eq!(listed(&two_gears, mixed("cab")), Count::AtLeast(25));
+        assert_eq!(listed(&two_gears, mixed("amp")), Count::AtLeast(0));
+    })
+}
+
+#[test]
+fn a_list_the_service_filters_alone_says_its_total() {
+    with_locale("en", || {
+        // A single gear is sent with the request: the service's total is the list's.
+        let one_gear = with_gears(List::Favorited, Kind::Nam, &[Gear::Cab], "");
+        let count = listed(&one_gear, first_page_of(300, "cab", 0, &one_gear));
+        assert_eq!(count, Count::Exact(300));
+        assert_eq!(count_text(count), "300 tones.");
+        // The calibrated models are not asked of the favorites, nor filtered here.
+        let calibrated = Query {
+            choices: Choices {
+                calibrated: true,
+                ..favorites().choices
+            },
+            ..favorites()
+        };
+        let count = listed(&calibrated, first_page_of(300, "amp", 0, &calibrated));
+        assert_eq!(count, Count::Exact(300));
+        // The search takes every filter: its total is the service's.
+        let searched = Query {
+            choices: Choices {
+                verified: true,
+                calibrated: true,
+                gears: Gears::of(&[Gear::Cab, Gear::Pedal]),
+                ..search(Kind::Nam, Architecture::A2, Sort::BestMatch, "5150").choices
+            },
+            filter: "5150".into(),
+        };
+        let count = listed(&searched, first_page_of(300, "cab", 25, &searched));
+        assert_eq!(count, Count::Exact(300));
+    })
+}
+
+#[test]
+fn a_list_filtered_here_says_its_exact_number_once_its_last_page_is_received() {
+    with_locale("en", || {
+        let favorites = verified(favorites());
+        let count = listed(&favorites, first_page_of(25, "amp", 2, &favorites));
+        assert_eq!(count, Count::Exact(2));
+        assert_eq!(count_text(count), "2 tones.");
+    })
+}
+
+#[test]
+fn a_tab_come_back_to_counts_by_the_same_rule() {
+    let mut tabs = Tabs::default();
+    let favorites = verified(favorites());
+    let mut shown = Listing::new(favorites.clone());
+    shown.add(first_page_of(300, "amp", 2, &favorites));
+    tabs.leave(List::Favorited, "", Some(shown), None);
+    let kept = tabs.kept(&favorites.choices).expect("its tones");
+    assert_eq!(kept.count(), Count::AtLeast(2));
 }

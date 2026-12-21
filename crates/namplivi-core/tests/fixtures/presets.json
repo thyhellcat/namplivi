@@ -1,0 +1,49 @@
+{
+  "version": 6,
+  "board": {
+    "roots": [
+      {
+        "id": "93f2c5a7-b4d6-4e78-a39a-bcdef0123459",
+        "kind": "block",
+        "name": "Delay",
+        "bypassed": false,
+        "rawOutputChosen": false,
+        "children": [],
+        "processor": "delay",
+        "parameters": {
+          "delay.feedback.percent": 45,
+          "delay.highcut.hz": 4000,
+          "delay.low.db": -2,
+          "delay.lowcut.hz": 150,
+          "delay.mid.db": 3,
+          "delay.mid.hz": 1500,
+          "delay.mix.percent": 30,
+          "delay.preset": 4,
+          "delay.time.ms": 330
+        },
+        "model": null,
+        "impulseResponse": null
+      },
+      {
+        "id": "a403d6b8-c5e7-4f89-b4ab-cdef0123456a",
+        "kind": "block",
+        "name": "Compressor",
+        "bypassed": false,
+        "rawOutputChosen": false,
+        "children": [],
+        "processor": "compressor",
+        "parameters": {
+          "compressor.attack.ms": 5,
+          "compressor.output.gain.db": 10,
+          "compressor.preset": 2,
+          "compressor.ratio": 6,
+          "compressor.release.ms": 500,
+          "compressor.threshold.db": -30,
+          "compressor.type": 1
+        },
+        "model": null,
+        "impulseResponse": null
+      }
+    ]
+  }
+}

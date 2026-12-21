@@ -280,10 +280,32 @@ mod tests {
         assert_eq!(
             labels(&found),
             [
+                "Ouvrir le dossier des modèles",
+                "Ouvrir le dossier des réponses impulsionnelles",
                 "Parcourir TONE3000… — Ctrl+Maj+T",
                 "Se déconnecter de TONE3000",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_five_folder_commands_are_found_without_a_chord() {
+        let chain = Chain::empty();
+        let found = search_fr(&chain, None, &[], &[], "ouvrir le dossier");
+        // The help of other commands speaks of opening a folder too.
+        let opening: Vec<&str> = labels(&found)
+            .into_iter()
+            .filter(|label| label.starts_with("Ouvrir le dossier"))
+            .collect();
+        assert_eq!(
+            opening,
+            [
+                "Ouvrir le dossier Namplivi",
+                "Ouvrir le dossier des chaînes",
                 "Ouvrir le dossier des modèles",
-                "Ouvrir le dossier des réponses impulsionnelles"
+                "Ouvrir le dossier des réponses impulsionnelles",
+                "Ouvrir le dossier des préréglages",
+                "Ouvrir le dossier du journal de diagnostic",
             ]
         );
     }
@@ -308,7 +330,6 @@ mod tests {
                 update: crate::updates::UpdateState::Idle,
                 features: None,
                 engine_missing: false,
-                presets: &[],
                 neighbours: &|| None,
                 sound: crate::meter::Sound::Local(crate::audio::State::Stopped),
             };

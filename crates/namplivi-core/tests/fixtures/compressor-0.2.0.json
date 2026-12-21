@@ -1,0 +1,27 @@
+{
+  "board": {
+    "roots": [
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "3214d5fa-f373-47f8-9545-09af1ae11029",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": null,
+        "name": "Comp",
+        "parameters": {
+          "compressor.attack.ms": 5,
+          "compressor.output.gain.db": 10,
+          "compressor.preset": 2,
+          "compressor.ratio": 6,
+          "compressor.release.ms": 500,
+          "compressor.threshold.db": -30,
+          "pedal.compressor.sustain": 6
+        },
+        "processor": "compressor",
+        "rawOutputChosen": false
+      }
+    ]
+  },
+  "version": 6
+}

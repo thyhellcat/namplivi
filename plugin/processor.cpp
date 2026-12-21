@@ -178,15 +178,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout() {
 
 Processor::Processor()
     : juce::AudioProcessor(buses()),
-      parameters(*this,nullptr,"Namplivi",layout()) {
+      parameters(*this,nullptr,"Namplivi",layout()), settingsFrom(settingsFolder()) {
     inputGain=parameters.getRawParameterValue(InputGainId);
     outputVolume=parameters.getRawParameterValue(OutputVolumeId);
     if(namplivi_create(&engine)!=NAMPLIVI_OK) {engine=0;current.error=juce::String::fromUTF8(engineError().c_str());}
     else {
         namplivi_tail(engine,&engineTail);
-        if(const auto stored=text::applicationSetting(settingsFolder(),"sound_settings");!stored.empty())takeSoundSettings(stored);
+        if(const auto stored=text::applicationSetting(settingsFrom,"sound_settings");!stored.empty())takeSoundSettings(stored);
     }
     instance=juce::Uuid().toDashedString().toStdString();
+    announcer=Announcer::shared(&Processor::voice);announced=announcer->add(*this);
 }
 
 bool Processor::takeSoundSettings(const std::string& settings) {
@@ -199,13 +200,47 @@ bool Processor::takeSoundSettings(const std::string& settings) {
     return oversampling(std::exchange(sound,settings))!=oversampling(settings);
 }
 
-Processor::~Processor() { if(engine)namplivi_destroy(engine); }
+Processor::~Processor() {
+    announcer->remove(announced);
+    if(engine)namplivi_destroy(engine);
+}
 
 Status Processor::status() const { std::lock_guard lock(statusLock);return current; }
 
 void Processor::setStatus(std::function<void(Status&)> change) {
     {std::lock_guard lock(statusLock);change(current);}
     sendChangeMessage();
+}
+
+std::optional<std::string> Processor::sentence() {
+    // A chain being loaded holds `control`, and the period after it tells the same.
+    std::unique_lock lock(control,std::try_to_lock);
+    NampliviLevels l{};
+    // Reader 0 is the link's.
+    if(!lock || !engine || namplivi_levels(engine,1,&l,sizeof(l))!=NAMPLIVI_OK)return std::nullopt;
+    const auto name=track;
+    lock.unlock();
+    const auto changes=chainChanges.load();
+    const float gain=inputGain->load(std::memory_order_relaxed);
+    // The host's gain feeds the chain: at another one, the chain gives another sound.
+    if(std::exchange(chainRead,changes)!=changes || std::exchange(gainRead,gain)!=gain)overshoot.changed();
+    overshoot.read({l.outputPeak,outputVolume->load(std::memory_order_relaxed),l.playedSeconds,emergency.load(std::memory_order_relaxed)});
+    const auto decibels=[](double value) {return decimal(juce::String(value,1).toStdString(),decimalPattern())+" dB";};
+    const auto over=overshoot.over();
+    const auto shown=over ? utf8(fill(tr("The output is over by {0}."),{decibels(*over)})) : juce::String();
+    if(shown!=status().overshoot)setStatus([&](Status& s) {s.overshoot=shown;});
+    const auto next=overshoot.toAnnounce();
+    // With the application's option to announce clipping off, no overshoot counts as announced. It is
+    // read each time, so that a change takes effect at once. The application rewrites the file in
+    // place: half written, it would pass for the option on, so on is believed the second time only.
+    if(over) {
+        const bool off=text::applicationSetting(settingsFrom,"announce_clipping")=="off";
+        if(std::exchange(silenced,off) || off) {overshoot.notAnnounced();return std::nullopt;}
+    }
+    // Linked, the application announces it.
+    if(!next || link.linked())return std::nullopt;
+    if(name.isEmpty())return fill(tr("Namplivi: the output is over by {0}."),{decibels(*next)});
+    return fill(tr("Namplivi, {0}: the output is over by {1}."),{name.toStdString(),decibels(*next)});
 }
 
 void Processor::editRequested() { link.edit(); }
@@ -261,7 +296,7 @@ bool Processor::restore(const void* data,size_t size) {
         const bool another=refused || tabDiffers || state.package!=std::string_view(static_cast<const char*>(package.getData()),package.getSize());
         taken=state.package.empty() ? dropChain(failure) : restoreChain(state.package,state.measured,
             raiseOf(state.inputGainDb,state.outputVolumeDb),failure);
-        if(taken && another)++hostStates;
+        if(taken && another) {++hostStates;++chainChanges;}
         keepsItsChain=!taken && hasPlan;
         if(!taken && !hasPlan)refused=Refused{false,{state.package.data(),state.package.size()},state.measured};
     }
@@ -350,7 +385,7 @@ void Processor::prepare(double sampleRate) {
     if(!hasPlan) {
         // The cause of the refusal may be gone: what the chain costs depends on the host's channels.
         if(refused && !refused->whole
-            && restoreChain({static_cast<const char*>(refused->bytes.getData()),refused->bytes.getSize()},refused->measured,raise(),failure))++hostStates;
+            && restoreChain({static_cast<const char*>(refused->bytes.getData()),refused->bytes.getSize()},refused->measured,raise(),failure)) {++hostStates;++chainChanges;}
         resting=false;return;
     }
     try {publish(plan,planVolumeDb,readState(package.getData(),package.getSize()).files,planMode,failure);}
@@ -401,6 +436,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer&)
         highest=std::max(highest,size);clipped+=size>=namplivi::ConverterFullScale;
     }
     hostInput.note(highest,clipped);
+    uint64_t over=0;
     for(int offset=0;offset<frames;) {
         const int count=std::min(frames-offset,static_cast<int>(mono.size()));
         for(int i=0;i<count;++i) {
@@ -415,9 +451,11 @@ void Processor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer&)
         for(int i=0;i<count;++i) {
             emergencyGain=cut ? 0.f : std::min(1.f,emergencyGain+emergencyStep);
             const float gain=outputSmoothed.getNextValue()*emergencyGain;outLeft[i]*=gain;outRight[i]*=gain;
+            over+=std::max(std::abs(outLeft[i]),std::abs(outRight[i]))>namplivi::OutputCeiling;
         }
         offset+=count;
     }
+    if(over)received.add(over);
     for(int channel=2;channel<buffer.getNumChannels();++channel)buffer.clear(channel,0,frames);
 }
 
@@ -477,7 +515,7 @@ std::optional<nlohmann::json> Processor::answer(const Message& request) {
             std::string failure;
             if(outdated()) {}
             else if(tabDiffers=true;restoreChain(request.attachment,request.body.value("measured",Json()),raise(),failure)) {
-                changed=true;tabDiffers=false;reply["uncorrected"]=uncorrected;
+                changed=true;tabDiffers=false;++chainChanges;reply["uncorrected"]=uncorrected;
             } else refuse(failure);
         } else if(type=="parameters") {
             // Values for the plan that plays, which the package also carries for the host's session.
@@ -493,7 +531,7 @@ std::optional<nlohmann::json> Processor::answer(const Message& request) {
                 const auto status=namplivi_parameters(engine,values.data(),static_cast<uint32_t>(values.size()),playing);
                 if(status==NAMPLIVI_OK) {
                     package.replaceAll(request.attachment.data(),request.attachment.size());plan=std::move(next);planVolumeDb=state.volumeDb;
-                    reply["applied"]=true;reply["uncorrected"]=uncorrected;changed=true;tabDiffers=false;
+                    reply["applied"]=true;reply["uncorrected"]=uncorrected;changed=true;tabDiffers=false;++chainChanges;
                 } else if(status!=NAMPLIVI_CANCELLED) {
                     refuse(engineError());
                 }
@@ -546,11 +584,14 @@ std::optional<nlohmann::json> Processor::answer(const Message& request) {
     return reply;
 }
 
+// The engine's peak and its count are the chain's alone. The application takes the output volume into
+// account as Overshoot does; an older one reads neither the count nor the gains.
 nlohmann::json Processor::levels() {
     NampliviLevels l{};
     if(!engine || namplivi_levels(engine,0,&l,sizeof(l))!=NAMPLIVI_OK)return nullptr;
     return {{"inputClipped",hostInput.clipped.get()},{"outputClipped",l.outputClipped},{"inputPeak",hostInput.peak.take(0)},
-        {"outputPeak",l.outputPeak},{"loadPeak",l.loadPeak},{"busySeconds",l.busySeconds},{"playedSeconds",l.playedSeconds}};
+        {"outputPeak",l.outputPeak},{"receivedClipped",received.get()},
+        {"inputGainDb",inputGain->load(std::memory_order_relaxed)},{"outputVolumeDb",outputVolume->load(std::memory_order_relaxed)},{"loadPeak",l.loadPeak},{"busySeconds",l.busySeconds},{"playedSeconds",l.playedSeconds}};
 }
 
 nlohmann::json Processor::laneLevels(const nlohmann::json& nodes) const {
@@ -614,6 +655,7 @@ void Processor::emergencyMute(bool muted) { emergency.store(muted); }
 void Processor::soundSettings(const nlohmann::json& settings) {
     {
         std::lock_guard lock(control);
+        ++chainChanges;
         // Not prepared, the instance gives its chain to the engine when the host prepares it.
         if(!takeSoundSettings(settings.dump()) || !prepared || !hasPlan)return;
         std::string failure;

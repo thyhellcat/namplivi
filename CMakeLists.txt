@@ -106,7 +106,7 @@ add_library(NampliviEngine SHARED ${ENGINE}/engine.cpp ${ENGINE}/reference/recor
   ${ENGINE}/allocation.cpp ${ENGINE}/allocation_selftest.cpp ${NAM_SRC}
   ${ENGINE}/effects/noise_gate.cpp ${ENGINE}/effects/tone_stack.cpp ${ENGINE}/effects/ir.cpp
   ${ENGINE}/effects/compressor.cpp ${ENGINE}/effects/pedal_compressor.cpp ${ENGINE}/effects/reverb.cpp ${ENGINE}/effects/delay.cpp
-  ${ENGINE}/effects/modulation.cpp ${ENGINE}/effects/equalizer.cpp ${ENGINE}/effects/stereo_widener.cpp ${ENGINE}/effects/pitch.cpp)
+  ${ENGINE}/effects/modulation.cpp ${ENGINE}/effects/equalizer.cpp ${ENGINE}/effects/stereo_widener.cpp ${ENGINE}/effects/pitch.cpp ${ENGINE}/effects/harmonizer.cpp)
 target_include_directories(NampliviEngine SYSTEM PRIVATE ${CORE} ${CORE}/Dependencies/nlohmann ${ROOT}/third_party/eigen ${ROOT}/third_party/AudioDSPTools)
 target_compile_options(NampliviEngine PRIVATE ${NAMPLIVI_CXX_OPTIONS})
 # ASIO, with the ASIO headers JUCE bundles, is the application's engine's only driver: in a DAW
@@ -233,10 +233,34 @@ target_compile_definitions(loopback_tests PRIVATE $<TARGET_PROPERTY:NampliviEngi
 target_link_libraries(loopback_tests PRIVATE juce::juce_audio_devices juce::juce_audio_basics juce::juce_events juce::juce_cryptography)
 
 # The VST3 plugin and its tests. The plugin compiles the engine's own sources, with the engine's
-# options and code generation flags, so that both render the same chain identically.
+# options and code generation flags, so that both render the same chain identically: as long as the
+# output stays under the ceiling, bit for bit. Over it the application cuts, because it talks to the
+# sound card itself, and the plugin lets it through, because the host is behind it and turning the
+# track down must give the sound back intact.
 option(NAMPLIVI_PLUGIN "Build the VST3 plugin and its tests" ON)
 
 if(NAMPLIVI_PLUGIN)
+  # Prism, the library that talks to the screen reader, as scripts/build_prism.* install it for the
+  # application: in the folder PRISM_LIB_DIR names for prism-sys (scripts/build_engine.* pass it on),
+  # otherwise in the one named after the version of prism-sys Cargo.lock holds.
+  set(NAMPLIVI_PRISM_ROOT "${ROOT}/build/prism" CACHE PATH "The folder of Prism's builds, one per version")
+  set(NAMPLIVI_PRISM_LIB_DIR "" CACHE PATH "The folder of Prism's library, instead of one under NAMPLIVI_PRISM_ROOT")
+  if(NAMPLIVI_PRISM_LIB_DIR)
+    get_filename_component(NAMPLIVI_PRISM "${NAMPLIVI_PRISM_LIB_DIR}/.." ABSOLUTE)
+  else()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ROOT}/Cargo.lock")
+    file(READ "${ROOT}/Cargo.lock" NAMPLIVI_LOCK)
+    if(NOT NAMPLIVI_LOCK MATCHES "name = \"prism-sys\"\r?\nversion = \"([^\"]+)\"")
+      message(FATAL_ERROR "Cargo.lock names no version of prism-sys.")
+    endif()
+    set(NAMPLIVI_PRISM "${NAMPLIVI_PRISM_ROOT}/${CMAKE_MATCH_1}")
+  endif()
+  if(NOT EXISTS "${NAMPLIVI_PRISM}/share/prism/prism-config.cmake")
+    message(FATAL_ERROR "Prism is not built in ${NAMPLIVI_PRISM}: run scripts/build_prism.cmd, or scripts/build_prism.sh on a Mac, first.")
+  endif()
+  # A folder found once stays in the cache, whatever folder is asked for next.
+  unset(prism_DIR CACHE)
+  find_package(prism CONFIG REQUIRED PATHS "${NAMPLIVI_PRISM}" NO_DEFAULT_PATH)
   set(NAMPLIVI_ENGINE_SOURCES ${NAMPLIVI_ENGINE_ALL_SOURCES})
   list(REMOVE_ITEM NAMPLIVI_ENGINE_SOURCES ${NAM_SRC})
   # NAM Core registers its architectures from static objects that nothing references: inside a
@@ -261,9 +285,10 @@ if(NAMPLIVI_PLUGIN)
     COPY_PLUGIN_AFTER_BUILD FALSE
     NEEDS_WEB_BROWSER FALSE
     NEEDS_CURL FALSE)
-  target_sources(NampliviPlugin PRIVATE ${PLUGIN}/processor.cpp ${PLUGIN}/editor.cpp ${PLUGIN}/state_package.cpp ${PLUGIN}/instance_state.cpp ${PLUGIN}/link.cpp ${PLUGIN}/host_focus.cpp)
+  target_sources(NampliviPlugin PRIVATE ${PLUGIN}/processor.cpp ${PLUGIN}/editor.cpp ${PLUGIN}/state_package.cpp ${PLUGIN}/instance_state.cpp ${PLUGIN}/link.cpp ${PLUGIN}/host_focus.cpp
+    ${PLUGIN}/announcer.cpp ${PLUGIN}/voice.cpp)
   if(APPLE)
-    target_sources(NampliviPlugin PRIVATE ${PLUGIN}/launch_mac.mm)
+    target_sources(NampliviPlugin PRIVATE ${PLUGIN}/launch_mac.mm ${PLUGIN}/voiceover_event_mac.mm)
   endif()
   # The embedded engine speaks the plugin's language: its texts join the plugin's catalogue.
   file(GLOB_RECURSE NAMPLIVI_ENGINE_TEXTS CONFIGURE_DEPENDS "${ENGINE}/*.cpp" "${ENGINE}/*.h")
@@ -274,7 +299,8 @@ if(NAMPLIVI_PLUGIN)
   target_compile_options(NampliviPlugin PRIVATE ${NAMPLIVI_CXX_OPTIONS})
   target_compile_definitions(NampliviPlugin PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_WASAPI=0 JUCE_DIRECTSOUND=0 JUCE_ASIO=0 NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS=1 NAMPLIVI_EMBEDDED=1)
-  target_link_libraries(NampliviPlugin PRIVATE juce::juce_audio_utils juce::juce_audio_devices juce::juce_cryptography)
+  target_link_libraries(NampliviPlugin PRIVATE juce::juce_audio_utils juce::juce_audio_devices juce::juce_cryptography
+    PUBLIC prism::prism)
   # The embedded engine twice, each with the plugin's hooks file: the plugin's, and the tests',
   # which alone has the test hooks.
   foreach(NAMPLIVI_COPY NampliviPluginEngine NampliviPluginEngineTests)
@@ -292,6 +318,11 @@ if(NAMPLIVI_PLUGIN)
       set(NAMPLIVI_CODE ${NAMPLIVI_CODE}_Framework)
     endif()
     target_link_libraries(${NAMPLIVI_CODE} PRIVATE NampliviNam NampliviPluginEngine)
+    if(APPLE)
+      # Prism marks its functions for export even in a static library: left visible, they could meet
+      # those of a host that has its own Prism.
+      target_link_options(${NAMPLIVI_CODE} PRIVATE "LINKER:-unexported_symbol,_prism_*")
+    endif()
   endforeach()
   if(APPLE)
     # The extension is code of the application, Namplivi.app/Contents/PlugIns/Namplivi.appex, its
@@ -335,6 +366,12 @@ if(NAMPLIVI_PLUGIN)
     add_dependencies(plugin_tests NampliviPlugin_AUv3)
     target_compile_definitions(plugin_tests PRIVATE NAMPLIVI_AU_BUNDLE="$<TARGET_BUNDLE_DIR:NampliviPlugin_AUv3>"
       NAMPLIVI_AU_FRAMEWORK="$<TARGET_BUNDLE_DIR:NampliviPlugin_AUv3_Framework>")
+    # The host that plays the plugin for the tests that hear it on a Mac.
+    juce_add_gui_app(NampliviTestHost PRODUCT_NAME "Namplivi Test Host" BUNDLE_ID com.namplivi.testhost)
+    target_sources(NampliviTestHost PRIVATE ${PLUGIN}/tests/test_host.mm)
+    target_compile_definitions(NampliviTestHost PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1
+      JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+    target_link_libraries(NampliviTestHost PRIVATE juce::juce_audio_utils juce::juce_audio_processors)
   endif()
   # The engine's pass checks the version the built plugins carry; the rest of plugin_tests runs apart.
   add_test(NAME plugin_version COMMAND plugin_tests --suite version)

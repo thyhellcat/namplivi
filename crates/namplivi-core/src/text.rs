@@ -5,6 +5,8 @@
 //! translation, and `lexicon.rs` holds each language's forms of the pedalboard terms;
 //! `scripts/po.py` fills the catalogues.
 
+mod sign_names;
+
 use std::sync::Mutex;
 
 pub use patois::LanguageInfo;
@@ -12,6 +14,7 @@ pub use patois::LanguageInfo;
 use crate::announcements::Verbosity;
 use crate::commands::{CommandId, Menu, Submenu};
 use crate::platform::Platform;
+use sign_names::SIGN_NAMES;
 
 // The translations of every string of the application.
 patois::embed_domain!();
@@ -77,6 +80,18 @@ fn set_locale(locale: &str) {
 pub fn t(msgid: &str) -> String {
     guard::check();
     patois::t(msgid)
+}
+
+/// `sign`, a character a key of the keyboard types, in words, in the language of the interface. A
+/// sign Unicode gives no such name to is itself: a letter, above all.
+pub fn sign_name(sign: char) -> String {
+    guard::check();
+    let language = patois::LanguageManager::new(DOMAIN).current();
+    SIGN_NAMES
+        .iter()
+        .find(|(code, _)| *code == language)
+        .and_then(|(_, names)| names.iter().find(|(named, _)| *named == sign))
+        .map_or_else(|| sign.to_string(), |(_, name)| name.to_string())
 }
 
 /// A text of the engine, `english` as the engine gives it, translated, with `values` in its
@@ -199,9 +214,10 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::SaveAs => t("Save &as…"),
         CommandId::BrowseTone3000 => t("&Browse TONE3000…"),
         CommandId::SignOutTone3000 => t("Sign out of &TONE3000"),
+        CommandId::OpenNampliviFolder => t("Open the &Namplivi folder"),
+        CommandId::OpenChainsFolder => t("Open the &chains folder"),
         CommandId::OpenModelsFolder => t("Open the &models folder"),
         CommandId::OpenImpulseResponsesFolder => t("Open the &impulse responses folder"),
-        CommandId::Folders => t("&Folders…"),
         CommandId::Exit => t("E&xit"),
         CommandId::Add => t("&Add a block…"),
         CommandId::AddGain => t("Add a &boost…"),
@@ -213,14 +229,15 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::AddConvolution => t("Add a &convolution…"),
         CommandId::AddEqualizer => t("Add an e&qualizer…"),
         CommandId::AddStereoWidener => t("Add a stereo &widener…"),
-        CommandId::AddPitch => t("Add a &pitch block…"),
+        CommandId::AddPitch => t("Add a &pitch shifter…"),
+        CommandId::AddHarmonizer => t("Add a &harmonizer…"),
         CommandId::AddParallel => t("Add &in parallel…"),
         CommandId::MoveLeft => t("Move to previous &lane"),
         CommandId::MoveRight => t("Move to ne&xt lane"),
         CommandId::Rename => t("&Rename…"),
         CommandId::MoveUp => t("Move &up"),
         CommandId::MoveDown => t("Move &down"),
-        CommandId::Duplicate => t("Du&plicate"),
+        CommandId::Duplicate => t("Du&plicate in parallel"),
         CommandId::Bypass => t("&Bypass / enable"),
         CommandId::Delete => t("De&lete"),
         CommandId::Undo => t("&Undo"),
@@ -232,6 +249,8 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::AudioToggle => t("Start &or stop audio"),
         CommandId::Tuner => t("&Tuner…"),
         CommandId::CheckInputLevel => t("Check the &input level"),
+        CommandId::CheckOutputLevel => t("Check the outp&ut level"),
+        CommandId::CorrectOutput => t("Correct the output clippin&g"),
         CommandId::LoadModel => t("Choose the block's NAM &model…"),
         CommandId::ImpulseResponse => t("Choose an im&pulse response…"),
         CommandId::RemoveImpulseResponse => t("Remo&ve the impulse response"),
@@ -239,7 +258,7 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::SaveBlockPreset => t("Save &block as preset…"),
         CommandId::LoadBlockPreset => t("Load pr&eset…"),
         CommandId::AddFromPreset => t("Add from pre&set…"),
-        CommandId::OpenPresetsFolder => t("Open presets &folder"),
+        CommandId::OpenPresetsFolder => t("Open the &presets folder"),
         CommandId::OpenNamMeter => t("NAM &numeric meter…"),
         CommandId::CompactSettings => t("&Compact settings"),
         CommandId::PanLeft => t("Pan lef&t"),
@@ -257,6 +276,7 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::CheckForUpdate => t("Check for &updates…"),
         CommandId::About => t("&About Namplivi"),
         CommandId::Manual => t("&Manual"),
+        CommandId::Welcome => t("&Welcome message"),
         CommandId::NextTab => t("&Next tab"),
         CommandId::PreviousTab => t("&Previous tab"),
         CommandId::LowerVolume => t("Lower the general volume"),
@@ -306,6 +326,7 @@ pub fn submenu_title(submenu: Submenu) -> String {
         Submenu::RecentProjects => t("&Recent projects"),
         Submenu::Language => t("&Language"),
         Submenu::Verbosity => t("&Announcement level"),
+        Submenu::UserFolders => t("Open a &folder"),
     }
 }
 
@@ -337,25 +358,38 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::SignOutTone3000 => t(
             "Forget the TONE3000 session kept on this computer. Signing in again is needed to reach your account.",
         ),
-        CommandId::OpenModelsFolder => match platform {
+        CommandId::OpenNampliviFolder => match platform {
             Platform::Windows => t(
-                "Open the models folder in the Explorer: the tones of models downloaded from TONE3000 are there, one folder per tone.",
+                "Open the Namplivi folder of your documents in the Explorer: it holds the folders of the chains, the models, the impulse responses and the presets.",
             ),
             Platform::Mac => t(
-                "Open the models folder in the Finder: the tones of models downloaded from TONE3000 are there, one folder per tone.",
+                "Open the Namplivi folder of your documents in the Finder: it holds the folders of the chains, the models, the impulse responses and the presets.",
+            ),
+        },
+        CommandId::OpenChainsFolder => match platform {
+            Platform::Windows => t(
+                "Open the chains folder in the Explorer: opening or saving a chain starts there when nothing closer is known.",
+            ),
+            Platform::Mac => t(
+                "Open the chains folder in the Finder: opening or saving a chain starts there when nothing closer is known.",
+            ),
+        },
+        CommandId::OpenModelsFolder => match platform {
+            Platform::Windows => t(
+                "Open the models folder in the Explorer: the model browser starts there when it has read no other folder, and the models downloaded from TONE3000 go there, one folder per tone.",
+            ),
+            Platform::Mac => t(
+                "Open the models folder in the Finder: the model browser starts there when it has read no other folder, and the models downloaded from TONE3000 go there, one folder per tone.",
             ),
         },
         CommandId::OpenImpulseResponsesFolder => match platform {
             Platform::Windows => t(
-                "Open the impulse responses folder in the Explorer: the tones of impulse responses downloaded from TONE3000 are there, one folder per tone.",
+                "Open the impulse responses folder in the Explorer: choosing an impulse response starts there when nothing closer is known, and the impulse responses downloaded from TONE3000 go there, one folder per tone.",
             ),
             Platform::Mac => t(
-                "Open the impulse responses folder in the Finder: the tones of impulse responses downloaded from TONE3000 are there, one folder per tone.",
+                "Open the impulse responses folder in the Finder: choosing an impulse response starts there when nothing closer is known, and the impulse responses downloaded from TONE3000 go there, one folder per tone.",
             ),
         },
-        CommandId::Folders => t(
-            "Choose the models folder, the impulse responses folder and the presets folder: the next downloads go to the first two, choosing a model or an impulse response starts there when nothing closer is known, and presets are saved in the third. Nothing already there is moved.",
-        ),
         CommandId::Exit => t("Close Namplivi."),
         CommandId::Add => t(
             "Add a block after the selection or inside the selected lane. A dialog asks for its name.",
@@ -388,7 +422,10 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
             "Add a stereo widener after the selection or inside the selected lane: it spreads the sound between the two sides and keeps the lows in the centre. A dialog asks for its name.",
         ),
         CommandId::AddPitch => t(
-            "Add a pitch block after the selection or inside the selected lane: it transposes the sound by up to two octaves. A dialog asks for its name.",
+            "Add a pitch shifter after the selection or inside the selected lane: it transposes the sound by up to two octaves. A dialog asks for its name.",
+        ),
+        CommandId::AddHarmonizer => t(
+            "Add a harmonizer after the selection or inside the selected lane: it adds to each note another voice, in the scale of the song. A dialog asks for its name.",
         ),
         CommandId::AddParallel => t(
             "Add a block in a new parallel lane, around the selected block or in the selected parallel section. A dialog asks for its name.",
@@ -407,7 +444,7 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
             t("Move the selection after its next sibling, keeping its identity and its name.")
         }
         CommandId::Duplicate => t(
-            "Create a distinct copy right after the selection. A name its siblings already have gets a number.",
+            "Put a copy of the selected block or lane in a new lane beside it, and select the copy. Around a first-level block, a parallel section of two lanes takes its place.",
         ),
         CommandId::Bypass => {
             t("Toggle between active and bypassed. The check box of the block tells its state.")
@@ -440,6 +477,16 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::CheckInputLevel => t(
             "Listens while you play hard, leaving the silences out, then says whether the audio interface clips before Namplivi, or whether the input is too loud, right or too quiet, and how far its peak is below clipping. No setting changes. For a plugin instance, it measures the track's input, before the plugin's input gain. Escape stops the listening. Audio must be running.",
         ),
+        CommandId::CheckOutputLevel => t(
+            "Listens while you play hard, leaving the silences out, then says how far the peak of the chain in front is below clipping, or by how much its output clips and which key corrects it. The volume does not change. For a plugin instance, it measures the output before the plugin's output volume. Escape stops the listening. Audio must be running.",
+        ),
+        CommandId::CorrectOutput => fill(
+            // TRANSLATORS: {0} is the margin added, as in "1 dB".
+            &t(
+                "Lower the general volume of the chain in front by as much as its output clips, plus a margin of {0}, from anywhere in the window. It counts the highest overshoot since the last correction, the last check of the output level or the last change to the chain. Turn up your headphones or speakers to get the lost volume back. Undo is available.",
+            ),
+            &[&crate::output_level::margin_text()],
+        ),
         CommandId::LoadModel => t(
             "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown.",
         ),
@@ -447,13 +494,13 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
             "Take the loop model off the selected delay: its repeats no longer pass through a NAM model. Undo puts it back.",
         ),
         CommandId::SaveBlockPreset => t(
-            "Save the selected block's settings and its model or impulse response as a preset of its type, under a name you choose. Replacing a preset asks first.",
+            "Save the selected block's settings and its model or impulse response as a preset of its type, in the file you choose. The save dialog opens in the folder of that type; replacing a preset asks first.",
         ),
         CommandId::LoadBlockPreset => t(
-            "Choose a preset of the selected block's type: its settings and its model or impulse response replace the block's, which keeps its name and stays active or bypassed. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back.",
+            "Choose a preset in the file browser: its settings and its model or impulse response replace the selected block's, which keeps its name and stays active or bypassed. A preset of another type of block is refused. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back.",
         ),
         CommandId::AddFromPreset => t(
-            "Choose a preset among all of them, listed by type, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back.",
+            "Choose a preset in the file browser, which opens on the presets folder and its subfolder for each type of block, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back.",
         ),
         CommandId::OpenPresetsFolder => match platform {
             Platform::Windows => t(
@@ -510,6 +557,9 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::Manual => t(
             "Open Namplivi's manual in your web browser: how to build a chain, load models and impulse responses, use the plugin, and every shortcut.",
         ),
+        CommandId::Welcome => t(
+            "Show the message of the first launch again: how to start the sound, change the chain and find help. Enter or Escape closes it.",
+        ),
         CommandId::Language(_) => {
             t("Switch the interface to this language at once. The next starts keep it.")
         }
@@ -519,8 +569,11 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::Journal => t(
             "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were.",
         ),
-        CommandId::AnnounceClipping => t(
-            "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Off, the journal still keeps it.",
+        CommandId::AnnounceClipping => fill(
+            &t(
+                "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, the input at most once every {0} seconds, and when the output of an instance linked to no application is over. Off, the journal still keeps the tabs' clipping, and the plugin's window its own overshoot.",
+            ),
+            &[&(crate::clipping::EVERY_MS / 1000).to_string()],
         ),
         CommandId::DetailedJournal => t(
             "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors.",
@@ -614,6 +667,19 @@ pub fn plain(label: &str) -> String {
         .replace("&&", "\u{0}")
         .replace('&', "")
         .replace('\u{0}', "&")
+}
+
+/// A menu label as it reads alone: without its mnemonic marks, nor the "(&X)" that a label
+/// whose script has no letter to mark carries.
+pub fn without_mnemonic(text: &str) -> String {
+    let mut text = text.to_string();
+    if let Some(at) = text.find("(&") {
+        let mark: String = text[at..].chars().take(4).collect();
+        if mark.ends_with(')') {
+            text.replace_range(at..at + mark.len(), "");
+        }
+    }
+    plain(text.trim_end())
 }
 
 static LOCALE_LOCK: Mutex<()> = Mutex::new(());

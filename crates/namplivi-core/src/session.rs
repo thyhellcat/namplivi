@@ -12,7 +12,7 @@ use crate::chain::{
 use crate::commands::CommandId;
 use crate::impulse::ImpulseResponseAsset;
 use crate::model::ModelAsset;
-use crate::parameters::{self, Parameters};
+use crate::parameters::{self, HeardIn, Parameters};
 use crate::presets::Checked;
 use crate::preview::Preview;
 use crate::state_package::InputMode;
@@ -48,6 +48,8 @@ pub struct Session {
     selection: Option<NodeId>,
     /// How a remote tab's instance takes a stereo input; a local tab keeps the default.
     input_mode: InputMode,
+    /// Where the chain is heard: every chain the session holds is (`Chain::heard_in`).
+    place: HeardIn,
     undo: Vec<Step>,
     redo: Vec<Step>,
     /// The internal clipboard: the node as it was copied or cut. Outside the history.
@@ -106,7 +108,15 @@ impl Session {
             clipboard: None,
             gesture: None,
             preview: None,
+            place: HeardIn::default(),
         }
+    }
+
+    /// This session, its chain heard in `place`: every chain it takes from now on is too.
+    pub fn heard_in(mut self, place: HeardIn) -> Session {
+        self.place = place;
+        self.chain = self.chain.heard_in(place);
+        self
     }
 
     /// This session with `mode` as its input mode, outside the history.
@@ -139,7 +149,7 @@ impl Session {
     /// project's.
     pub fn heard(&self) -> Cow<'_, Chain> {
         match &self.preview {
-            Some(preview) => Cow::Owned(preview.chain(&self.chain)),
+            Some(preview) => Cow::Owned(preview.chain(&self.chain).heard_in(self.place)),
             None => Cow::Borrowed(&self.chain),
         }
     }
@@ -203,7 +213,8 @@ impl Session {
             | CommandId::AddConvolution
             | CommandId::AddEqualizer
             | CommandId::AddStereoWidener
-            | CommandId::AddPitch => true,
+            | CommandId::AddPitch
+            | CommandId::AddHarmonizer => true,
             CommandId::Rename | CommandId::Bypass => selected.is_some(),
             CommandId::Delete | CommandId::Copy | CommandId::Cut => selected.is_some(),
             CommandId::MoveUp => self.neighbour(-1).is_some(),
@@ -214,9 +225,12 @@ impl Session {
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => {
                 self.panned_lane().is_some()
             }
-            CommandId::Duplicate => {
-                selected.is_some_and(|n| n.kind != NodeKind::Lane || self.room_after(n))
-            }
+            CommandId::Duplicate => selected.is_some_and(|n| match n.kind {
+                // In parallel, it would be a section in a lane: one layer of parallel.
+                NodeKind::Section => false,
+                NodeKind::Lane => self.room_after(n),
+                NodeKind::Block => self.parallel_place().is_some(),
+            }),
             CommandId::Paste => self.clipboard.as_ref().is_some_and(|node| match node.kind {
                 NodeKind::Block => true,
                 // At the first level only: one layer of parallel in the interface.
@@ -257,14 +271,17 @@ impl Session {
             | CommandId::SaveAs
             | CommandId::BrowseTone3000
             | CommandId::SignOutTone3000
+            | CommandId::OpenNampliviFolder
+            | CommandId::OpenChainsFolder
             | CommandId::OpenModelsFolder
             | CommandId::OpenImpulseResponsesFolder
-            | CommandId::Folders
             | CommandId::Exit
             | CommandId::AudioSettings
             | CommandId::AudioToggle
             | CommandId::Tuner
             | CommandId::CheckInputLevel
+            | CommandId::CheckOutputLevel
+            | CommandId::CorrectOutput
             | CommandId::MatchLanes
             | CommandId::EmergencyMute
             | CommandId::AudioStatus
@@ -277,6 +294,7 @@ impl Session {
             | CommandId::CheckForUpdate
             | CommandId::About
             | CommandId::Manual
+            | CommandId::Welcome
             | CommandId::NextTab
             | CommandId::PreviousTab
             | CommandId::LowerVolume
@@ -300,7 +318,9 @@ impl Session {
     pub fn take_host_chain(&mut self, chain: Chain, input_mode: InputMode) {
         let selection = self.selection_in(&chain);
         let clipboard = self.take_clipboard();
-        *self = Session::new(chain).with_input_mode(input_mode);
+        *self = Session::new(chain)
+            .with_input_mode(input_mode)
+            .heard_in(self.place);
         self.set_clipboard(clipboard);
         // With nothing of the former chain left, the first node, as a new session selects it.
         self.selection = selection.or(self.selection);
@@ -370,8 +390,19 @@ impl Session {
 
     /// Adds a block of the kind `processor`, as [`Session::add`] adds a NAM block.
     pub fn add_block(&mut self, processor: Processor, name: &str) -> Result<NodeId, NameError> {
+        self.add_block_on_preset(processor, parameters::CUSTOM, name)
+    }
+
+    /// Adds a block as [`Session::add_block`] does, already on the preset `preset` of its type's
+    /// list ([`parameters::PresetList`]): the block and its values are one undo step.
+    pub fn add_block_on_preset(
+        &mut self,
+        processor: Processor,
+        preset: f64,
+        name: &str,
+    ) -> Result<NodeId, NameError> {
         let name = checked_name(name)?;
-        Ok(self.insert(Node::block_of(processor, &name)))
+        Ok(self.insert(block_on_preset(processor, preset, &name)))
     }
 
     /// Adds a convolution block playing `asset`, as [`Session::add`] adds a NAM block: the
@@ -412,8 +443,25 @@ impl Session {
         section_name: &str,
         lane_name: &str,
     ) -> Option<NodeId> {
+        self.add_parallel_on_preset(processor, parameters::CUSTOM, name, section_name, lane_name)
+    }
+
+    /// Adds a block in a new lane as [`Session::add_parallel`] does, already on the preset
+    /// `preset` of its type's list, as [`Session::add_block_on_preset`] does.
+    pub fn add_parallel_on_preset(
+        &mut self,
+        processor: Processor,
+        preset: f64,
+        name: &str,
+        section_name: &str,
+        lane_name: &str,
+    ) -> Option<NodeId> {
         let name = checked_name(name).ok()?;
-        self.add_parallel_block(Node::block_of(processor, &name), section_name, lane_name)
+        self.add_parallel_block(
+            block_on_preset(processor, preset, &name),
+            section_name,
+            lane_name,
+        )
     }
 
     /// Adds a convolution block playing `asset` in a new lane, as [`Session::add_parallel`] adds
@@ -565,9 +613,12 @@ impl Session {
         Some((location, target.id))
     }
 
-    /// Puts a copy of the selection, with new identities all the way down, right after it, and
-    /// selects the copy. A lane is refused in a section that has [`MAX_LANES`].
-    pub fn duplicate(&mut self) -> bool {
+    /// Puts a copy of the selection, with new identities all the way down, in a new lane beside
+    /// it, and selects the copy, as one undo step. A block's copy goes where
+    /// [`Session::add_parallel`] puts a block, around a first-level block or after the lane of a
+    /// block of a lane; a lane's copy goes right after it, numbered. A section is refused: its copy
+    /// would be a second layer of parallel. So is a new lane in a section that has [`MAX_LANES`].
+    pub fn duplicate(&mut self, section_name: &str, lane_name: &str) -> bool {
         let Some(copy) = self
             .selected()
             .filter(|_| self.available(CommandId::Duplicate))
@@ -575,8 +626,12 @@ impl Session {
         else {
             return false;
         };
-        self.insert(copy);
-        true
+        if copy.kind == NodeKind::Lane {
+            self.insert(copy);
+            return true;
+        }
+        self.add_parallel_block(copy, section_name, lane_name)
+            .is_some()
     }
 
     /// Whether the selection may take `name`: a valid name no sibling has, whatever the case.
@@ -968,7 +1023,7 @@ impl Session {
             input_mode: self.input_mode,
         };
         let after = Snapshot {
-            chain,
+            chain: chain.heard_in(self.place),
             selection,
             input_mode: self.input_mode,
         };
@@ -991,6 +1046,16 @@ impl Session {
         self.selection = selection;
         self.input_mode = snapshot.input_mode;
     }
+}
+
+/// A new block of the kind `processor` named `name`, on the preset `preset` of its type's list; a
+/// type without a list has its default values.
+fn block_on_preset(processor: Processor, preset: f64, name: &str) -> Node {
+    let mut block = Node::block_of(processor, name);
+    if let Some(list) = parameters::preset_list(processor) {
+        list.apply(&mut block, preset);
+    }
+    block
 }
 
 /// `chain` without the node `id`, and without the lane or the section it may leave with nothing to
@@ -1333,7 +1398,7 @@ mod tests {
         assert!(session.redo());
         assert_eq!(session.chain().node(amp).unwrap().model, Some(sized(0)));
         session.select(Some(amp));
-        assert!(session.duplicate());
+        assert!(session.duplicate("Parallel", "Lane"));
         assert_eq!(session.selected().unwrap().model, Some(sized(0)));
     }
 
@@ -1343,7 +1408,7 @@ mod tests {
         let amp = session.add("amp").unwrap();
         session.set_model(amp, asset("plexi.nam"), None);
         session.select(Some(amp));
-        assert!(session.duplicate());
+        assert!(session.duplicate("Parallel", "Lane"));
         let copy = session.selected().unwrap();
         assert_ne!(copy.id, amp);
         assert_eq!(copy.model, Some(asset("plexi.nam")));
@@ -1608,7 +1673,7 @@ mod tests {
         let mut session = Session::new(Chain::empty());
         let amp = session.add("amp").unwrap();
         session.set_impulse_response(amp, Some(response("v30.wav")));
-        assert!(session.duplicate());
+        assert!(session.duplicate("Parallel", "Lane"));
         assert_eq!(
             session.selected().unwrap().impulse_response,
             Some(response("v30.wav"))
@@ -1772,6 +1837,188 @@ mod tests {
             parameters::TAPE_ECHO
         );
         assert_eq!(value(&session, parameters::DELAY_TIME), 330.0);
+    }
+
+    /// Every preset of every list, the type it sets included, is one undo step that gives back the
+    /// block as it was, and one redo that sets it again.
+    #[test]
+    fn choosing_any_listed_preset_is_one_undo_step_type_included() {
+        for list in parameters::LISTS {
+            let mut session = Session::new(Chain::empty());
+            let block = session.add_block(list.processor, "fx").unwrap();
+            let address = ParameterAddress {
+                node: block,
+                id: list.id,
+            };
+            let before = session.chain().clone();
+            for place in 1..=list.presets.len() {
+                let place = place as f64;
+                assert_eq!(session.set_parameter(address, place), Ok(true));
+                let after = session.chain().clone();
+                session.select(None);
+                assert!(session.undo());
+                assert_eq!(session.chain(), &before, "{}: {place}", list.id);
+                assert_eq!(session.selection(), Some(block));
+                assert!(session.redo());
+                assert_eq!(session.chain(), &after);
+                assert!(session.undo());
+            }
+        }
+        // The modulation's and the compressor's presets set their type in that same step.
+        let mut session = Session::new(Chain::empty());
+        let modulation = session.add_block(Processor::Modulation, "fx").unwrap();
+        let compressor = session.add_block(Processor::Compressor, "fx").unwrap();
+        let value = |session: &Session, node, id| {
+            let node = session.chain().node(node).unwrap();
+            node.parameters.value(parameters::find(node, id).unwrap())
+        };
+        let tremolo = 3.0;
+        let preset = |node, id| ParameterAddress { node, id };
+        session
+            .set_parameter(preset(modulation, parameters::MODULATION_PRESET), tremolo)
+            .unwrap();
+        assert_eq!(
+            value(&session, modulation, parameters::MODULATION_TYPE),
+            parameters::BIAS_TREMOLO
+        );
+        session
+            .set_parameter(
+                preset(compressor, parameters::COMPRESSOR_PRESET),
+                parameters::LIGHT,
+            )
+            .unwrap();
+        assert_eq!(
+            value(&session, compressor, parameters::COMPRESSOR_TYPE),
+            parameters::STUDIO
+        );
+        assert!(session.undo());
+        assert_eq!(
+            value(&session, compressor, parameters::COMPRESSOR_TYPE),
+            parameters::PEDAL
+        );
+        assert!(session.undo());
+        assert_eq!(
+            value(&session, modulation, parameters::MODULATION_TYPE),
+            parameters::CHORUS
+        );
+    }
+
+    #[test]
+    fn a_reverb_preset_sets_its_type_and_values_in_one_undo_step() {
+        let mut session = Session::new(Chain::empty());
+        let verb = session.add_block(Processor::Reverb, "Verb").unwrap();
+        let before = session.chain().clone();
+        let address = |id| ParameterAddress { node: verb, id };
+        assert_eq!(
+            session.set_parameter(address(parameters::REVERB_PRESET), parameters::AMBIENT_WASH),
+            Ok(true)
+        );
+        let value = |session: &Session, id| {
+            let node = session.chain().node(verb).unwrap();
+            node.parameters.value(parameters::find(node, id).unwrap())
+        };
+        assert_eq!(value(&session, parameters::REVERB_DECAY), 92.0);
+        assert_eq!(
+            session.set_parameter(address(parameters::REVERB_PRESET), parameters::SURF_SPRING),
+            Ok(true)
+        );
+        assert_eq!(value(&session, parameters::REVERB_TYPE), parameters::SPRING);
+        assert!(session.undo());
+        assert_eq!(
+            value(&session, parameters::REVERB_PRESET),
+            parameters::AMBIENT_WASH
+        );
+        assert_eq!(
+            value(&session, parameters::REVERB_TYPE),
+            parameters::DIGITAL
+        );
+        assert_eq!(value(&session, parameters::REVERB_DECAY), 92.0);
+        assert!(session.undo());
+        assert_eq!(session.chain(), &before, "one undo gives back every value");
+        assert_eq!(session.selection(), Some(verb));
+        assert!(session.redo());
+        assert!(session.redo());
+        assert_eq!(
+            value(&session, parameters::REVERB_PRESET),
+            parameters::SURF_SPRING
+        );
+        assert_eq!(value(&session, parameters::REVERB_TYPE), parameters::SPRING);
+        assert_eq!(value(&session, parameters::REVERB_MIX), 35.0);
+    }
+
+    #[test]
+    fn a_pitch_shifters_attack_box_leaves_its_preset_list_on_its_choice() {
+        let mut session = Session::new(Chain::empty());
+        let node = session
+            .add_block(Processor::Pitch, "Pitch shifter")
+            .unwrap();
+        let address = |id| ParameterAddress { node, id };
+        let list = |session: &Session| {
+            session
+                .chain()
+                .setting(address(parameters::PITCH_PRESET))
+                .unwrap()
+                .1
+        };
+        session
+            .set_parameter(address(parameters::PITCH_PRESET), 3.0)
+            .unwrap();
+        for value in [1.0, 0.0] {
+            assert_eq!(
+                session.set_parameter(address(parameters::PITCH_ALIGNED), value),
+                Ok(true)
+            );
+            assert_eq!(list(&session), 3.0);
+        }
+        // Another preset leaves the box as it is.
+        session
+            .set_parameter(address(parameters::PITCH_ALIGNED), 1.0)
+            .unwrap();
+        session
+            .set_parameter(address(parameters::PITCH_PRESET), 4.0)
+            .unwrap();
+        assert_eq!(
+            session
+                .chain()
+                .setting(address(parameters::PITCH_ALIGNED))
+                .unwrap()
+                .1,
+            1.0
+        );
+    }
+
+    #[test]
+    fn a_pitch_preset_changes_its_three_values_in_one_undo_step() {
+        let mut session = Session::new(Chain::empty());
+        let pitch = session
+            .add_block(Processor::Pitch, "Pitch shifter")
+            .unwrap();
+        let before = session.chain().clone();
+        let address = |id| ParameterAddress { node: pitch, id };
+        // Octave below: the transposition, the window and the mix all leave their defaults.
+        assert_eq!(
+            session.set_parameter(address(parameters::PITCH_PRESET), 3.0),
+            Ok(true)
+        );
+        let value = |session: &Session, id| {
+            let node = session.chain().node(pitch).unwrap();
+            node.parameters.value(parameters::find(node, id).unwrap())
+        };
+        let three = |session: &Session| {
+            [
+                parameters::PITCH_SHIFT,
+                parameters::PITCH_WINDOW,
+                parameters::PITCH_MIX,
+            ]
+            .map(|id| value(session, id))
+        };
+        assert_eq!(three(&session), [-12.0, 40.0, 40.0]);
+        assert!(session.undo());
+        assert_eq!(session.chain(), &before, "one undo gives back every value");
+        assert_eq!(session.selection(), Some(pitch));
+        assert!(session.redo());
+        assert_eq!(value(&session, parameters::PITCH_PRESET), 3.0);
+        assert_eq!(three(&session), [-12.0, 40.0, 40.0]);
     }
 
     #[test]
@@ -2127,6 +2374,68 @@ mod tests {
         let again: Vec<NodeId> = session.chain().nodes().iter().map(|n| n.id).collect();
         assert_eq!(again, ids);
         assert_eq!(session.selection(), Some(drive));
+    }
+
+    #[test]
+    fn a_block_added_on_a_preset_has_its_values_in_one_undo_step_alone_or_in_parallel() {
+        type Add = fn(&mut Session, Processor, f64) -> NodeId;
+        let adds: [Add; 2] = [
+            |s, processor, preset| s.add_block_on_preset(processor, preset, "fx").unwrap(),
+            |s, processor, preset| {
+                s.add_parallel_on_preset(processor, preset, "fx", "Parallel", "Lane")
+                    .unwrap()
+            },
+        ];
+        let settings = [
+            (
+                Processor::Delay,
+                parameters::TAPE_ECHO,
+                vec![
+                    (parameters::DELAY_PRESET, parameters::TAPE_ECHO),
+                    (parameters::DELAY_TIME, 330.0),
+                    (parameters::DELAY_FEEDBACK, 45.0),
+                    (parameters::DELAY_HIGH_CUT, 4000.0),
+                ],
+            ),
+            // A preset of the type a new compressor does not have.
+            (
+                Processor::Compressor,
+                parameters::LIGHT,
+                vec![
+                    (parameters::COMPRESSOR_PRESET, parameters::LIGHT),
+                    (parameters::COMPRESSOR_TYPE, parameters::STUDIO),
+                    (parameters::COMPRESSOR_THRESHOLD, -24.0),
+                    (parameters::COMPRESSOR_OUTPUT_GAIN, 4.0),
+                ],
+            ),
+        ];
+        for add in adds {
+            for (processor, preset, expected) in &settings {
+                let mut session = selecting(session_of(&["amp"]), "amp");
+                let before = session.chain().clone();
+                let added = add(&mut session, *processor, *preset);
+                assert_eq!(session.selection(), Some(added));
+                let block = session.chain().node(added).unwrap();
+                for (id, value) in expected {
+                    let setting = parameters::find(block, id).unwrap();
+                    assert_eq!(block.parameters.value(setting), *value, "{id}");
+                }
+                assert!(session.undo());
+                assert_eq!(session.chain(), &before);
+                assert!(!session.available(CommandId::Undo));
+            }
+            // On Custom settings, and for a type without a list, the block as it is by default.
+            for processor in [Processor::Delay, Processor::Nam] {
+                let mut session = selecting(session_of(&["amp"]), "amp");
+                let added = add(&mut session, processor, 0.0);
+                let block = session.chain().node(added).unwrap();
+                assert_eq!(
+                    block.parameters,
+                    Node::block_of(processor, "fx").parameters,
+                    "{processor:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -2567,35 +2876,86 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_puts_a_numbered_copy_right_after_the_selection_and_selects_it() {
+    fn duplicating_a_first_level_block_puts_it_and_its_copy_in_a_new_section_of_two_lanes() {
         let mut session = selecting(session_of(&["amp", "cab"]), "amp");
         session.toggle_bypass();
-        let original = session.selection();
-        assert!(session.duplicate());
-        assert_eq!(outline(&session), "-amp -amp (2) cab");
-        assert_eq!(selected_name(&session), Some("amp (2)"));
-        assert_ne!(session.selection(), original);
-        // Duplicating the copy numbers the next one: the name is the copy's own.
-        assert!(session.duplicate());
-        assert_eq!(outline(&session), "-amp -amp (2) -amp (2) (2) cab");
+        let amp = id_of(&session, "amp");
+        session.set_parameter(output_gain(amp), -3.5).unwrap();
+        session.set_model(amp, asset("plexi.nam"), None);
+        let before = session.clone();
+        let steps = session.undo.len();
+        assert!(session.available(CommandId::Duplicate));
+        assert!(session.duplicate("Parallel", "Lane"));
+        assert_eq!(outline(&session), "Parallel(Lane(-amp) Lane (2)(-amp)) cab");
+        let copy = session.selected().unwrap().clone();
+        assert_ne!(copy.id, amp);
+        let original = session.chain().node(amp).unwrap();
+        assert_eq!(
+            (
+                copy.processor,
+                &copy.name,
+                copy.bypassed,
+                &copy.model,
+                &copy.parameters
+            ),
+            (
+                original.processor,
+                &original.name,
+                original.bypassed,
+                &original.model,
+                &original.parameters
+            )
+        );
+        let lane = session.chain().locate(copy.id).unwrap().parent.unwrap();
+        assert_eq!(session.chain().node(lane).unwrap().name, "Lane (2)");
+        assert_eq!(session.undo.len(), steps + 1, "one undo step");
         assert!(session.undo());
-        assert_eq!(selected_name(&session), Some("amp (2)"));
-        assert!(session.undo());
-        assert_eq!(session.selection(), original);
+        assert_eq!(session.chain(), before.chain());
+        assert_eq!(session.selection(), Some(amp));
     }
 
     #[test]
-    fn a_duplicated_or_pasted_long_name_stays_within_120_characters() {
+    fn duplicating_a_block_of_a_lane_adds_a_lane_with_the_copy_after_its_own() {
+        let mut session = selecting(three_lanes(), "fuzz");
+        let fuzz = session.selection();
+        let before = session.clone();
+        let steps = session.undo.len();
+        assert!(session.duplicate("Parallel", "Lane"));
+        assert_eq!(
+            outline(&session),
+            "amp par(A(drive) B(fuzz) Lane(fuzz) C(chorus)) cab"
+        );
+        assert_eq!(selected_name(&session), Some("fuzz"));
+        assert_ne!(session.selection(), fuzz);
+        assert_eq!(session.undo.len(), steps + 1, "one undo step");
+        assert!(session.undo());
+        assert_eq!(session.chain(), before.chain());
+        assert_eq!(session.selection(), fuzz);
+    }
+
+    #[test]
+    fn a_section_is_not_duplicated_in_parallel() {
+        let mut session = selecting(parallel_session(), "par");
+        let before = session.chain().clone();
+        assert!(!session.available(CommandId::Duplicate));
+        assert!(!session.duplicate("Parallel", "Lane"));
+        assert_eq!(session.chain(), &before);
+        assert!(!session.available(CommandId::Undo));
+        assert!(!Session::new(Chain::empty()).duplicate("Parallel", "Lane"));
+    }
+
+    #[test]
+    fn a_pasted_long_name_stays_within_120_characters() {
         let long = "x".repeat(120);
         let mut session = session_of(&[&long]);
-        assert!(session.duplicate());
+        session.copy();
+        assert!(session.paste());
         assert_eq!(
             selected_name(&session),
             Some(&*format!("{} (2)", "x".repeat(116)))
         );
-        session.copy();
         assert!(session.paste());
-        // "x… (2) (2)" would be too long: shortened, it meets "x… (2)" and takes the next number.
+        // "x… (2)" is taken: the next number.
         assert_eq!(
             selected_name(&session),
             Some(&*format!("{} (3)", "x".repeat(116)))
@@ -2603,9 +2963,10 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicated_section_gets_new_identities_all_the_way_down() {
+    fn a_pasted_section_gets_new_identities_all_the_way_down() {
         let mut session = selecting(parallel_session(), "par");
-        assert!(session.duplicate());
+        assert!(session.copy());
+        assert!(session.paste());
         assert_eq!(
             outline(&session),
             "amp par(A(drive fuzz) B()) par (2)(A(drive fuzz) B()) cab"
@@ -2644,7 +3005,7 @@ mod tests {
     fn a_lane_is_duplicated_right_after_itself_with_its_blocks_and_every_setting() {
         let (mut session, settings) = adjusted_lane();
         let before = session.clone();
-        assert!(session.duplicate());
+        assert!(session.duplicate("Parallel", "Lane"));
         assert_eq!(
             outline(&session),
             "amp par(A(drive) -B(fuzz) -B (2)(fuzz) C(chorus)) cab"
@@ -2654,7 +3015,7 @@ mod tests {
         assert!(session.undo());
         assert_eq!(session.chain(), before.chain(), "one undo step");
         assert_eq!(selected_name(&session), Some("B"));
-        assert!(!Session::new(Chain::empty()).duplicate());
+        assert!(!Session::new(Chain::empty()).duplicate("Parallel", "Lane"));
     }
 
     #[test]
@@ -2701,13 +3062,13 @@ mod tests {
         let mut session = selecting(three_lanes(), "B");
         assert!(session.copy());
         for _ in 3..MAX_LANES {
-            assert!(session.duplicate());
+            assert!(session.duplicate("Parallel", "Lane"));
         }
         let full = session.chain().clone();
         for command in [CommandId::Duplicate, CommandId::Paste] {
             assert!(!session.available(command), "{command:?}");
         }
-        assert!(!session.duplicate());
+        assert!(!session.duplicate("Parallel", "Lane"));
         assert!(!session.paste());
         assert_eq!(session.chain(), &full);
         // A block still goes in the lane.
@@ -2951,7 +3312,7 @@ mod tests {
         assert_eq!(session.set_parameter(ratio, 3.0), Ok(true));
         // Back to Pedal: its sustain as it was left; back to Studio: its ratio.
         assert_eq!(session.set_parameter(kind, parameters::PEDAL), Ok(true));
-        assert_eq!(shown(&session), 5);
+        assert_eq!(shown(&session), 6);
         assert_eq!(value(&session, parameters::PEDAL_SUSTAIN), 8.0);
         assert_eq!(session.set_parameter(kind, parameters::STUDIO), Ok(true));
         assert_eq!(value(&session, parameters::COMPRESSOR_RATIO), 3.0);
@@ -3168,7 +3529,7 @@ mod tests {
         let mut session = session_of(&["amp"]);
         let amp = id_of(&session, "amp");
         session.set_parameter(output_gain(amp), -3.5).unwrap();
-        session.duplicate();
+        session.duplicate("Parallel", "Lane");
         let copy = session.selection().unwrap();
         assert_ne!(copy, amp);
         assert_eq!(gain_of(&session, copy), -3.5);

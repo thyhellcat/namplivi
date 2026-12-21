@@ -156,6 +156,11 @@ mod text {
         CATALOGUE.with_borrow(|c| c.get(msgid).cloned().unwrap_or_else(|| msgid.to_string()))
     }
 
+    /// No key named by its place is written here.
+    pub fn sign_name(sign: char) -> String {
+        sign.to_string()
+    }
+
     pub use super::fill::fill;
 }
 

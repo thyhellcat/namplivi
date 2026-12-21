@@ -1,24 +1,40 @@
 //! The dialog that adds a block, alone or in a new parallel lane: a "Type" list first, then the
-//! block's name. Renaming keeps its own dialog, with the name alone.
+//! "Preset" list of the type, the one its settings start with, then the block's name. Renaming
+//! keeps its own dialog, with the name alone.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use namplivi_core::block_types::{proposed_name, type_label};
 use namplivi_core::chain::{MAX_NAME, Processor, checked_name};
+use namplivi_core::parameters::{CUSTOM, preset_choices};
 use namplivi_core::text::{fill, t};
 use wxdragon::prelude::*;
+
+/// The block the dialog's answer describes: its type, the value of its list of presets, Custom
+/// settings for a type without a list, and its name.
+pub struct NewBlock {
+    pub processor: Processor,
+    pub preset: f64,
+    pub name: String,
+}
 
 /// The label of the list of types, before it.
 pub fn type_label_text() -> String {
     t("&Type")
 }
 
+/// The label of the list of presets, before it.
+pub fn preset_label_text() -> String {
+    // TRANSLATORS: In the dialog that adds a block, the list of the presets of its type.
+    t("&Preset")
+}
+
 /// What F1 says in the dialog, on a control without a help of its own.
 fn help() -> String {
     fill(
         &t(
-            "The type of the new block, then its name, from 1 to {0} characters. OK adds it; Cancel adds nothing.",
+            "The type of the new block, its preset, then its name, from 1 to {0} characters. OK adds it; Cancel adds nothing.",
         ),
         &[&MAX_NAME.to_string()],
     )
@@ -26,7 +42,13 @@ fn help() -> String {
 
 fn type_help() -> String {
     t(
-        "The type of the new block: Up and Down choose it. The name after it follows the type until it is changed.",
+        "The type of the new block: Up and Down choose it. The presets after it are those of the type, and the name follows the type until it is changed.",
+    )
+}
+
+fn preset_help() -> String {
+    t(
+        "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings.",
     )
 }
 
@@ -39,8 +61,9 @@ fn name_help() -> String {
     )
 }
 
-/// Asks for the type and the name of a new block, `types` offered in that order, `initial`
-/// selected. The list has the focus. While the name is the one proposed for the selected type, it
+/// Asks for the type, the preset and the name of a new block, `types` offered in that order,
+/// `initial` selected. The list of types has the focus. The list of presets shows those of the
+/// selected type, on Custom settings each time the type changes. While the name is the one proposed for the selected type, it
 /// follows the type; a name the user changed stays. A refused name is said in a message over the
 /// dialog, which stays open. `None` when the user cancels.
 pub fn ask(
@@ -48,7 +71,7 @@ pub fn ask(
     title: &str,
     types: &[Processor],
     initial: Processor,
-) -> Option<(Processor, String)> {
+) -> Option<NewBlock> {
     let types: Rc<Vec<Processor>> = Rc::new(types.to_vec());
     let at = types.iter().position(|p| *p == initial).unwrap_or(0);
     let dialog = Dialog::builder(parent, title).build();
@@ -64,6 +87,19 @@ pub fn ask(
         list.append(&type_label(*processor));
     }
     list.set_selection(at as u32);
+    let preset_caption = StaticText::builder(&panel)
+        .with_label(&preset_label_text())
+        .build();
+    let presets = Choice::builder(&panel).build();
+    crate::platform::keep_drop_down_from_a_still_pointer(presets.get_handle());
+    let show_presets = move |processor: Processor| {
+        presets.clear();
+        for name in preset_choices(processor) {
+            presets.append(&name);
+        }
+        presets.set_selection(0);
+    };
+    show_presets(types[at]);
     let name_caption = StaticText::builder(&panel)
         .with_label(&crate::window::name_label_text())
         .build();
@@ -89,6 +125,8 @@ pub fn ask(
     let stretched = SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right;
     sizer.add(&type_caption, 0, SizerFlag::All, 8);
     sizer.add(&list, 0, stretched, 8);
+    sizer.add(&preset_caption, 0, SizerFlag::All, 8);
+    sizer.add(&presets, 0, stretched, 8);
     sizer.add(&name_caption, 0, SizerFlag::All, 8);
     sizer.add(&field, 0, stretched, 8);
     sizer.add_sizer(&buttons, 0, SizerFlag::AlignRight, 0);
@@ -98,7 +136,7 @@ pub fn ask(
     dialog.set_sizer_and_fit(dialog_sizer, true);
     dialog.centre();
 
-    // The type the proposed name in the field belongs to.
+    // The type the presets listed and the proposed name in the field belong to.
     let shown = Rc::new(RefCell::new(types[at]));
     {
         let (types, shown) = (types.clone(), shown.clone());
@@ -107,6 +145,10 @@ pub fn ask(
                 return;
             };
             let previous = shown.replace(*chosen);
+            if previous == *chosen {
+                return;
+            }
+            show_presets(*chosen);
             if field.get_value() == proposed_name(previous) {
                 field.set_value(&proposed_name(*chosen));
             }
@@ -125,7 +167,12 @@ pub fn ask(
         };
         match checked_name(&field.get_value()) {
             Ok(name) => {
-                *chosen.borrow_mut() = Some((*processor, name));
+                let preset = presets.get_selection().map_or(CUSTOM, f64::from);
+                *chosen.borrow_mut() = Some(NewBlock {
+                    processor: *processor,
+                    preset,
+                    name,
+                });
                 dialog.end_modal(ID_OK);
             }
             Err(_) => {
@@ -145,7 +192,14 @@ pub fn ask(
         }
     });
     let _help = crate::help_keys::register(dialog, move || {
-        crate::help_keys::of_focused(&[(&list, type_help), (&field, name_help)], help)
+        crate::help_keys::of_focused(
+            &[
+                (&list, type_help),
+                (&presets, preset_help),
+                (&field, name_help),
+            ],
+            help,
+        )
     });
     list.set_focus();
     let answer = dialog.show_modal();

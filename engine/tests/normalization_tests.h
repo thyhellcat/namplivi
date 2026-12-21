@@ -105,24 +105,28 @@ constexpr double RecordingRate=44100;
 constexpr double SpreadBound=3.6;
 // The clean amplifier rises by 9.42 dB for 12 dB more guitar, the saturated one by 0.13.
 constexpr double RiseGap=9;
-// The notes of one guitar and pickup, mono 16-bit at 44.1 kHz, end to end in the order of their
+// A recorded note, mono 16-bit at 44.1 kHz.
+std::vector<float> recordedNote(const std::filesystem::path& path) {
+    std::vector<float> samples;
+    std::ifstream file(path,std::ios::binary);const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),{});
+    const auto u16=[&](size_t i) {return uint32_t(bytes.at(i))|uint32_t(bytes.at(i+1))<<8;};
+    const auto u32=[&](size_t i) {return u16(i)|u16(i+2)<<16;};
+    for(size_t at=12;at+8<=bytes.size();) {
+        const std::string id(bytes.begin()+static_cast<std::ptrdiff_t>(at),bytes.begin()+static_cast<std::ptrdiff_t>(at)+4);const uint32_t size=u32(at+4);
+        if(id=="fmt ")check(u16(at+8)==1 && u16(at+10)==1 && u32(at+12)==uint32_t(RecordingRate) && u16(at+22)==16,"mono 16-bit PCM at 44.1 kHz");
+        if(id=="data")for(size_t i=0;i+1<size;i+=2)samples.push_back(float(int16_t(uint16_t(u16(at+8+i))))/32768.f);
+        at+=8+size+(size&1);
+    }
+    return samples;
+}
+// The notes of one guitar and pickup, end to end in the order of their
 // names, brought to -36 dBFS RMS, the level of the reference recording.
 std::vector<float> recording(const std::filesystem::path& folder) {
     std::vector<std::filesystem::path> files;
     for(const auto& entry:std::filesystem::directory_iterator(folder))if(entry.path().extension()==".wav")files.push_back(entry.path());
     std::sort(files.begin(),files.end());
     std::vector<float> samples;
-    for(const auto& path:files) {
-        std::ifstream file(path,std::ios::binary);const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),{});
-        const auto u16=[&](size_t i) {return uint32_t(bytes.at(i))|uint32_t(bytes.at(i+1))<<8;};
-        const auto u32=[&](size_t i) {return u16(i)|u16(i+2)<<16;};
-        for(size_t at=12;at+8<=bytes.size();) {
-            const std::string id(bytes.begin()+static_cast<std::ptrdiff_t>(at),bytes.begin()+static_cast<std::ptrdiff_t>(at)+4);const uint32_t size=u32(at+4);
-            if(id=="fmt ")check(u16(at+8)==1 && u16(at+10)==1 && u32(at+12)==uint32_t(RecordingRate) && u16(at+22)==16,"mono 16-bit PCM at 44.1 kHz");
-            if(id=="data")for(size_t i=0;i+1<size;i+=2)samples.push_back(float(int16_t(uint16_t(u16(at+8+i))))/32768.f);
-            at+=8+size+(size&1);
-        }
-    }
+    for(const auto& path:files) {const auto note=recordedNote(path);samples.insert(samples.end(),note.begin(),note.end());}
     double sum=0;for(float v:samples)sum+=double(v)*v;
     check(sum>0,"a recording with sound");
     const double gain=std::pow(10.0,-36.0/20)/std::sqrt(sum/double(samples.size()));

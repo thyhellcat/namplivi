@@ -12,7 +12,7 @@ namespace namplivi {
 // The largest value a 16-bit converter gives: at it or above, the signal of an interface of any
 // depth is at its maximum.
 inline constexpr double ConverterFullScale=32767.0/32768.0;
-// Where the chain's output is clipped, on either side of zero.
+// Where the chain's output is cut, on either side of zero, except in a host.
 inline constexpr double OutputCeiling=0.944060876;
 
 // The largest value since each reader's last look: a reader that takes it leaves the others'.

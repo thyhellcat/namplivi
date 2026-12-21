@@ -14,8 +14,19 @@ use crate::model::decimal;
 use crate::platform::Platform;
 use crate::text::{fill, t};
 
+mod preset_lists;
+pub(crate) use preset_lists::settle;
+pub use preset_lists::{
+    LISTS, ListedPreset, PresetList, follow, is_preset_list, preset_choices, preset_list,
+};
+
 pub const GAIN: &str = "gain.db";
 pub const BOOST_TYPE: &str = "boost.type";
+pub const BOOST_PRESET: &str = "boost.preset";
+pub const MODULATION_PRESET: &str = "modulation.preset";
+pub const GATE_PRESET: &str = "gate.preset";
+pub const EQUALIZER_PRESET: &str = "equalizer.preset";
+pub const WIDENER_PRESET: &str = "widener.preset";
 pub const TONE_BASS: &str = "nam.tone.bass";
 pub const TONE_MIDDLE: &str = "nam.tone.middle";
 pub const TONE_TREBLE: &str = "nam.tone.treble";
@@ -50,6 +61,7 @@ pub const REVERB_DAMPING: &str = "reverb.damping.percent";
 pub const REVERB_MIX: &str = "reverb.mix.percent";
 pub const REVERB_TYPE: &str = "reverb.type";
 pub const REVERB_WIDTH: &str = "reverb.width.percent";
+pub const REVERB_PRESET: &str = "reverb.preset";
 pub const MODULATION_TYPE: &str = "modulation.type";
 pub const MODULATION_RATE: &str = "modulation.rate.hz";
 pub const MODULATION_DEPTH: &str = "modulation.depth.percent";
@@ -84,6 +96,17 @@ pub const WIDENER_SPLIT: &str = "widener.split.hz";
 pub const PITCH_SHIFT: &str = "pitch.semitones";
 pub const PITCH_WINDOW: &str = "pitch.window.ms";
 pub const PITCH_MIX: &str = "pitch.mix.percent";
+/// Whether an attack waits for the delay the block declares.
+pub const PITCH_ALIGNED: &str = "pitch.attack.aligned";
+pub const PITCH_PRESET: &str = "pitch.preset";
+/// A note without its octave, from 0 for C to 11 for B.
+pub const HARMONIZER_TONIC: &str = "harmonizer.tonic";
+pub const HARMONIZER_SCALE: &str = "harmonizer.scale";
+/// Its rank in the scale, as musicians count it: 3 for a third.
+pub const HARMONIZER_INTERVAL: &str = "harmonizer.interval";
+pub const HARMONIZER_DIRECTION: &str = "harmonizer.direction";
+pub const HARMONIZER_MIX: &str = "harmonizer.mix.percent";
+pub const HARMONIZER_PRESET: &str = "harmonizer.preset";
 /// An equalizer's frequencies, from its low shelf to its high shelf.
 pub const EQUALIZER_FREQUENCY: [&str; 6] = [
     "equalizer.band1.hz",
@@ -150,7 +173,7 @@ pub const QUARTER: f64 = 5.0;
 pub const DOTTED_EIGHTH: f64 = 7.0;
 pub const EIGHTH: f64 = 8.0;
 
-/// The delay's presets. Custom is whatever the values say; the others set the delay's character.
+/// The places of the delay's presets in its list (`preset_lists`), as files record them.
 pub const DELAY_CUSTOM: f64 = 0.0;
 pub const SLAPBACK: f64 = 1.0;
 pub const DOTTED_EIGHTHS: f64 = 2.0;
@@ -159,80 +182,26 @@ pub const TAPE_ECHO: f64 = 4.0;
 pub const ANALOG: f64 = 5.0;
 pub const PING_PONG_EIGHTHS: f64 = 6.0;
 pub const AMBIENT: f64 = 7.0;
-const DELAY_PRESETS: [f64; 8] = [
-    DELAY_CUSTOM,
-    SLAPBACK,
-    DOTTED_EIGHTHS,
-    QUARTER_NOTES,
-    TAPE_ECHO,
-    ANALOG,
-    PING_PONG_EIGHTHS,
-    AMBIENT,
-];
-
-/// The values a delay preset sets, in this order; the others (tempo, width, the loop model's
-/// drive and level) stay as they are.
-const DELAY_PROFILED: [&str; 15] = [
-    DELAY_MODE,
-    DELAY_SYNC,
-    DELAY_TIME,
-    DELAY_DIVISION,
-    DELAY_FEEDBACK,
-    DELAY_MIX,
-    DELAY_LOW_CUT,
-    DELAY_HIGH_CUT,
-    DELAY_LOW_FREQUENCY,
-    DELAY_LOW_GAIN,
-    DELAY_MID_FREQUENCY,
-    DELAY_MID_GAIN,
-    DELAY_MID_Q,
-    DELAY_HIGH_FREQUENCY,
-    DELAY_HIGH_GAIN,
-];
-
-/// Each delay preset's values, in the order of `DELAY_PROFILED`. A tape darkens and thickens its
-/// repeats; a bucket-brigade chip darkens them more; the synced ones follow the tempo.
-fn delay_profile(preset: f64) -> Option<[f64; 15]> {
-    const FLAT: [f64; 9] = [20.0, 20000.0, 200.0, 0.0, 1000.0, 0.0, 0.7, 4000.0, 0.0];
-    let (head, eq): ([f64; 6], [f64; 9]) = match preset {
-        SLAPBACK => (
-            [NORMAL, 0.0, 110.0, QUARTER, 10.0, 30.0],
-            [120.0, 6000.0, 200.0, 0.0, 1000.0, 0.0, 0.7, 4000.0, 0.0],
-        ),
-        DOTTED_EIGHTHS => (
-            [NORMAL, 1.0, 400.0, DOTTED_EIGHTH, 35.0, 30.0],
-            [150.0, 8000.0, 200.0, 0.0, 1000.0, 0.0, 0.7, 4000.0, 0.0],
-        ),
-        QUARTER_NOTES => ([NORMAL, 1.0, 400.0, QUARTER, 30.0, 25.0], FLAT),
-        TAPE_ECHO => (
-            [NORMAL, 0.0, 330.0, QUARTER, 45.0, 30.0],
-            [150.0, 4000.0, 200.0, -2.0, 1500.0, 3.0, 0.7, 4000.0, 0.0],
-        ),
-        ANALOG => (
-            [NORMAL, 0.0, 300.0, QUARTER, 40.0, 30.0],
-            [100.0, 2500.0, 200.0, 0.0, 800.0, 2.0, 0.7, 4000.0, 0.0],
-        ),
-        PING_PONG_EIGHTHS => (
-            [PING_PONG, 1.0, 400.0, EIGHTH, 40.0, 30.0],
-            [20.0, 9000.0, 200.0, 0.0, 1000.0, 0.0, 0.7, 4000.0, 0.0],
-        ),
-        AMBIENT => (
-            [OFFSET, 0.0, 600.0, QUARTER, 70.0, 35.0],
-            [250.0, 5000.0, 200.0, 0.0, 1000.0, 0.0, 0.7, 4000.0, 0.0],
-        ),
-        _ => return None,
-    };
-    let mut values = [0.0; 15];
-    values[..6].copy_from_slice(&head);
-    values[6..].copy_from_slice(&eq);
-    Some(values)
-}
+pub const OLD_TAPE_ECHO: f64 = 8.0;
+pub const WIDE_DOTTED_EIGHTHS: f64 = 9.0;
+pub const DISCREET_SOLO_DELAY: f64 = 10.0;
 
 /// The reverb's types, as the engine numbers them.
 pub const DIGITAL: f64 = 0.0;
 pub const ROOM: f64 = 1.0;
 pub const PLATE: f64 = 2.0;
 pub const SPRING: f64 = 3.0;
+pub const HALL: f64 = 4.0;
+
+/// The places of the reverb's presets in its list (`preset_lists`), as files record them.
+pub const SMALL_ROOM: f64 = 1.0;
+pub const SURF_SPRING: f64 = 2.0;
+pub const LARGE_PLATE: f64 = 3.0;
+pub const AMP_SPRING: f64 = 4.0;
+pub const SHORT_PLATE: f64 = 5.0;
+pub const AMBIENT_WASH: f64 = 6.0;
+pub const HALL_PRESET: f64 = 7.0;
+
 /// A modulation's types, as the engine numbers them: three around a bucket-brigade delay's voices,
 /// then the flanger, the phaser, the vibrato and three tremolos.
 pub const CHORUS: f64 = 0.0;
@@ -250,12 +219,16 @@ const STAGES: [f64; 4] = [0.0, 1.0, 2.0, 3.0];
 pub const PEDAL: f64 = 0.0;
 pub const STUDIO: f64 = 1.0;
 
-/// The compressor's presets. Custom is whatever the five values say; the others are profiles.
+/// The places of the compressor's presets in its list (`preset_lists`), as files record them;
+/// Custom settings is at 0 in every list.
 pub const CUSTOM: f64 = 0.0;
 pub const LIGHT: f64 = 1.0;
 pub const SUSTAIN: f64 = 2.0;
 pub const SQUASH: f64 = 3.0;
 pub const LIMITER: f64 = 4.0;
+pub const EVEN_RHYTHM: f64 = 5.0;
+pub const LONG_SUSTAIN: f64 = 6.0;
+pub const STEADY_BASS: f64 = 7.0;
 
 /// The pedal compressor's attacks, as the engine numbers them.
 pub const FAST: f64 = 0.0;
@@ -272,26 +245,6 @@ pub const SQUARE: f64 = 0.0;
 pub const SAWTOOTH: f64 = 1.0;
 pub const SINE: f64 = 2.0;
 pub const TRIANGLE: f64 = 3.0;
-
-/// The five values a compressor profile sets, in this order.
-const PROFILED: [&str; 5] = [
-    COMPRESSOR_THRESHOLD,
-    COMPRESSOR_RATIO,
-    COMPRESSOR_ATTACK,
-    COMPRESSOR_RELEASE,
-    COMPRESSOR_OUTPUT_GAIN,
-];
-
-/// Each profile's threshold (dBFS), ratio, attack (ms), release (ms) and output gain (dB).
-fn profile(preset: f64) -> Option<[f64; 5]> {
-    match preset {
-        LIGHT => Some([-24.0, 2.0, 20.0, 200.0, 4.0]),
-        SUSTAIN => Some([-30.0, 6.0, 5.0, 500.0, 10.0]),
-        SQUASH => Some([-40.0, 12.0, 1.0, 300.0, 18.0]),
-        LIMITER => Some([-6.0, 20.0, 0.1, 50.0, 0.0]),
-        _ => None,
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
@@ -372,6 +325,9 @@ pub struct Descriptor {
     pub coarse: f64,
     pub kind: Kind,
     pub activity: Activity,
+    /// The value a setting that starts otherwise in the plugin starts at there. It is then recorded
+    /// as soon as it is set, even where it starts, to follow the chain from one place to the other.
+    pub in_plugin: Option<f64>,
     /// What holds the setting: a lane's gain and a boost's share the id `gain.db` with a NAM
     /// block's input gain, which the engine and saved projects read, but a lane's acts after the
     /// lane's blocks and a boost's sets how much it boosts.
@@ -417,6 +373,7 @@ const fn continuous(
         coarse,
         kind: Kind::Continuous,
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     }
 }
@@ -432,6 +389,7 @@ const fn boolean(id: &'static str) -> Descriptor {
         coarse: 1.0,
         kind: Kind::Boolean,
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     }
 }
@@ -442,9 +400,11 @@ const fn tone(id: &'static str) -> Descriptor {
 
 const INPUT_GAIN: Descriptor = continuous(GAIN, Unit::Decibels, (-60.0, 24.0, 0.0), (0.1, 1.0));
 
-/// A boost's type, which sets its character, then the gain it doses: the NAM block's input
-/// gain, so a boost given a model keeps its gain. A new boost starts at +6 dB, to be heard.
-static BOOST: [Descriptor; 2] = [
+/// A boost's preset, then its type, which sets its character, then the gain it doses: the NAM
+/// block's input gain, so a boost given a model keeps its gain. A new boost starts at +6 dB, to be
+/// heard.
+static BOOST: [Descriptor; 3] = [
+    preset_lists::BOOST_LIST.descriptor(),
     Descriptor {
         id: BOOST_TYPE,
         unit: Unit::None,
@@ -455,6 +415,7 @@ static BOOST: [Descriptor; 2] = [
         coarse: 1.0,
         kind: Kind::Choice(&[CLEAN, TREBLE, MID]),
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     },
     Descriptor {
@@ -493,18 +454,7 @@ const fn band_gain(id: &'static str) -> Descriptor {
 /// settings act; its time, by hand or synced to the tempo; then the EQ of its repeats and its loop
 /// model's drive and level.
 static DELAY: [Descriptor; 23] = [
-    Descriptor {
-        id: DELAY_PRESET,
-        unit: Unit::None,
-        minimum: DELAY_CUSTOM,
-        maximum: AMBIENT,
-        default: DELAY_CUSTOM,
-        fine: 1.0,
-        coarse: 1.0,
-        kind: Kind::Choice(&DELAY_PRESETS),
-        activity: Activity::Always,
-        holder: Holder::Block,
-    },
+    preset_lists::DELAY_LIST.descriptor(),
     Descriptor {
         id: DELAY_MODE,
         unit: Unit::None,
@@ -515,6 +465,7 @@ static DELAY: [Descriptor; 23] = [
         coarse: 1.0,
         kind: Kind::Choice(&[NORMAL, PING_PONG, OFFSET]),
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     },
     boolean(DELAY_SYNC),
@@ -539,6 +490,7 @@ static DELAY: [Descriptor; 23] = [
             coarse: 1.0,
             kind: Kind::Choice(&DIVISIONS),
             activity: Activity::Always,
+            in_plugin: None,
             holder: Holder::Block,
         },
         DELAY_SYNC,
@@ -624,17 +576,20 @@ static DELAY: [Descriptor; 23] = [
     )),
 ];
 
-static REVERB: [Descriptor; 5] = [
+/// The reverb's preset first, which sets its type and the others.
+static REVERB: [Descriptor; 6] = [
+    preset_lists::REVERB_LIST.descriptor(),
     Descriptor {
         id: REVERB_TYPE,
         unit: Unit::None,
         minimum: DIGITAL,
-        maximum: SPRING,
+        maximum: HALL,
         default: DIGITAL,
         fine: 1.0,
         coarse: 1.0,
-        kind: Kind::Choice(&[DIGITAL, ROOM, PLATE, SPRING]),
+        kind: Kind::Choice(&[DIGITAL, ROOM, PLATE, SPRING, HALL]),
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     },
     continuous(REVERB_DECAY, Unit::Percent, (0.0, 100.0, 50.0), (0.1, 1.0)),
@@ -651,10 +606,11 @@ static REVERB: [Descriptor; 5] = [
 /// The types around a bucket-brigade delay: they have its compander.
 const BUCKET_TYPES: &[f64] = &[CHORUS, THREE_VOICE_CHORUS, FLANGER, VIBRATO];
 
-/// A modulation's type first: it says which of the settings after Rate and Depth act. Age, Drive
-/// and Compander are the circuit's character: its bandwidth, noise and drift, its saturation, and
-/// its compander's squash and breath.
-static MODULATION: [Descriptor; 11] = [
+/// A modulation's preset first, then its type: it says which of the settings after Rate and Depth
+/// act. Age, Drive and Compander are the circuit's character: its bandwidth, noise and drift, its
+/// saturation, and its compander's squash and breath.
+static MODULATION: [Descriptor; 12] = [
+    preset_lists::MODULATION_LIST.descriptor(),
     Descriptor {
         id: MODULATION_TYPE,
         unit: Unit::None,
@@ -674,6 +630,7 @@ static MODULATION: [Descriptor; 11] = [
             HARMONIC_TREMOLO,
         ]),
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     },
     continuous(MODULATION_RATE, Unit::Hertz, (0.05, 10.0, 0.8), (0.01, 0.1)),
@@ -724,6 +681,7 @@ static MODULATION: [Descriptor; 11] = [
             coarse: 1.0,
             kind: Kind::Choice(&STAGES),
             activity: Activity::Always,
+            in_plugin: None,
             holder: Holder::Block,
         },
         MODULATION_TYPE,
@@ -785,21 +743,10 @@ const COMPRESSOR_KIND: Descriptor = Descriptor {
     coarse: 1.0,
     kind: Kind::Choice(&[PEDAL, STUDIO]),
     activity: Activity::Always,
+    in_plugin: None,
     holder: Holder::Block,
 };
 
-const STUDIO_PRESET: Descriptor = Descriptor {
-    id: COMPRESSOR_PRESET,
-    unit: Unit::None,
-    minimum: CUSTOM,
-    maximum: LIMITER,
-    default: CUSTOM,
-    fine: 1.0,
-    coarse: 1.0,
-    kind: Kind::Choice(&[CUSTOM, LIGHT, SUSTAIN, SQUASH, LIMITER]),
-    activity: Activity::Always,
-    holder: Holder::Block,
-};
 const STUDIO_THRESHOLD: Descriptor = continuous(
     COMPRESSOR_THRESHOLD,
     Unit::DecibelsFullScale,
@@ -846,6 +793,7 @@ const PEDAL_ATTACK_SETTING: Descriptor = Descriptor {
     coarse: 1.0,
     kind: Kind::Choice(&[FAST, SLOW]),
     activity: Activity::Always,
+    in_plugin: None,
     holder: Holder::Block,
 };
 const PEDAL_MIX_SETTING: Descriptor =
@@ -876,8 +824,7 @@ const PEDAL_SETTINGS: [Descriptor; 4] = [
     PEDAL_LEVEL_SETTING,
 ];
 
-const STUDIO_SETTINGS: [Descriptor; 7] = [
-    STUDIO_PRESET,
+const STUDIO_SETTINGS: [Descriptor; 6] = [
     STUDIO_THRESHOLD,
     STUDIO_RATIO,
     STUDIO_ATTACK,
@@ -886,17 +833,22 @@ const STUDIO_SETTINGS: [Descriptor; 7] = [
     STUDIO_MIX,
 ];
 
+/// What every compressor shows first: its preset, which may set its type, then its type.
+const COMPRESSOR_FIRST: [Descriptor; 2] =
+    [preset_lists::COMPRESSOR_LIST.descriptor(), COMPRESSOR_KIND];
+
 /// What a compressor of the type Pedal shows.
-static COMPRESSOR_PEDAL: [Descriptor; 5] = joined(&[COMPRESSOR_KIND], &PEDAL_SETTINGS);
+static COMPRESSOR_PEDAL: [Descriptor; 6] = joined(&COMPRESSOR_FIRST, &PEDAL_SETTINGS);
 
 /// What a compressor of the type Studio shows.
-static COMPRESSOR_STUDIO: [Descriptor; 8] = joined(&[COMPRESSOR_KIND], &STUDIO_SETTINGS);
+static COMPRESSOR_STUDIO: [Descriptor; 8] = joined(&COMPRESSOR_FIRST, &STUDIO_SETTINGS);
 
 /// Every setting a compressor holds, whichever its type: each type keeps its values while the
 /// other is shown.
 static COMPRESSOR_HELD: [Descriptor; 12] = joined(&COMPRESSOR_STUDIO, &PEDAL_SETTINGS);
 
-static NOISE_GATE: [Descriptor; 4] = [
+static NOISE_GATE: [Descriptor; 5] = [
+    preset_lists::GATE_LIST.descriptor(),
     continuous(
         GATE_THRESHOLD,
         Unit::DecibelsFullScale,
@@ -948,8 +900,9 @@ const fn band_width(id: &'static str, default: f64) -> Descriptor {
     continuous(id, Unit::None, (0.1, 10.0, default), (0.1, 0.5))
 }
 
-/// An equalizer, band after band, all flat: a low shelf, four bells and a high shelf.
-static EQUALIZER: [Descriptor; 16] = [
+/// An equalizer's preset, then band after band, all flat: a low shelf, four bells and a high shelf.
+static EQUALIZER: [Descriptor; 17] = [
+    preset_lists::EQUALIZER_LIST.descriptor(),
     band_frequency(EQUALIZER_FREQUENCY[0], 100.0, (1.0, 10.0)),
     band_level(EQUALIZER_GAIN[0]),
     band_frequency(EQUALIZER_FREQUENCY[1], 250.0, (1.0, 10.0)),
@@ -968,7 +921,8 @@ static EQUALIZER: [Descriptor; 16] = [
     band_level(EQUALIZER_GAIN[5]),
 ];
 
-static STEREO_WIDENER: [Descriptor; 2] = [
+static STEREO_WIDENER: [Descriptor; 3] = [
+    preset_lists::WIDENER_LIST.descriptor(),
     continuous(WIDENER_WIDTH, Unit::Percent, (0.0, 100.0, 60.0), (0.1, 1.0)),
     continuous(
         WIDENER_SPLIT,
@@ -978,9 +932,11 @@ static STEREO_WIDENER: [Descriptor; 2] = [
     ),
 ];
 
-/// A pitch block's transposition, stepped by semitones and octaves, its window, which sets its delay,
-/// and its mix.
-static PITCH: [Descriptor; 3] = [
+/// A pitch shifter's preset first, which sets the others; then its transposition, stepped by
+/// semitones and octaves, its window, which sets its delay, and its mix; last, whether its attacks
+/// wait for that delay, checked from the start in the plugin ([`Descriptor::start`]).
+static PITCH: [Descriptor; 5] = [
+    preset_lists::PITCH_LIST.descriptor(),
     continuous(
         PITCH_SHIFT,
         Unit::Semitones,
@@ -997,9 +953,70 @@ static PITCH: [Descriptor; 3] = [
         coarse: 1.0,
         kind: Kind::Choice(&[20.0, 30.0, 40.0, 60.0]),
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     },
     continuous(PITCH_MIX, Unit::Percent, (0.0, 100.0, 100.0), (0.1, 1.0)),
+    // The plugin's host takes back the delay a pitch shifter declares, and a take played again falls in
+    // time only if its attacks wait for it; in the application nothing takes it back, and they come at
+    // once. The plugin alone starts it so too (`plugin/state_package.cpp`).
+    Descriptor {
+        in_plugin: Some(1.0),
+        ..boolean(PITCH_ALIGNED)
+    },
+];
+
+/// A setting chosen in a list of whole values, held by the block.
+const fn harmonizer_list(
+    id: &'static str,
+    (minimum, maximum, default): (f64, f64, f64),
+    values: &'static [f64],
+) -> Descriptor {
+    Descriptor {
+        id,
+        unit: Unit::None,
+        minimum,
+        maximum,
+        default,
+        fine: 1.0,
+        coarse: 1.0,
+        kind: Kind::Choice(values),
+        activity: Activity::Always,
+        in_plugin: None,
+        holder: Holder::Block,
+    }
+}
+
+/// The values of a harmonizer's scale, as files record them.
+pub const MAJOR: f64 = 0.0;
+pub const NATURAL_MINOR: f64 = 1.0;
+
+/// The values of a harmonizer's direction, as files record them.
+pub const ABOVE: f64 = 0.0;
+pub const BELOW: f64 = 1.0;
+
+/// A harmonizer's preset first, which sets its voice and its mix; its key, then the voice it adds, then its mix. A new one is on E natural
+/// minor, a guitar's own key, a third above.
+static HARMONIZER: [Descriptor; 6] = [
+    preset_lists::HARMONIZER_LIST.descriptor(),
+    harmonizer_list(
+        HARMONIZER_TONIC,
+        (0.0, 11.0, 4.0),
+        &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0],
+    ),
+    harmonizer_list(
+        HARMONIZER_SCALE,
+        (MAJOR, NATURAL_MINOR, NATURAL_MINOR),
+        &[MAJOR, NATURAL_MINOR],
+    ),
+    harmonizer_list(HARMONIZER_INTERVAL, (3.0, 6.0, 3.0), &[3.0, 4.0, 5.0, 6.0]),
+    harmonizer_list(HARMONIZER_DIRECTION, (ABOVE, BELOW, ABOVE), &[ABOVE, BELOW]),
+    continuous(
+        HARMONIZER_MIX,
+        Unit::Percent,
+        (0.0, 100.0, 50.0),
+        (0.1, 1.0),
+    ),
 ];
 
 /// The descriptor of the frequency of the band `id`, a band's gain or width, belongs to; none for any
@@ -1029,6 +1046,7 @@ static NAM: [Descriptor; 7] = [
         coarse: 1.0,
         kind: Kind::Choice(&[RAW, NORMALIZED]),
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     },
     continuous(NAM_MIX, Unit::Percent, (0.0, 100.0, 100.0), (0.1, 1.0)),
@@ -1047,6 +1065,7 @@ pub static MODEL_IN_FOLDER: Descriptor = Descriptor {
     coarse: 1.0,
     kind: Kind::FolderModel,
     activity: Activity::WithModel,
+    in_plugin: None,
     holder: Holder::Block,
 };
 
@@ -1112,6 +1131,7 @@ pub static TUNER: [Descriptor; 9] = [
         coarse: 1.0,
         kind: Kind::Choice(&[UNDER_NOTHING, UNDER_GUITAR, UNDER_CHAIN]),
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     },
     Descriptor {
@@ -1124,6 +1144,7 @@ pub static TUNER: [Descriptor; 9] = [
         coarse: 1.0,
         kind: Kind::Choice(&[SQUARE, SAWTOOTH, SINE, TRIANGLE]),
         activity: Activity::Always,
+        in_plugin: None,
         holder: Holder::Block,
     },
     continuous(
@@ -1142,7 +1163,7 @@ pub static TUNER: [Descriptor; 9] = [
             (10.0, 50.0),
         )
     },
-    continuous(TUNER_TONE, Unit::Decibels, (-60.0, 6.0, -6.0), (0.5, 3.0)),
+    continuous(TUNER_TONE, Unit::Decibels, (-60.0, 6.0, -18.0), (0.5, 3.0)),
     continuous(TUNER_BASE, Unit::Decibels, (-60.0, 0.0, -12.0), (0.5, 3.0)),
     continuous(
         TUNER_OCTAVE_ONE,
@@ -1175,6 +1196,7 @@ pub fn for_node(node: &Node) -> &'static [Descriptor] {
             Processor::Equalizer => &EQUALIZER,
             Processor::StereoWidener => &STEREO_WIDENER,
             Processor::Pitch => &PITCH,
+            Processor::Harmonizer => &HARMONIZER,
         },
         NodeKind::Section => &SECTION,
         NodeKind::Lane => &LANE,
@@ -1237,45 +1259,22 @@ pub fn is_active(node: &Node, descriptor: &Descriptor) -> bool {
     }
 }
 
-/// What setting `id` of `node` to `value` brings with it, `value` already stored: a compressor
-/// profile sets its five values, and touching one of them makes the preset Custom.
-pub fn follow(node: &mut Node, id: &str, value: f64) {
-    if let Some(preset) = find(node, DELAY_PRESET) {
-        if id == DELAY_PRESET {
-            if let Some(values) = delay_profile(value) {
-                for (id, value) in DELAY_PROFILED.into_iter().zip(values) {
-                    let descriptor = find(node, id).expect("a delay's setting");
-                    node.parameters.set(descriptor, value);
-                }
-            }
-        } else if DELAY_PROFILED.contains(&id) {
-            node.parameters.set(preset, DELAY_CUSTOM);
-        }
-        return;
-    }
-    let Some(preset) = find(node, COMPRESSOR_PRESET) else {
-        return;
-    };
-    if id == COMPRESSOR_PRESET {
-        if let Some(values) = profile(value) {
-            for (id, value) in PROFILED.into_iter().zip(values) {
-                let descriptor = find(node, id).expect("a compressor's setting");
-                node.parameters.set(descriptor, value);
-            }
-        }
-    } else if PROFILED.contains(&id) {
-        node.parameters.set(preset, CUSTOM);
-    }
-}
-
 /// Rounds away the binary noise of a sum of decimal steps; typed digits up to the ninth decimal
 /// are kept.
-fn decimal_round(value: f64) -> f64 {
+pub(crate) fn decimal_round(value: f64) -> f64 {
     // Adding zero turns -0 into 0, which is written without a sign.
     (value * 1e9).round() / 1e9 + 0.0
 }
 
 impl Descriptor {
+    /// The value of the setting in `place` as long as the user never set it.
+    pub fn start(&self, place: HeardIn) -> f64 {
+        match place {
+            HeardIn::Plugin => self.in_plugin.unwrap_or(self.default),
+            HeardIn::Application => self.default,
+        }
+    }
+
     pub fn is_valid(&self, value: f64) -> bool {
         value.is_finite()
             && value >= self.minimum
@@ -1321,6 +1320,9 @@ impl Descriptor {
     /// What the setting is for, in one sentence: the start of its help, with the chords of
     /// `platform`.
     pub fn purpose(&self, platform: Platform) -> String {
+        if let Some(list) = preset_lists::list_of_setting(self.id) {
+            return (list.purpose)();
+        }
         match (self.id, self.holder) {
             (CHAIN_VOLUME, _) => {
                 let key = |id| {
@@ -1330,7 +1332,7 @@ impl Descriptor {
                 fill(
                     &t(
                         // TRANSLATORS: {0} and {1} are the keys that lower and raise it, {2} the change one press makes, as in "1 dB".
-                        "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, {0} lowers it and {1} raises it, by {2}.",
+                        "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, the {0} key lowers it and the {1} key raises it, by {2}.",
                     ),
                     &[
                         &key(CommandId::LowerVolume),
@@ -1356,7 +1358,7 @@ impl Descriptor {
             (TONE_MIDDLE, _) => t("Raises or lowers the middle frequencies of the model's sound."),
             (TONE_TREBLE, _) => t("Raises or lowers the high frequencies of the model's sound."),
             (OUTPUT_MODE, _) => t(
-                "Raw plays the model at the level it was recorded at; Normalized brings its loudness to a common level, so that models can be compared.",
+                "Raw plays the model at the level it was recorded at; Normalized brings its loudness to a common level, so that models can be compared. With the maximum input level set, a block that plays into another NAM model gives it its real level instead, in either mode, when both models declare their levels.",
             ),
             (NAM_MIX, _) => t(
                 "Sets the balance between the sound that enters the block, before its input gain, and the model's sound: at 0 % the input alone, at 100 % the model alone.",
@@ -1385,9 +1387,6 @@ impl Descriptor {
             ),
             (DELAY_RIGHT_AHEAD, _) => t(
                 "In Offset, makes the echo on the right come first instead of the one on the left.",
-            ),
-            (DELAY_PRESET, _) => t(
-                "Sets the delay's mode, time and EQ at once, for a known sound: touching one of them makes it Custom settings again.",
             ),
             (DELAY_SYNC, _) => t(
                 "Makes the time a note value at the tempo: the music software's when the delay plays in it, otherwise the delay's own.",
@@ -1429,9 +1428,9 @@ impl Descriptor {
             (DELAY_MODEL_LEVEL, _) => t(
                 "Raises or lowers the echoes after the loop model, which already plays them back at the level they went in.",
             ),
-            (REVERB_TYPE, _) => {
-                t("Chooses the character of the reverb: digital, a room, a plate or a spring.")
-            }
+            (REVERB_TYPE, _) => t(
+                "Chooses the character of the reverb: digital, a room, a plate, a spring or a concert hall.",
+            ),
             (REVERB_DECAY, _) => t("Sets how long the reverb lasts."),
             (REVERB_DAMPING, _) => t(
                 "Sets how fast the high frequencies fade in the reverb: the more, the darker it sounds.",
@@ -1485,9 +1484,6 @@ impl Descriptor {
             }
             (PEDAL_LEVEL, _) => t(
                 "Sets the compressor's output level, to make up for the level the compression takes away.",
-            ),
-            (COMPRESSOR_PRESET, _) => t(
-                "Sets the threshold, the ratio, the attack, the release and the output gain at once from a profile; changing one of them by hand makes it Custom settings.",
             ),
             (COMPRESSOR_THRESHOLD, _) => {
                 t("Sets the level above which the compressor starts lowering the sound.")
@@ -1549,6 +1545,24 @@ impl Descriptor {
             ),
             (PITCH_MIX, _) => t(
                 "Sets the balance between the original sound and the transposed one: at the minimum the original alone, at the maximum the transposed one alone.",
+            ),
+            (PITCH_ALIGNED, _) => t(
+                "Unchecked, a note comes under your fingers as early as it can. Checked, it falls in time when you play back a take in your music software, but comes later while you play.",
+            ),
+            (HARMONIZER_TONIC, _) => t(
+                "Sets the note the scale of the song starts on: E for a song in E minor. The added voice stays in that scale.",
+            ),
+            (HARMONIZER_SCALE, _) => {
+                t("Sets the scale of the song, which the added voice takes its notes from.")
+            }
+            (HARMONIZER_INTERVAL, _) => t(
+                "Sets how far the added voice is from the note played, in notes of the scale, both counted: a third is two notes further. The number of semitones changes with the note.",
+            ),
+            (HARMONIZER_DIRECTION, _) => {
+                t("Sets whether the added voice is higher or lower than the note played.")
+            }
+            (HARMONIZER_MIX, _) => t(
+                "Sets the balance between the original sound and the added voice: at the minimum the original alone, at the maximum the voice alone.",
             ),
             (PAN, _) => {
                 let written = |id: CommandId| {
@@ -1654,7 +1668,7 @@ impl Descriptor {
             DELAY_TIME => t("Time"),
             DELAY_FEEDBACK | MODULATION_FEEDBACK => t("Feedback"),
             DELAY_MIX | REVERB_MIX | COMPRESSOR_MIX | PEDAL_MIX | CONVOLUTION_MIX | PITCH_MIX
-            | MODULATION_MIX => t("Mix"),
+            | MODULATION_MIX | HARMONIZER_MIX => t("Mix"),
             // TRANSLATORS: How a delay places its echoes: Normal, Ping-pong or Offset.
             DELAY_MODE => t("Mode"),
             DELAY_RIGHT_FIRST => t("First echo on the right"),
@@ -1686,12 +1700,23 @@ impl Descriptor {
             REVERB_WIDTH | DELAY_WIDTH | MODULATION_WIDTH | WIDENER_WIDTH => t("Width"),
             // TRANSLATORS: The frequency under which a stereo widener keeps the sound in the centre.
             WIDENER_SPLIT => t("Split frequency"),
-            // TRANSLATORS: By how many semitones a pitch block moves the sound.
+            // TRANSLATORS: By how many semitones a pitch shifter moves the sound.
             PITCH_SHIFT => t("Transposition"),
-            // TRANSLATORS: How much of the sound a pitch block looks at, a list from 20 to 60 ms.
+            // TRANSLATORS: How much of the sound a pitch shifter looks at, a list from 20 to 60 ms.
             PITCH_WINDOW => t("Analysis window"),
-            // TRANSLATORS: The kind of a reverb block (Digital, Room, Plate or Spring), of a boost
-            // (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
+            // TRANSLATORS: A pitch shifter's check box: checked, the start of each note waits for the
+            // delay the music software makes up for, so that a take played back falls in time.
+            PITCH_ALIGNED => t("Align the attack for playback"),
+            // TRANSLATORS: The note a scale starts on, chosen among the twelve.
+            HARMONIZER_TONIC => t("Tonic"),
+            // TRANSLATORS: The musical scale of a harmonizer: Major or Natural minor.
+            HARMONIZER_SCALE => t("Scale"),
+            // TRANSLATORS: The musical interval of a harmonizer's voice: Third, Fourth, Fifth, Sixth.
+            HARMONIZER_INTERVAL => t("Interval"),
+            // TRANSLATORS: Whether a harmonizer's voice is Above or Below the note played.
+            HARMONIZER_DIRECTION => t("Direction"),
+            // TRANSLATORS: The kind of a reverb block (Digital, Room, Plate, Spring or Hall), of a
+            // boost (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
             // (Chorus, Phaser, Tremolo...).
             REVERB_TYPE | BOOST_TYPE | COMPRESSOR_TYPE | MODULATION_TYPE => t("Type"),
             // TRANSLATORS: How fast a modulation sweeps, in hertz.
@@ -1709,8 +1734,8 @@ impl Descriptor {
             // TRANSLATORS: A compander squashes the sound before a delay chip and expands it
             // after, as analog chorus and flanger pedals do.
             MODULATION_COMPANDER => t("Compander"),
-            // TRANSLATORS: The compressor's list of profiles: Custom settings, Light, Sustain, Squash, Limiter.
-            COMPRESSOR_PRESET | DELAY_PRESET => t("Preset"),
+            // TRANSLATORS: A block's list of presets: Custom settings, then sounds it sets at once.
+            id if is_preset_list(id) => t("Preset"),
             COMPRESSOR_THRESHOLD | GATE_THRESHOLD => t("Threshold"),
             COMPRESSOR_RATIO => t("Ratio"),
             COMPRESSOR_ATTACK | PEDAL_ATTACK => t("Attack"),
@@ -1749,6 +1774,9 @@ impl Descriptor {
 
     /// The name of the choice `value`, as its list shows it.
     pub fn choice_label(&self, value: f64) -> String {
+        if let Some(list) = preset_lists::list_of_setting(self.id) {
+            return list.choice_name(value);
+        }
         match (self.id, value) {
             (OUTPUT_MODE, RAW) => t("Raw"),
             (OUTPUT_MODE, NORMALIZED) => t("Normalized"),
@@ -1776,33 +1804,17 @@ impl Descriptor {
             (DELAY_DIVISION, 11.0) => t("Sixteenth note"),
             (DELAY_DIVISION, 12.0) => t("Sixteenth note triplet"),
             (DELAY_DIVISION, 13.0) => t("32nd note"),
-            // TRANSLATORS: The delay's presets. Slapback: one short echo; Tape echo and Analog
-            // darken their repeats like a tape or a bucket-brigade chip.
-            (DELAY_PRESET, DELAY_CUSTOM) => t("Custom settings"),
-            (DELAY_PRESET, SLAPBACK) => t("Slapback"),
-            (DELAY_PRESET, DOTTED_EIGHTHS) => t("Dotted eighths"),
-            (DELAY_PRESET, QUARTER_NOTES) => t("Quarter notes"),
-            (DELAY_PRESET, TAPE_ECHO) => t("Tape echo"),
-            (DELAY_PRESET, ANALOG) => t("Analog"),
-            (DELAY_PRESET, PING_PONG_EIGHTHS) => t("Ping-pong eighths"),
-            (DELAY_PRESET, AMBIENT) => t("Ambient"),
-            // TRANSLATORS: The four kinds of reverb; Digital is the one it always had.
+            // TRANSLATORS: The five kinds of reverb; Digital imitates no place and no device, Hall
+            // is a concert hall.
             (REVERB_TYPE, DIGITAL) => t("Digital"),
             (REVERB_TYPE, ROOM) => t("Room"),
             (REVERB_TYPE, PLATE) => t("Plate"),
             (REVERB_TYPE, SPRING) => t("Spring"),
+            (REVERB_TYPE, HALL) => t("Hall"),
             // TRANSLATORS: A compressor's types: Pedal has a pedal's few settings (sustain,
             // attack, mix, level); Studio those of a studio compressor (threshold, ratio, times).
             (COMPRESSOR_TYPE, PEDAL) => t("Pedal"),
             (COMPRESSOR_TYPE, STUDIO) => t("Studio"),
-            // TRANSLATORS: The compressor's presets. Custom settings: the values set by hand. Light smooths
-            // a clean sound; Sustain holds the notes; Squash compresses hard (funk, country);
-            // Limiter only holds back the peaks.
-            (COMPRESSOR_PRESET, CUSTOM) => t("Custom settings"),
-            (COMPRESSOR_PRESET, LIGHT) => t("Light"),
-            (COMPRESSOR_PRESET, SUSTAIN) => t("Sustain"),
-            (COMPRESSOR_PRESET, SQUASH) => t("Squash"),
-            (COMPRESSOR_PRESET, LIMITER) => t("Limiter"),
             // TRANSLATORS: A pedal compressor's attack, the feminine "attaque" in French: Slow lets
             // the pick through.
             // TRANSLATORS: A modulation's types. Three-voice chorus: three chorus voices, as in
@@ -1833,6 +1845,18 @@ impl Descriptor {
             (TUNER_WAVE, SINE) => t("Sine"),
             (TUNER_WAVE, TRIANGLE) => t("Triangle"),
             (PITCH_WINDOW, _) => format!("{} ms", decimal(value)),
+            (HARMONIZER_TONIC, _) => crate::tuner::pitch_class_name(value as i32),
+            // TRANSLATORS: The scales of a harmonizer, a feminine "gamme" in French.
+            (HARMONIZER_SCALE, MAJOR) => t("Major"),
+            (HARMONIZER_SCALE, NATURAL_MINOR) => t("Natural minor"),
+            // TRANSLATORS: The musical intervals of a harmonizer's voice.
+            (HARMONIZER_INTERVAL, 3.0) => t("Third"),
+            (HARMONIZER_INTERVAL, 4.0) => t("Fourth"),
+            (HARMONIZER_INTERVAL, 5.0) => t("Fifth"),
+            (HARMONIZER_INTERVAL, 6.0) => t("Sixth"),
+            // TRANSLATORS: A harmonizer's voice is higher (Above) or lower (Below) than the note.
+            (HARMONIZER_DIRECTION, ABOVE) => t("Above"),
+            (HARMONIZER_DIRECTION, BELOW) => t("Below"),
             _ => decimal(value),
         }
     }
@@ -1891,35 +1915,60 @@ impl Descriptor {
     }
 }
 
+/// Where a chain is heard: from the application's own audio, or from a plugin instance, alone or
+/// driven from its tab.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HeardIn {
+    #[default]
+    Application,
+    Plugin,
+}
+
 /// The values a node was given, by parameter id. A value equal to its default is not stored, so
-/// that two nodes with the same settings compare equal.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Parameters(BTreeMap<String, f64>);
+/// that two nodes with the same settings compare equal; one that starts otherwise in the plugin is.
+#[derive(Clone, Debug, Default)]
+pub struct Parameters {
+    given: BTreeMap<String, f64>,
+    /// Where the node is heard, which its session says ([`crate::session::Session::heard_in`]): no
+    /// file holds it, and it tells no two nodes apart.
+    place: HeardIn,
+}
+
+impl PartialEq for Parameters {
+    fn eq(&self, other: &Parameters) -> bool {
+        self.given == other.given
+    }
+}
 
 /// Every stored value is finite: equality is total.
 impl Eq for Parameters {}
 
 impl Parameters {
     pub fn value(&self, descriptor: &Descriptor) -> f64 {
-        self.0
+        self.given
             .get(descriptor.id)
             .copied()
-            .unwrap_or(descriptor.default)
+            .unwrap_or(descriptor.start(self.place))
     }
 
     /// Stores `value`, which the caller has checked with [`Descriptor::is_valid`].
     pub fn set(&mut self, descriptor: &Descriptor, value: f64) {
         debug_assert!(descriptor.is_valid(value));
-        if value == descriptor.default {
-            self.0.remove(descriptor.id);
+        if value == descriptor.default && descriptor.in_plugin.is_none() {
+            self.given.remove(descriptor.id);
         } else {
-            self.0.insert(descriptor.id.to_string(), value);
+            self.given.insert(descriptor.id.to_string(), value);
         }
+    }
+
+    /// The values the user never gave are from now on those of `place`.
+    pub(crate) fn hear_in(&mut self, place: HeardIn) {
+        self.place = place;
     }
 
     /// The stored values, by id.
     pub fn iter(&self) -> impl Iterator<Item = (&str, f64)> {
-        self.0.iter().map(|(id, value)| (id.as_str(), *value))
+        self.given.iter().map(|(id, value)| (id.as_str(), *value))
     }
 }
 
@@ -2049,9 +2098,20 @@ pub fn volume_step_text() -> String {
     step_text(&VOLUME, VOLUME.coarse)
 }
 
-/// What the volume's two keys say: its name and its `value`; `changed` false at a limit, where it
-/// stayed.
-pub fn volume_result_text(value: f64, changed: bool) -> String {
+/// What the volume's two keys say: its `value` alone, which the user knows the keys of; `changed`
+/// false at a limit, where it stayed.
+pub fn volume_said_text(value: f64, changed: bool) -> String {
+    if changed {
+        VOLUME.format(value)
+    } else {
+        // TRANSLATORS: A value, which the key just pressed left where it was: "24 dB, no change."
+        fill(&t("{0}, no change."), &[&VOLUME.format(value)])
+    }
+}
+
+/// What the Journal records of the same press, read out of its context: the volume's name and its
+/// `value`.
+pub fn volume_journal_text(value: f64, changed: bool) -> String {
     let template = if changed {
         t("{0}: {1}.")
     } else {
@@ -2349,6 +2409,22 @@ mod tests {
         });
     }
 
+    #[test]
+    fn the_volumes_keys_say_the_value_alone_and_the_journal_keeps_its_name() {
+        with_locale("fr", || {
+            assert_eq!(volume_said_text(-3.0, true), "-3 dB");
+            assert_eq!(volume_said_text(24.0, false), "24 dB, pas de changement.");
+            assert_eq!(volume_journal_text(-3.0, true), "Volume général : -3 dB.");
+            assert_eq!(
+                volume_journal_text(24.0, false),
+                "Volume général : 24 dB, pas de changement."
+            );
+        });
+        with_locale("en", || {
+            assert_eq!(volume_said_text(-60.0, false), "-60 dB, no change.");
+        });
+    }
+
     /// `(id, minimum, maximum, default, fine, coarse)` of each setting `node` shows.
     fn described_node(node: &Node) -> Vec<(&'static str, f64, f64, f64, f64, f64)> {
         for_node(node)
@@ -2370,6 +2446,7 @@ mod tests {
         assert_eq!(
             described(Processor::Equalizer),
             [
+                ("equalizer.preset", 0.0, 3.0, 0.0, 1.0, 1.0),
                 hz("equalizer.band1.hz", 100.0, 1.0, 10.0),
                 db("equalizer.band1.db"),
                 hz("equalizer.band2.hz", 250.0, 1.0, 10.0),
@@ -2396,6 +2473,7 @@ mod tests {
         assert_eq!(
             described(Processor::StereoWidener),
             [
+                ("widener.preset", 0.0, 2.0, 0.0, 1.0, 1.0),
                 ("widener.width.percent", 0.0, 100.0, 60.0, 0.1, 1.0),
                 ("widener.split.hz", 32.5, 520.0, 130.0, 1.0, 10.0),
             ]
@@ -2405,9 +2483,127 @@ mod tests {
             let labels: Vec<String> = for_node(&node).iter().map(|d| d.label()).collect();
             assert_eq!(
                 labels,
-                ["Largeur, pour cent", "Fréquence de séparation, hertz"]
+                [
+                    "Préréglage",
+                    "Largeur, pour cent",
+                    "Fréquence de séparation, hertz"
+                ]
             );
         });
+    }
+
+    #[test]
+    fn a_harmonizer_reads_its_presets_then_its_key_then_its_voice_then_its_mix() {
+        let node = Node::block_of(Processor::Harmonizer, "fx");
+        let settings = for_node(&node);
+        let told = |language: &str| {
+            with_locale(language, || {
+                settings
+                    .iter()
+                    .map(|d| match d.kind {
+                        Kind::Choice(values) => (
+                            d.label(),
+                            d.choice_label(d.default),
+                            values.iter().map(|&v| d.choice_label(v)).collect(),
+                        ),
+                        _ => (d.label(), d.format(d.default), vec![]),
+                    })
+                    .collect::<Vec<(String, String, Vec<String>)>>()
+            })
+        };
+        let expected = |rows: [(&str, &str, &[&str]); 6]| {
+            rows.map(|(label, first, choices)| {
+                (
+                    label.to_string(),
+                    first.to_string(),
+                    choices.iter().map(|c| c.to_string()).collect(),
+                )
+            })
+        };
+        assert_eq!(
+            told("en"),
+            expected([
+                (
+                    "Preset",
+                    "Custom settings",
+                    &[
+                        "Custom settings",
+                        "Third above",
+                        "Third below",
+                        "Sixth above",
+                        "Sixth below",
+                        "Fifth above",
+                        "Fourth below",
+                        "Quiet third above"
+                    ]
+                ),
+                (
+                    "Tonic",
+                    "E",
+                    &[
+                        "C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A",
+                        "A sharp", "B",
+                    ],
+                ),
+                ("Scale", "Natural minor", &["Major", "Natural minor"]),
+                ("Interval", "Third", &["Third", "Fourth", "Fifth", "Sixth"]),
+                ("Direction", "Above", &["Above", "Below"]),
+                ("Mix, percent", "50 %", &[]),
+            ])
+        );
+        assert_eq!(
+            told("fr"),
+            expected([
+                (
+                    "Préréglage",
+                    "Personnalisé",
+                    &[
+                        "Personnalisé",
+                        "Tierce au-dessus",
+                        "Tierce en dessous",
+                        "Sixte au-dessus",
+                        "Sixte en dessous",
+                        "Quinte au-dessus",
+                        "Quarte en dessous",
+                        "Tierce discrète au-dessus"
+                    ]
+                ),
+                (
+                    "Tonique",
+                    "Mi",
+                    &[
+                        "Do",
+                        "Do dièse",
+                        "Ré",
+                        "Ré dièse",
+                        "Mi",
+                        "Fa",
+                        "Fa dièse",
+                        "Sol",
+                        "Sol dièse",
+                        "La",
+                        "La dièse",
+                        "Si",
+                    ],
+                ),
+                (
+                    "Gamme",
+                    "Mineure naturelle",
+                    &["Majeure", "Mineure naturelle"]
+                ),
+                (
+                    "Intervalle",
+                    "Tierce",
+                    &["Tierce", "Quarte", "Quinte", "Sixte"]
+                ),
+                ("Sens", "Au-dessus", &["Au-dessus", "En dessous"]),
+                ("Mélange, pour cent", "50 %", &[]),
+            ])
+        );
+        let mix = find(&node, HARMONIZER_MIX).unwrap();
+        assert_eq!((mix.minimum, mix.maximum), (0.0, 100.0));
+        let tonic = find(&node, HARMONIZER_TONIC).unwrap();
+        assert!(!tonic.is_valid(12.0) && !tonic.is_valid(4.5));
     }
 
     #[test]
@@ -2416,7 +2612,10 @@ mod tests {
         let shift = find(&node, PITCH_SHIFT).unwrap();
         let window = find(&node, PITCH_WINDOW).unwrap();
         let mix = find(&node, PITCH_MIX).unwrap();
-        assert_eq!(for_node(&node), [*shift, *window, *mix]);
+        let preset = find(&node, PITCH_PRESET).unwrap();
+        let aligned = find(&node, PITCH_ALIGNED).unwrap();
+        assert_eq!(for_node(&node), [*preset, *shift, *window, *mix, *aligned]);
+        assert_eq!(aligned.kind, Kind::Boolean);
         assert_eq!(
             (shift.minimum, shift.maximum, shift.default),
             (-24.0, 24.0, 0.0)
@@ -2429,6 +2628,7 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(shift.label(), "Transposition, demi-tons");
             assert_eq!(window.label(), "Fenêtre d’analyse");
+            assert_eq!(aligned.label(), "Caler l’attaque pour la réécoute");
             assert_eq!(window.choice_label(30.0), "30 ms");
             for (value, shown) in [
                 (0.0, "0 demi-tons"),
@@ -2450,6 +2650,160 @@ mod tests {
         });
     }
 
+    /// The voice each preset sets, in the list's order; the song's key stays, and changing it keeps
+    /// the preset.
+    #[test]
+    fn a_harmonizer_preset_sets_the_voice_and_keeps_the_songs_key() {
+        let value = |node: &Node, id| node.parameters.value(find(node, id).unwrap());
+        let set = |node: &mut Node, id, v| {
+            node.parameters.set(find(node, id).unwrap(), v);
+            follow(node, id, v);
+        };
+        // (interval, direction, mix), in the list's order.
+        let expected = [
+            (3.0, ABOVE, 50.0),
+            (3.0, BELOW, 50.0),
+            (6.0, ABOVE, 50.0),
+            (6.0, BELOW, 50.0),
+            (5.0, ABOVE, 50.0),
+            (4.0, BELOW, 50.0),
+            (3.0, ABOVE, 30.0),
+        ];
+        assert_eq!(
+            preset_list(Processor::Harmonizer).unwrap().presets.len(),
+            expected.len()
+        );
+        let mut block = Node::block_of(Processor::Harmonizer, "fx");
+        set(&mut block, HARMONIZER_TONIC, 9.0);
+        set(&mut block, HARMONIZER_SCALE, MAJOR);
+        set(&mut block, HARMONIZER_MIX, 80.0);
+        for (place, voice) in (1..).zip(expected) {
+            set(&mut block, HARMONIZER_PRESET, f64::from(place));
+            let got = (
+                value(&block, HARMONIZER_INTERVAL),
+                value(&block, HARMONIZER_DIRECTION),
+                value(&block, HARMONIZER_MIX),
+            );
+            assert_eq!(got, voice, "preset {place}");
+            assert_eq!(value(&block, HARMONIZER_TONIC), 9.0);
+            assert_eq!(value(&block, HARMONIZER_SCALE), MAJOR);
+            let mut other_song = block.clone();
+            set(&mut other_song, HARMONIZER_TONIC, 2.0);
+            set(&mut other_song, HARMONIZER_SCALE, NATURAL_MINOR);
+            assert_eq!(value(&other_song, HARMONIZER_PRESET), f64::from(place));
+            for (id, other) in [
+                (HARMONIZER_INTERVAL, if voice.0 == 5.0 { 6.0 } else { 5.0 }),
+                (HARMONIZER_DIRECTION, ABOVE + BELOW - voice.1),
+                (HARMONIZER_MIX, 45.0),
+            ] {
+                let mut touched = block.clone();
+                set(&mut touched, id, other);
+                assert_eq!(value(&touched, HARMONIZER_PRESET), CUSTOM, "{id}");
+            }
+        }
+    }
+
+    /// A pitch shifter's first setting is its list of presets: Custom settings, then nine presets
+    /// in their order, named in English and in French.
+    #[test]
+    fn a_pitch_shifters_first_setting_is_its_preset_list_of_ten_choices() {
+        let node = Node::block_of(Processor::Pitch, "fx");
+        let list = for_node(&node)[0];
+        assert_eq!(list.id, PITCH_PRESET);
+        assert_eq!(
+            node.parameters.value(&list),
+            0.0,
+            "Custom settings by default"
+        );
+        let names = |locale| {
+            with_locale(locale, || {
+                let mut all = vec![list.label()];
+                all.extend((0..10).map(|v| list.choice_label(f64::from(v))));
+                all
+            })
+        };
+        assert_eq!(
+            names("en"),
+            [
+                "Preset",
+                "Custom settings",
+                "Half step down",
+                "Whole step down",
+                "Octave below",
+                "Octave above",
+                "Octave doubling",
+                "Fifth doubling",
+                "Fourth doubling",
+                "Major third doubling",
+                "Minor third doubling",
+            ]
+        );
+        assert_eq!(
+            names("fr"),
+            [
+                "Préréglage",
+                "Personnalisé",
+                "Un demi-ton plus bas",
+                "Un ton plus bas",
+                "Octave en dessous",
+                "Octave au-dessus",
+                "Doublure à l’octave",
+                "Doublure à la quinte",
+                "Doublure à la quarte",
+                "Doublure à la tierce majeure",
+                "Doublure à la tierce mineure",
+            ]
+        );
+        assert!(!list.is_valid(10.0));
+    }
+
+    /// Each pitch preset sets the transposition, the window and the mix, within their limits, from
+    /// any values set before; touching one of the three makes the list Custom settings again.
+    #[test]
+    fn a_pitch_preset_sets_its_three_values_and_a_touch_makes_it_custom() {
+        let value = |node: &Node, id| node.parameters.value(find(node, id).unwrap());
+        let set = |node: &mut Node, id, v| {
+            let d = find(node, id).unwrap();
+            node.parameters.set(d, v);
+            follow(node, id, v);
+        };
+        // (transposition, window, mix), in the list's order.
+        let expected = [
+            (-1.0, 30.0, 100.0),
+            (-2.0, 30.0, 100.0),
+            (-12.0, 40.0, 40.0),
+            (12.0, 30.0, 100.0),
+            (12.0, 30.0, 30.0),
+            (7.0, 30.0, 30.0),
+            (5.0, 30.0, 30.0),
+            (4.0, 30.0, 30.0),
+            (3.0, 30.0, 30.0),
+        ];
+        for (place, (shift, window, mix)) in (1..).zip(expected) {
+            let mut pitch = Node::block_of(Processor::Pitch, "fx");
+            set(&mut pitch, PITCH_SHIFT, 19.5);
+            set(&mut pitch, PITCH_WINDOW, 60.0);
+            set(&mut pitch, PITCH_MIX, 55.0);
+            set(&mut pitch, PITCH_PRESET, f64::from(place));
+            let got = (
+                value(&pitch, PITCH_SHIFT),
+                value(&pitch, PITCH_WINDOW),
+                value(&pitch, PITCH_MIX),
+            );
+            assert_eq!(got, (shift, window, mix), "preset {place}");
+            for id in [PITCH_SHIFT, PITCH_WINDOW, PITCH_MIX] {
+                assert!(find(&pitch, id).unwrap().is_valid(value(&pitch, id)));
+            }
+            assert_eq!(value(&pitch, PITCH_PRESET), f64::from(place));
+            for id in [PITCH_SHIFT, PITCH_WINDOW, PITCH_MIX] {
+                let mut touched = pitch.clone();
+                let other = if id == PITCH_WINDOW { 20.0 } else { 1.5 };
+                set(&mut touched, id, other);
+                assert_eq!(value(&touched, PITCH_PRESET), 0.0, "{id} after {place}");
+            }
+        }
+    }
+
     /// The other settings of a band say which one they act on by its frequency, as it is now.
     #[test]
     fn an_equalizers_band_is_named_by_its_frequency() {
@@ -2460,8 +2814,9 @@ mod tests {
                 all.map(|d| d.name_on(&node.parameters)).collect()
             };
             assert_eq!(
-                names(&node)[..8],
+                names(&node)[..9],
                 [
+                    "Préréglage",
                     "Fréquence, bande 1",
                     "Gain, bande 100 Hz",
                     "Fréquence, bande 2",
@@ -2473,7 +2828,7 @@ mod tests {
                 ]
             );
             assert_eq!(
-                names(&node)[13..],
+                names(&node)[14..],
                 [
                     "Largeur, bande 3500 Hz",
                     "Fréquence, bande 6",
@@ -2485,14 +2840,14 @@ mod tests {
             node.parameters.set(frequency, 850.5);
             let after = names(&node);
             assert_eq!(
-                after[5..8],
+                after[6..9],
                 [
                     "Fréquence, bande 3",
                     "Gain, bande 850,5 Hz",
                     "Largeur, bande 850,5 Hz",
                 ]
             );
-            assert_eq!((&after[..5], &after[8..]), (&before[..5], &before[8..]));
+            assert_eq!((&after[..6], &after[9..]), (&before[..6], &before[9..]));
             let gain = find(&node, "equalizer.band3.db").unwrap();
             assert_eq!(
                 gain.label_on(&node.parameters),
@@ -2514,10 +2869,11 @@ mod tests {
     }
 
     #[test]
-    fn a_modulation_has_its_eleven_settings_each_read_with_its_unit() {
+    fn a_modulation_has_its_preset_then_its_eleven_settings_each_read_with_its_unit() {
         assert_eq!(
             described(Processor::Modulation),
             [
+                ("modulation.preset", 0.0, 3.0, 0.0, 1.0, 1.0),
                 ("modulation.type", 0.0, 7.0, 0.0, 1.0, 1.0),
                 ("modulation.rate.hz", 0.05, 10.0, 0.8, 0.01, 0.1),
                 ("modulation.depth.percent", 0.0, 100.0, 50.0, 0.1, 1.0),
@@ -2547,6 +2903,17 @@ mod tests {
             assert_eq!(
                 read,
                 [
+                    (
+                        "Preset".to_string(),
+                        [
+                            "Custom settings",
+                            "Slow chorus",
+                            "Slow phaser",
+                            "Amp tremolo"
+                        ]
+                        .map(String::from)
+                        .to_vec()
+                    ),
                     (
                         "Type".to_string(),
                         [
@@ -2587,6 +2954,7 @@ mod tests {
         assert_eq!(
             described(Processor::Gain),
             [
+                ("boost.preset", 0.0, 3.0, 0.0, 1.0, 1.0),
                 ("boost.type", 0.0, 2.0, 0.0, 1.0, 1.0),
                 ("gain.db", -60.0, 24.0, 6.0, 0.1, 1.0),
             ]
@@ -2594,7 +2962,7 @@ mod tests {
         assert_eq!(
             described(Processor::Delay),
             [
-                ("delay.preset", 0.0, 7.0, 0.0, 1.0, 1.0),
+                ("delay.preset", 0.0, 10.0, 0.0, 1.0, 1.0),
                 ("delay.mode", 0.0, 2.0, 0.0, 1.0, 1.0),
                 ("delay.sync", 0.0, 1.0, 0.0, 1.0, 1.0),
                 ("delay.time.ms", 1.0, 2000.0, 400.0, 1.0, 10.0),
@@ -2622,7 +2990,8 @@ mod tests {
         assert_eq!(
             described(Processor::Reverb),
             [
-                ("reverb.type", 0.0, 3.0, 0.0, 1.0, 1.0),
+                ("reverb.preset", 0.0, 7.0, 0.0, 1.0, 1.0),
+                ("reverb.type", 0.0, 4.0, 0.0, 1.0, 1.0),
                 ("reverb.decay.percent", 0.0, 100.0, 50.0, 0.1, 1.0),
                 ("reverb.damping.percent", 0.0, 100.0, 50.0, 0.1, 1.0),
                 ("reverb.mix.percent", 0.0, 100.0, 25.0, 0.1, 1.0),
@@ -2633,6 +3002,7 @@ mod tests {
         assert_eq!(
             described(Processor::Compressor),
             [
+                ("compressor.preset", 0.0, 7.0, 0.0, 1.0, 1.0),
                 ("compressor.type", 0.0, 1.0, 0.0, 1.0, 1.0),
                 ("pedal.compressor.sustain", 0.0, 10.0, 5.0, 0.1, 1.0),
                 ("pedal.compressor.attack", 0.0, 1.0, 0.0, 1.0, 1.0),
@@ -2643,8 +3013,8 @@ mod tests {
         assert_eq!(
             described_node(&studio()),
             [
+                ("compressor.preset", 0.0, 7.0, 0.0, 1.0, 1.0),
                 ("compressor.type", 0.0, 1.0, 0.0, 1.0, 1.0),
-                ("compressor.preset", 0.0, 4.0, 0.0, 1.0, 1.0),
                 ("compressor.threshold.db", -60.0, 0.0, -18.0, 0.1, 1.0),
                 ("compressor.ratio", 1.0, 20.0, 4.0, 0.1, 1.0),
                 ("compressor.attack.ms", 0.1, 100.0, 10.0, 0.1, 1.0),
@@ -2656,6 +3026,7 @@ mod tests {
         assert_eq!(
             described(Processor::NoiseGate),
             [
+                ("gate.preset", 0.0, 2.0, 0.0, 1.0, 1.0),
                 ("gate.threshold.db", -100.0, 0.0, -80.0, 0.1, 1.0),
                 ("gate.release.ms", 5.0, 500.0, 50.0, 1.0, 10.0),
                 ("gate.hold.ms", 0.0, 200.0, 20.0, 1.0, 10.0),
@@ -2684,7 +3055,10 @@ mod tests {
                 d.kind == Kind::Continuous
                     || [
                         BOOST_TYPE,
+                        BOOST_PRESET,
+                        GATE_PRESET,
                         REVERB_TYPE,
+                        REVERB_PRESET,
                         COMPRESSOR_TYPE,
                         COMPRESSOR_PRESET,
                         PEDAL_ATTACK,
@@ -2790,12 +3164,9 @@ mod tests {
         set(&mut delay, DELAY_HIGH_CUT, 5000.0);
         assert_eq!(value(&delay, DELAY_PRESET), DELAY_CUSTOM);
         // Every preset's values are within their settings' limits.
-        for preset in DELAY_PRESETS.into_iter().skip(1) {
-            for (id, v) in DELAY_PROFILED
-                .into_iter()
-                .zip(delay_profile(preset).unwrap())
-            {
-                assert!(find(&delay, id).unwrap().is_valid(v), "{preset} {id} {v}");
+        for preset in preset_list(Processor::Delay).unwrap().presets {
+            for &(id, v) in preset.values {
+                assert!(find(&delay, id).unwrap().is_valid(v), "{id} {v}");
             }
         }
         // The compressor's presets are not the delay's.
@@ -2861,7 +3232,7 @@ mod tests {
         for (value, own) in expected {
             modulation.parameters.set(kind, value);
             let acting = active(&modulation);
-            let mut wanted = vec![MODULATION_TYPE, rate, depth];
+            let mut wanted = vec![MODULATION_PRESET, MODULATION_TYPE, rate, depth];
             wanted.extend(own);
             wanted.push(age);
             let mut sorted_acting = acting.clone();
@@ -2869,7 +3240,7 @@ mod tests {
             wanted.sort_unstable();
             assert_eq!(sorted_acting, wanted, "type {value}");
         }
-        assert_eq!(for_node(&modulation).len(), 11);
+        assert_eq!(for_node(&modulation).len(), 12);
         // A type and a phaser's stages are chosen from lists; the type names its effect.
         with_locale("en", || {
             assert_eq!(kind.choice_label(BIAS_TREMOLO), "Bias tremolo");
@@ -3017,27 +3388,116 @@ mod tests {
     }
 
     #[test]
-    fn a_reverb_chooses_its_type_among_digital_room_plate_and_spring_digital_by_default() {
+    fn a_reverb_chooses_its_type_among_five_digital_by_default() {
         let reverb = Node::block_of(Processor::Reverb, "fx");
         let kind = find(&reverb, REVERB_TYPE).unwrap();
-        assert_eq!(kind.kind, Kind::Choice(&[0.0, 1.0, 2.0, 3.0]));
+        assert_eq!(kind.kind, Kind::Choice(&[0.0, 1.0, 2.0, 3.0, 4.0]));
         assert_eq!(reverb.parameters.value(kind), DIGITAL);
         assert_eq!(kind.step(DIGITAL, 1, false), ROOM);
-        assert_eq!(kind.step(SPRING, 1, false), SPRING);
+        assert_eq!(kind.step(HALL, 1, false), HALL);
         assert!(!kind.is_valid(1.5));
-        assert!(!kind.is_valid(4.0));
+        assert!(!kind.is_valid(5.0));
         let names = |locale| {
             with_locale(locale, || {
                 let mut all = vec![kind.label()];
-                all.extend([DIGITAL, ROOM, PLATE, SPRING].map(|v| kind.choice_label(v)));
+                all.extend([DIGITAL, ROOM, PLATE, SPRING, HALL].map(|v| kind.choice_label(v)));
                 all
             })
         };
-        assert_eq!(names("en"), ["Type", "Digital", "Room", "Plate", "Spring"]);
+        assert_eq!(
+            names("en"),
+            ["Type", "Digital", "Room", "Plate", "Spring", "Hall"]
+        );
         assert_eq!(
             names("fr"),
-            ["Type", "Numérique", "Pièce", "Plaque", "Ressort"]
+            ["Type", "Numérique", "Pièce", "Plaque", "Ressort", "Hall"]
         );
+    }
+
+    /// A reverb's first setting is its preset, on Custom settings; each preset sets the type, the
+    /// decay, the damping, the mix and the width, and touching one of them makes it Custom again.
+    #[test]
+    fn a_reverb_preset_sets_its_type_and_four_values_and_a_touch_makes_it_custom() {
+        let mut reverb = Node::block_of(Processor::Reverb, "fx");
+        assert_eq!(for_node(&reverb)[0].id, REVERB_PRESET);
+        let value = |node: &Node, id| node.parameters.value(find(node, id).unwrap());
+        assert_eq!(value(&reverb, REVERB_PRESET), CUSTOM);
+        let set = |node: &mut Node, id, v| {
+            let d = find(node, id).unwrap();
+            node.parameters.set(d, v);
+            follow(node, id, v);
+        };
+        // Type, decay, damping, mix, width.
+        let expected = [
+            (SMALL_ROOM, [ROOM, 30.0, 55.0, 20.0, 100.0]),
+            (SURF_SPRING, [SPRING, 50.0, 40.0, 35.0, 100.0]),
+            (LARGE_PLATE, [PLATE, 75.0, 40.0, 30.0, 100.0]),
+            (AMP_SPRING, [SPRING, 30.0, 50.0, 18.0, 100.0]),
+            (SHORT_PLATE, [PLATE, 35.0, 45.0, 20.0, 100.0]),
+            (AMBIENT_WASH, [DIGITAL, 92.0, 30.0, 50.0, 100.0]),
+            (HALL_PRESET, [HALL, 55.0, 45.0, 25.0, 100.0]),
+        ];
+        let five = [
+            REVERB_TYPE,
+            REVERB_DECAY,
+            REVERB_DAMPING,
+            REVERB_MIX,
+            REVERB_WIDTH,
+        ];
+        for (preset, values) in expected {
+            // Away from every value first, so that each one is seen set by the preset.
+            for id in five {
+                set(&mut reverb, id, if id == REVERB_TYPE { ROOM } else { 1.0 });
+            }
+            set(&mut reverb, REVERB_PRESET, preset);
+            assert_eq!(five.map(|id| value(&reverb, id)), values, "preset {preset}");
+            assert_eq!(value(&reverb, REVERB_PRESET), preset);
+        }
+        for id in five {
+            set(&mut reverb, REVERB_PRESET, SMALL_ROOM);
+            let d = find(&reverb, id).unwrap();
+            let touched = d.step(value(&reverb, id), -1, false);
+            assert_ne!(touched, value(&reverb, id), "{id}");
+            set(&mut reverb, id, touched);
+            assert_eq!(value(&reverb, REVERB_PRESET), CUSTOM, "{id}");
+        }
+        let list = find(&reverb, REVERB_PRESET).unwrap();
+        let names = |locale| {
+            with_locale(locale, || {
+                let mut all = vec![list.label()];
+                all.extend((0..=7).map(|v| list.choice_label(f64::from(v))));
+                all
+            })
+        };
+        assert_eq!(
+            names("en"),
+            [
+                "Preset",
+                "Custom settings",
+                "Small room",
+                "Surf spring",
+                "Large plate",
+                "Amp spring",
+                "Short plate",
+                "Ambient wash",
+                "Hall"
+            ]
+        );
+        assert_eq!(
+            names("fr"),
+            [
+                "Préréglage",
+                "Personnalisé",
+                "Petite pièce",
+                "Ressort surf",
+                "Grande plaque",
+                "Ressort d’ampli",
+                "Plaque courte",
+                "Nappe d’ambiance",
+                "Hall"
+            ]
+        );
+        assert!(!list.is_valid(8.0));
     }
 
     #[test]
@@ -3101,7 +3561,11 @@ mod tests {
             };
             assert_eq!(
                 labels(Processor::Gain),
-                pairs(&[("Type", "0"), ("Gain d’entrée, décibels", "6 dB")])
+                pairs(&[
+                    ("Préréglage", "0"),
+                    ("Type", "0"),
+                    ("Gain d’entrée, décibels", "6 dB")
+                ])
             );
             assert_eq!(
                 labels(Processor::Delay),
@@ -3134,6 +3598,7 @@ mod tests {
             assert_eq!(
                 labels(Processor::Reverb),
                 pairs(&[
+                    ("Préréglage", "0"),
                     ("Type", "0"),
                     ("Persistance, pour cent", "50 %"),
                     ("Amortissement des aigus, pour cent", "50 %"),
@@ -3150,8 +3615,8 @@ mod tests {
             assert_eq!(
                 shown(&studio()),
                 pairs(&[
-                    ("Type", "0"),
                     ("Préréglage", "0"),
+                    ("Type", "0"),
                     ("Seuil, décibels pleine échelle", "-18 dBFS"),
                     ("Ratio", "4"),
                     ("Attaque, millisecondes", "10 ms"),
@@ -3166,12 +3631,21 @@ mod tests {
             );
             let preset = preset.unwrap();
             assert_eq!(
-                [CUSTOM, LIGHT, SUSTAIN, SQUASH, LIMITER].map(|v| preset.choice_label(v)),
-                ["Personnalisé", "Léger", "Sustain", "Squash", "Limiteur"]
+                [CUSTOM, LIGHT, SUSTAIN, SQUASH, LIMITER, STEADY_BASS]
+                    .map(|v| preset.choice_label(v)),
+                [
+                    "Personnalisé",
+                    "Léger",
+                    "Sustain",
+                    "Squash",
+                    "Limiteur",
+                    "Basse régulière"
+                ]
             );
             assert_eq!(
                 labels(Processor::NoiseGate),
                 pairs(&[
+                    ("Préréglage", "0"),
                     ("Seuil, décibels pleine échelle", "-80 dBFS"),
                     ("Relâchement, millisecondes", "50 ms"),
                     ("Maintien, millisecondes", "20 ms"),
@@ -3181,6 +3655,7 @@ mod tests {
             assert_eq!(
                 labels(Processor::Compressor),
                 pairs(&[
+                    ("Préréglage", "0"),
                     ("Type", "0"),
                     ("Sustain", "5"),
                     ("Attaque", "0"),
@@ -3362,6 +3837,7 @@ mod tests {
             &EQUALIZER,
             &STEREO_WIDENER,
             &PITCH,
+            &HARMONIZER,
             &LANE,
             &SECTION,
         ]

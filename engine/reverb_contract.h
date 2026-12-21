@@ -10,12 +10,12 @@
 #include <utility>
 
 namespace namplivi {
-// An instance holds the lines of its four types, so that a change of type needs no allocation.
+// An instance holds the lines of its five types, so that a change of type needs no allocation.
 inline constexpr uint64_t ReverbInstanceMemoryBytes=4ULL*1024*1024;
 inline constexpr uint64_t ReverbMaximumPlanMemoryBytes=32*ReverbInstanceMemoryBytes;
 inline constexpr uint64_t ReverbMaximumLiveMemoryBytes=64*ReverbInstanceMemoryBytes;
-enum ReverbType : uint32_t { ReverbDigital=0,ReverbRoom=1,ReverbPlate=2,ReverbSpring=3 };
-inline constexpr uint32_t ReverbTypeCount=4;
+enum ReverbType : uint32_t { ReverbDigital=0,ReverbRoom=1,ReverbPlate=2,ReverbSpring=3,ReverbHall=4 };
+inline constexpr uint32_t ReverbTypeCount=5;
 inline constexpr uint64_t ReverbPreparationReserveBytes=65536;
 inline NodeParameters reverbDefaults() noexcept {
     NodeParameters values{};values[ReverbDecayPercent]=values[ReverbDampingPercent]=50;
@@ -62,6 +62,12 @@ inline constexpr std::array<double,8> RoomLinesMs{23.1,27.7,31.9,36.7,41.3,45.1,
 inline constexpr std::array<double,2> SpringLowMs{50,53.5},SpringHighMs{21,22.7};
 inline constexpr uint32_t SpringStages=80,SpringHighStages=40;
 inline constexpr double SpringTransitionHz=4400;
+// The hall: Moorer's early reflections (1979), then, through Dattorro's input diffusers, eight lines
+// fed back through a Hadamard matrix. The onset holds the tail back until the reflections end: the
+// last one less the shortest line.
+inline constexpr double HallLastReflectionMs=79.7,HallRightSpread=1.02;
+inline constexpr std::array<double,8> HallLinesMs{50.3,56.9,62.3,68.9,73.1,79.9,86.3,93.7};
+inline constexpr double HallOnsetMs=HallLastReflectionMs-HallLinesMs[0];
 struct ReverbLayout {
     std::array<uint32_t,4> plateDiffusers{};
     std::array<uint32_t,2> plateModulated{};
@@ -71,7 +77,9 @@ struct ReverbLayout {
     std::array<uint32_t,8> roomLines{};
     std::array<uint32_t,2> springLow{},springHigh{};
     uint32_t springStretch=1;
-    // Doubles of the lines of the room, the plate and the spring.
+    uint32_t hallEarly=0,hallOnset=0;
+    std::array<uint32_t,8> hallLines{};
+    // Doubles of the lines of the room, the plate, the spring and the hall.
     uint64_t doubles=0;
 };
 inline uint32_t reverbSamples(double milliseconds,double rate) {
@@ -90,7 +98,12 @@ inline ReverbLayout reverbLayout(const PrepareSpec& spec) {
     for(size_t i=0;i<8;++i)l.roomLines[i]=reverbSamples(RoomLinesMs[i],rate);
     for(size_t c=0;c<2;++c) {l.springLow[c]=reverbSamples(SpringLowMs[c],rate);l.springHigh[c]=reverbSamples(SpringHighMs[c],rate);}
     l.springStretch=std::max<uint32_t>(1,static_cast<uint32_t>(std::lround(rate/(2*SpringTransitionHz))));
-    uint64_t count=l.roomEarly;
+    l.hallEarly=reverbSamples(HallLastReflectionMs*HallRightSpread,rate)+1;l.hallOnset=reverbSamples(HallOnsetMs,rate);
+    for(size_t i=0;i<8;++i)l.hallLines[i]=reverbSamples(HallLinesMs[i],rate);
+    uint64_t count=l.roomEarly+l.hallEarly+l.hallOnset;
+    // The hall's diffusers have the plate's lengths.
+    for(auto n:l.plateDiffusers)count+=n;
+    for(auto n:l.hallLines)count+=n;
     for(auto n:l.plateDiffusers)count+=n;
     for(auto n:l.plateModulated)count+=n;
     for(auto n:l.plateTank)count+=n;
@@ -104,7 +117,7 @@ inline uint64_t reverbDigitalBytes(const PrepareSpec& spec) {
     for(const auto& channel:reverbLineLengths(spec))for(auto length:channel)count+=length;
     return count*sizeof(double);
 }
-// The lines of the four types together.
+// The lines of the five types together.
 inline uint64_t reverbLineBytes(const PrepareSpec& spec) {
     return reverbDigitalBytes(spec)+reverbLayout(spec).doubles*sizeof(double);
 }

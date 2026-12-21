@@ -42,6 +42,10 @@ pub fn withdraw_what_is_behind() {}
 
 #[cfg(windows)]
 mod com;
+#[cfg(windows)]
+mod layout;
+#[cfg(all(test, windows))]
+mod layout_tests;
 pub mod plugins;
 #[cfg(windows)]
 mod recycle_bin;
@@ -1138,6 +1142,100 @@ pub fn focus_within(_window: *mut std::ffi::c_void) -> bool {
     false
 }
 
+/// Keeps the control of the main window `window` that has the focus as Windows+M minimizes it, and
+/// gives it the focus back once the window is restored, whatever restores it. That minimizing
+/// deactivates the window already minimized, when wxWidgets saves no focus: restored, wxWidgets gives
+/// the focus to the control it saved before, or to the window's first one.
+///
+/// Windows restores it by a system command (Alt+Tab, the taskbar), at whose very end wxWidgets gives
+/// the focus once more: the control has it back after that. A program restores it by `ShowWindow`
+/// (`bring_to_front`), which activates it, gives its frame the focus of the control, then activates it
+/// again: the control has it back at each activation, and is kept again as the frame takes its focus.
+#[cfg(windows)]
+pub fn keep_focus_through_minimizing(window: *mut std::ffi::c_void) {
+    use std::cell::Cell;
+    use std::ffi::c_void;
+    use std::ptr::null_mut;
+    type Subclass =
+        unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetFocus() -> *mut c_void;
+        fn SetFocus(window: *mut c_void) -> *mut c_void;
+        fn IsIconic(window: *mut c_void) -> i32;
+        fn IsChild(parent: *mut c_void, window: *mut c_void) -> i32;
+        fn IsWindowVisible(window: *mut c_void) -> i32;
+        fn IsWindowEnabled(window: *mut c_void) -> i32;
+    }
+    #[link(name = "comctl32")]
+    unsafe extern "system" {
+        fn SetWindowSubclass(window: *mut c_void, proc: Subclass, id: usize, data: usize) -> i32;
+        fn RemoveWindowSubclass(window: *mut c_void, proc: Subclass, id: usize) -> i32;
+        fn DefSubclassProc(window: *mut c_void, message: u32, w: usize, l: isize) -> isize;
+    }
+    const WM_ACTIVATE: u32 = 0x0006;
+    const WM_SETFOCUS: u32 = 0x0007;
+    const WM_NCDESTROY: u32 = 0x0082;
+    const WM_SYSCOMMAND: u32 = 0x0112;
+    const WA_INACTIVE: usize = 0;
+    const SC_RESTORE: usize = 0xF120;
+    unsafe extern "system" fn frame(
+        window: *mut c_void,
+        message: u32,
+        w: usize,
+        l: isize,
+        id: usize,
+        data: usize,
+    ) -> isize {
+        // SAFETY: `data` is the box given to SetWindowSubclass, freed only below; the handles are
+        // of this thread's windows, and IsChild refuses one destroyed since.
+        unsafe {
+            let kept = &*(data as *const Cell<*mut c_void>);
+            let comes_back = match message {
+                WM_ACTIVATE => w & 0xFFFF != WA_INACTIVE && IsIconic(window) == 0,
+                WM_SYSCOMMAND => w & 0xFFF0 == SC_RESTORE,
+                _ => false,
+            };
+            if comes_back {
+                let control = kept.get();
+                let result = DefSubclassProc(window, message, w, l);
+                kept.set(null_mut());
+                if IsChild(window, control) != 0
+                    && IsWindowVisible(control) != 0
+                    && IsWindowEnabled(control) != 0
+                {
+                    SetFocus(control);
+                }
+                return result;
+            }
+            match message {
+                WM_ACTIVATE if w & 0xFFFF == WA_INACTIVE && focus_within(window) => {
+                    let minimized = IsIconic(window) != 0;
+                    kept.set(if minimized { GetFocus() } else { null_mut() });
+                }
+                WM_SETFOCUS if IsChild(window, w as *mut c_void) != 0 => {
+                    kept.set(w as *mut c_void);
+                }
+                WM_NCDESTROY => {
+                    RemoveWindowSubclass(window, frame, id);
+                    drop(Box::from_raw(data as *mut Cell<*mut c_void>));
+                }
+                _ => {}
+            }
+            DefSubclassProc(window, message, w, l)
+        }
+    }
+    let kept = Box::into_raw(Box::new(Cell::new(null_mut::<c_void>())));
+    // SAFETY: the window lives on this thread; its box is freed as it is destroyed.
+    if unsafe { SetWindowSubclass(window, frame, 1, kept as usize) } == 0 {
+        // SAFETY: never given to the window.
+        drop(unsafe { Box::from_raw(kept) });
+    }
+}
+
+#[cfg(not(windows))]
+pub fn keep_focus_through_minimizing(_window: *mut std::ffi::c_void) {}
+
 /// A read-only field of one line in `parent`, which Tab stops on.
 #[cfg(not(target_os = "macos"))]
 pub fn read_only_field(parent: &wxdragon::prelude::Panel) -> wxdragon::prelude::TextCtrl {
@@ -1253,6 +1351,66 @@ pub fn name_menu_items(frame: *mut std::ffi::c_void, path: [i32; 2], names: &[St
 /// macOS shows and reads the name alone.
 #[cfg(not(windows))]
 pub fn name_menu_items(_frame: *mut std::ffi::c_void, _path: [i32; 2], _names: &[String]) {}
+
+/// What the screen readers read of a button beside its name and role: whether its command can act
+/// now. An unavailable button keeps the focus and its presses, as its shortcut keeps acting: the
+/// command then says why it refuses.
+#[derive(Clone)]
+pub struct ButtonReading {
+    button: wxdragon::prelude::Button,
+    available: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl ButtonReading {
+    /// Reads `button` as available. On Windows its accessible object is Namplivi's from now on:
+    /// its state comes from here, the rest from Windows. NVDA says "unavailable"; JAWS does not.
+    pub fn new(button: &wxdragon::prelude::Button) -> ButtonReading {
+        let reading = ButtonReading {
+            button: *button,
+            available: std::rc::Rc::new(std::cell::Cell::new(true)),
+        };
+        #[cfg(windows)]
+        {
+            use wxdragon::prelude::WxWidget;
+            let accessible = wxdragon::accessible::Accessible::new(button, reading.clone());
+            button.set_accessible(accessible);
+        }
+        reading
+    }
+
+    pub fn set_available(&self, available: bool) {
+        self.available.set(available);
+        #[cfg(target_os = "macos")]
+        mac::set_accessibility_enabled(
+            wxdragon::prelude::WxWidget::get_handle(&self.button),
+            available,
+        );
+    }
+}
+
+#[cfg(windows)]
+impl wxdragon::accessible::AccessibleImpl for ButtonReading {
+    /// Windows' own state while the command can act; otherwise the state a button with the focus
+    /// or without it has, unavailable.
+    fn get_state(
+        &self,
+        child: i32,
+    ) -> (
+        wxdragon::accessible::AccStatus,
+        wxdragon::accessible::AccState,
+    ) {
+        use wxdragon::accessible::{AccState, AccStatus};
+        use wxdragon::prelude::WxWidget;
+        if child != 0 || self.available.get() {
+            return (AccStatus::NotImplemented, AccState::empty());
+        }
+        let mut state = AccState::FOCUSABLE | AccState::UNAVAILABLE;
+        if self.button.has_focus() {
+            state |= AccState::FOCUSED;
+        }
+        (AccStatus::Ok, state)
+    }
+}
 
 /// Keeps Tab off the scroll bars of `window`: only a Mac's are controls.
 pub fn keep_tab_off_the_scroll_bars(window: &wxdragon::prelude::ScrolledWindow) {
@@ -1704,12 +1862,17 @@ pub fn set_tree_checks(window: *mut std::ffi::c_void, checked: &[bool]) -> usize
     found
 }
 
-/// The keys a chord names by their place, with the scan code of that place.
+/// Names the keys recognised by their place after the layout in use, from now on.
 #[cfg(windows)]
-const PLACED_KEYS: [(u32, namplivi_core::chord::Key); 2] = [
-    (0x1A, namplivi_core::chord::Key::AfterP),
-    (0x1B, namplivi_core::chord::Key::SecondAfterP),
-];
+pub fn use_keyboard_layout() {
+    namplivi_core::chord::use_layout(Box::new(layout::WindowsLayout));
+}
+
+#[cfg(target_os = "macos")]
+pub use mac::use_keyboard_layout;
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn use_keyboard_layout() {}
 
 /// Whether `chord` is held as the message being handled was sent: the interface thread's own
 /// keyboard state, which follows the messages it reads, not the physical keyboard right now.
@@ -1726,14 +1889,10 @@ pub fn chord_held(chord: namplivi_core::chord::Chord) -> bool {
     const MAPVK_VSC_TO_VK: u32 = 1;
     // SAFETY: a plain query of this thread's keyboard state.
     let down = |key: i32| unsafe { GetKeyState(key) } < 0;
-    let placed = PLACED_KEYS.iter().find(|(_, key)| *key == chord.key);
     let key = match chord.key {
         // SAFETY: a plain value conversion.
-        _ if placed.is_some() => {
-            placed.map_or(
-                0,
-                |(scan, _)| unsafe { MapVirtualKeyW(*scan, MAPVK_VSC_TO_VK) } as i32,
-            )
+        Key::Placed(placed) => {
+            (unsafe { MapVirtualKeyW(placed.windows_scan_code(), MAPVK_VSC_TO_VK) }) as i32
         }
         Key::Char(c) => c as i32,
         Key::F(n) => 0x6F + i32::from(n),
@@ -2677,11 +2836,11 @@ mod key_watch {
         // SAFETY: a plain query of this thread's keyboard state.
         let down = |key: i32| unsafe { GetKeyState(key) } < 0;
         let alone = !down(0x10) && !down(0x11) && !down(0x12);
-        let by_place = super::PLACED_KEYS
-            .iter()
-            .find(|(scan, _)| alone && (place >> 16) & 0x1FF == *scan as isize);
+        let by_place = namplivi_core::chord::PlacedKey::ALL
+            .into_iter()
+            .find(|key| alone && (place >> 16) & 0x1FF == key.windows_scan_code() as isize);
         let key = match key {
-            _ if by_place.is_some() => by_place?.1,
+            _ if by_place.is_some() => Key::Placed(by_place?),
             0x09 => Key::Tab,
             0x20 => Key::Space,
             0x0D => Key::Enter,

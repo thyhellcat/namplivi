@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::impulse::ImpulseResponseAsset;
 use crate::model::ModelAsset;
-use crate::parameters::{self, Descriptor, Parameters};
+use crate::parameters::{self, Descriptor, HeardIn, Parameters};
 use crate::session::ParameterAddress;
 
 /// The longest name a block, a section or a lane may have, in characters.
@@ -108,14 +108,16 @@ pub enum Processor {
     Equalizer,
     /// Two sides out of one: the highs of the right one come later, the lows stay in the centre.
     StereoWidener,
-    /// A transposition of up to two octaves. It delays the sound, which no other block does but a NAM
-    /// block whose model is oversampled.
+    /// A transposition of up to two octaves. It delays the sound, which no other block does but a
+    /// harmonizer and a NAM block whose model is oversampled.
     Pitch,
+    /// A second voice, at an interval of a scale from each note played. It delays the sound.
+    Harmonizer,
 }
 
 impl Processor {
     /// Every kind of block, in the order the add dialogs list them.
-    pub const ALL: [Processor; 11] = [
+    pub const ALL: [Processor; 12] = [
         Processor::Nam,
         Processor::Gain,
         Processor::Delay,
@@ -127,6 +129,7 @@ impl Processor {
         Processor::Equalizer,
         Processor::StereoWidener,
         Processor::Pitch,
+        Processor::Harmonizer,
     ];
 
     /// The name a project file gives the processor: it never changes, or written projects
@@ -144,6 +147,7 @@ impl Processor {
             Processor::Equalizer => "equalizer",
             Processor::StereoWidener => "stereo-widener",
             Processor::Pitch => "pitch",
+            Processor::Harmonizer => "harmonizer",
         }
     }
 
@@ -344,6 +348,18 @@ impl Chain {
     /// The same chain at the volume `value`, which is valid for [`parameters::VOLUME`].
     pub fn with_volume(mut self, value: f64) -> Chain {
         self.settings.set(&parameters::VOLUME, value);
+        self
+    }
+
+    /// The same chain, heard in `place`: the settings that start otherwise there take that start.
+    pub(crate) fn heard_in(mut self, place: HeardIn) -> Chain {
+        fn walk(nodes: &mut [Node], place: HeardIn) {
+            for node in nodes {
+                node.parameters.hear_in(place);
+                walk(&mut node.children, place);
+            }
+        }
+        walk(&mut self.roots, place);
         self
     }
 
@@ -581,6 +597,7 @@ mod tests {
             (Processor::Equalizer, "equalizer"),
             (Processor::StereoWidener, "stereo-widener"),
             (Processor::Pitch, "pitch"),
+            (Processor::Harmonizer, "harmonizer"),
         ] {
             assert_eq!(processor.key(), key);
             assert_eq!(Processor::from_key(key), Some(processor));

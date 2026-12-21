@@ -9,6 +9,7 @@ use crate::commands::CommandId;
 use crate::features::Features;
 use crate::lane_levels;
 use crate::meter::{Change, Sound};
+use crate::output_level::not_clipping_text;
 use crate::project_files::Neighbours;
 use crate::session::{MAX_LANES, Session};
 use crate::tabs::{TabError, TabKind, Tabs, held_by_the_daw, remote_refusal_text};
@@ -30,8 +31,6 @@ pub struct Situation<'a, F> {
     pub update: UpdateState,
     /// The engine could not be loaded: its last load failed.
     pub engine_missing: bool,
-    /// The types of block there is a preset of (`presets::kinds`).
-    pub presets: &'a [Processor],
     /// The projects before and after the one of the tab in front, in its folder; `None` when its
     /// chain comes from no file. Read only for the commands that go to them, as it reads the folder.
     pub neighbours: &'a dyn Fn() -> Option<Neighbours>,
@@ -68,6 +67,8 @@ pub enum Hindrance {
     SectionOffTheFirstLevel,
     /// One more lane in a section that holds [`MAX_LANES`].
     NoRoomForALane,
+    /// Duplicating a section in parallel: its copy would be a section in a lane.
+    SectionInParallel,
     /// Moving up what is already the first of its siblings.
     AtTheTop(NodeKind),
     /// Moving down what is already the last of its siblings.
@@ -98,10 +99,8 @@ pub enum Hindrance {
     NoTuner,
     /// The tuner, asked in the tab of an instance that does not answer the tuner's requests.
     NoRemoteTuner,
-    /// No preset of the selected block's type, to load on it.
-    NoPresetOfType,
-    /// No preset of a type the engine plays, to add.
-    NoPreset,
+    /// Correcting the output's clipping, with nothing over its ceiling.
+    NotClipping,
     /// A command that listens to the user playing, with the application's sound stopped.
     SoundStopped,
     /// The same in the tab of an instance its DAW does not play.
@@ -136,6 +135,9 @@ impl Hindrance {
                 &t("A parallel section has {0} lanes at most."),
                 &[&MAX_LANES.to_string()],
             )),
+            Hindrance::SectionInParallel => Some(t(
+                "A section cannot be duplicated in parallel. Copy it, then paste it.",
+            )),
             Hindrance::AtTheTop(NodeKind::Block) => Some(t("Block at the top.")),
             Hindrance::AtTheTop(NodeKind::Section) => Some(t("Section at the top.")),
             Hindrance::AtTheTop(NodeKind::Lane) => Some(t("Lane at the top.")),
@@ -162,8 +164,7 @@ impl Hindrance {
             // The instance speaks the application's protocol but lacks the tuner this application
             // has: its plugin is the older of the two.
             Hindrance::NoRemoteTuner => Some(older_plugin_text()),
-            Hindrance::NoPresetOfType => Some(t("There is no preset for this type of block.")),
-            Hindrance::NoPreset => Some(t("There is no preset to add.")),
+            Hindrance::NotClipping => Some(not_clipping_text()),
             Hindrance::SoundStopped => {
                 Some(t("Audio is stopped. Start it with F5, then try again."))
             }
@@ -189,6 +190,7 @@ impl Hindrance {
             Hindrance::NoLaneToPasteAfter
             | Hindrance::SectionOffTheFirstLevel
             | Hindrance::NoRoomForALane
+            | Hindrance::SectionInParallel
             | Hindrance::AtTheTop(_)
             | Hindrance::AtTheBottom(_)
             | Hindrance::NoLaneOnTheLeft
@@ -203,7 +205,7 @@ impl Hindrance {
             Hindrance::SignedOut => Some(Announcement::NotSignedIn),
             Hindrance::Update(_) => Some(Announcement::UpdateRefused),
             Hindrance::NoTuner | Hindrance::NoRemoteTuner => Some(Announcement::NoTuner),
-            Hindrance::NoPresetOfType | Hindrance::NoPreset => Some(Announcement::NoPreset),
+            Hindrance::NotClipping => Some(Announcement::OutputCorrected),
             Hindrance::SoundStopped | Hindrance::HostStopped => Some(Announcement::NoSound),
             Hindrance::Chain | Hindrance::Feature => None,
         }
@@ -248,7 +250,8 @@ impl<F: Clone> Situation<'_, F> {
             CommandId::Tuner => (self.engine_missing
                 || self.features.is_some_and(|f| f.0 & Features::TUNER == 0))
             .then_some(Hindrance::NoTuner),
-            CommandId::CheckInputLevel => self.no_sound(),
+            CommandId::CheckInputLevel | CommandId::CheckOutputLevel => self.no_sound(),
+            CommandId::CorrectOutput => tab.overshoot().is_none().then_some(Hindrance::NotClipping),
             CommandId::MatchLanes => match lane_levels::section(session) {
                 None => Some(Hindrance::NoSection),
                 Some(section) if section.bypassed => Some(Hindrance::SectionBypassed),
@@ -281,17 +284,8 @@ impl<F: Clone> Situation<'_, F> {
                     _ => None,
                 }
             }
-            CommandId::SaveBlockPreset => block(true),
-            CommandId::LoadBlockPreset => block(true).or_else(|| {
-                let processor = selected.map(|n| n.processor);
-                (!processor.is_some_and(|p| self.presets.contains(&p)))
-                    .then_some(Hindrance::NoPresetOfType)
-            }),
-            CommandId::AddFromPreset => (!self
-                .presets
-                .iter()
-                .any(|p| self.features.is_none_or(|f| f.plays(*p))))
-            .then_some(Hindrance::NoPreset),
+            // The browser opens any folder: whether there is a preset to load is not known here.
+            CommandId::SaveBlockPreset | CommandId::LoadBlockPreset => block(true),
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => {
                 session.panned_lane().is_none().then_some(Hindrance::NoLane)
             }
@@ -332,6 +326,7 @@ fn refused_edit(session: &Session, id: CommandId) -> Hindrance {
             Hindrance::BlockInNoLane
         }
         (CommandId::MoveLeft | CommandId::MoveRight, Some(_)) => Hindrance::NoBlockOfALane,
+        (CommandId::Duplicate, Some(NodeKind::Section)) => Hindrance::SectionInParallel,
         (CommandId::Duplicate | CommandId::AddParallel, Some(_)) => Hindrance::NoRoomForALane,
         (CommandId::Paste, Some(NodeKind::Lane)) if copied == Some(NodeKind::Lane) => {
             Hindrance::NoRoomForALane
@@ -378,7 +373,6 @@ mod tests {
             update: UpdateState::Idle,
             features: None,
             engine_missing: false,
-            presets: &[],
             neighbours: &|| None,
             sound: Sound::Local(State::Stopped),
         }
@@ -634,7 +628,6 @@ mod tests {
             update: UpdateState::Idle,
             features: None,
             engine_missing: false,
-            presets: &[],
             neighbours: &|| None,
             sound: Sound::Local(State::Stopped),
         };
@@ -695,7 +688,6 @@ mod tests {
             update: UpdateState::Idle,
             features: None,
             engine_missing: false,
-            presets: &[],
             neighbours: &|| None,
             sound: Sound::Local(State::Stopped),
         };
@@ -716,7 +708,6 @@ mod tests {
             update: UpdateState::Idle,
             features: Some(Features(Features::DELAY)),
             engine_missing: false,
-            presets: &[],
             neighbours: &|| None,
             sound: Sound::Local(State::Stopped),
         };
@@ -742,7 +733,6 @@ mod tests {
                 update: UpdateState::Idle,
                 features,
                 engine_missing,
-                presets: &[],
                 neighbours: &|| None,
                 sound: Sound::Local(State::Stopped),
             }
@@ -863,6 +853,34 @@ mod tests {
         }
     }
 
+    /// The menu, the palette and Ctrl+D all read this: a section only is refused, with its reason.
+    #[test]
+    fn duplicating_in_parallel_refuses_a_section_and_says_why() {
+        let lane = Node::lane("A", vec![Node::block("drive")]);
+        let drive = lane.children[0].id;
+        let section = Node::section("par", vec![lane.clone(), Node::lane("B", vec![])]);
+        let amp = Node::block("amp");
+        let mut session = Session::new(Chain::new(vec![amp.clone(), section.clone()]).unwrap());
+        for (selected, expected) in [
+            (amp.id, None),
+            (drive, None),
+            (lane.id, None),
+            (section.id, Some(Hindrance::SectionInParallel)),
+        ] {
+            session.select(Some(selected));
+            assert_eq!(
+                hindrance(&local(session.clone()), CommandId::Duplicate),
+                expected
+            );
+        }
+        with_locale("fr", || {
+            assert_eq!(
+                Hindrance::SectionInParallel.refusal().as_deref(),
+                Some("Une section ne se duplique pas en parallèle. Copiez-la, puis collez-la.")
+            );
+        });
+    }
+
     #[test]
     fn a_copied_lane_is_refused_with_the_reason_outside_a_lane_and_past_the_eighth() {
         let lane = Node::lane("A", vec![Node::block("drive")]);
@@ -884,7 +902,7 @@ mod tests {
         assert_eq!(asked(&session, CommandId::Paste), None);
         for _ in 2..8 {
             assert_eq!(asked(&session, CommandId::Duplicate), None);
-            assert!(session.duplicate());
+            assert!(session.duplicate("Parallel", "Lane"));
         }
         for id in [
             CommandId::Duplicate,
@@ -953,7 +971,6 @@ mod tests {
                 update: UpdateState::Idle,
                 features: None,
                 engine_missing: false,
-                presets: &[],
                 neighbours: &|| found.clone(),
                 sound: Sound::Local(State::Stopped),
             };
@@ -998,7 +1015,6 @@ mod tests {
                 update: UpdateState::Idle,
                 features: None,
                 engine_missing: false,
-                presets: &[],
                 neighbours: &|| None,
                 sound,
             };
@@ -1031,6 +1047,38 @@ mod tests {
     }
 
     #[test]
+    fn the_output_is_corrected_only_when_it_clips_whatever_its_sound_does_since() {
+        use crate::levels::Levels;
+        let mut tabs = local(Session::new(Chain::empty()));
+        let refused = Some(Hindrance::NotClipping);
+        assert_eq!(hindrance(&tabs, CommandId::CorrectOutput), refused);
+        // The first readings may still tell of before the chain.
+        for (quarter, peak) in [(0, 2.0), (1, 2.0), (2, 0.9)] {
+            let levels = Levels {
+                output_peak: peak,
+                played_seconds: f64::from(quarter) / 4.0,
+                ..Levels::default()
+            };
+            tabs.current_mut().read_output(&levels, true, false);
+            assert_eq!(hindrance(&tabs, CommandId::CorrectOutput), refused);
+        }
+        let clips = Levels {
+            output_peak: 2.0,
+            played_seconds: 1.0,
+            ..Levels::default()
+        };
+        tabs.current_mut().read_output(&clips, true, false);
+        // The sound is stopped here.
+        assert_eq!(hindrance(&tabs, CommandId::CorrectOutput), None);
+        tabs.current_mut().output_corrected();
+        assert_eq!(hindrance(&tabs, CommandId::CorrectOutput), refused);
+        with_locale("fr", || {
+            let said = Hindrance::NotClipping.refusal();
+            assert_eq!(said.as_deref(), Some("La sortie ne sature pas."));
+        });
+    }
+
+    #[test]
     fn matching_the_lanes_needs_a_section_two_lanes_that_play_and_the_sound() {
         let mute = |lane: &mut Node| {
             let mute = crate::parameters::find(lane, crate::parameters::MUTE).unwrap();
@@ -1054,7 +1102,6 @@ mod tests {
                 update: UpdateState::Idle,
                 features: None,
                 engine_missing: false,
-                presets: &[],
                 neighbours: &|| None,
                 sound,
             };
@@ -1102,10 +1149,11 @@ mod tests {
             CommandId::CentrePan,
             CommandId::Tuner,
             CommandId::CheckInputLevel,
+            CommandId::CheckOutputLevel,
+            CommandId::CorrectOutput,
             CommandId::MatchLanes,
             CommandId::SaveBlockPreset,
             CommandId::LoadBlockPreset,
-            CommandId::AddFromPreset,
             CommandId::NextProject,
             CommandId::PreviousProject,
         ];
@@ -1159,6 +1207,7 @@ mod tests {
             Hindrance::NoLaneToPasteAfter,
             Hindrance::SectionOffTheFirstLevel,
             Hindrance::NoRoomForALane,
+            Hindrance::SectionInParallel,
             Hindrance::AtTheTop(NodeKind::Block),
             Hindrance::AtTheBottom(NodeKind::Section),
             Hindrance::Remote,
@@ -1168,8 +1217,6 @@ mod tests {
             Hindrance::Update(UpdateState::Running),
             Hindrance::NoTuner,
             Hindrance::NoRemoteTuner,
-            Hindrance::NoPresetOfType,
-            Hindrance::NoPreset,
             Hindrance::SoundStopped,
             Hindrance::HostStopped,
         ] {
@@ -1182,78 +1229,26 @@ mod tests {
     }
 
     #[test]
-    fn a_preset_loads_only_on_a_block_of_a_type_that_has_one_and_adds_only_if_one_exists() {
+    fn a_preset_is_saved_from_or_loaded_on_a_block_and_added_anywhere() {
         let (mut session, _, level) = blocks();
-        let tabs = local(session.clone());
-        let with = |tabs: &Tabs<()>, presets: &[Processor], id| {
-            Situation {
-                tabs,
-                signed_in: false,
-                meter_open: false,
-                update: UpdateState::Idle,
-                features: Some(Features(Features::DELAY)),
-                engine_missing: false,
-                presets,
-                neighbours: &|| None,
-                sound: Sound::Local(State::Stopped),
+        for selected in [session.selection(), Some(level)] {
+            session.select(selected);
+            let tabs = local(session.clone());
+            for id in [
+                CommandId::SaveBlockPreset,
+                CommandId::LoadBlockPreset,
+                CommandId::AddFromPreset,
+            ] {
+                assert_eq!(hindrance(&tabs, id), None, "{id:?}");
             }
-            .hindrance(id)
-        };
-        // The NAM block "amp" is selected.
-        assert_eq!(
-            with(&tabs, &[], CommandId::LoadBlockPreset),
-            Some(Hindrance::NoPresetOfType)
-        );
-        assert_eq!(
-            with(
-                &tabs,
-                &[Processor::Gain, Processor::Delay],
-                CommandId::LoadBlockPreset
-            ),
-            Some(Hindrance::NoPresetOfType)
-        );
-        assert_eq!(
-            with(&tabs, &[Processor::Nam], CommandId::LoadBlockPreset),
-            None
-        );
-        assert_eq!(with(&tabs, &[], CommandId::SaveBlockPreset), None);
-
-        session.select(Some(level));
-        let tabs = local(session.clone());
-        assert_eq!(
-            with(&tabs, &[Processor::Gain], CommandId::LoadBlockPreset),
-            None
-        );
-
+        }
         session.select(None);
         let tabs = local(session);
         for id in [CommandId::SaveBlockPreset, CommandId::LoadBlockPreset] {
-            assert_eq!(
-                with(&tabs, &[Processor::Nam], id),
-                Some(Hindrance::NoBlock),
-                "{id:?}"
-            );
+            assert_eq!(hindrance(&tabs, id), Some(Hindrance::NoBlock), "{id:?}");
         }
-        // Adding needs a preset of a type the engine plays, wherever the selection is.
-        assert_eq!(
-            with(&tabs, &[], CommandId::AddFromPreset),
-            Some(Hindrance::NoPreset)
-        );
-        assert_eq!(
-            with(&tabs, &[Processor::Reverb], CommandId::AddFromPreset),
-            Some(Hindrance::NoPreset)
-        );
-        assert_eq!(
-            with(&tabs, &[Processor::Delay], CommandId::AddFromPreset),
-            None
-        );
-        assert_eq!(with(&tabs, &[], CommandId::OpenPresetsFolder), None);
-
-        with_locale("fr", || {
-            assert_eq!(
-                Hindrance::NoPresetOfType.refusal().as_deref(),
-                Some("Il n’y a aucun préréglage pour ce type de bloc.")
-            );
-        });
+        for id in [CommandId::AddFromPreset, CommandId::OpenPresetsFolder] {
+            assert_eq!(hindrance(&tabs, id), None, "{id:?}");
+        }
     }
 }

@@ -54,6 +54,7 @@ void levels() {
     const std::vector<std::pair<std::string,std::function<Json(double)>>> effects{
         {"reverb digital",[](double m){return reverb(m,0);}},{"reverb room",[](double m){return reverb(m,1);}},
         {"reverb plate",[](double m){return reverb(m,2);}},{"reverb spring",[](double m){return reverb(m,3);}},
+        {"reverb hall",[](double m){return reverb(m,4);}},
         {"delay",[](double m){return delay(m);}}};
     for(const auto& [name,block]:effects) {
         for(double mix:{0.,25.,50.,75.,100.}) {
@@ -74,9 +75,9 @@ void levels() {
     };
     // The reverb's shortest comb is 1116 frames at 44.1 kHz, 1214 at 48 kHz; the delay's echo 400 ms.
     check(wet(reverb(100),1214)>0 && wet(delay(100),19200)>0,"at 100 % the effect remains");
-    // Room, plate and spring: their first sound comes at least a sample after the impulse.
-    for(int type=1;type<4;++type)check(wet(reverb(100,type),1)>0,"at 100 % the other reverb types remain");
-    std::cout<<"PASS reverb (four types) and delay mix levels on a plucked guitar, 0 to 100 %\n";
+    // Room, plate, spring and hall: their first sound comes at least a sample after the impulse.
+    for(int type=1;type<5;++type)check(wet(reverb(100,type),1)>0,"at 100 % the other reverb types remain");
+    std::cout<<"PASS reverb (five types) and delay mix levels on a plucked guitar, 0 to 100 %\n";
 }
 // The compressor's mix through the engine, against the compressor's own law written out here at
 // threshold -40 dBFS and ratio 10, its other settings at their defaults (attack 10 ms, release

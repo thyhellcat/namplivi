@@ -1,9 +1,9 @@
-// The four reverb types through the engine: each stays finite and dies away, its decay lengthens
-// its tail, the four sound apart, and a change of type while playing neither faults nor allocates.
+// The five reverb types through the engine: each stays finite and dies away, its decay lengthens
+// its tail, the five sound apart, and a change of type while playing neither faults nor allocates.
 namespace reverbtypestest {
 constexpr double Rate=48000;
 constexpr size_t Latency=128;
-constexpr const char* Names[]{"digital","room","plate","spring"};
+constexpr const char* Names[]{"digital","room","plate","spring","hall"};
 Json reverb(int type,double decay,double damping=50,double mix=100) {
     return {{"id","reverb"},{"kind",0},{"processor",3},{"bypassed",false},{"parameters",{
         {"reverb.type",type},{"reverb.decay.percent",decay},{"reverb.damping.percent",damping},{"reverb.mix.percent",mix}}}};
@@ -33,7 +33,7 @@ double decaySeconds(const std::vector<float>& response) {
 }
 void decayLengthensTheTail() {
     std::cout<<"TEST each reverb type's decay lengthens its tail\n";
-    for(int type=0;type<4;++type) {
+    for(int type=0;type<5;++type) {
         double previous=0;
         for(double decay:{10.,50.,90.}) {
             const double seconds=decaySeconds(impulseResponse(type,decay,12));
@@ -50,7 +50,7 @@ void staysFiniteAndDiesAway() {
     const auto rms=[](const std::vector<float>& v,double from,double to) {
         double sum=0;for(size_t i=size_t(from*Rate);i<size_t(to*Rate);++i)sum+=double(v[i])*v[i];return std::sqrt(sum/((to-from)*Rate));
     };
-    for(int type=0;type<4;++type) {
+    for(int type=0;type<5;++type) {
         const auto out=through(reverb(type,100,0),burst);
         float peak=0;for(float v:out)peak=std::max(peak,std::abs(v));
         const double early=rms(out,1,2),late=rms(out,19,20);
@@ -60,10 +60,10 @@ void staysFiniteAndDiesAway() {
     }
 }
 void typesSoundApart() {
-    std::cout<<"TEST the four reverb types answer an impulse differently\n";
+    std::cout<<"TEST the five reverb types answer an impulse differently\n";
     std::vector<std::vector<float>> responses;
-    for(int type=0;type<4;++type)responses.push_back(impulseResponse(type,50,2));
-    for(int i=0;i<4;++i)for(int j=i+1;j<4;++j) {
+    for(int type=0;type<5;++type)responses.push_back(impulseResponse(type,50,2));
+    for(int i=0;i<5;++i)for(int j=i+1;j<5;++j) {
         double ab=0,aa=0,bb=0;
         for(size_t n=0;n<responses[i].size();++n) {ab+=double(responses[i][n])*responses[j][n];aa+=double(responses[i][n])*responses[i][n];bb+=double(responses[j][n])*responses[j][n];}
         const double correlation=ab/std::sqrt(aa*bb);
@@ -76,7 +76,7 @@ void typeChangesWhilePlaying() {
     Handle e;ok(namplivi_offline(e.h,Rate,128));load(e.h,Json::array({reverb(0,50,50,50)}),1);ok(namplivi_mute(e.h,0));
     const auto guitar=mixleveltest::pluckedGuitar(Rate,1);
     for(int round=0;round<8;++round) {
-        const int type=(round*3+1)%4;
+        const int type=(round*3+1)%5;
         const auto update=Json::array({Json{{"id","reverb"},{"parameters",reverb(type,50,50,50)["parameters"]}}});
         ok(::parameters(e.h,update,1));
         const auto out=render(e.h,guitar,{128,77,256});
@@ -86,8 +86,8 @@ void typeChangesWhilePlaying() {
     check(poll(e.h).faults==0 && poll(e.h).rtAllocations==0,"no fault and no allocation across changes of type");
 }
 void unknownTypeRefused() {
-    std::cout<<"TEST a reverb type outside the four is refused\n";
-    for(double type:{-1.,1.5,4.}) {
+    std::cout<<"TEST a reverb type outside the five is refused\n";
+    for(double type:{-1.,1.5,5.}) {
         Handle e;ok(namplivi_offline(e.h,Rate,128));
         auto block=reverb(0,50);block["parameters"]["reverb.type"]=type;
         ok(namplivi_cancel(e.h,1));
@@ -97,7 +97,7 @@ void unknownTypeRefused() {
 // The processor time of each type, printed for the pull request: ten seconds of guitar, mono, 48 kHz.
 void cost() {
     const auto guitar=mixleveltest::pluckedGuitar(Rate,10);
-    for(int type=0;type<4;++type) {
+    for(int type=0;type<5;++type) {
         Handle e;ok(namplivi_offline(e.h,Rate,128));load(e.h,Json::array({reverb(type,50,50,50)}),1);ok(namplivi_mute(e.h,0));
         const auto start=std::chrono::steady_clock::now();render(e.h,guitar,{128});
         const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
@@ -116,21 +116,61 @@ std::array<std::vector<float>,2> stereoThrough(const Json& block,const std::vect
     return out;
 }
 Json widened(int type,double width,double mix) {auto block=reverb(type,50,50,mix);block["parameters"]["reverb.width.percent"]=width;return block;}
-// The RMS of the digital type's tail on a mono impulse at its default settings and full mix: a mono
-// input feeds one network, at this level.
-constexpr double DigitalMonoTailRms=0.0007799227139983902;
-void digitalMonoLevelUnchanged() {
-    std::cout<<"TEST the digital tail on a mono input keeps its level\n";
+// The RMS of the left side of each type's tail on a mono impulse, at its default settings and full
+// mix. A saved session names its type: these levels hold the sound it was saved with.
+constexpr double TailRms[]{0.0007799227139983902,0.00071793025578175253,0.00068134714433468321,0.00044581554915604433};
+void savedTypesKeepTheirSound() {
+    std::cout<<"TEST the digital, room, plate and spring tails on a mono input keep the sound of saved sessions\n";
     std::vector<float> impulse(static_cast<size_t>(2*Rate),0);impulse[0]=.25f;
-    const auto out=through(reverb(0,50,50,100),impulse);
-    const double level=mixleveltest::rms(out,0,out.size());
-    std::cout<<std::setprecision(17)<<"DIGITAL mono tail rms="<<level<<"\n";
-    check(std::abs(level-DigitalMonoTailRms)<=1e-9*DigitalMonoTailRms,"the digital tail on a mono input keeps its reference level");
+    for(size_t type=0;type<std::size(TailRms);++type) {
+        const auto out=through(reverb(static_cast<int>(type),50,50,100),impulse);
+        const double level=mixleveltest::rms(out,0,out.size());
+        std::cout<<std::setprecision(17)<<"SAVED "<<Names[type]<<" mono tail rms="<<level<<"\n";
+        check(std::abs(level-TailRms[type])<=1e-9*TailRms[type],"the tail keeps its reference level");
+    }
+}
+// The hall's tail against its published parts, from a mono impulse at full mix, both sides kept
+// apart: Moorer's first and last reflections are where he gives them, 4.3 and 79.7 ms after the
+// direct sound, the tail starts as they end, falls 60 dB in 2 s at half decay, and is as dense by
+// then as noise, so that a pick gives no rattle of separate echoes.
+void hallIsAConcertHall() {
+    std::cout<<"TEST the hall has a large hall's reflections, a dense tail and its decay time\n";
+    std::vector<float> impulse(static_cast<size_t>(4*Rate),0);impulse[0]=.25f;
+    auto out=stereoThrough(widened(4,100,100),impulse);
+    for(auto& side:out)side.erase(side.begin(),side.begin()+Latency);
+    const auto peakAt=[](const std::vector<float>& side,double from,double to) {
+        size_t best=size_t(from*Rate/1000);for(size_t i=best;i<size_t(to*Rate/1000);++i)if(std::abs(side[i])>std::abs(side[best]))best=i;
+        return best*1000/Rate;
+    };
+    const double first=peakAt(out[0],0,20),other=peakAt(out[1],0,20);
+    std::cout<<"HALL first reflection left="<<first<<" ms, right="<<other<<" ms\n";
+    check(std::abs(first-4.3)<.05 && std::abs(other-4.3*1.02)<.05,"Moorer's first reflection, the right side's 2 % later");
+    for(size_t i=0;i<size_t(4.2*Rate/1000);++i)check(out[0][i]==0 && out[1][i]==0,"nothing before the first reflection");
+    for(const auto& side:out) {
+        // Schroeder's curve, from 5 to 35 dB down.
+        std::vector<double> left(side.size()+1,0);for(size_t i=side.size();i-->0;)left[i]=left[i+1]+double(side[i])*side[i];
+        const auto down=[&](double db) {size_t i=0;while(left[i]>left[0]*std::pow(10.,-db/10))++i;return double(i)/Rate;};
+        const double seconds=2*(down(35)-down(5));
+        // The share of samples over one standard deviation, 1 for Gaussian noise (Abel and Huang's
+        // normalised echo density).
+        const auto density=[&](double at) {
+            const size_t from=size_t((at-.01)*Rate),to=size_t((at+.01)*Rate);double sum=0;
+            for(size_t i=from;i<to;++i)sum+=double(side[i])*side[i];
+            const double deviation=std::sqrt(sum/double(to-from));size_t over=0;
+            for(size_t i=from;i<to;++i)over+=std::abs(side[i])>deviation;
+            return double(over)/double(to-from)/std::erfc(std::sqrt(.5));
+        };
+        double early=0,late=0;for(size_t i=0;i<side.size();++i)(i<size_t(.08*Rate) ? early : late)+=double(side[i])*side[i];
+        std::cout<<"HALL t30="<<seconds<<" s, density at 120 ms="<<density(.12)<<", 200 ms="<<density(.2)<<", 500 ms="<<density(.5)
+            <<", early to late="<<10*std::log10(early/late)<<" dB\n";
+        check(seconds>1.4 && seconds<2.2,"two seconds, the highs dying faster");
+        check(density(.12)>.7 && density(.2)>.85 && density(.5)>.85,"a dense tail");
+    }
 }
 void widthOpensTheTail() {
     std::cout<<"TEST from a mono input, each type's tail is the same on both sides at width 0 and differs at 100\n";
     std::vector<float> impulse(static_cast<size_t>(Rate),0);impulse[0]=.25f;
-    for(int type=0;type<4;++type) {
+    for(int type=0;type<5;++type) {
         const auto narrow=stereoThrough(widened(type,0,100),impulse);
         check(narrow[0]==narrow[1],"at width 0 the left output equals the right");
         const auto wide=stereoThrough(widened(type,100,100),impulse);
@@ -144,7 +184,7 @@ void widthOpensTheTail() {
 void widthLeavesTheDryAlone() {
     std::cout<<"TEST at mix 0 the width changes nothing: the dry guitar, alike on both sides\n";
     const auto guitar=mixleveltest::pluckedGuitar(Rate,1);
-    for(int type=0;type<4;++type) {
+    for(int type=0;type<5;++type) {
         const auto narrow=stereoThrough(widened(type,0,0),guitar),wide=stereoThrough(widened(type,100,0),guitar);
         check(narrow==wide && wide[0]==wide[1],"the dry sound is the same at every width");
         double energy=0;for(float v:wide[0])energy+=double(v)*v;
@@ -165,7 +205,8 @@ void monoInputGivesStereo(const Json& manifest) {
 }
 }
 void reverbTypesTests(const Json& manifest) {
-    reverbtypestest::digitalMonoLevelUnchanged();
+    reverbtypestest::savedTypesKeepTheirSound();
+    reverbtypestest::hallIsAConcertHall();
     reverbtypestest::widthOpensTheTail();
     reverbtypestest::widthLeavesTheDryAlone();
     reverbtypestest::monoInputGivesStereo(manifest);

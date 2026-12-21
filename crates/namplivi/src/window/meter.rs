@@ -291,7 +291,7 @@ impl MainWindow {
                 input_latency: t.input_latency,
                 output_latency: t.output_latency,
                 input_peak: t.input_peak,
-                output_peak: t.output_peak,
+                output_over: self.session.tabs().borrow().current().output_over(),
                 cpu_last: t.cpu_last,
                 cpu_max: t.cpu_max,
                 blocks: meter::named_costs(&costs, self.session.borrow().chain()),

@@ -2,9 +2,13 @@
 //! it, and for each tab, the local one and every linked instance's, the announcement of its clipping
 //! and the lines the log keeps of its load, its overruns and its clipping.
 
+use std::sync::mpsc::Receiver;
+
 use namplivi_core::audio::test_sound;
-use namplivi_core::clipping::{self, Side};
+use namplivi_core::clipping::{self, Clipped};
 use namplivi_core::levels::SoundLog;
+use namplivi_core::output_level;
+use namplivi_core::tabs::Tab;
 
 use crate::engine::{LevelReader, Telemetry, reading};
 
@@ -16,24 +20,41 @@ pub(super) struct TabSound {
     name: String,
     log: SoundLog,
     clipping: clipping::Watch,
+    /// An announcement of its output's overshoot was published since the user last checked the level.
+    output_told: bool,
+    /// The last one was not said: the overshoot is still to be announced.
+    output_unsaid: bool,
 }
 
 impl MainWindow {
-    /// The test sound of the Audio configuration, whose window shows the choices `shown`, or why it
-    /// does not play.
-    pub(crate) fn play_the_test_sound(&self, shown: &AudioConfiguration) -> Result<(), String> {
-        let refusal = test_sound::refusal(&self.transport.borrow(), &self.audio.borrow(), shown);
-        if let Some(why) = refusal {
-            app_log::write(LogKind::Event, "test sound refused");
-            return Err(why);
+    /// The test sound of the Audio configuration with the choices `shown` in its window: over the
+    /// chain when they pass the sound, otherwise alone on the device opened with them, the answer
+    /// arriving once it has played. `Err`: why it did not start.
+    pub(crate) fn play_the_test_sound(
+        &self,
+        shown: &AudioConfiguration,
+    ) -> Result<Option<Receiver<Result<(), String>>>, String> {
+        let play = test_sound::play(&self.transport.borrow(), &self.audio.borrow(), shown);
+        if play == test_sound::Play::OverTheChain
+            && let Some(engine) = self.engine.borrow().as_ref()
+        {
+            let played = engine.play_the_test_sound();
+            app_log::write(LogKind::Event, &format!("test sound {played:?}"));
+            return played.map(|()| None);
         }
-        let played = self
-            .engine
+        self.engine()?;
+        let heard = self
+            .session
+            .tabs()
             .borrow()
-            .as_ref()
-            .map_or(Ok(()), |engine| engine.play_the_test_sound());
-        app_log::write(LogKind::Event, &format!("test sound {played:?}"));
-        played
+            .local()
+            .session()
+            .heard()
+            .into_owned();
+        let applied = self.audio.borrow().clone();
+        let worker = self.worker.borrow();
+        let worker = worker.as_ref().expect("loaded with the engine");
+        Ok(Some(worker.test_sound(shown.clone(), applied, heard)))
     }
 
     /// Reads every engine once. `open`: the local sound's device is open. The local sound is judged
@@ -90,34 +111,109 @@ impl MainWindow {
         let Some(name) = self.sound_name(tab.as_ref()) else {
             return;
         };
+        // Before the levels: they then tell of nothing older than what the engine had taken.
+        let given = self.changes_given(tab.as_ref());
         let reading = reading(telemetry, engine.levels(LevelReader::LOG));
-        let (clipped, line) = {
+        if let Some(levels) = &reading.levels {
+            self.with_sound_tab(tab.as_ref(), |tab| {
+                tab.read_output(levels, given, telemetry.muted != 0);
+            });
+        }
+        let (clipped, unsaid, line) = {
             let mut sounds = self.sounds.borrow_mut();
-            let sound = sounds.entry(tab).or_default();
+            let sound = sounds.entry(tab.clone()).or_default();
             sound.name.clone_from(&name);
             if self.listening.borrow().is_some() {
                 sound.clipping.hold_back(now);
             }
-            let clipped = reading.levels.map_or_else(Vec::new, |levels| {
+            let clipped = reading.levels.map_or_else(Clipped::default, |levels| {
                 sound.clipping.read(now, &levels, telemetry.muted != 0)
             });
-            (clipped, sound.log.read(now, reading))
+            let unsaid = std::mem::take(&mut sound.output_unsaid);
+            (clipped, unsaid, sound.log.read(now, reading))
         };
-        for side in clipped {
-            self.tell_clipping(side, &name);
+        if clipped.input {
+            let text = clipping::input_text(&name);
+            self.tell_clipping(clipping::event(&text, &text));
         }
+        self.tell_overshoot(tab, &name, clipped.output, unsaid);
         self.log_sound(&name, line);
     }
 
-    /// Each side of each tab is said: none takes the place of another still waiting. Said everywhere:
-    /// a linked instance is played with its DAW in front.
-    fn tell_clipping(&self, side: Side, name: &str) {
-        let text = side.text(name);
+    /// Whether the engine of `tab`, the local one `None`, has taken every change made to its chain.
+    pub(super) fn changes_given(&self, tab: Option<&InstanceId>) -> bool {
+        match tab {
+            None => self.worker.borrow().as_ref().is_none_or(Worker::is_idle),
+            Some(instance) => self
+                .remotes
+                .borrow()
+                .get(instance)
+                .is_none_or(RemoteWorker::is_idle),
+        }
+    }
+
+    /// Runs `f` on the tab `tab`, the local one `None`; `None` for an instance whose tab is closing.
+    fn with_sound_tab<R>(
+        &self,
+        tab: Option<&InstanceId>,
+        f: impl FnOnce(&mut Tab<Origin>) -> R,
+    ) -> Option<R> {
+        let mut tabs = self.session.tabs().borrow_mut();
+        let tab = match tab {
+            None => tabs.local_mut(),
+            Some(instance) => {
+                let at = tabs.find_remote(instance)?;
+                tabs.get_mut(at)?
+            }
+        };
+        Some(f(tab))
+    }
+
+    /// Announces the overshoot of the output of `tab`, named `name`, when it `clipped` in this reading
+    /// and there is something new to say. `unsaid`: the last one was not said.
+    fn tell_overshoot(&self, tab: Option<InstanceId>, name: &str, clipped: bool, unsaid: bool) {
+        let over = self.with_sound_tab(tab.as_ref(), |tab| {
+            if unsaid {
+                tab.overshoot_not_announced();
+            }
+            clipped.then(|| tab.overshoot_to_announce()).flatten()
+        });
+        let Some(over) = over.flatten() else {
+            return;
+        };
+        let said = output_level::clipping_text(over, name, platform::current());
+        if let Some(sound) = self.sounds.borrow_mut().get_mut(&tab) {
+            sound.output_told = true;
+        }
+        let mut event = clipping::event(&clipping::output_of(tab.as_ref()), &said.text);
+        event.advising = said.with_the_key;
+        self.tell_clipping(event);
+    }
+
+    fn tell_clipping(&self, event: Event) {
         if clipping::announced(&self.settings.borrow()) {
-            let event = Event::spoken(Announcement::Clipping, &text, Priority::Everywhere);
-            self.publish(event.about(&text));
+            self.publish(event);
         } else {
-            self.journal(&text);
+            self.journal(&event.text);
+        }
+    }
+
+    /// An announcement of clipping, about `what`, left the queue unsaid: if it is a tab's overshoot, it
+    /// is still to be announced.
+    pub(super) fn clipping_unsaid(&self, what: &str) {
+        for (tab, sound) in self.sounds.borrow_mut().iter_mut() {
+            if sound.output_told && clipping::output_of(tab.as_ref()) == what {
+                sound.output_unsaid = true;
+            }
+        }
+    }
+
+    /// The user was told the level of `tab` by a check: an announcement from before that is still
+    /// waiting, if it goes unsaid, is no longer to be made again.
+    pub(super) fn overshoot_told(&self, tab: &Option<InstanceId>) {
+        if let Some(sound) = self.sounds.borrow_mut().get_mut(tab) {
+            sound.output_told = false;
+            sound.output_unsaid = false;
         }
     }
 
@@ -125,6 +221,10 @@ impl MainWindow {
     pub(super) fn switch_clipping_announcements(&self) {
         let on = !clipping::announced(&self.settings.borrow());
         clipping::set_announced(&mut self.settings.borrow_mut(), on);
+        // What went to the Journal alone was not announced.
+        for sound in self.sounds.borrow_mut().values_mut() {
+            sound.output_unsaid = true;
+        }
         self.check_settings();
         if let Err(error) = self.save_settings() {
             self.settings_not_saved(&error);

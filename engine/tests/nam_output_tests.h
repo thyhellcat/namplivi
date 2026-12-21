@@ -166,6 +166,7 @@ void calibration() {
     // Models that multiply by .5, the first declaring 12.3 dBu at its maximum, the other nothing.
     const auto calibrated=[&](const char* id) {return node(asset(manifest,"half"),id);};
     const auto unknown=node(asset(fixtures(),"half-scale"),"unknown");
+    const auto blind=[&](const char* id) {return node(asset(fixtures(),"half-scale"),id);};
     Handle e;ok(namplivi_offline(e.h,48000,128));
     uint64_t revision=0;
     const auto play=[&](const Json& plan) {load(e.h,plan,++revision);ok(namplivi_mute(e.h,0));};
@@ -197,8 +198,9 @@ void calibration() {
     play(Json::array({unknown}));
     near(level(),.01f,"a model that declares no level gets no gain");check(gains()["unknown"].is_null(),"nor any said");
 
-    // Two in a row: the second hears the first, not the interface.
-    play(Json::array({calibrated("pedal"),calibrated("amp")}));
+    // Two in a row, the second declaring nothing, so that the first gives it no real level: the
+    // second hears the first, not the interface.
+    play(Json::array({calibrated("pedal"),blind("amp")}));
     check(is(gains()["pedal"],6) && gains()["amp"].is_null(),"the first of two alone");
     near(level(),static_cast<float>(.005*linear(6)),"one gain in the chain");
     auto off=Json::array({calibrated("pedal"),calibrated("amp")});off[0]["bypassed"]=true;
@@ -206,9 +208,9 @@ void calibration() {
     // Each lane counts apart, and what follows the section hears a model.
     const auto lane=[](const char* id,const Json& blocks) {return Json{{"id",id},{"kind",2},{"bypassed",false},{"parameters",Json::object()},{"children",blocks}};};
     const auto split=[&](const Json& one,const Json& other) {return Json{{"id","split"},{"kind",1},{"bypassed",false},{"children",Json::array({lane("A",one),lane("B",other)})}};};
-    play(Json::array({split(Json::array({calibrated("a1"),calibrated("a2")}),Json::array({calibrated("b")})),calibrated("after")}));
+    play(Json::array({split(Json::array({calibrated("a1"),blind("a2")}),Json::array({calibrated("b")})),blind("after")}));
     check(is(gains()["a1"],6) && gains()["a2"].is_null() && is(gains()["b"],6) && gains()["after"].is_null(),"the first of each lane");
-    play(Json::array({calibrated("before"),split(Json::array({calibrated("a1")}),Json::array())}));
+    play(Json::array({calibrated("before"),split(Json::array({blind("a1")}),Json::array())}));
     check(is(gains()["before"],6) && gains()["a1"].is_null(),"none after a model before the section");
 
     for(const Json& wrong:{Json{{"inputMaximumDbu",61}},Json{{"inputMaximumDbu","12"}},Json::array()})
@@ -282,7 +284,7 @@ template<class Calibrated,class Unknown> void heard(const Calibrated& calibrated
     check(poll(e.h).rtAllocations==0 && poll(e.h).faults==0,"no allocation, no fault");
 }
 void transmission() {
-    std::cout<<"TEST a calibrated pedal gives the amplifier after it its real level, whatever the interface\n";
+    std::cout<<"TEST a calibrated pedal, Raw or Normalized, gives the amplifier after it its real level, whatever the interface\n";
     std::ifstream file(repository()/"fixtures/levels/nam-output/manifest.json");const auto manifest=Json::parse(file);
     // Models that multiply by .5, the first declaring 12.3 dBu at the maximum of its input and -2.5 at that
     // of its output, the other nothing.
@@ -321,13 +323,26 @@ void transmission() {
         near(level(),static_cast<float>(.00025*linear(first-2.5-static_cast<double>(12.3f)+normalized)),"what the amplifier hears is the pedal's real level");
     }
     const auto loads=parameterPoll(e.h).modelLoads;
-    // Set to Raw while it plays, the pedal is left as it was, and the amplifier hears no real level.
+    // Set to Raw while it plays, the pedal still gives the amplifier its real level: the same sound.
+    const float real=static_cast<float>(.00025*linear(10-static_cast<double>(12.3f)-2.5-static_cast<double>(12.3f)+normalized));
     ok(parameters(e.h,Json::array({Json{{"id","pedal"},{"parameters",{{"nam.output.mode",0}}}},Json{{"id","amp"},{"parameters",{{"nam.output.mode",1}}}}}),revision));
-    check(of("pedal","transmittedDb").is_null() && of("pedal","targetGainDb")==0 && of("amp","inputCalibrationDb").is_null(),"a pedal set to Raw");
-    near(level(),static_cast<float>(.00025*linear(10-static_cast<double>(12.3f)+normalized)),"Raw changes nothing");
+    check(is(of("pedal","transmittedDb"),-12.5) && is(of("pedal","targetGainDb"),-12.5) && of("pedal","requestedMode")==0
+        && is(of("amp","inputCalibrationDb"),-2.3),"a pedal set to Raw");
+    near(level(),real,"Raw gives the same level as Normalized");
     check(parameterPoll(e.h).modelLoads==loads,"no model loaded again");
     play(Json::array({calibrated("pedal",0),calibrated("amp")}));
-    near(level(),static_cast<float>(.00025*linear(10-static_cast<double>(12.3f)+normalized)),"the same, published");
+    near(level(),real,"the same, published");
+    // The last one keeps its own mode.
+    play(Json::array({calibrated("pedal",0),calibrated("amp",0)}));
+    check(of("amp","transmittedDb").is_null() && of("amp","targetGainDb")==0,"the last one stays Raw");
+    // Without a level on either side, the Raw pedal plays at the level of its recording.
+    const auto raw=[&](const char* id) {return of(id,"transmittedDb").is_null() && of(id,"targetGainDb")==0;};
+    auto quiet=unknown("pedal");quiet["parameters"]["nam.output.mode"]=0;
+    play(Json::array({quiet,calibrated("amp")}));
+    check(raw("pedal") && of("amp","inputCalibrationDb").is_null(),"a Raw pedal that declares nothing");
+    play(Json::array({calibrated("pedal",0),unknown("amp")}));
+    check(raw("pedal"),"a Raw pedal before an amplifier that declares no input level");
+    near(level(),static_cast<float>(.00025*linear(10-static_cast<double>(12.3f)+normalized)),"Raw as before");
 
     // Another block between the two, then a bypassed one; the pedal's own output gain comes on top.
     auto gain=node(nullptr,"boost");gain["processor"]=1;gain["parameters"]={{"gain.db",6.0}};
@@ -368,6 +383,9 @@ void transmission() {
 
     play(chain);set(Json::object());
     near(level(),static_cast<float>(.00025*linear(2*normalized)),"unset, each is normalized again");
+    play(Json::array({calibrated("pedal",0),calibrated("amp")}));
+    check(raw("pedal"),"unset, a Raw pedal gives nothing");
+    near(level(),static_cast<float>(.00025*linear(normalized)),"unset, a Raw pedal plays at the level of its recording");
     check(poll(e.h).rtAllocations==0 && poll(e.h).faults==0,"no allocation, no fault");
     std::cout<<"PASS the level between two models\n";
 }

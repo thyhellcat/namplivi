@@ -12,7 +12,7 @@
 // Error text is valid UTF-8, bounded to 4095 bytes at a complete code point.
 // needed includes NUL; null/0 queries size; undersized output stays untouched.
 enum { NAMPLIVI_OK=0, NAMPLIVI_ERROR=1, NAMPLIVI_BUFFER=2, NAMPLIVI_CANCELLED=3, NAMPLIVI_BUSY=4 };
-enum { NAMPLIVI_FEATURE_PARALLEL=2u, NAMPLIVI_FEATURE_NAM_TONE_STACK=4u, NAMPLIVI_FEATURE_NAM_IR=8u, NAMPLIVI_FEATURE_NAM_OUTPUT=16u, NAMPLIVI_FEATURE_NAM_METER=32u, NAMPLIVI_FEATURE_DELAY=64u, NAMPLIVI_FEATURE_REVERB=128u, NAMPLIVI_FEATURE_COMPRESSOR=256u, NAMPLIVI_FEATURE_ASIO=512u, NAMPLIVI_FEATURE_NOISE_GATE=1024u, NAMPLIVI_FEATURE_PEDAL_COMPRESSOR=2048u, NAMPLIVI_FEATURE_CONVOLUTION=4096u, NAMPLIVI_FEATURE_COREAUDIO=8192u, NAMPLIVI_FEATURE_TUNER=16384u, NAMPLIVI_FEATURE_MODULATION=32768u, NAMPLIVI_FEATURE_EQUALIZER=65536u, NAMPLIVI_FEATURE_STEREO_WIDENER=131072u, NAMPLIVI_FEATURE_PITCH=262144u };
+enum { NAMPLIVI_FEATURE_PARALLEL=2u, NAMPLIVI_FEATURE_NAM_TONE_STACK=4u, NAMPLIVI_FEATURE_NAM_IR=8u, NAMPLIVI_FEATURE_NAM_OUTPUT=16u, NAMPLIVI_FEATURE_NAM_METER=32u, NAMPLIVI_FEATURE_DELAY=64u, NAMPLIVI_FEATURE_REVERB=128u, NAMPLIVI_FEATURE_COMPRESSOR=256u, NAMPLIVI_FEATURE_ASIO=512u, NAMPLIVI_FEATURE_NOISE_GATE=1024u, NAMPLIVI_FEATURE_PEDAL_COMPRESSOR=2048u, NAMPLIVI_FEATURE_CONVOLUTION=4096u, NAMPLIVI_FEATURE_COREAUDIO=8192u, NAMPLIVI_FEATURE_TUNER=16384u, NAMPLIVI_FEATURE_MODULATION=32768u, NAMPLIVI_FEATURE_EQUALIZER=65536u, NAMPLIVI_FEATURE_STEREO_WIDENER=131072u, NAMPLIVI_FEATURE_PITCH=262144u, NAMPLIVI_FEATURE_HARMONIZER=524288u };
 struct NampliviTelemetry {
     uint32_t size, abi;
     uint64_t callbacks, renderedBlocks, appliedRevision, faults, overloads, rtAllocations;
@@ -154,13 +154,13 @@ NAMPLIVI_API int32_t namplivi_parameters(uint64_t handle, const char* json, uint
 // again; a change then counts as one of parameters. inputMaximumDbu, from -60 to 60: the level in dBu
 // at the interface's input that reaches its maximum. Each NAM block that plays with no other one that
 // plays before it on its path, each lane counting apart, then gets that level less the one its model
-// declares as a gain before it, 60 dB at the most; none without a declared level. A NAM block set to
-// Normalized that plays into another one, whatever other blocks are between them, is given the level its
-// model declares for its output less inputMaximumDbu, within the same bound, instead of being normalized;
+// declares as a gain before it, 60 dB at the most; none without a declared level. A NAM block, Raw or
+// Normalized, that plays into another one, whatever other blocks are between them, is given the level its
+// model declares for its output less inputMaximumDbu, within the same bound, instead of its mode's gain;
 // the one it plays into then gets its input's gain too, so that the two exchange a real level whatever
 // the interface's. Only if each NAM block it plays into declares an input level, and each other one that
-// plays into those gives its real level too: otherwise all keep their normalization. Set to Raw, or
-// without a declared level, it changes nothing. A NAM block that is not heard, its mix at 0 % or its lane
+// plays into those gives its real level too: otherwise all keep their own mode. Without a declared
+// output level, it changes nothing. A NAM block that is not heard, its mix at 0 % or its lane
 // muted or silenced by another's solo, counts for no other one; the gains follow these settings without
 // another plan. A delay's loop model
 // never takes part. namplivi_nam_output_info gives these gains as inputCalibrationDb and transmittedDb.
@@ -176,7 +176,8 @@ NAMPLIVI_API int32_t namplivi_parameter_poll(uint64_t handle, NampliviParameterT
 // appliedSequence acknowledges snapshot consumption, not completion of smoothing.
 // A block that asks for Normalized on a model whose correction is not available is accepted and
 // plays Raw: its normalization.reason then says why, in English as namplivi_error_reason's text;
-// null when the correction is available or no model is prepared. normalization.measured is the
+// null when the correction is available or no model is prepared. requestedMode stays the mode the
+// block asks for while transmittedDb replaces its gain. normalization.measured is the
 // model's measurement as a plan's asset carries it, normalization.stored whether the plan brought it.
 // alignment.measured and alignment.stored say the same of the model's alignment; measured is null when
 // no model is prepared.
@@ -195,13 +196,20 @@ NAMPLIVI_API int32_t namplivi_tuner_poll(uint64_t handle, NampliviTunerReading* 
 // what the open device plays, held by the mute and the suspension, the mute ending it. namplivi_levels
 // counts none of it. Asked again while it plays, it goes on alone. Never blocks.
 NAMPLIVI_API int32_t namplivi_sound_test(uint64_t handle);
+// Additive ABI-1 extension: the same sound alone, at its own level, in place of what the open device
+// plays: the chain is suspended and the output let out, the mute still ending it. The caller makes sure
+// no emergency mute came since it decided to play it. namplivi_sound_test_playing writes 1 while a test
+// sound asked for has not ended, 0 otherwise.
+NAMPLIVI_API int32_t namplivi_sound_test_alone(uint64_t handle);
+NAMPLIVI_API int32_t namplivi_sound_test_playing(uint64_t handle, uint32_t* playing);
 NAMPLIVI_API int32_t namplivi_suspend(uint64_t handle, uint32_t suspended);
 NAMPLIVI_API int32_t namplivi_poll(uint64_t handle, NampliviTelemetry* out, uint32_t size);
 // Additive ABI-1 extension: the sound between two looks at it. The counts only grow, for as long as
 // the handle lives; the peaks are the largest since `reader`, below 4, last called, so that readers
 // do not take each other's. Frames and peaks are counted whether the sound is let out or muted.
-// inputClipped counts the input's frames at the converter's maximum, outputClipped those the chain's
-// final clipping cut; outputPeak is the peak before that clipping. Neither looks at the output while the
+// inputClipped counts the input's frames at the converter's maximum, outputClipped those of the chain's
+// output over its ceiling, which are cut there except in a host; outputPeak is the peak before that
+// cut. Neither looks at the output while the
 // tuner plays in place of the chain, nor during the ramps from one plan to the next: a block that
 // comes or goes passes through its dry input, so that a loud guitar clips between two chains that each
 // stay 11 dB under it (measured by the engine's test of the transitions). loadPeak is the largest
@@ -235,7 +243,8 @@ NAMPLIVI_API int32_t namplivi_allocation_selftest();
 // Additive ABI-1: hosting by a plugin, where the host drives time. namplivi_host_prepare configures the
 // engine at the host's rate with a chain block of `block` frames, sounding. Plans go through
 // namplivi_cancel and namplivi_plan as on a device: a plan replaces one the audio thread has not taken yet,
-// and a failed plan leaves the playing one sounding.
+// and a failed plan leaves the playing one sounding. The output is not cut at its ceiling: under it the
+// sound is bit for bit an application's, over it the host gets it whole.
 NAMPLIVI_API int32_t namplivi_host_prepare(uint64_t handle, double rate, uint32_t block);
 // The audio side of a prepared handle, valid until the next namplivi_host_prepare, namplivi_stop or namplivi_destroy.
 typedef struct NampliviHostAudio NampliviHostAudio;

@@ -120,6 +120,8 @@ pub enum Announcement {
     LanePanned,
     /// The general volume moved, or left where it was, by its two keys.
     VolumeMoved,
+    /// The general volume lowered by as much as the output clipped, or nothing to correct.
+    OutputCorrected,
     /// A command of the local audio refused in an instance's tab.
     HeldByTheDaw,
     /// The name of the tab a command went to.
@@ -133,7 +135,6 @@ pub enum Announcement {
     HostChainUnreadable,
     InstanceClosed,
     SignedIn,
-    Folders,
     DownloadEnded,
     ToneListLoaded,
     Tone3000Failed,
@@ -183,8 +184,6 @@ pub enum Announcement {
     PresetSetAside,
     /// A preset not saved, not read, or of another type: the chain is unchanged.
     PresetRefused,
-    /// A preset command refused: no preset to choose from.
-    NoPreset,
     /// What a file browser says of a folder: it is being read, and nothing loads yet, or it cannot
     /// be.
     FolderBeingRead,
@@ -198,7 +197,7 @@ pub enum Announcement {
 }
 
 impl Announcement {
-    pub const ALL: [Announcement; 91] = {
+    pub const ALL: [Announcement; 90] = {
         use Announcement::*;
         [
             LevelChanged,
@@ -251,6 +250,7 @@ impl Announcement {
             EditRefused,
             LanePanned,
             VolumeMoved,
+            OutputCorrected,
             HeldByTheDaw,
             TabShown,
             TabRefused,
@@ -260,7 +260,6 @@ impl Announcement {
             HostChainUnreadable,
             InstanceClosed,
             SignedIn,
-            Folders,
             DownloadEnded,
             ToneListLoaded,
             Tone3000Failed,
@@ -287,7 +286,6 @@ impl Announcement {
             PresetLoaded,
             PresetSetAside,
             PresetRefused,
-            NoPreset,
             FolderBeingRead,
             CheckState,
             FolderNotOpened,
@@ -319,7 +317,6 @@ impl Announcement {
             | ModelChosen
             | ImpulseResponseChosen
             | InstanceClosed
-            | Folders
             | PresetSaved
             | PresetLoaded
             | SignedOut => Verbosity::Normal,
@@ -355,6 +352,7 @@ impl Announcement {
             | EditRefused
             | LanePanned
             | VolumeMoved
+            | OutputCorrected
             | HeldByTheDaw
             | TabShown
             | TabRefused
@@ -385,7 +383,6 @@ impl Announcement {
             | NoSound
             | PresetSetAside
             | PresetRefused
-            | NoPreset
             | FolderBeingRead
             | CheckState
             | FolderNotOpened
@@ -415,12 +412,12 @@ impl Announcement {
                 | NoTuner
                 | Listening
                 | NoSound
-                | NoPreset
                 | FolderBeingRead
                 | NoDriver
                 | TabShown
                 | LanePanned
                 | VolumeMoved
+                | OutputCorrected
                 | CheckState
                 | TunerNote
                 | Help
@@ -432,7 +429,7 @@ impl Announcement {
         use Announcement::*;
         match self {
             LevelChanged | SettingsNotSaved | DetailedJournal | ClippingSwitched
-            | CompactSettings | Folders | FolderNotOpened => EventKey::SETTINGS,
+            | CompactSettings | FolderNotOpened => EventKey::SETTINGS,
             Clipping => EventKey::CLIPPING,
             LanguageChosen => EventKey::LANGUAGE,
             AudioFault => EventKey::AUDIO_FAULT,
@@ -470,7 +467,7 @@ impl Announcement {
             }
             EditRefused => EventKey::EDIT_REFUSED,
             LanePanned => EventKey::LANE_PAN,
-            VolumeMoved => EventKey::VOLUME,
+            VolumeMoved | OutputCorrected => EventKey::VOLUME,
             HeldByTheDaw => EventKey::REMOTE,
             TabShown | TabRefused => EventKey::TAB,
             LinkRefused
@@ -486,7 +483,7 @@ impl Announcement {
             UpdateRefused => EventKey::UPDATE,
             TunerNote => EventKey::TUNER_NOTE,
             Listening => EventKey::LISTENING,
-            NoTuner | NoSound | NoPreset | FolderBeingRead => EventKey::AUDIO_SELECT,
+            NoTuner | NoSound | FolderBeingRead => EventKey::AUDIO_SELECT,
             PresetSaved | PresetLoaded | PresetSetAside | PresetRefused => EventKey::PRESET,
             PluginsNotInstalled => EventKey::PLUGINS,
         }
@@ -621,6 +618,12 @@ impl EventKey {
     pub fn as_str(self) -> &'static str {
         self.0
     }
+
+    /// Whether what publishes it only does when it has something new to say: the repeat interval
+    /// would only make it late.
+    fn paces_itself(self) -> bool {
+        self == EventKey::CLIPPING
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -634,6 +637,10 @@ pub struct Event {
     pub minimum: Verbosity,
     /// Something the screen reader already says by itself: journal only, never spoken.
     pub journal_only: bool,
+    /// The sentence that takes the place of `text` when what it advises can be done as a voice takes
+    /// it: the user may leave the window while it waits. The journal then gets its line only as it
+    /// leaves the queue, worded as it was said.
+    pub advising: Option<String>,
 }
 
 impl Event {
@@ -646,6 +653,15 @@ impl Event {
             priority,
             minimum: announcement.minimum(),
             journal_only: false,
+            advising: None,
+        }
+    }
+
+    /// The same, worded `advising` where its advice can be followed ([`Event::advising`]).
+    pub fn advising(self, advising: String) -> Self {
+        Event {
+            advising: Some(advising),
+            ..self
         }
     }
 
@@ -667,6 +683,7 @@ impl Event {
             priority: Priority::Ordinary,
             minimum: Verbosity::Normal,
             journal_only: true,
+            advising: None,
         }
     }
 }
@@ -685,6 +702,8 @@ pub struct Utterance {
     pub text: String,
     pub priority: Priority,
     pub key: EventKey,
+    /// What its event was about.
+    pub about: String,
 }
 
 impl Utterance {
@@ -729,6 +748,9 @@ pub enum Trace {
     },
     Dropped {
         text: String,
+        key: EventKey,
+        /// What it was about, among the things its key covers.
+        about: String,
         reason: DropReason,
     },
 }
@@ -752,7 +774,7 @@ impl Trace {
                 };
                 (kind, format!("[{voice}] {text}"))
             }
-            Trace::Dropped { text, reason } => {
+            Trace::Dropped { text, reason, .. } => {
                 let reason = match reason {
                     DropReason::Expired => "expired",
                     DropReason::Replaced => "replaced",
@@ -781,6 +803,8 @@ pub const EXPIRY_MS: u64 = 10_000;
 #[derive(Debug)]
 struct Pending {
     event: Event,
+    /// When it happened, for its line of the journal.
+    time: LocalTime,
     first: u64,
     order: u64,
     /// The answer to the user's own command: spoken whatever the verbosity, and never held back by
@@ -850,13 +874,20 @@ impl AnnouncementPolicy {
     pub fn unspoken(&mut self, utterance: &Utterance, reason: DropReason) {
         self.traces.push(Trace::Dropped {
             text: utterance.text.clone(),
+            key: utterance.key,
+            about: utterance.about.clone(),
             reason,
         });
     }
 
-    fn dropped(&mut self, event: &Event, reason: DropReason) {
+    fn dropped(&mut self, event: &Event, time: LocalTime, reason: DropReason) {
+        if event.advising.is_some() {
+            self.record(event, time);
+        }
         self.traces.push(Trace::Dropped {
             text: event.text.clone(),
+            key: event.key,
+            about: event.about.clone(),
             reason,
         });
     }
@@ -868,7 +899,7 @@ impl AnnouncementPolicy {
             .partition::<Vec<_>, _>(|p| withdrawn(p));
         self.pending = kept;
         for p in gone {
-            self.dropped(&p.event, DropReason::Withdrawn);
+            self.dropped(&p.event, p.time, DropReason::Withdrawn);
         }
     }
 
@@ -946,6 +977,25 @@ impl AnnouncementPolicy {
         self.answer_as(announcement, text, priority, now, time);
     }
 
+    /// Says `said`, the answer to a press the user may repeat at once, as
+    /// [`AnnouncementPolicy::announce`] does, where the journal, read out of its context, records
+    /// `journaled`.
+    pub fn announce_journaled(
+        &mut self,
+        announcement: Announcement,
+        said: &str,
+        journaled: &str,
+        priority: Priority,
+        now: u64,
+        time: LocalTime,
+    ) {
+        debug_assert!(announcement.answers_each_press());
+        let key = announcement.key();
+        self.withdraw(|p| p.event.key == key);
+        self.record(&Event::spoken(announcement, journaled, priority), time);
+        self.queue_answer(Event::spoken(announcement, said, priority), now, time);
+    }
+
     fn answer_as(
         &mut self,
         announcement: Announcement,
@@ -956,9 +1006,24 @@ impl AnnouncementPolicy {
     ) {
         let event = Event::spoken(announcement, text, priority);
         self.record(&event, time);
+        self.queue_answer(event, now, time);
+    }
+
+    /// Says `event`, the answer to a command of the user's that has two wordings
+    /// ([`Event::advising`]), in place of an answer of the same kind still waiting.
+    pub fn answer_event(&mut self, event: Event, now: u64, time: LocalTime) {
+        self.withdraw(|p| p.event.key == event.key);
+        if event.advising.is_none() {
+            self.record(&event, time);
+        }
+        self.queue_answer(event, now, time);
+    }
+
+    fn queue_answer(&mut self, event: Event, now: u64, time: LocalTime) {
         self.queued(&event);
         self.pending.push(Pending {
             event,
+            time,
             first: now,
             order: self.sequence,
             answer: true,
@@ -986,8 +1051,11 @@ impl AnnouncementPolicy {
     }
 
     pub fn publish(&mut self, event: Event, now: u64, time: LocalTime) {
-        self.record(&event, time);
-        if event.journal_only || event.minimum > self.verbosity {
+        let unspoken = event.journal_only || event.minimum > self.verbosity;
+        if unspoken || event.advising.is_none() {
+            self.record(&event, time);
+        }
+        if unspoken {
             return;
         }
         self.prune(now);
@@ -999,7 +1067,8 @@ impl AnnouncementPolicy {
         }) {
             let replaced = std::mem::replace(&mut existing.event, event);
             let event = existing.event.clone();
-            self.dropped(&replaced, DropReason::Replaced);
+            let since = std::mem::replace(&mut existing.time, time);
+            self.dropped(&replaced, since, DropReason::Replaced);
             self.queued(&event);
             return;
         }
@@ -1016,11 +1085,11 @@ impl AnnouncementPolicy {
                 Some(index) if event.priority.interrupts() => {
                     let displaced = self.pending.remove(index);
                     self.dropped_speech += 1;
-                    self.dropped(&displaced.event, DropReason::Replaced);
+                    self.dropped(&displaced.event, displaced.time, DropReason::Replaced);
                 }
                 _ => {
                     self.dropped_speech += 1;
-                    self.dropped(&event, DropReason::Full);
+                    self.dropped(&event, time, DropReason::Full);
                     return;
                 }
             }
@@ -1028,6 +1097,7 @@ impl AnnouncementPolicy {
         self.queued(&event);
         self.pending.push(Pending {
             event,
+            time,
             first: now,
             order: self.sequence,
             answer: false,
@@ -1048,6 +1118,17 @@ impl AnnouncementPolicy {
     /// The next utterance due at `now` of priority `lowest` or above, urgent first: what a pulse
     /// takes once `due` has decided.
     pub fn take_at_least(&mut self, lowest: Priority, now: u64) -> Option<Utterance> {
+        self.take_advising(lowest, now, None)
+    }
+
+    /// [`AnnouncementPolicy::take_at_least`]. `advice`: what the advice that can be followed now is about
+    /// ([`Event::about`]), which chooses between the wordings of an event that has two.
+    pub fn take_advising(
+        &mut self,
+        lowest: Priority,
+        now: u64,
+        advice: Option<&str>,
+    ) -> Option<Utterance> {
         self.prune(now);
         let index = self
             .pending
@@ -1062,11 +1143,19 @@ impl AnnouncementPolicy {
                 };
                 now - p.first >= GROUPING_MS
                     && now >= next
-                    && (p.answer || !self.spoken_recently(p, now))
+                    && (p.answer || p.event.key.paces_itself() || !self.spoken_recently(p, now))
             })
             .min_by_key(|(_, p)| (!p.event.priority.interrupts(), p.first, p.order))
             .map(|(index, _)| index)?;
-        let ready = self.pending.remove(index);
+        let mut ready = self.pending.remove(index);
+        if ready.event.advising.is_some() {
+            if advice == Some(ready.event.about.as_str())
+                && let Some(advising) = ready.event.advising.take()
+            {
+                ready.event.text = advising;
+            }
+            self.record(&ready.event, ready.time);
+        }
         let key = (
             ready.event.priority,
             ready.event.key,
@@ -1083,6 +1172,7 @@ impl AnnouncementPolicy {
             text: ready.event.text,
             priority: ready.event.priority,
             key: ready.event.key,
+            about: ready.event.about,
         })
     }
 
@@ -1102,7 +1192,7 @@ impl AnnouncementPolicy {
         self.pending = kept;
         for p in expired {
             self.dropped_speech += 1;
-            self.dropped(&p.event, DropReason::Expired);
+            self.dropped(&p.event, p.time, DropReason::Expired);
         }
         self.spoken.retain(|(_, at)| now - at < REPEAT_MS);
     }
@@ -1328,6 +1418,7 @@ mod tests {
             priority,
             minimum: Verbosity::Minimal,
             journal_only: false,
+            advising: None,
         }
     }
 
@@ -1352,6 +1443,7 @@ mod tests {
                 text: "Saved again".into(),
                 priority: Priority::Ordinary,
                 key: EventKey("saved"),
+                about: String::new(),
             }
         );
         assert_eq!(policy.journal().count(), 2, "the journal keeps both");
@@ -1529,6 +1621,33 @@ mod tests {
         assert_eq!(urgent(&mut policy, 1600).as_deref(), Some("Mix."));
     }
 
+    #[test]
+    fn an_answer_journaled_apart_is_said_as_given_and_recorded_with_its_context() {
+        let mut policy = AnnouncementPolicy::new(Verbosity::Minimal);
+        for (now, said, journaled) in [
+            (0, "-1 dB", "General volume: -1 dB."),
+            (50, "-2 dB", "General volume: -2 dB."),
+        ] {
+            policy.announce_journaled(
+                Announcement::VolumeMoved,
+                said,
+                journaled,
+                Priority::Urgent,
+                now,
+                T0,
+            );
+        }
+        let spoken = policy
+            .take_at_least(Priority::Ordinary, 200)
+            .map(|u| u.text);
+        assert_eq!(spoken.as_deref(), Some("-2 dB"));
+        let journal: Vec<_> = policy.journal().map(|e| e.event.text.clone()).collect();
+        assert_eq!(
+            journal,
+            ["General volume: -1 dB.", "General volume: -2 dB."]
+        );
+    }
+
     /// A pan command pressed again and again: its last result in place of one still waiting, and
     /// each one said, however close they come.
     #[test]
@@ -1640,9 +1759,12 @@ mod tests {
         }
     }
 
-    fn dropped(text: &str, reason: DropReason) -> Trace {
+    /// The trace of an event of `key`, about nothing in particular.
+    fn dropped(key: &'static str, text: &str, reason: DropReason) -> Trace {
         Trace::Dropped {
             text: text.into(),
+            key: EventKey(key),
+            about: String::new(),
             reason,
         }
     }
@@ -1678,7 +1800,7 @@ mod tests {
         assert_eq!(policy.take(10_001), None);
         assert_eq!(
             policy.take_traces(),
-            [dropped("Late.", DropReason::Expired)]
+            [dropped("k", "Late.", DropReason::Expired)]
         );
     }
 
@@ -1691,7 +1813,7 @@ mod tests {
             policy.take_traces(),
             [
                 queued("One.", Priority::Ordinary),
-                dropped("One.", DropReason::Replaced),
+                dropped("k", "One.", DropReason::Replaced),
                 queued("Two.", Priority::Ordinary),
             ]
         );
@@ -1709,8 +1831,8 @@ mod tests {
         assert_eq!(
             policy.take_traces(),
             [
-                dropped("Overflow.", DropReason::Full),
-                dropped("0", DropReason::Replaced),
+                dropped("overflow", "Overflow.", DropReason::Full),
+                dropped("k0", "0", DropReason::Replaced),
                 queued("U.", Priority::Urgent),
             ]
         );
@@ -1728,8 +1850,8 @@ mod tests {
             [
                 queued("Waiting.", Priority::Ordinary),
                 queued("Closed.", Priority::Ordinary),
-                dropped("Closed.", DropReason::Withdrawn),
-                dropped("Waiting.", DropReason::Withdrawn),
+                dropped("other", "Closed.", DropReason::Withdrawn),
+                dropped("k", "Waiting.", DropReason::Withdrawn),
                 queued("Minimal.", Priority::Urgent),
             ]
         );
@@ -1754,7 +1876,7 @@ mod tests {
             (DropReason::Unanswered, "unanswered"),
         ] {
             assert_eq!(
-                dropped("Annulé.", reason).log_entry(),
+                dropped("k", "Annulé.", reason).log_entry(),
                 (LogKind::Dropped, format!("[{word}] Annulé."))
             );
         }
@@ -1762,11 +1884,13 @@ mod tests {
             text: "Annulé.".into(),
             priority: Priority::Ordinary,
             key: EventKey::RESULT,
+            about: String::new(),
         };
         let cut = Utterance {
             text: "Sortie coupée.".into(),
             priority: Priority::Urgent,
             key: EventKey::AUDIO_MUTE,
+            about: String::new(),
         };
         let mut policy = AnnouncementPolicy::default();
         policy.delivered(&undone, "JAWS");
@@ -1835,7 +1959,6 @@ mod tests {
             (42, A::InstanceChainUnreadable, M),
             (43, A::InstanceClosed, N),
             (44, A::SignedIn, M),
-            (45, A::Folders, N),
             (46, A::DownloadEnded, M),
             (47, A::ToneListLoaded, M),
             (48, A::Tone3000Failed, M),
@@ -1863,7 +1986,6 @@ mod tests {
             (70, A::PresetLoaded, N),
             (71, A::PresetSetAside, M),
             (72, A::PresetRefused, M),
-            (73, A::NoPreset, M),
             (74, A::CheckState, M),
             (75, A::FolderNotOpened, M),
             (76, A::PluginsNotInstalled, M),
@@ -1884,6 +2006,7 @@ mod tests {
             (91, A::SessionNotReopened, M),
             (92, A::VolumeMoved, M),
             (93, A::ProjectFilesMissing, M),
+            (94, A::OutputCorrected, M),
         ];
         for (number, announcement, level) in table {
             assert_eq!(

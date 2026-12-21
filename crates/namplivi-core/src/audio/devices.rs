@@ -208,7 +208,7 @@ pub fn help(field: Field, platform: Platform) -> String {
         }
         Field::RightChannel => t("The driver's channel that plays the right side of the sound."),
         Field::TestSound => t(
-            "Plays a short sound on the left output, then on the right one. The sound must be started, with the choices shown here applied.",
+            "Plays a short sound on the left output, then on the right one, with the choices shown here, applied or not. Only Apply keeps them.",
         ),
         Field::Oversampling => t(
             "Computes the NAM models at 2, 4 or 8 times the chain's rate. A strong distortion makes frequencies that the normal rate cannot hold and that come back as wrong notes: the higher the number, the fewer remain. The processor works about as many times more for each model. Models of the LSTM type stay at the normal rate. It also applies to the instances of the plugin.",

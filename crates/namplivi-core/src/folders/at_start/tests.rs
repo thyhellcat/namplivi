@@ -1,4 +1,4 @@
-use super::super::{Kind, remember};
+use super::super::{Kind, remember, start};
 use super::*;
 use crate::chain::{Chain, Node};
 use crate::project::{self, Project};
@@ -256,21 +256,45 @@ fn the_missing_folders_are_made_and_what_is_there_stays() {
     let _ = fs::remove_dir_all(&docs);
 }
 
-/// The user's own folder may be on a disk that is not plugged in: neither it nor the default one
-/// it stands for is made.
+/// The settings of an earlier version may name a models folder, an impulse responses folder and a
+/// presets folder elsewhere: they are read, kept as they are, and not followed.
 #[test]
-fn a_folder_the_user_set_is_not_made() {
+fn the_folders_set_in_an_earlier_version_are_not_followed_and_nothing_else_is_lost() {
+    const EARLIER: [&str; 3] = [
+        "models_folder",
+        "impulse_responses_folder",
+        "presets_folder",
+    ];
     let docs = documents("set", &[]);
-    let own = docs.join("unplugged").join("NAM");
-    let mut settings = Settings::default();
-    let mut folders = UserFolders::in_documents(&docs);
-    folders.models = own.clone();
-    folders.write_to(&mut settings, &docs);
-    at_start(&mut settings, &docs);
-    assert!(!docs.join("unplugged").exists());
-    assert!(!docs.join("Namplivi/Models").exists());
-    assert!(docs.join("Namplivi/Presets").is_dir());
-    assert_eq!(UserFolders::read(&settings, &docs).models, own);
+    let set = docs.join("unplugged");
+    let last = docs.join("last");
+    fs::create_dir_all(&last).unwrap();
+    let mut text = String::from("language=fr\nverbosity=minimal\n");
+    for key in EARLIER {
+        text.push_str(&format!("{key}={}\n", set.join(key).display()));
+    }
+    text.push_str(&format!("last_project_folder={}\n", last.display()));
+    let mut settings = Settings::parse(&text);
+
+    let done = at_start(&mut settings, &docs);
+    assert!(!set.exists());
+    let namplivi = docs.join("Namplivi");
+    let folders = UserFolders::in_documents(&docs);
+    for (kind, name) in [
+        (Kind::Model, "Models"),
+        (Kind::ImpulseResponse, "Impulse responses"),
+        (Kind::Preset, "Presets"),
+    ] {
+        assert!(namplivi.join(name).is_dir(), "{name} made");
+        assert_eq!(
+            start(&settings, &folders, kind, None),
+            namplivi.join(name),
+            "{kind:?}"
+        );
+    }
+    assert_eq!(start(&settings, &folders, Kind::Project, None), last);
+    assert!(!done.settings_changed);
+    assert_eq!(settings.to_text(), text);
     let _ = fs::remove_dir_all(&docs);
 }
 

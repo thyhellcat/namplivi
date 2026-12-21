@@ -1,8 +1,8 @@
 //! The file browser of a block: a folder and its subfolders, searched by file and folder names and
 //! by what each file says, its details readable before it is chosen. It reads the subfolders,
 //! where TONE3000 puts each tone's files. One [`FileKind`] lists NAM models (Ctrl+M), another
-//! impulse response WAV files (Ctrl+R, and a convolution block being added), the last the projects,
-//! each by its chain (Ctrl+O).
+//! impulse response WAV files (Ctrl+R, and a convolution block being added), another the projects,
+//! each by its chain (Ctrl+O), the last the block presets ("Load preset…" and "Add from preset…").
 //!
 //! Controls are created in reading order, each label just before the control it names. The line
 //! that counts the results names the list.
@@ -20,6 +20,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 
 use namplivi_core::announcements::{Announcement, Priority};
+use namplivi_core::chain::Chain;
 use namplivi_core::chain_details::ChainInfo;
 use namplivi_core::chord::{Chord, Key};
 use namplivi_core::commands::CommandId;
@@ -29,9 +30,11 @@ use namplivi_core::impulse::invalid_text;
 use namplivi_core::log::LogKind;
 use namplivi_core::loudness::to_measure;
 use namplivi_core::model::{
-    CatalogEntry, Facts, chain_count_text, count_text, response_count_text, search,
+    CatalogEntry, Facts, chain_count_text, count_text, preset_count_text, response_count_text,
+    search,
 };
 use namplivi_core::paths::same_path;
+use namplivi_core::presets::{self, PresetInfo};
 use namplivi_core::preview::{Choices, Trial, model_trial, response_trial};
 use namplivi_core::project;
 use namplivi_core::text::{command_label, plain};
@@ -60,6 +63,8 @@ pub enum FileKind {
     ImpulseResponse,
     /// Project files. Listing them reads none of the files they hold.
     Chain,
+    /// Block presets. Listing them reads none of the files they name.
+    Preset,
 }
 
 impl FileKind {
@@ -69,6 +74,7 @@ impl FileKind {
             FileKind::Model => &MODEL,
             FileKind::ImpulseResponse => &IMPULSE_RESPONSE,
             FileKind::Chain => &CHAIN,
+            FileKind::Preset => &PRESET,
         }
     }
 }
@@ -203,7 +209,7 @@ static IMPULSE_RESPONSE: Description = Description {
                 .map_err(String::clone)
                 .and_then(|facts| match facts {
                     Facts::Response(asset) => Ok(asset.clone()),
-                    Facts::Model(_) | Facts::Chain(_) => Err(invalid_text()),
+                    Facts::Model(_) | Facts::Chain(_) | Facts::Preset(_) => Err(invalid_text()),
                 }),
         )
     },
@@ -349,6 +355,82 @@ static CHAIN: Description = Description {
             let browsing = fill(
                 &t(
                     "The window opens on the list, on the open chain when it is there, otherwise on the first. It lists the chains of the folder and of its subfolders: the arrows move through them without opening them, and Tab reaches the details. {0} goes to the folder, {1} to the search, {2} reads the folder again. A model's name in the search finds the chains that play it. Enter opens the selected chain; Escape leaves the chain as it is.",
+                ),
+                &browsing_keys().each_ref().map(String::as_str),
+            );
+            format!("{browsing} {}", tree_sentence())
+        },
+    },
+};
+
+static PRESET: Description = Description {
+    title: || t("Block preset browser"),
+    folder_kind: FolderKind::Preset,
+    extension: presets::EXTENSION,
+    read: |path| {
+        PresetInfo::read(path)
+            .map(Facts::Preset)
+            .map_err(|error| error.text())
+    },
+    // The chain with the preset in it is known once the previewer has read the preset's files.
+    trial: |entry, _| match &entry.info {
+        Ok(facts) => Trial::Preset {
+            path: facts.path().to_string(),
+            chain: Chain::empty(),
+            note: None,
+        },
+        Err(reason) => Trial::Unheard {
+            reason: reason.clone(),
+        },
+    },
+    files: || t("Presets"),
+    reading: || t("Reading the presets…"),
+    count: preset_count_text,
+    folder_label: || t("Presets &folder; Enter reads it"),
+    details_label: || t("Preset &details"),
+    load_label: || t("&Load"),
+    picker: || t("Presets folder"),
+    open: || (t("Open a preset"), presets::filter()),
+    alone: false,
+    alone_needs_a_model: false,
+    helps: Helps {
+        folder: || {
+            fill(
+                &t(
+                    "The folder whose presets, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window.",
+                ),
+                &[&key(DialogKey::FolderField)],
+            )
+        },
+        choose: || {
+            t("Chooses the presets folder in a folder picker, reads it and goes to the list.")
+        },
+        query: || {
+            fill(
+                &t(
+                    "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names and the details, so that a type of block finds its presets. Down goes to the list; Enter loads the selected preset. {0} comes back here.",
+                ),
+                &[&key(DialogKey::Search)],
+            )
+        },
+        list: || {
+            t(
+                "The presets found: the arrows move through them without loading them, and the details follow the selection. Enter loads the selected preset.",
+            )
+        },
+        details: || {
+            t(
+                "The selected preset's type of block, and the model or the impulse response it loads; or why the file cannot be read.",
+            )
+        },
+        preview: Choices::preset_preview_help,
+        alone: Choices::alone_help,
+        open: || t("Loads a preset chosen in a file dialog, without going through the list."),
+        load: || t("Loads the selected preset and closes the window."),
+        window: || {
+            let browsing = fill(
+                &t(
+                    "The window opens on the list of the presets of the folder and of its subfolders: the arrows move through them without loading them, and Tab reaches the details. {0} goes to the folder, {1} to the search, {2} reads the folder again. A preset loads only on a block of its type. Enter loads the selected preset; Escape leaves the chain as it is.",
                 ),
                 &browsing_keys().each_ref().map(String::as_str),
             );
@@ -1292,7 +1374,12 @@ mod tests {
 
     #[test]
     fn the_browser_letters_are_unique_in_every_language() {
-        for kind in [FileKind::Model, FileKind::ImpulseResponse, FileKind::Chain] {
+        for kind in [
+            FileKind::Model,
+            FileKind::ImpulseResponse,
+            FileKind::Chain,
+            FileKind::Preset,
+        ] {
             assert_unique_in_every_language(|| {
                 Labels::new(kind.description())
                     .all()

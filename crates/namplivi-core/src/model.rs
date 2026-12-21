@@ -7,6 +7,7 @@
 
 use crate::chain_details::ChainInfo;
 use crate::impulse::ImpulseResponseAsset;
+use crate::presets::PresetInfo;
 use crate::text::{fill, t};
 
 /// The rate every block of the chain runs at, whatever the device's.
@@ -384,12 +385,13 @@ pub fn refusal_text(model_rate: f64) -> String {
 }
 
 /// What a file the browser found says about itself: a model's metadata, an impulse response's
-/// sound, or a project's chain.
+/// sound, a project's chain, or a block preset.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Facts {
     Model(ModelInfo),
     Response(ImpulseResponseAsset),
     Chain(ChainInfo),
+    Preset(PresetInfo),
 }
 
 impl Facts {
@@ -398,13 +400,14 @@ impl Facts {
             Facts::Model(info) => info.details(),
             Facts::Response(asset) => crate::impulse::details(asset),
             Facts::Chain(chain) => chain.details(),
+            Facts::Preset(preset) => preset.details(),
         }
     }
 
     pub fn model(&self) -> Option<&ModelInfo> {
         match self {
             Facts::Model(info) => Some(info),
-            Facts::Response(_) | Facts::Chain(_) => None,
+            Facts::Response(_) | Facts::Chain(_) | Facts::Preset(_) => None,
         }
     }
 
@@ -413,6 +416,7 @@ impl Facts {
             Facts::Model(info) => &info.path,
             Facts::Response(asset) => &asset.path,
             Facts::Chain(chain) => &chain.path,
+            Facts::Preset(preset) => &preset.path,
         }
     }
 }
@@ -501,6 +505,11 @@ pub fn response_count_text(matches: usize) -> String {
 /// The line above the list of chains, as [`count_text`] says it of models.
 pub fn chain_count_text(matches: usize) -> String {
     listed_text(matches, &t("Chains: {0} results"))
+}
+
+/// The line above the list of presets, as [`count_text`] says it of models.
+pub fn preset_count_text(matches: usize) -> String {
+    listed_text(matches, &t("Presets: {0} results"))
 }
 
 fn listed_text(matches: usize, found: &str) -> String {

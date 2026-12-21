@@ -5,13 +5,15 @@ use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::OnceLock;
 
-use namplivi_core::chord::{Chord, Key};
+use namplivi_core::chord::{Chord, Key, PlacedKey};
 use namplivi_core::key_fate::{TextAction, text_action};
+use namplivi_core::log::{LogKind, key_text};
 use namplivi_core::platform::Platform;
 
 use super::block::Block;
 use super::runtime::replace_method;
 use super::{Id, Sel, application, class, objc_msgSend, selector, send, send1};
+use crate::app_log;
 use crate::platform::KeyFate;
 
 type Pressed = Box<dyn FnMut(Chord, usize) -> KeyFate>;
@@ -121,9 +123,6 @@ const NAMED: [(u16, Key); 32] = [
     (106, Key::F(16)),
 ];
 
-/// The keys a chord names by their place, with the virtual key code of that place.
-const PLACED: [(u16, Key); 2] = [(33, Key::AfterP), (30, Key::SecondAfterP)];
-
 /// The keypad's keys, by their virtual key code.
 const KEYPAD: [u16; 18] = [
     65, 67, 69, 71, 75, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 64,
@@ -214,6 +213,9 @@ unsafe extern "C" fn watch(_block: *const Block, event: Id) -> Id {
             send(event, c"window"),
         )
     };
+    if kind == KEY_DOWN && app_log::detailed() {
+        app_log::write(LogKind::Key, &key_text(chord_of(event, flags)));
+    }
     if window.is_null() {
         return event;
     }
@@ -307,8 +309,11 @@ fn chord_of(event: Id, flags: u64) -> Option<Chord> {
     // SAFETY: a key event answers its virtual key code.
     let code: u16 = unsafe { send(event, c"keyCode") };
     let alone = flags & (COMMAND | CONTROL | OPTION | SHIFT) == 0;
-    let key = if let Some(&(_, key)) = PLACED.iter().find(|(c, _)| alone && *c == code) {
-        key
+    let placed = PlacedKey::ALL
+        .into_iter()
+        .find(|key| alone && key.mac_key_code() == code);
+    let key = if let Some(placed) = placed {
+        Key::Placed(placed)
     } else if let Some(&(_, key)) = NAMED.iter().find(|(c, _)| *c == code) {
         key
     } else if KEYPAD.contains(&code) {
@@ -366,10 +371,10 @@ pub fn chord_held(chord: Chord) -> bool {
     if chord.ctrl || chord.mac_control || chord.alt || chord.shift {
         return true;
     }
-    NAMED
-        .iter()
-        .chain(&PLACED)
-        .find(|(_, key)| *key == chord.key)
-        // SAFETY: as above.
-        .is_some_and(|&(code, _)| unsafe { CGEventSourceKeyState(SESSION, code) })
+    let code = match chord.key {
+        Key::Placed(placed) => Some(placed.mac_key_code()),
+        key => NAMED.iter().find(|(_, k)| *k == key).map(|&(code, _)| code),
+    };
+    // SAFETY: as above.
+    code.is_some_and(|code| unsafe { CGEventSourceKeyState(SESSION, code) })
 }

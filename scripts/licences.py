@@ -36,6 +36,8 @@ Where each text comes from:
 - wxWidgets and the libraries built into it: the folder `WXWIDGETS_DIR` names, set in the
   environment or else in `.cargo/config.toml`;
 - Prism and the code built into it: the sources `prism-sys` ships;
+- Unicode CLDR, whose names of signs the application shows: the licence `scripts/sign_names.py`
+  brings with them, in `scripts/licences/`;
 - the amplifier models the application comes with: the licences kept beside them, in `fixtures/amps/`;
 - Rust's standard library: the copyright file of the installed toolchain, its part on the library's
   own files and the notices of the crates built into the library for the system's target. A crate
@@ -216,7 +218,7 @@ NOT_CRATES = {
     "NanoSVG": {"sources": [("wx", "3rdparty/nanosvg/LICENSE.txt")], "notes": ["Built into wxWidgets."]},
     "Prism": {
         "sources": [("prism", "LICENSE"), ("prism", "NOTICE")],
-        "notes": ["Built into the crate prism-sys."],
+        "notes": ["Built into the crate prism-sys and into the plugin."],
     },
     "fmt": {"sources": [("prism", "LICENSES/fmt/LICENSE")], "notes": ["Built into Prism."]},
     "Highway": {"sources": [("prism", "LICENSES/highway/LICENSE")], "notes": ["Built into Prism."]},
@@ -236,6 +238,14 @@ NOT_CRATES = {
     },
     "NVGT": {"sources": [("prism", "LICENSES/nvgt/LICENSE.md")], "notes": ["Built into Prism."]},
     "Rust standard library": {"sources": [("rust", "")]},
+    "Unicode CLDR": {
+        "sources": [("kept", "cldr-49/LICENSE")],
+        "notes": [
+            "Release 49. The names of the signs of the keyboard's keys, in each language, built into the "
+            "executable.",
+            "Source: https://github.com/unicode-org/cldr",
+        ],
+    },
     "RiffSmith models by Matt Hartman": {
         "sources": [("repo", "fixtures/amps/LICENSE-riffsmith.txt")],
         "notes": [

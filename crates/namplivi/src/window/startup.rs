@@ -5,14 +5,16 @@
 //! window shows ([`MainWindow::reopen`]); the window shows, the focus on the chain; the update's
 //! questions are asked, what the start did is said ([`MainWindow::after_the_window`]); then, at a
 //! first launch, "Audio configuration…" opens, otherwise the sound comes back if the run before left
-//! it on ([`MainWindow::pulse_after_the_questions`]).
+//! it on ([`MainWindow::pulse_after_the_questions`]); at a first launch, the welcome message comes
+//! last ([`MainWindow::pulse_welcome`]).
 
 use std::path::{Path, PathBuf};
 
 use namplivi_core::audio::first;
 use namplivi_core::folders::Moves;
 use namplivi_core::last_session::{self, Backup, Reopened, Sound, Writer};
-use namplivi_core::project::{self, Document, Project};
+use namplivi_core::project::{self, Document};
+use namplivi_core::shown_once::{self, Once};
 use namplivi_core::supplied;
 use namplivi_core::updates::rescue::{self, Rescue};
 
@@ -47,6 +49,8 @@ pub(super) struct Kept {
     /// What the start still has to do after the update's questions, and until when it waits for
     /// them.
     last_step: Cell<Option<(LastStep, u64)>>,
+    /// A first launch, whose welcome message is still to come.
+    pub(super) welcomes: Cell<bool>,
     /// The sound of the run before waits for the user's answer about the audio input.
     coming_back: Cell<bool>,
     /// The last project waits for its questions: it stays the last one, and nothing is backed up.
@@ -86,8 +90,7 @@ pub(super) struct AtStart {
 impl MainWindow {
     /// Before the window shows: the changes kept for an update, otherwise the chain of a run that
     /// stopped unexpectedly, otherwise the last project, otherwise the starting chain, in the local
-    /// tab. `no_first_launch`:
-    /// `--no-first-launch`.
+    /// tab. `no_first_launch`: `--no-first-launch`.
     pub(super) fn reopen(&self, moves: &Moves, no_first_launch: bool) -> AtStart {
         let rescue = self.restore_rescue(moves);
         let path = self.session_path.as_deref();
@@ -113,6 +116,9 @@ impl MainWindow {
         self.kept
             .last_step
             .set(last_step.map(|step| (step, NOT_YET)));
+        self.kept
+            .welcomes
+            .set(last_step == Some(LastStep::Configuration));
         let mut start = AtStart {
             rescue,
             opened: None,
@@ -188,23 +194,21 @@ impl MainWindow {
         );
         let chain = project.chain.clone();
         let document = match origin {
-            origin if modified => Document::restored(origin),
-            Some(path) => Document::opened(path, project),
-            None => Document::supplied(project),
+            Some(path) if !modified => Document::opened(path, project),
+            // With no file, the backup alone holds the chain.
+            origin => Document::restored(origin),
         };
         self.replace_local_chain(chain, document);
     }
 
-    /// No chain to reopen: the one Namplivi comes with, so that the guitar is heard right away. It
-    /// holds no change and has no file.
+    /// No chain to reopen: the example chain to start from, so that the guitar is heard right away.
+    /// The user did not open it: nothing is said, and it is no recent project.
     fn give_the_starting_chain(&self) {
-        match supplied::starting_chain(&self.kept_files) {
-            Ok(chain) => {
-                let document = Document::supplied(Project {
-                    chain: chain.clone(),
-                });
-                self.replace_local_chain(chain, document);
+        let chains = self.user_folders().chains;
+        match supplied::starting_chain(&chains, &self.kept_files, &self.consents.borrow()) {
+            Ok((path, project)) => {
                 app_log::write(LogKind::Event, "no chain to reopen: the starting chain");
+                self.take_project(&path, project);
             }
             Err(error) => {
                 app_log::write(LogKind::Error, &format!("no starting chain: {error}"));
@@ -312,6 +316,25 @@ impl MainWindow {
             }
             LastStep::Sound => self.bring_the_sound_back(),
         }
+    }
+
+    /// Whether "Audio configuration…" is still to open by itself, or waits for the list of the
+    /// devices.
+    pub(super) fn audio_configuration_is_to_come(&self) -> bool {
+        self.kept.last_step.get().is_some() || self.devices.borrow().is_some()
+    }
+
+    /// Whether `once` is shown now, for the first time: then kept as shown, even if the settings
+    /// cannot be saved, so that this run shows it once.
+    pub(super) fn shows_first(&self, once: Once) -> bool {
+        if self.no_first_launch || !shown_once::is_due(&self.settings.borrow(), once) {
+            return false;
+        }
+        shown_once::mark_shown(&mut self.settings.borrow_mut(), once);
+        if let Err(error) = self.save_settings() {
+            self.settings_not_saved(&error);
+        }
+        true
     }
 
     /// The sound of the run before comes back, through the same checks as F5.

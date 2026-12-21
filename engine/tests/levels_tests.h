@@ -120,11 +120,32 @@ void aLaneHasItsLevelBeforeItsVolume() {
     load(e.h,board(true),721);render(e.h,sine);
     check(laneLevel(e.h,"plain").frames==0 && laneLevel(e.h,"plain").energy==0,"a new plan counts from nothing, a section bypassed plays no lane");
 }
+// The host is behind the plugin: what goes over the ceiling reaches it whole, still counted, with the
+// tuner on as without it.
+void aHostedChainIsCountedNotCut() {
+    std::cout<<"TEST hosted, a chain over the ceiling is counted and comes out whole, the tuner on or not\n";
+    const auto input=square(4096,.5f);
+    for(const bool tuned:{false,true}) {
+        Handle e;ok(namplivi_host_prepare(e.h,48000,128));NampliviHostAudio* audio=nullptr;ok(namplivi_host_audio(e.h,&audio));
+        loudGain(e.h,730);
+        if(tuned) {
+            const auto over=tunertest::settings(true,tunertest::Chain);
+            ok(namplivi_tuner(e.h,&over,sizeof(over)));
+        }
+        std::vector<float> left(input.size()),right(input.size());
+        for(int i=0;i<2;++i)namplivi_host_render(audio,input.data(),nullptr,left.data(),right.data(),static_cast<uint32_t>(input.size()));
+        const double whole=.5*std::pow(10.,12/20.);
+        check(std::abs(std::abs(left.back())-whole)<.01 && std::abs(std::abs(right.back())-whole)<.01,"6.5 dB over the ceiling, whole on both sides");
+        const auto now=levels(e.h);
+        check(now.outputClipped>4096 && std::abs(now.outputPeak-whole)<.01,"counted, and its peak told");
+        check(poll(e.h).faults==0,"no fault");
+    }
+}
 void levelsTests(const Json& manifest) {
     Handle e;NampliviLevels value{};
     check(namplivi_levels(e.h,4,&value,sizeof(value))==NAMPLIVI_ERROR,"a reader there is not");
     check(namplivi_levels(e.h,0,&value,sizeof(value)-1)==NAMPLIVI_ERROR,"wrong size");
     check(namplivi_levels(e.h,0,nullptr,sizeof(value))==NAMPLIVI_ERROR,"null output");
-    aLaneHasItsLevelBeforeItsVolume();
+    aLaneHasItsLevelBeforeItsVolume();aHostedChainIsCountedNotCut();
     clippingIsCounted();overrunsAreHeld(manifest);readersDoNotTakeEachOthersPeaks();
 }

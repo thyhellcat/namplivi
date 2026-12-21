@@ -14,38 +14,16 @@ fn made(path: &Path) -> PathBuf {
 }
 
 #[test]
-fn the_users_folders_are_in_documents_namplivi_unless_set() {
+fn the_users_folders_are_in_documents_namplivi() {
     let docs = Path::new("D:/Profile/Documents");
-    let defaults = UserFolders::read(&Settings::default(), docs);
-    assert_eq!(defaults.chains, docs.join("Namplivi").join("Chains"));
-    assert_eq!(defaults.models, docs.join("Namplivi").join("Models"));
+    let folders = UserFolders::in_documents(docs);
+    assert_eq!(folders.chains, docs.join("Namplivi").join("Chains"));
+    assert_eq!(folders.models, docs.join("Namplivi").join("Models"));
     assert_eq!(
-        defaults.impulse_responses,
+        folders.impulse_responses,
         docs.join("Namplivi").join("Impulse responses")
     );
-    assert_eq!(defaults.presets, docs.join("Namplivi").join("Presets"));
-
-    let mut settings = Settings::default();
-    UserFolders {
-        models: PathBuf::from("D:/NAM"),
-        impulse_responses: PathBuf::from("D:/IR"),
-        chains: PathBuf::from("ignored"),
-        presets: PathBuf::from("D:/Presets"),
-    }
-    .write_to(&mut settings, docs);
-    let read = UserFolders::read(&Settings::parse(&settings.to_text()), docs);
-    assert_eq!(read.models, PathBuf::from("D:/NAM"));
-    assert_eq!(read.impulse_responses, PathBuf::from("D:/IR"));
-    assert_eq!(read.presets, PathBuf::from("D:/Presets"));
-    assert_eq!(read.chains, docs.join("Namplivi").join("Chains"));
-
-    // Set back to the default, a folder follows the documents again.
-    defaults.write_to(&mut settings, docs);
-    let moved = Path::new("E:/Documents");
-    assert_eq!(
-        UserFolders::read(&settings, moved),
-        UserFolders::in_documents(moved)
-    );
+    assert_eq!(folders.presets, docs.join("Namplivi").join("Presets"));
 }
 
 #[test]
@@ -54,7 +32,12 @@ fn each_dialog_starts_in_the_files_own_folder_first() {
     let folders = UserFolders::in_documents(&docs);
     let own = made(&docs.join("own"));
     let last = made(&docs.join("last"));
-    for kind in [Kind::Model, Kind::ImpulseResponse, Kind::Project] {
+    for kind in [
+        Kind::Model,
+        Kind::ImpulseResponse,
+        Kind::Project,
+        Kind::Preset,
+    ] {
         let mut settings = Settings::default();
         remember(&mut settings, kind, &last);
         assert_eq!(
@@ -84,14 +67,14 @@ fn without_its_own_folder_a_dialog_starts_in_the_last_folder_of_its_kind() {
         impulse
     );
     assert_eq!(start(&settings, &folders, Kind::Project, None), project);
-
-    // Forgotten, as when the user sets the folder of that kind.
+    // A preset's dialog starts in the folder of its block's type, until one was chosen elsewhere.
+    let reverbs = folders.presets.join("Reverb");
     let mut settings = settings;
-    forget(&mut settings, Kind::Model);
-    assert_eq!(
-        start(&settings, &folders, Kind::Model, None),
-        docs.join("Namplivi").join("Models")
-    );
+    assert_eq!(start_in(&settings, Kind::Preset, None, &reverbs), reverbs);
+    assert!(reverbs.is_dir(), "made");
+    let presets = made(&docs.join("last presets"));
+    remember(&mut settings, Kind::Preset, &presets);
+    assert_eq!(start_in(&settings, Kind::Preset, None, &reverbs), presets);
 }
 
 #[test]
@@ -106,22 +89,13 @@ fn with_nothing_remembered_a_dialog_starts_in_the_users_folder_of_its_kind_made_
             docs.join("Namplivi").join("Impulse responses"),
         ),
         (Kind::Project, docs.join("Namplivi").join("Chains")),
+        (Kind::Preset, docs.join("Namplivi").join("Presets")),
     ];
     for (kind, folder) in expected {
         assert!(!folder.exists());
         assert_eq!(start(&settings, &folders, kind, None), folder, "{kind:?}");
         assert!(folder.is_dir(), "{kind:?} made");
     }
-    // The models folder the user set, not the default one.
-    let set = docs.join("set models");
-    let mut settings = Settings::default();
-    UserFolders {
-        models: set.clone(),
-        ..folders.clone()
-    }
-    .write_to(&mut settings, &docs);
-    let folders = UserFolders::read(&settings, &docs);
-    assert_eq!(start(&settings, &folders, Kind::Model, None), set);
 }
 
 #[test]

@@ -11,7 +11,9 @@ use std::time::Instant;
 
 use namplivi_core::parameters::{self, Descriptor, Kind};
 use namplivi_core::text::t;
-use namplivi_core::tuner::{Heard, Telling, TunerSettings, reading_text, setting_help};
+use namplivi_core::tuner::{
+    Heard, Telling, TunerSettings, explanation, reading_text, setting_help,
+};
 use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
 
@@ -193,8 +195,10 @@ impl State {
     }
 }
 
-/// Shows the tuner's dialog, `settings` in force, until the user closes it.
-pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
+/// Shows the tuner's dialog, `settings` in force, until the user closes it. With `explained`,
+/// the help window opens over it as it appears, as F1 pressed twice would open it: the tuner's
+/// explanation first.
+pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>, explained: bool) {
     let dialog = Dialog::builder(parent, &title()).build();
     crate::window::answer_emergency_mute(&dialog);
     let panel = Panel::builder(&dialog).build();
@@ -303,7 +307,7 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
 
     let _help = {
         let state = state.clone();
-        crate::help_keys::register(dialog, move || {
+        crate::help_keys::register_with_preface(dialog, explanation, move || {
             if let Some(number) = state.numbers.iter().find(|n| n.field.control.has_focus()) {
                 return setting_help(number.descriptor);
             }
@@ -328,6 +332,13 @@ pub fn show(parent: &Frame, settings: TunerSettings, host: Rc<dyn TunerHost>) {
     state.poll();
     timer.start(POLL_MS, false);
     note.set_focus();
+    if explained {
+        // Run by the dialog's own loop, once it is shown and its control has the focus.
+        let root = dialog.get_handle() as usize;
+        wxdragon::call_after(Box::new(move || {
+            crate::with_window(|w| w.open_window_help(root));
+        }));
+    }
     dialog.show_modal();
     timer.stop();
     dialog.destroy();

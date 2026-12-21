@@ -22,7 +22,7 @@ use namplivi_core::channel::{
     self, Admission, Discovery, Held, HeldChain, Hello, HostState, Message, kind,
 };
 use namplivi_core::features::Features;
-use namplivi_core::levels::{LaneLevel, Levels};
+use namplivi_core::levels::{HostGains, LaneLevel, Levels, gain};
 use namplivi_core::loudness::{Uncorrected, played_models};
 use namplivi_core::meter::{BlockCost, InstanceNames, Snapshot};
 use namplivi_core::plan::{measurements_json, with_volume};
@@ -36,8 +36,8 @@ use sha2::{Digest, Sha256};
 
 use super::contract::Contract;
 use super::{
-    Failure, LevelReader, Loudness, ParameterTelemetry, RateInfo, Telemetry, parameters_json,
-    parse_meter,
+    Failure, LevelReader, Loudness, ParameterTelemetry, Pending, RateInfo, Telemetry,
+    parameters_json, parse_meter,
 };
 
 /// How long a publication may take in the plugin: its engine loads every model of the chain.
@@ -401,7 +401,7 @@ impl Remote {
     fn hold(&self, newer: Option<Levels>) {
         let mut held = lock(&self.levels);
         *held = newer.map(|newer| match &*held {
-            Some(held) => held.map(|levels| levels.then(&newer)),
+            Some(held) => held.map(|levels| levels.then_from_the_host(&newer)),
             None => [newer; LevelReader::COUNT],
         });
     }
@@ -584,17 +584,23 @@ fn lanes(value: &Value) -> HashMap<String, LaneLevel> {
     lanes.filter_map(lane).collect()
 }
 
+/// An instance's levels, its output's being what its host receives. An older plugin tells only the
+/// chain's own, ahead of its output volume, which is then taken as it is.
 fn levels(value: &Value) -> Option<Levels> {
     let count = |key: &str| value.get(key).and_then(Value::as_u64);
     let real = |key: &str| value.get(key).and_then(Value::as_f64);
+    let host = real("inputGainDb")
+        .zip(real("outputVolumeDb"))
+        .map(|(input, output)| HostGains { input, output });
     Some(Levels {
         input_clipped: count("inputClipped")?,
-        output_clipped: count("outputClipped")?,
+        output_clipped: count("receivedClipped").or_else(|| count("outputClipped"))?,
         input_peak: real("inputPeak")?,
-        output_peak: real("outputPeak")?,
+        output_peak: real("outputPeak")? * host.map_or(1.0, |host| gain(host.output)),
         load_peak: real("loadPeak")?,
         busy_seconds: real("busySeconds")?,
         played_seconds: real("playedSeconds")?,
+        host,
     })
 }
 
@@ -989,6 +995,8 @@ pub struct RemoteWorker {
     remote: Arc<Remote>,
     latest: Arc<Mutex<Option<Job>>>,
     wake: Sender<()>,
+    /// The changes given that the instance has not answered yet.
+    pending: Pending,
     refusals: Receiver<Refusal>,
     /// The instance linked or took a chain since [`RemoteWorker::take_published`] was last asked.
     published: Arc<AtomicBool>,
@@ -1033,10 +1041,13 @@ impl RemoteWorker {
         let taken = published.clone();
         let finishing = Arc::new(AtomicBool::new(false));
         let last = finishing.clone();
+        let pending = Pending::default();
+        let answered = pending.clone();
         let _ = std::thread::Builder::new()
             .name("remote worker".into())
             .spawn(move || {
                 for () in woken {
+                    let _under_way = answered.take();
                     let Some(job) = lock(&jobs).take() else {
                         continue;
                     };
@@ -1088,6 +1099,7 @@ impl RemoteWorker {
             remote,
             latest,
             wake,
+            pending,
             refusals,
             published,
             finishing,
@@ -1133,7 +1145,13 @@ impl RemoteWorker {
         job.whole |= latest.as_ref().is_some_and(|waiting| waiting.whole);
         *latest = Some(job);
         drop(latest);
+        self.pending.add();
         let _ = self.wake.send(());
+    }
+
+    /// Whether the instance has answered every change given so far.
+    pub fn is_idle(&self) -> bool {
+        self.pending.is_none()
     }
 
     /// Only parameter values changed. A publication still waiting carries them instead.

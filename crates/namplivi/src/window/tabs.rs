@@ -447,7 +447,13 @@ impl MainWindow {
             .borrow_mut()
             .insert(linked.instance.clone(), worker);
         if linked.opened {
-            let page = Page::add(&self.notebook, &name, true, self.compact.get());
+            let page = Page::add(
+                &self.notebook,
+                &name,
+                &self.registry,
+                true,
+                self.compact.get(),
+            );
             if let Some(window) = self.me.borrow().upgrade() {
                 MainWindow::bind_page(&window, &page);
             }
@@ -519,7 +525,7 @@ impl MainWindow {
             self.come_to_front();
             channel::kind::DIALOG_OPEN
         } else {
-            if self.is_modified() || self.page().typed().is_some() {
+            if self.has_changes_to_protect() || self.page().typed().is_some() {
                 self.come_to_front();
             }
             // The window's own close, which says whether the close event was vetoed; the

@@ -67,9 +67,19 @@ impl RecentProjects {
         self.paths.get(place.checked_sub(1)?).map(PathBuf::as_path)
     }
 
-    /// The projects' names, in order.
-    pub fn names(&self) -> Vec<String> {
-        self.paths.iter().map(|path| name_of(path)).collect()
+    /// The projects' labels in the menu and the palette, in order.
+    pub fn labels(&self) -> Vec<String> {
+        self.paths.iter().map(|path| label_of(path)).collect()
+    }
+}
+
+/// A recent project's label: its name, then the folder that holds its file, so that two projects
+/// of the same name in two folders read apart. A file at the root of a drive has its name alone.
+fn label_of(path: &Path) -> String {
+    let name = name_of(path);
+    match path.parent().and_then(Path::file_name) {
+        Some(folder) => format!("{name} ({})", folder.to_string_lossy()),
+        None => name,
     }
 }
 
@@ -182,13 +192,16 @@ mod tests {
         for number in 1..=10 {
             recent.used(Path::new(&format!("songs/Song {number}.namplivi")));
         }
-        assert_eq!(recent.names().len(), 9);
-        assert_eq!(recent.names()[0], "Song 10");
-        assert_eq!(recent.names()[8], "Song 2");
+        assert_eq!(recent.labels().len(), 9);
+        assert_eq!(recent.labels()[0], "Song 10 (songs)");
+        assert_eq!(recent.labels()[8], "Song 2 (songs)");
 
         recent.used(Path::new("songs/Song 5.namplivi"));
-        assert_eq!(recent.names()[..3], ["Song 5", "Song 10", "Song 9"]);
-        assert_eq!(recent.names().len(), 9);
+        assert_eq!(
+            recent.labels()[..3],
+            ["Song 5 (songs)", "Song 10 (songs)", "Song 9 (songs)"]
+        );
+        assert_eq!(recent.labels().len(), 9);
         assert_eq!(recent.get(1), Some(Path::new("songs/Song 5.namplivi")));
         assert_eq!(recent.get(0), None);
         assert_eq!(recent.get(10), None);
@@ -198,7 +211,7 @@ mod tests {
     fn one_file_written_in_another_case_is_one_recent_project() {
         let mut recent = recent(&["/Songs/Blues.namplivi"]);
         recent.used(Path::new("/songs/BLUES.namplivi"));
-        assert_eq!(recent.names(), ["BLUES"]);
+        assert_eq!(recent.labels(), ["BLUES (songs)"]);
     }
 
     #[test]
@@ -211,9 +224,48 @@ mod tests {
 
         kept.remove(Path::new("a/Été = 1.namplivi"));
         kept.write_to(&mut settings);
-        assert_eq!(RecentProjects::read(&settings).names(), ["Blues"]);
+        assert_eq!(RecentProjects::read(&settings).labels(), ["Blues (b)"]);
         assert_eq!(settings.value("future"), Some("1"));
         assert_eq!(settings.value("recent_project_2"), None);
+    }
+
+    #[test]
+    fn a_recent_project_is_labelled_with_its_folder_and_one_at_a_root_without() {
+        let recent = recent(&[
+            "/Groupe A/Live.namplivi",
+            "/Groupe B/Live.namplivi",
+            "/Songs/Rock & roll/Doom.namplivi",
+            "/Root.namplivi",
+            "Bare.namplivi",
+        ]);
+        assert_eq!(
+            recent.labels(),
+            [
+                "Live (Groupe A)",
+                "Live (Groupe B)",
+                "Doom (Rock & roll)",
+                "Root",
+                "Bare"
+            ]
+        );
+        assert_eq!(name_of(Path::new("/Groupe A/Live.namplivi")), "Live");
+        crate::text::with_locale("fr", || {
+            let live = Path::new("/Groupe A/Live.namplivi");
+            assert_eq!(
+                crate::text::plain(&recent_gone_text(live)),
+                "Live n’existe plus : retiré des projets récents."
+            );
+            assert_eq!(
+                crate::text::plain(&named_opened_text(live)),
+                "Chaîne ouverte : Live."
+            );
+        });
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_recent_project_at_the_root_of_a_drive_is_labelled_with_its_name_alone() {
+        assert_eq!(recent(&[r"C:\Live.namplivi"]).labels(), ["Live"]);
     }
 
     #[test]

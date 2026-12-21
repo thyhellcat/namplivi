@@ -268,7 +268,9 @@ impl MainWindow {
                 self.set_response(id, asset)
             }
             (Place::SelectedBlock, None, _) => false,
-            (_, _, Facts::Chain(_)) => unreachable!("a tone holds no chain"),
+            (_, _, Facts::Chain(_) | Facts::Preset(_)) => {
+                unreachable!("a tone holds models and impulse responses")
+            }
             (Place::NewBlock, _, Facts::Model(info)) => self.admitted(&info).is_some_and(|asset| {
                 let name = name_from_file(&asset.path, Processor::Nam);
                 self.add_loaded(|session| {

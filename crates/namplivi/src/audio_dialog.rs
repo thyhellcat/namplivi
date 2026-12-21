@@ -29,6 +29,8 @@ const APPLY_ID: i32 = ID_HIGHEST + 500;
 const REFRESH_MS: i32 = 50;
 /// The answer of a driver's panel, once it is closed.
 type PanelClosed = Receiver<Result<(), String>>;
+/// The answer of the test sound played alone, once it has played.
+type TestSoundPlayed = Receiver<Result<(), String>>;
 
 pub fn title() -> String {
     t("Audio configuration")
@@ -632,14 +634,22 @@ pub fn show(
     let after_panel = Rc::new(Cell::new(false));
     let timer = Timer::new(&dialog);
 
+    // The test sound played alone, until it has.
+    let testing: Rc<RefCell<Option<TestSoundPlayed>>> = Rc::new(RefCell::new(None));
     if let Some(button) = test_sound {
         let lists = lists.clone();
+        let testing = testing.clone();
         button.on_click(move |_| {
-            let played = lists.chosen().and_then(|shown| {
-                crate::with_window(|w| w.play_the_test_sound(&shown)).unwrap_or(Ok(()))
-            });
-            if let Err(why) = played {
-                message(&dialog, &why);
+            if testing.borrow().is_some() {
+                return;
+            }
+            let Ok(shown) = lists.chosen().map_err(|why| message(&dialog, &why)) else {
+                return;
+            };
+            match crate::with_window(|w| w.play_the_test_sound(&shown)) {
+                Some(Ok(Some(played))) => *testing.borrow_mut() = Some(played),
+                Some(Err(why)) => message(&dialog, &not_played(&why)),
+                Some(Ok(None)) | None => {}
             }
         });
     }
@@ -676,6 +686,13 @@ pub fn show(
         let after_panel = after_panel.clone();
         let lists = lists.clone();
         timer.on_tick(move |_| {
+            let played = testing.borrow().as_ref().and_then(|r| r.try_recv().ok());
+            if let Some(played) = played {
+                testing.borrow_mut().take();
+                if let Err(why) = played {
+                    message(&dialog, &not_played(&why));
+                }
+            }
             let closed = shown_panel
                 .borrow()
                 .as_ref()
@@ -818,6 +835,11 @@ fn fill_texts(choice: &Choice, names: &[String], selected: u8) {
         let at = usize::from(selected).min(names.len() - 1);
         choice.set_selection(at as u32);
     }
+}
+
+/// Why the test sound did not play, in the engine's words or the device's.
+fn not_played(why: &str) -> String {
+    fill(&t("The test sound did not play: {0}"), &[why])
 }
 
 fn message(parent: &Dialog, text: &str) {

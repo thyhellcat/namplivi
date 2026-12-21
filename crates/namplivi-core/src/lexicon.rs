@@ -395,6 +395,17 @@ static SOUND: &[Term] = &[
             &["alargador estéreo"],
         ],
     ),
+    term(
+        &["harmonizer", "Harmonizer"],
+        [
+            &["harmoniseur"],
+            &["Harmonizer", "Ha&rmonizer"],
+            &["armonizador", "arm&onizador"],
+            &["armonizzatore", "armon&izzatore"],
+            &["ハーモナイザー"],
+            &["harmonizador"],
+        ],
+    ),
 ];
 
 /// The audio device, the engine and their measures.

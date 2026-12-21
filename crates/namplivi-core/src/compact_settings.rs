@@ -533,23 +533,23 @@ mod tests {
             let mut equalizer = Node::block_of(Processor::Equalizer, "eq");
             let mut row = CompactSettings::of(&equalizer, None).unwrap();
             assert!(row.select("equalizer.band2.hz"));
-            assert_eq!(names(&row)[3], "Gain, bande 250 Hz");
+            assert_eq!(names(&row)[4], "Gain, bande 250 Hz");
             let Outcome::Changed { descriptor, value } = row.press(Key::PageUp) else {
                 panic!("Page Up moves the band");
             };
             equalizer.parameters.set(descriptor, value);
             row.refresh(&equalizer, None);
             assert_eq!(
-                names(&row)[2..5],
+                names(&row)[3..6],
                 [
                     "Fréquence, bande 2",
                     "Gain, bande 260 Hz",
                     "Largeur, bande 260 Hz",
                 ]
             );
-            assert_eq!(row.current(), 2);
+            assert_eq!(row.current(), 3);
             row.relabel();
-            assert_eq!(names(&row)[3], "Gain, bande 260 Hz");
+            assert_eq!(names(&row)[4], "Gain, bande 260 Hz");
             row.press(Key::Right);
             assert_eq!(row.current_label(), "Gain, bande 260 Hz, décibels");
         });

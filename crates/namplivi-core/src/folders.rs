@@ -1,9 +1,10 @@
 //! The user's folders, in `Documents\Namplivi`: the chains', the models folder, the impulse
-//! responses folder and the presets folder. A file dialog starts in the folder of the block's file or of the open project,
-//! otherwise in the last folder a file of that type was chosen from, otherwise in the user's folder
-//! for that type. The model browser has no folder of its own: it starts in the last folder it
-//! read, otherwise in the models folder. The last folders and the two folders the user sets are in
-//! the settings.
+//! responses folder and the presets folder. A file dialog starts in the folder of the block's file
+//! or of the open project, otherwise in the last folder a file of that type was chosen from,
+//! otherwise in the user's folder for that type. The model browser has no folder of its own: it
+//! starts in the last folder it read, otherwise in the models folder. The last folders are in the
+//! settings. Those of versions up to 0.2.0 may also hold `models_folder`,
+//! `impulse_responses_folder` and `presets_folder`, folders chosen elsewhere: they are not followed.
 
 use std::path::{Path, PathBuf};
 
@@ -16,12 +17,18 @@ pub use at_start::{AtStart, Moves, at_start};
 /// change of language would otherwise leave the files in the old one's folders.
 const IN_DOCUMENTS: &str = "Namplivi";
 
+/// The folder of Namplivi in `documents`, the user's documents: it holds the user's folders.
+pub fn in_documents(documents: &Path) -> PathBuf {
+    documents.join(IN_DOCUMENTS)
+}
+
 /// The kind of file a dialog chooses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Model,
     ImpulseResponse,
     Project,
+    Preset,
 }
 
 impl Kind {
@@ -32,6 +39,7 @@ impl Kind {
             Kind::Model => "last_model_folder",
             Kind::ImpulseResponse => "last_impulse_response_folder",
             Kind::Project => "last_project_folder",
+            Kind::Preset => "last_preset_folder",
         }
     }
 
@@ -41,19 +49,12 @@ impl Kind {
             Kind::Model => "model",
             Kind::ImpulseResponse => "impulse response",
             Kind::Project => "project",
+            Kind::Preset => "preset",
         }
     }
 }
 
-const MODELS_SETTING: &str = "models_folder";
-const IMPULSE_RESPONSES_SETTING: &str = "impulse_responses_folder";
-const PRESETS_SETTING: &str = "presets_folder";
-/// The settings of the folders the user sets.
-const SET_FOLDERS: [&str; 3] = [MODELS_SETTING, IMPULSE_RESPONSES_SETTING, PRESETS_SETTING];
-
-/// The user's folder for each kind of file: the models folder, the impulse responses folder and
-/// the presets folder as the user set them, otherwise in `Documents\Namplivi`; the chains always
-/// there.
+/// The user's folder for each kind of file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserFolders {
     pub models: PathBuf,
@@ -64,9 +65,9 @@ pub struct UserFolders {
 }
 
 impl UserFolders {
-    /// The folders `documents`, the user's documents, holds by default.
+    /// The folders `documents`, the user's documents, holds.
     pub fn in_documents(documents: &Path) -> UserFolders {
-        let root = documents.join(IN_DOCUMENTS);
+        let root = in_documents(documents);
         UserFolders {
             models: root.join("Models"),
             impulse_responses: root.join("Impulse responses"),
@@ -75,49 +76,12 @@ impl UserFolders {
         }
     }
 
-    /// The folders as `settings` set them, those the user never set in `documents`.
-    pub fn read(settings: &Settings, documents: &Path) -> UserFolders {
-        let defaults = UserFolders::in_documents(documents);
-        let set = |key: &str| {
-            settings
-                .value(key)
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-        };
-        UserFolders {
-            models: set(MODELS_SETTING).unwrap_or(defaults.models),
-            impulse_responses: set(IMPULSE_RESPONSES_SETTING).unwrap_or(defaults.impulse_responses),
-            chains: defaults.chains,
-            presets: set(PRESETS_SETTING).unwrap_or(defaults.presets),
-        }
-    }
-
-    /// Sets the models folder, the impulse responses folder and the presets folder in `settings`: a
-    /// folder that is
-    /// the default one in `documents` is left unset, so that it follows the documents if the
-    /// system moves them.
-    pub fn write_to(&self, settings: &mut Settings, documents: &Path) {
-        let defaults = UserFolders::in_documents(documents);
-        let value = |folder: &Path, default: &Path| {
-            if folder == default {
-                String::new()
-            } else {
-                folder.display().to_string()
-            }
-        };
-        settings.set_value(MODELS_SETTING, &value(&self.models, &defaults.models));
-        settings.set_value(
-            IMPULSE_RESPONSES_SETTING,
-            &value(&self.impulse_responses, &defaults.impulse_responses),
-        );
-        settings.set_value(PRESETS_SETTING, &value(&self.presets, &defaults.presets));
-    }
-
     pub fn of(&self, kind: Kind) -> &Path {
         match kind {
             Kind::Model => &self.models,
             Kind::ImpulseResponse => &self.impulse_responses,
             Kind::Project => &self.chains,
+            Kind::Preset => &self.presets,
         }
     }
 }
@@ -128,12 +92,6 @@ pub fn not_opened_text(folder: &Path) -> String {
         &crate::text::t("The folder {0} did not open."),
         &[&folder.display().to_string()],
     )
-}
-
-/// Forgets the last folder a file of `kind` was chosen from: the next dialog without a folder of
-/// its own starts in the user's folder for that kind.
-pub fn forget(settings: &mut Settings, kind: Kind) {
-    settings.set_value(kind.last_setting(), "");
 }
 
 /// Remembers `folder` as the last one a file of `kind` was chosen from.
@@ -151,6 +109,11 @@ pub fn start(
     kind: Kind,
     own: Option<&Path>,
 ) -> PathBuf {
+    start_in(settings, kind, own, folders.of(kind))
+}
+
+/// As [`start`], in `usual` rather than the user's folder for that kind.
+pub fn start_in(settings: &Settings, kind: Kind, own: Option<&Path>, usual: &Path) -> PathBuf {
     let last = settings
         .value(kind.last_setting())
         .filter(|v| !v.is_empty())
@@ -160,10 +123,9 @@ pub fn start(
         .chain(last)
         .find(|folder| folder.is_dir())
         .unwrap_or_else(|| {
-            let folder = folders.of(kind).to_path_buf();
             // A folder that cannot be made leaves the dialog where the system puts it.
-            let _ = std::fs::create_dir_all(&folder);
-            folder
+            let _ = std::fs::create_dir_all(usual);
+            usual.to_path_buf()
         })
 }
 

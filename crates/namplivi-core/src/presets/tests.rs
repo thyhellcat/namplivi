@@ -1,11 +1,6 @@
 use super::*;
-use crate::kept_files::{KeptFiles, fingerprint};
+use crate::kept_files::fingerprint;
 use crate::parameters::{self, Kind};
-
-/// Whether `entry` is a preset of the user's.
-fn saved(entry: &Entry) -> bool {
-    matches!(entry.source, Source::File(_))
-}
 
 /// An empty folder of its own for one test.
 fn scratch(name: &str) -> PathBuf {
@@ -13,6 +8,13 @@ fn scratch(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+/// Where `preset` was written as `name`, in its type's folder of `root`.
+fn saved_in(root: &Path, name: &str, preset: &Preset) -> PathBuf {
+    let path = folder_of(root, preset.processor).join(format!("{name}.{EXTENSION}"));
+    save(&path, preset).unwrap();
+    path
 }
 
 /// A file holding `content` at `path`, and its fingerprint.
@@ -79,11 +81,12 @@ fn value(node: &Node, id: &str) -> f64 {
 #[test]
 fn a_block_of_each_type_is_saved_and_loaded_with_the_same_settings_and_files() {
     let root = scratch("round-trip");
-    let presets = root.join("Presets");
+    // A folder of the user's, which is not the presets folder.
+    let folder = root.join("Gigs").join("June");
     for processor in Processor::ALL {
         let saved = set_block(processor, "mine", &root);
-        let path = save(&presets, "My sound", &Preset::of(&saved).unwrap()).unwrap();
-        assert_eq!(path, path_of(&presets, processor, "My sound"));
+        let path = folder.join("My sound.namplivi-preset");
+        save(&path, &Preset::of(&saved).unwrap()).unwrap();
         let checked = check(load(&path).unwrap());
         assert_eq!(checked.set_aside, [], "{processor:?}");
         let target = Node::block_of(processor, "target");
@@ -111,7 +114,7 @@ fn a_studio_compressor_preset_loaded_on_a_pedal_compressor_shows_its_studio_sett
     studio.parameters.set(kind, parameters::STUDIO);
     let threshold = parameters::find(&studio, parameters::COMPRESSOR_THRESHOLD).unwrap();
     studio.parameters.set(threshold, -30.0);
-    let path = save(&root, "Squash", &Preset::of(&studio).unwrap()).unwrap();
+    let path = saved_in(&root, "Squash", &Preset::of(&studio).unwrap());
 
     let pedal = Node::block_of(Processor::Compressor, "pedal");
     assert!(!parameters::is_studio_compressor(&pedal));
@@ -267,12 +270,11 @@ fn loading_keeps_the_blocks_identity_name_and_bypass_and_refuses_another_type() 
 fn a_missing_or_changed_file_is_set_aside_and_the_rest_applies() {
     let root = scratch("set-aside");
     let saved = set_block(Processor::Nam, "amp", &root);
-    let path = save(
+    let path = saved_in(
         &root.join("Presets"),
         "Crunch",
         &Preset::of(&saved).unwrap(),
-    )
-    .unwrap();
+    );
     let model = saved.model.clone().unwrap();
     let response = saved.impulse_response.clone().unwrap();
     std::fs::remove_file(&model.path).unwrap();
@@ -325,7 +327,7 @@ fn a_missing_or_changed_file_is_set_aside_and_the_rest_applies() {
 fn a_convolution_preset_without_its_file_adds_no_block() {
     let root = scratch("convolution");
     let saved = set_block(Processor::Convolution, "cab", &root);
-    let path = save(&root.join("Presets"), "Cab", &Preset::of(&saved).unwrap()).unwrap();
+    let path = saved_in(&root.join("Presets"), "Cab", &Preset::of(&saved).unwrap());
     std::fs::remove_file(&saved.impulse_response.as_ref().unwrap().path).unwrap();
     let checked = check(load(&path).unwrap());
     assert_eq!(checked.new_block("Cab"), None);
@@ -357,6 +359,7 @@ fn the_presets_folder_has_one_subfolder_per_type_named_in_english() {
         "Equalizer",
         "Stereo widener",
         "Pitch",
+        "Harmonizer",
     ];
     assert_eq!(
         folders,
@@ -366,146 +369,42 @@ fn the_presets_folder_has_one_subfolder_per_type_named_in_english() {
 }
 
 #[test]
-fn the_saved_presets_are_listed_by_type_then_by_name_and_only_their_own_files() {
-    crate::text::with_locale("en", || {
-        let root = scratch("listed");
-        for (processor, name) in [
-            (Processor::Reverb, "plate"),
-            (Processor::Delay, "slap"),
-            (Processor::Reverb, "Hall"),
-        ] {
-            save(
-                &root,
-                name,
-                &Preset::of(&Node::block_of(processor, "x")).unwrap(),
-            )
-            .unwrap();
-        }
-        std::fs::write(folder_of(&root, Processor::Delay).join("notes.txt"), "x").unwrap();
-        std::fs::write(
-            folder_of(&root, Processor::Delay).join("old.namplivi-delay"),
-            "x",
-        )
-        .unwrap();
-        let listed: Vec<(Processor, String)> = list(&root)
-            .into_iter()
-            .filter(saved)
-            .map(|e| (e.processor, e.name))
-            .collect();
-        assert_eq!(
-            listed,
-            [
-                (Processor::Delay, "slap".to_string()),
-                (Processor::Reverb, "Hall".to_string()),
-                (Processor::Reverb, "plate".to_string()),
-            ]
-        );
-        assert!(!of_type(&root, Processor::Nam).iter().any(saved));
-        assert!(!list(&root.join("missing")).iter().any(saved));
-    });
-}
-
-#[test]
-fn a_preset_name_must_be_a_block_name_a_file_name_can_hold() {
-    crate::text::with_locale("en", || {
-        assert_eq!(checked_preset_name("  solo echo "), Ok("solo echo".into()));
-        for refused in [
-            "",
-            "a/b",
-            "a\\b",
-            "why?",
-            "x:y",
-            "end.",
-            "a\nb",
-            &"x".repeat(121),
-        ] {
-            assert!(checked_preset_name(refused).is_err(), "{refused:?}");
-        }
-    });
-}
-
-#[test]
-fn add_from_a_preset_offers_all_then_every_type_the_engine_plays_even_without_a_preset() {
-    // The bits of api.h: reverb 128, noise gate 1024.
-    let some = crate::block_types::addable(Some(crate::features::Features(128 | 1024)));
-    crate::text::with_locale("fr", || {
-        let offered: Vec<(Option<Processor>, String)> =
-            type_choices(&crate::block_types::addable(None));
-        assert_eq!(
-            offered,
-            [
-                (None, "Tout"),
-                (Some(Processor::Nam), "NAM"),
-                (Some(Processor::Gain), "Boost"),
-                (Some(Processor::Delay), "Delay"),
-                (Some(Processor::Reverb), "Réverbération"),
-                (Some(Processor::Modulation), "Modulation"),
-                (Some(Processor::Compressor), "Compresseur"),
-                (Some(Processor::NoiseGate), "Noise gate"),
-                (Some(Processor::Convolution), "Convolution"),
-                (Some(Processor::Equalizer), "Égaliseur"),
-                (Some(Processor::StereoWidener), "Élargisseur stéréo"),
-                (Some(Processor::Pitch), "Hauteur"),
-            ]
-            .map(|(p, s)| (p, s.to_string()))
-        );
-        assert_eq!(
-            type_choices(&some),
-            [
-                (None, "Tout"),
-                (Some(Processor::Nam), "NAM"),
-                (Some(Processor::Gain), "Boost"),
-                (Some(Processor::Reverb), "Réverbération"),
-                (Some(Processor::NoiseGate), "Noise gate"),
-            ]
-            .map(|(p, s)| (p, s.to_string()))
-        );
-    });
-}
-
-#[test]
-fn a_type_chosen_shows_its_presets_by_name_and_all_shows_each_with_its_type() {
-    let root = scratch("chosen");
-    for (processor, name) in [
-        (Processor::Reverb, "plate"),
-        (Processor::Delay, "slap"),
-        (Processor::Reverb, "Hall"),
+fn a_preset_is_named_after_its_block_as_a_file_every_system_takes() {
+    for (block, file) in [
+        ("solo echo", "solo echo.namplivi-preset"),
+        ("AC30/Twin: 1", "AC30_Twin_ 1.namplivi-preset"),
+        ("v1.5", "v1.5.namplivi-preset"),
     ] {
-        save(
-            &root,
-            name,
-            &Preset::of(&Node::block_of(processor, "x")).unwrap(),
-        )
-        .unwrap();
+        assert_eq!(proposed_file(block), file);
+        assert_eq!(name_of(Path::new(file)).len(), block.len());
     }
-    let entries = crate::text::with_locale("en", || list(&root));
-    let entries: Vec<Entry> = entries.into_iter().filter(saved).collect();
-    let texts = |choice: Option<Processor>| -> Vec<(String, String)> {
-        crate::text::with_locale("fr", || {
-            shown(&entries, choice)
-                .into_iter()
-                .map(|(entry, text)| (entry.name, text))
-                .collect()
-        })
-    };
-    let pairs = |p: &[(&str, &str)]| -> Vec<(String, String)> {
-        p.iter()
-            .map(|(a, b)| (a.to_string(), b.to_string()))
-            .collect()
+    // The browser lists no file without the presets' extension.
+    for (chosen, written) in [
+        ("a/hall.namplivi-preset", "a/hall.namplivi-preset"),
+        ("a/hall", "a/hall.namplivi-preset"),
+        ("a/v1.5", "a/v1.5.namplivi-preset"),
+    ] {
+        assert_eq!(save_path(Path::new(chosen)), Path::new(written));
+    }
+}
+
+#[test]
+fn the_details_give_the_type_of_block_and_the_files_the_preset_loads() {
+    let root = scratch("details");
+    let details = |processor| {
+        let preset = Preset::of(&set_block(processor, "x", &root)).unwrap();
+        let path = saved_in(&root, "x", &preset);
+        crate::text::with_locale("en", || PresetInfo::read(&path).unwrap().details())
     };
     assert_eq!(
-        texts(Some(Processor::Reverb)),
-        pairs(&[("Hall", "Hall"), ("plate", "plate")])
+        details(Processor::Nam),
+        "Block type: NAM\nModel: Tape.nam\nImpulse response: Cab.wav"
     );
-    assert_eq!(texts(Some(Processor::Nam)), pairs(&[]));
     assert_eq!(
-        texts(None),
-        pairs(&[
-            ("slap", "slap, Delay"),
-            ("Hall", "Hall, Réverbération"),
-            ("plate", "plate, Réverbération"),
-        ])
+        details(Processor::Convolution),
+        "Block type: Convolution\nImpulse response: Cab.wav"
     );
+    assert_eq!(details(Processor::Reverb), "Block type: Reverb");
 }
 
 /// What a model file at `asset` declares: its rate, and three sizes if `asset` names one.
@@ -530,12 +429,11 @@ fn facts(asset: &ModelAsset, rate: Option<f64>) -> crate::model::ModelInfo {
 
 fn nam_preset(root: &Path) -> (Checked, ModelAsset) {
     let saved = set_block(Processor::Nam, "amp", root);
-    let path = save(
+    let path = saved_in(
         &root.join("Presets"),
         "Crunch",
         &Preset::of(&saved).unwrap(),
-    )
-    .unwrap();
+    );
     (check(load(&path).unwrap()), saved.model.unwrap())
 }
 
@@ -617,131 +515,127 @@ fn a_presets_model_that_cannot_be_read_is_set_aside() {
     assert_eq!(checked.new_block("Crunch").unwrap().model, None);
 }
 
+/// A preset saved before its type had a list opens on Custom settings, with its values.
 #[test]
-fn each_type_whose_sound_needs_no_file_has_two_or_three_supplied_presets_and_each_model_one() {
-    crate::text::with_locale("en", || {
-        let root = scratch("supplied");
-        let kept = KeptFiles::new(root.join("kept"));
-        for processor in Processor::ALL {
-            let entries = of_type(&root, processor);
-            let expected = match processor {
-                Processor::Nam => 7..=7,
-                Processor::Convolution => 0..=0,
-                _ => 2..=3,
-            };
-            assert!(expected.contains(&entries.len()), "{entries:?}");
-            assert_eq!(kinds(&root).contains(&processor), !entries.is_empty());
-            for entry in &entries {
-                let checked = check(entry.read(&kept).unwrap());
-                assert_eq!(checked.preset.processor, processor, "{entry:?}");
-                assert_eq!(checked.set_aside, [], "{entry:?}");
-                let block = checked.new_block(&entry.name).unwrap();
-                assert_ne!(
-                    (&block.parameters, &block.model),
-                    (
-                        &Node::block_of(processor, "new").parameters,
-                        &Node::block_of(processor, "new").model
-                    ),
-                    "{entry:?} changes the new block"
-                );
-                for descriptor in parameters::for_node(&block) {
-                    let value = block.parameters.value(descriptor);
-                    assert!(descriptor.is_valid(value), "{entry:?}: {}", descriptor.id);
-                }
-                Chain::new(vec![block]).unwrap();
-            }
-        }
-    });
-}
-
-/// The format of a saved preset holds whatever a supplied one does.
-#[test]
-fn a_block_with_a_supplied_preset_is_saved_as_the_users_under_the_same_name_beside_it() {
-    crate::text::with_locale("en", || {
-        let root = scratch("supplied-saved");
-        let kept = KeptFiles::new(root.join("kept"));
-        let presets = root.join("Presets");
-        for entry in list(&presets) {
-            let preset = entry.read(&kept).unwrap();
-            assert!(!path_of(&presets, entry.processor, &entry.name).exists());
-            save(&presets, &entry.name, &preset).unwrap();
-            let same: Vec<Entry> = of_type(&presets, entry.processor)
-                .into_iter()
-                .filter(|e| e.name == entry.name)
-                .collect();
-            assert_eq!(same.len(), 2, "{entry:?}");
-            assert!(saved(&same[0]) && same[1] == entry, "{same:?}");
-            assert_eq!(same[0].read(&kept).unwrap(), preset);
-        }
-    });
-}
-
-#[test]
-fn the_supplied_presets_come_after_the_users_and_are_marked() {
-    let root = scratch("supplied-listed");
-    let reverb = Preset::of(&Node::block_of(Processor::Reverb, "x")).unwrap();
-    save(&root, "zinc", &reverb).unwrap();
-    let pitch = Preset::of(&Node::block_of(Processor::Pitch, "x")).unwrap();
-    save(&root, "grave", &pitch).unwrap();
-    crate::text::with_locale("en", || {
-        let texts = |entries: &[Entry], choice| -> Vec<String> {
-            shown(entries, choice).into_iter().map(|(_, t)| t).collect()
+fn a_preset_saved_before_its_type_had_a_list_opens_on_custom_settings_with_its_values() {
+    let folder = scratch("before-lists");
+    let older = |processor: &str, parameters: &str| {
+        let text = format!(
+            r#"{{"version": 2, "processor": "{processor}", "parameters": {{{parameters}}},
+                "model": null, "impulseResponse": null, "outputModeChosen": false}}"#
+        );
+        parse(text.as_bytes(), &folder).unwrap()
+    };
+    let cases = [
+        (
+            "gain",
+            r#""boost.type": 1, "gain.db": 9"#,
+            parameters::BOOST_PRESET,
+            (parameters::GAIN, 9.0),
+        ),
+        (
+            "modulation",
+            r#""modulation.type": 3, "modulation.rate.hz": 0.3"#,
+            parameters::MODULATION_PRESET,
+            (parameters::MODULATION_RATE, 0.3),
+        ),
+        (
+            "noise-gate",
+            r#""gate.threshold.db": -55"#,
+            parameters::GATE_PRESET,
+            (parameters::GATE_THRESHOLD, -55.0),
+        ),
+        (
+            "equalizer",
+            r#""equalizer.band5.db": 3"#,
+            parameters::EQUALIZER_PRESET,
+            (parameters::EQUALIZER_GAIN[4], 3.0),
+        ),
+        (
+            "stereo-widener",
+            r#""widener.width.percent": 80"#,
+            parameters::WIDENER_PRESET,
+            (parameters::WIDENER_WIDTH, 80.0),
+        ),
+        (
+            "harmonizer",
+            r#""harmonizer.tonic": 9, "harmonizer.interval": 6"#,
+            parameters::HARMONIZER_PRESET,
+            (parameters::HARMONIZER_INTERVAL, 6.0),
+        ),
+    ];
+    for (processor, values, list, (id, value)) in cases {
+        let preset = older(processor, values);
+        let block = check(preset).new_block("fx").unwrap();
+        let read = |id| {
+            block
+                .parameters
+                .value(parameters::find(&block, id).unwrap())
         };
-        let reverbs = of_type(&root, Processor::Reverb);
-        assert_eq!(
-            texts(&reverbs, Some(Processor::Reverb)),
-            [
-                "zinc",
-                "Large plate, supplied",
-                "Small room, supplied",
-                "Surf spring, supplied",
-            ]
-        );
-        let every = texts(&list(&root), None);
-        assert_eq!(
-            every[..4],
-            [
-                "zinc, Reverb",
-                "grave, Pitch",
-                "Fender Deluxe Reverb, NAM, supplied",
-                "Marshall JCM800 Clean, NAM, supplied",
-            ]
-        );
-        assert_eq!(every.last().unwrap(), "Twelve strings, Pitch, supplied");
-        assert_eq!(loaded_text(&reverbs[1].name), "Preset loaded: Large plate.");
-    });
-}
-
-/// A name is the one a block added takes, and the one proposed when that block is saved.
-#[test]
-fn a_supplied_preset_has_in_each_language_a_name_of_its_own_that_a_saved_one_can_have() {
-    for language in ["en", "de", "es", "fr", "it", "ja", "pt_BR"] {
-        crate::text::with_locale(language, || {
-            for processor in Processor::ALL {
-                let names: Vec<String> = of_type(Path::new("missing"), processor)
-                    .into_iter()
-                    .map(|e| e.name)
-                    .collect();
-                let mut lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
-                lower.dedup();
-                assert_eq!(lower.len(), names.len(), "{language}: {names:?}");
-                for name in names {
-                    assert_eq!(checked_preset_name(&name), Ok(name.clone()), "{language}");
-                }
-            }
-        });
+        assert_eq!(read(list), parameters::CUSTOM, "{processor}");
+        assert_eq!(read(id), value, "{processor}");
     }
 }
 
+/// A block preset as Namplivi 0.2.0 wrote it for a compressor on Pedal whose list was left on a studio
+/// preset.
 #[test]
-fn a_supplied_model_that_cannot_be_copied_refuses_the_preset_and_says_why() {
-    crate::text::with_locale("en", || {
-        let root = scratch("supplied-refused");
-        std::fs::write(root.join("kept"), "a file where the folder would be").unwrap();
-        let kept = KeptFiles::new(root.join("kept"));
-        let amp = &of_type(&root, Processor::Nam)[0];
-        assert!(matches!(amp.read(&kept), Err(PresetError::Read(_))));
-        let room = &of_type(&root, Processor::Reverb)[0];
-        assert!(room.read(&kept).is_ok(), "an effect needs no file");
-    });
+fn a_compressors_preset_whose_list_is_of_the_other_type_loads_on_custom_settings() {
+    let file = include_bytes!("../../tests/fixtures/compressor-preset-0.2.0.json");
+    let preset = parse(file, &scratch("other-type")).unwrap();
+    let block = check(preset).new_block("Comp").unwrap();
+    let read = |id| {
+        let setting = parameters::find(&block, id).unwrap();
+        block.parameters.value(setting)
+    };
+    assert_eq!(read(parameters::COMPRESSOR_PRESET), parameters::CUSTOM);
+    assert_eq!(read(parameters::COMPRESSOR_TYPE), parameters::PEDAL);
+    assert_eq!(read(parameters::PEDAL_SUSTAIN), 6.0);
+    assert_eq!(read(parameters::COMPRESSOR_THRESHOLD), -30.0);
+}
+
+/// A pitch shifter's preset saved before its list existed loads on Custom settings with its
+/// values, even on a block whose list was on a preset.
+#[test]
+fn a_pitch_preset_saved_before_the_list_loads_on_custom_settings_with_its_values() {
+    let folder = scratch("pitch-before-list");
+    let older = br#"{"version": 2, "processor": "pitch", "outputModeChosen": false,
+        "parameters": {"pitch.semitones": -12, "pitch.window.ms": 40, "pitch.mix.percent": 40},
+        "model": null, "impulseResponse": null}"#;
+    let preset = parse(older, &folder).unwrap();
+    let mut target = Node::block_of(Processor::Pitch, "x");
+    let list = parameters::find(&target, parameters::PITCH_PRESET).unwrap();
+    target.parameters.set(list, 4.0);
+    parameters::follow(&mut target, parameters::PITCH_PRESET, 4.0);
+    let loaded = check(preset).applied_to(&target).unwrap();
+    assert_eq!(value(&loaded, parameters::PITCH_PRESET), 0.0);
+    assert_eq!(value(&loaded, parameters::PITCH_SHIFT), -12.0);
+    assert_eq!(value(&loaded, parameters::PITCH_WINDOW), 40.0);
+    assert_eq!(value(&loaded, parameters::PITCH_MIX), 40.0);
+}
+
+/// A reverb preset written before the reverb had its list of presets: loaded, the list is on
+/// Custom settings, and every value is the file's.
+#[test]
+fn a_reverb_preset_saved_before_its_list_loads_on_custom_settings_with_its_values() {
+    let folder = scratch("reverb-before-list");
+    let text = r#"{"version": 2, "processor": "reverb",
+        "parameters": {"reverb.type": 3, "reverb.decay.percent": 50, "reverb.damping.percent": 40,
+                       "reverb.mix.percent": 35, "reverb.width.percent": 60},
+        "model": null, "impulseResponse": null, "outputModeChosen": false}"#;
+    let preset = parse(text.as_bytes(), &folder).unwrap();
+    let mut target = Node::block_of(Processor::Reverb, "verb");
+    parameters::preset_list(Processor::Reverb)
+        .unwrap()
+        .apply(&mut target, parameters::LARGE_PLATE);
+    let loaded = check(preset).applied_to(&target).unwrap();
+    assert_eq!(
+        value(&loaded, parameters::REVERB_PRESET),
+        parameters::CUSTOM
+    );
+    assert_eq!(value(&loaded, parameters::REVERB_TYPE), parameters::SPRING);
+    assert_eq!(value(&loaded, parameters::REVERB_DECAY), 50.0);
+    assert_eq!(value(&loaded, parameters::REVERB_DAMPING), 40.0);
+    assert_eq!(value(&loaded, parameters::REVERB_MIX), 35.0);
+    assert_eq!(value(&loaded, parameters::REVERB_WIDTH), 60.0);
 }

@@ -279,7 +279,9 @@ fn find(
     let trial = match read(Files::of(&tone), &path) {
         Ok(Facts::Model(info)) => model_trial(&Ok(info)),
         Ok(Facts::Response(asset)) => response_trial(&Ok(asset)),
-        Ok(Facts::Chain(_)) => unreachable!("a tone holds no chain"),
+        Ok(Facts::Chain(_) | Facts::Preset(_)) => {
+            unreachable!("a tone holds models and impulse responses")
+        }
         Err(reason) => Trial::Silent { reason },
     };
     Ok(Some((model.id, path, trial)))

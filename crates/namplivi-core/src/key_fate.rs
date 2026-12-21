@@ -77,10 +77,18 @@ pub fn fate(registry: &Registry, chord: Chord, place: Place) -> Fate {
             Place::Other => Fate::Pass,
         };
     }
-    // Every field of the main window holds a number, where these two keys type nothing.
+    // The manual's chord opens it from every window that answers F1, which no menu bar serves on
+    // Windows.
+    if matches!(place, Place::Beside | Place::WithHelp { .. })
+        && registry
+            .find_chord(chord)
+            .is_some_and(|command| command.id == CommandId::Manual)
+    {
+        return Fate::Run(CommandId::Manual);
+    }
     if matches!(place, Place::Main(_) | Place::Beside)
         && let Some(command) = registry.find_chord(chord)
-        && matches!(command.id, CommandId::LowerVolume | CommandId::RaiseVolume)
+        && command.from_any_control.is_some()
     {
         return Fate::Run(command.id);
     }
@@ -269,13 +277,16 @@ mod tests {
     }
 
     #[test]
-    fn the_volumes_two_keys_act_from_everywhere_but_a_dialog_and_only_alone() {
+    fn the_keys_of_the_volume_and_of_the_outputs_level_act_from_everywhere_but_a_dialog_and_only_alone()
+     {
         for platform in [Platform::Windows, Platform::Mac] {
             let registry = Registry::standard(2, platform);
             let typed = Place::Main(Focus::Setting { typed: true });
             for (written, id) in [
-                ("AfterP", CommandId::LowerVolume),
-                ("SecondAfterP", CommandId::RaiseVolume),
+                ("ApostrophePlace", CommandId::CheckOutputLevel),
+                ("LeftBracketPlace", CommandId::CorrectOutput),
+                ("BackslashPlace", CommandId::LowerVolume),
+                ("RightBracketPlace", CommandId::RaiseVolume),
             ] {
                 for place in [FIELD, typed, CHAIN, Place::Beside] {
                     assert_eq!(
@@ -331,6 +342,38 @@ mod tests {
                 assert_eq!(fate(&registry, chord("F1"), place), Fate::Help);
             }
             assert_eq!(fate(&registry, chord("F1"), Place::Other), Fate::Pass);
+        }
+    }
+
+    #[test]
+    fn ctrl_f1_opens_the_manual_from_every_window_that_answers_f1_on_both_systems() {
+        for platform in [Platform::Windows, Platform::Mac] {
+            let registry = Registry::standard(2, platform);
+            for place in [
+                Place::Beside,
+                Place::WithHelp { tabs: false },
+                Place::WithHelp { tabs: true },
+            ] {
+                assert_eq!(
+                    fate(&registry, chord("Ctrl+F1"), place),
+                    Fate::Run(CommandId::Manual),
+                    "{platform:?} {place:?}"
+                );
+            }
+            assert_ne!(
+                fate(&registry, chord("Ctrl+F1"), Place::Other),
+                Fate::Run(CommandId::Manual)
+            );
+        }
+        // The main window's: the menu bar's accelerator on Windows, the key watch on a Mac.
+        let windows = Registry::standard(2, Platform::Windows);
+        let mac = Registry::standard(2, Platform::Mac);
+        for place in [FIELD, CHAIN] {
+            assert_eq!(fate(&windows, chord("Ctrl+F1"), place), Fate::Pass);
+            assert_eq!(
+                fate(&mac, chord("Ctrl+F1"), place),
+                Fate::Run(CommandId::Manual)
+            );
         }
     }
 

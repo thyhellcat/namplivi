@@ -1,0 +1,107 @@
+{
+  "board": {
+    "roots": [
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "f8e8ebc1-3fda-46de-b324-39c3f67fb65e",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": null,
+        "name": "Boost",
+        "outputModeChosen": false,
+        "parameters": {
+          "gain.db": 7
+        },
+        "processor": "gain"
+      },
+      {
+        "bypassed": false,
+        "children": [
+          {
+            "bypassed": false,
+            "children": [
+              {
+                "bypassed": false,
+                "children": [],
+                "id": "5767261f-9d65-4ad2-80b5-d720e7f12551",
+                "impulseResponse": null,
+                "kind": "block",
+                "model": {
+                  "assumedSampleRate": null,
+                  "path": "../../Models/examples/RiffSmith Distorted.nam",
+                  "sha256": "ec52e16296f96fdd1d07d1aaa699e33e17df253f026f785f135080e1eb5db007",
+                  "submodel": 1
+                },
+                "name": "NAM",
+                "outputModeChosen": false,
+                "parameters": {
+                  "nam.output.mode": 1,
+                  "nam.tone.bass": 4,
+                  "nam.tone.middle": 7
+                },
+                "processor": "nam"
+              }
+            ],
+            "id": "83fbbf61-f5d2-463a-af54-578b3179dba5",
+            "impulseResponse": null,
+            "kind": "lane",
+            "model": null,
+            "name": "Lane",
+            "outputModeChosen": false,
+            "parameters": {
+              "lane.pan": 0.4
+            },
+            "processor": "nam"
+          },
+          {
+            "bypassed": false,
+            "children": [
+              {
+                "bypassed": false,
+                "children": [],
+                "id": "394c9923-b475-4d2d-b900-30efbaeab2b5",
+                "impulseResponse": null,
+                "kind": "block",
+                "model": {
+                  "assumedSampleRate": null,
+                  "path": "../../Models/examples/RiffSmith Distorted.nam",
+                  "sha256": "ec52e16296f96fdd1d07d1aaa699e33e17df253f026f785f135080e1eb5db007",
+                  "submodel": 1
+                },
+                "name": "NAM (2)",
+                "outputModeChosen": false,
+                "parameters": {
+                  "nam.output.mode": 1,
+                  "nam.tone.bass": 4,
+                  "nam.tone.middle": 7
+                },
+                "processor": "nam"
+              }
+            ],
+            "id": "07202830-71ba-4e24-afd1-17ab7c0fce8d",
+            "impulseResponse": null,
+            "kind": "lane",
+            "model": null,
+            "name": "Lane (2)",
+            "outputModeChosen": false,
+            "parameters": {
+              "lane.delay.ms": 5.5,
+              "lane.pan": -0.4
+            },
+            "processor": "nam"
+          }
+        ],
+        "id": "9ef4e37d-036a-458e-8e19-a8eb3d3d1f72",
+        "impulseResponse": null,
+        "kind": "split",
+        "model": null,
+        "name": "Parallel",
+        "outputModeChosen": false,
+        "parameters": {},
+        "processor": "nam"
+      }
+    ]
+  },
+  "version": 7
+}

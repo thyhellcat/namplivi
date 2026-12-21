@@ -42,6 +42,14 @@ if "%NAMPLIVI_CONFIG%"=="ReleaseAsserts" set "NAMPLIVI_TYPE=Release"
 if "%NAMPLIVI_CONFIG%"=="ReleaseAsserts" set "NAMPLIVI_FLAGS=-DNAMPLIVI_ASAN=OFF -DNAMPLIVI_ASSERTS=ON"
 if "%NAMPLIVI_CONFIG%"=="Asan" set "NAMPLIVI_TYPE=RelWithDebInfo"
 if "%NAMPLIVI_CONFIG%"=="Asan" set "NAMPLIVI_FLAGS=-DNAMPLIVI_ASAN=ON -DNAMPLIVI_ASSERTS=ON -DNAMPLIVI_PLUGIN=OFF"
+rem Prism, which the plugin links: where scripts\build_prism.cmd built it, or the folder PRISM_LIB_DIR
+rem hands to prism-sys.
+set "CLONE=%CD:\=/%"
+set "NAMPLIVI_PRISM_ROOT=%CLONE%/build/prism"
+if exist scripts\build_folders.cmd call scripts\build_folders.cmd
+set "NAMPLIVI_PRISM_LIB="
+if defined PRISM_LIB_DIR set "NAMPLIVI_PRISM_LIB=%PRISM_LIB_DIR:\=/%"
+set NAMPLIVI_FLAGS=%NAMPLIVI_FLAGS% -DNAMPLIVI_PRISM_ROOT:PATH="%NAMPLIVI_PRISM_ROOT%" -DNAMPLIVI_PRISM_LIB_DIR:PATH="%NAMPLIVI_PRISM_LIB%"
 cmake -G Ninja -S . -B build/cmake/%NAMPLIVI_CONFIG% -DCMAKE_BUILD_TYPE=%NAMPLIVI_TYPE% -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_CXX_FLAGS="/Zc:__cplusplus /utf-8 /EHsc /arch:AVX2" %NAMPLIVI_FLAGS%
 if errorlevel 1 exit /b 1
 rem NAMPLIVI_ENGINE_TARGETS, when set, names the only CMake targets built, separated by spaces: the

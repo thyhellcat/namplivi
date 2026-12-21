@@ -98,34 +98,11 @@ impl MainWindow {
         let path = match target {
             CopyTarget::Write(path) => path,
             CopyTarget::Ask { proposed } => {
-                let file = proposed
-                    .as_deref()
-                    .map(project::save_path)
-                    .as_deref()
-                    .and_then(Path::file_name)
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let folder = self.copy_folder();
-                let chosen = self.modal(|| {
-                    let picker = FileDialog::builder(&self.frame)
-                        .with_message(&plain(&command_label(CommandId::SaveAs)))
-                        .with_default_dir(&folder)
-                        .with_default_file(&file)
-                        .with_wildcard(&project::filter())
-                        .with_style(FileDialogStyle::Save | FileDialogStyle::OverwritePrompt)
-                        .build();
-                    (picker.show_modal() == ID_OK)
-                        .then(|| picker.get_path())
-                        .flatten()
-                });
-                let Some(chosen) = chosen.map(PathBuf::from) else {
+                let own = self.copy_own_folder();
+                let Some(path) = self.ask_where_to_save_chain(own.as_deref(), proposed.as_deref())
+                else {
                     return;
                 };
-                let path = project::save_path(&chosen);
-                // As for the local tab: the dialog asked about the name typed, not this one.
-                if path != chosen && path.exists() && !self.confirm_replace(&path) {
-                    return;
-                }
                 path
             }
         };
@@ -163,16 +140,20 @@ impl MainWindow {
         proposed
     }
 
-    /// The folder a remote tab's file dialogs start in: that of the file its copy goes to or its
-    /// chain came from, otherwise the local project's, otherwise as for the local tab.
-    fn copy_folder(&self) -> String {
-        let own = self
-            .copy_source()
+    /// The folder of the file the remote tab's copy goes to or its chain came from, otherwise the
+    /// local project's.
+    fn copy_own_folder(&self) -> Option<PathBuf> {
+        self.copy_source()
             .or_else(|| self.document.borrow().path().map(Path::to_path_buf))
             .as_deref()
             .and_then(Path::parent)
-            .map(Path::to_path_buf);
-        self.start_folder(folders::Kind::Project, own.as_deref())
+            .map(Path::to_path_buf)
+    }
+
+    /// The folder a remote tab's picker of chains starts in: [`Self::copy_own_folder`], otherwise as
+    /// for the local tab.
+    fn copy_folder(&self) -> String {
+        self.start_folder(folders::Kind::Project, self.copy_own_folder().as_deref())
             .display()
             .to_string()
     }

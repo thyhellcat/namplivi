@@ -17,7 +17,6 @@ mod engine;
 mod engine_dll;
 mod file_browser;
 mod folder_tree;
-mod folders_dialog;
 mod help_keys;
 mod ir_file;
 mod journal_window;
@@ -28,7 +27,6 @@ mod nam_meter;
 mod palette_dialog;
 mod parameter_pane;
 mod platform;
-mod preset_dialog;
 mod read_only_field;
 mod relabel;
 mod search_dialog;
@@ -132,6 +130,7 @@ fn main() {
             args.join(" ")
         ),
     );
+    platform::use_keyboard_layout();
     let system = platform::system_languages();
     let spoken: Vec<String> = text::languages().into_iter().map(|l| l.code).collect();
     let language = {
@@ -294,8 +293,8 @@ fn main() {
     }
 }
 
-/// Settles the user's folders in `documents` (`folders::at_start`), and gives what it moved. All of
-/// it goes to the log alone, failures included: none keeps Namplivi from starting.
+/// Settles the user's folders in `documents` (`folders::at_start`), puts the examples in them
+/// (`examples::at_start`), and gives what moved. All of it goes to the log alone, failures included: none keeps Namplivi from starting.
 fn settle_folders(
     settings: &mut Settings,
     settings_path: Option<&Path>,
@@ -306,7 +305,11 @@ fn settle_folders(
         return Moves::default();
     }
     let done = namplivi_core::folders::at_start(settings, documents);
-    for line in &done.log {
+    for line in done
+        .log
+        .iter()
+        .chain(&namplivi_core::examples::at_start(documents))
+    {
         app_log::write(LogKind::Landmark, line);
     }
     if done.settings_changed

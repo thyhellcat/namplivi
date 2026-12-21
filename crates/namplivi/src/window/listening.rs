@@ -5,10 +5,11 @@
 use std::collections::HashMap;
 
 use namplivi_core::chain::NodeId;
+use namplivi_core::clipping::output_of;
 use namplivi_core::lane_levels::{self, Matching};
-use namplivi_core::listening::{self, InputLevel, Listening, Progress};
-
 use namplivi_core::levels::LaneLevel;
+use namplivi_core::listening::{self, InputLevel, Listening, Progress};
+use namplivi_core::output_level::{OutputLevel, checked_text};
 
 use crate::engine::LevelReader;
 
@@ -18,6 +19,7 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Purpose {
     InputLevel,
+    OutputLevel,
     /// The lanes of this section are to be matched.
     Lanes(NodeId),
 }
@@ -29,6 +31,8 @@ pub(super) struct Underway {
     /// The tab it listens to, the local one `None`.
     tab: Option<InstanceId>,
     listening: Listening,
+    /// What the output gives meanwhile, when its level is what is checked.
+    output: Option<OutputLevel>,
 }
 
 impl MainWindow {
@@ -36,6 +40,12 @@ impl MainWindow {
     /// its track's input.
     pub(super) fn check_input_level(&self) {
         self.listen(Purpose::InputLevel, &listening::play_hard_text());
+    }
+
+    /// "Check the output level": how far what the chain gives is under clipping or over it, before the
+    /// ceiling, at the volume in force.
+    pub(super) fn check_output_level(&self) {
+        self.listen(Purpose::OutputLevel, &listening::play_hard_text());
     }
 
     /// "Match the lane levels": the volumes of the lanes of the section that holds the selection.
@@ -53,10 +63,13 @@ impl MainWindow {
         if let Some(engine) = self.connection() {
             engine.levels(LevelReader::LISTENING);
         }
+        let output = (purpose == Purpose::OutputLevel)
+            .then(|| self.session.tabs().borrow().current().output_from_here());
         *self.listening.borrow_mut() = Some(Underway {
             purpose,
             tab: self.current_instance(),
             listening: Listening::new(self.now()),
+            output,
         });
         self.say_of_the_listening(ask);
     }
@@ -88,12 +101,25 @@ impl MainWindow {
             .as_ref()
             .map(|engine| self.lanes_listened_to(&**engine))
             .unwrap_or_default();
-        let levels = engine
-            .and_then(|engine| engine.levels(LevelReader::LISTENING))
-            .unwrap_or_default();
+        // Before the levels, as in `read_sound`.
+        let given = self.changes_given(tab.as_ref());
+        let cut = engine
+            .as_ref()
+            .and_then(|engine| engine.poll())
+            .is_some_and(|telemetry| telemetry.muted != 0);
+        let levels = engine.and_then(|engine| engine.levels(LevelReader::LISTENING));
         let ended = {
             let mut listening = self.listening.borrow_mut();
             let underway = listening.as_mut().expect("read above");
+            if let (Some(output), Some(levels)) = (&mut underway.output, &levels) {
+                output.read(&self.session.borrow(), levels, given, cut);
+                // Nothing is held yet of the chain as it is: the playing counts from then on.
+                if !output.hears() {
+                    underway.listening = Listening::new(now);
+                    return;
+                }
+            }
+            let levels = levels.unwrap_or_default();
             match underway.listening.read(now, &levels, lanes) {
                 Progress::Listening => return,
                 Progress::Enough => Some(listening.take().expect("read above")),
@@ -112,6 +138,7 @@ impl MainWindow {
         app_log::write(LogKind::Event, &format!("listening heard {heard:?}"));
         match ended.purpose {
             Purpose::InputLevel => self.say_of_the_listening(&InputLevel::of(heard).text()),
+            Purpose::OutputLevel => self.tell_the_output(&ended.output.unwrap_or_default()),
             Purpose::Lanes(section) => {
                 let matching = self
                     .session
@@ -125,6 +152,25 @@ impl MainWindow {
                 }
             }
         }
+    }
+
+    /// Says the level `heard`, which the audio status and the correction go by from now on.
+    fn tell_the_output(&self, heard: &OutputLevel) {
+        // Muted, the output gives nothing to measure.
+        let Some(over) = heard.over(&self.session.borrow()) else {
+            self.say_of_the_listening(&listening::too_little_text());
+            return;
+        };
+        let tabs = self.session.tabs();
+        tabs.borrow_mut().current_mut().output_checked(heard);
+        self.refresh_menu();
+        self.overshoot_told(&self.current_instance());
+        // The user may have gone to the DAW while they played, where the key does nothing.
+        let said = checked_text(over, platform::current());
+        let mut event = Event::spoken(Announcement::Listening, &said.text, Priority::Everywhere)
+            .about(&output_of(self.current_instance().as_ref()));
+        event.advising = said.with_the_key;
+        self.answer_event(event);
     }
 
     /// What `engine` tells now of the lanes of the section listened to.

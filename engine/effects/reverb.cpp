@@ -72,11 +72,11 @@ struct Line {
     double lowpass=0;
     void advance() noexcept {if(++position==length)position=0;}
 };
-// Room, plate and spring: the scale that brings their stereo tail on a plucked guitar, at the
+// Room, plate, spring and hall: the scale that brings their stereo tail on a plucked guitar, at the
 // default settings, near the digital type's level, as the mix-level suite measures. The room's early
 // reflections add to the dry guitar at half mix: its scale is lower to keep that under +4 dB.
-constexpr std::array<double,ReverbTypeCount> TypeWetGain{0,.98,.81,.72};
-// Room, plate and spring take their decay and damping from the ramped percentages this often.
+constexpr std::array<double,ReverbTypeCount> TypeWetGain{0,.98,.81,.72,.4};
+// Room, plate, spring and hall take their decay and damping from the ramped percentages this often.
 constexpr uint32_t CoefficientPeriod=16;
 class Reverb final:public ProcessingNode {
     PrepareSpec spec;
@@ -87,6 +87,7 @@ class Reverb final:public ProcessingNode {
     reverbtypes::Room room;
     reverbtypes::Plate plate;
     reverbtypes::Spring spring;
+    reverbtypes::Hall hall;
     // The input's channels, one or two, may change from a block to the next: the second one's share
     // ramps, from 0 for a single channel. Unknown before the first block.
     Ramp second{0};
@@ -98,6 +99,7 @@ class Reverb final:public ProcessingNode {
         if(type==ReverbRoom)room.configure(decay,damp,spec.sampleRate);
         if(type==ReverbPlate)plate.configure(decay,damp,spec.sampleRate);
         if(type==ReverbSpring)spring.configure(decay,damp,spec.sampleRate);
+        if(type==ReverbHall)hall.configure(decay,damp,spec.sampleRate);
     }
     void clear(uint32_t type) noexcept {
         if(type==ReverbDigital)for(uint32_t c=0;c<2;++c)for(size_t i=0;i<12;++i) {
@@ -106,6 +108,7 @@ class Reverb final:public ProcessingNode {
         if(type==ReverbRoom)room.clear();
         if(type==ReverbPlate)plate.clear();
         if(type==ReverbSpring)spring.clear();
+        if(type==ReverbHall)hall.clear();
     }
     static double combGain(double decayPercent) noexcept {return .7+.28*decayPercent/100;}
     // The eight combs, whose sounds add up in power, then the diffusion cells: the longest comb dies
@@ -151,6 +154,7 @@ class Reverb final:public ProcessingNode {
         if(type==ReverbRoom)ok=room.render(mono,wet[0],wet[1]);
         if(type==ReverbPlate)ok=plate.render(mono,wet[0],wet[1]);
         if(type==ReverbSpring)ok=spring.render(mono,wet[0],wet[1]);
+        if(type==ReverbHall)ok=hall.render(mono,wet[0],wet[1]);
         for(auto& value:wet)value*=TypeWetGain[type];
         return ok;
     }
@@ -169,7 +173,8 @@ public:
         double* at=storage.get()+offset;
         at=room.attach(at,layout,s.sampleRate);
         at=plate.attach(at,layout,s.sampleRate);
-        spring.attach(at,layout,s.sampleRate,2);
+        at=spring.attach(at,layout,s.sampleRate,2);
+        hall.attach(at,layout,s.sampleRate);
         for(uint32_t type=ReverbRoom;type<ReverbTypeCount;++type)configure(type,p[ReverbDecayPercent],p[ReverbDampingPercent]);
     }
     Memory memory() const noexcept override {return Memory::Rings;}
@@ -183,6 +188,7 @@ public:
         if(type==ReverbRoom)result.seconds=room.tailSeconds(decay,fall,spec.sampleRate);
         if(type==ReverbPlate)result.seconds=plate.tailSeconds(decay,fall,spec.sampleRate);
         if(type==ReverbSpring)result.seconds=spring.tailSeconds(decay,damp,fall,spec.sampleRate);
+        if(type==ReverbHall)result.seconds=hall.tailSeconds(decay,fall+tailDecibels(TypeWetGain[ReverbHall]),spec.sampleRate);
         return result;
     }
     bool process(const ProcessBlock& block,const NodeParameters& p) noexcept override {

@@ -1,0 +1,78 @@
+{
+  "board": {
+    "roots": [
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "0df5ce8a-bb48-42d4-af2f-afdc4c48a03c",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": null,
+        "name": "Noise gate",
+        "outputModeChosen": false,
+        "parameters": {},
+        "processor": "noise-gate"
+      },
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "fa8d8e86-526b-4484-b2df-f2ccb1d09e30",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": {
+          "assumedSampleRate": null,
+          "path": "../../Models/examples/Peavey 5150.nam",
+          "sha256": "7ed5566dcac6e0c0e2b51cbf9ecc2ee0bac7c331f853939c3404953fe25ae201",
+          "submodel": null
+        },
+        "name": "amp",
+        "outputModeChosen": false,
+        "parameters": {
+          "nam.output.mode": 1,
+          "nam.tone.bass": 6,
+          "nam.tone.middle": 6,
+          "nam.tone.treble": 3.5
+        },
+        "processor": "nam"
+      },
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "12432acd-0c96-4eaa-8162-b64d84ce795b",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": null,
+        "name": "Delay",
+        "outputModeChosen": false,
+        "parameters": {
+          "delay.feedback.percent": 15.4,
+          "delay.highcut.hz": 3000,
+          "delay.low.db": -2,
+          "delay.lowcut.hz": 150,
+          "delay.mid.db": 3,
+          "delay.mid.hz": 1500,
+          "delay.mix.percent": 13,
+          "delay.time.ms": 500
+        },
+        "processor": "delay"
+      },
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "c89ef8ca-dfb9-46ba-9650-66ec692219b0",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": null,
+        "name": "Reverb",
+        "outputModeChosen": false,
+        "parameters": {
+          "reverb.decay.percent": 30,
+          "reverb.mix.percent": 10,
+          "reverb.type": 2
+        },
+        "processor": "reverb"
+      }
+    ]
+  },
+  "version": 7
+}

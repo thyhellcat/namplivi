@@ -9,8 +9,6 @@ pub(super) enum Origin {
     Chain,
     /// A setting, in the pane or in the compact row, whichever is shown as the focus comes back.
     Setting(ParameterAddress),
-    /// A remote tab's input mode.
-    InputMode,
     /// One of the global settings.
     Global(Global),
     /// The button that matches the lanes, on a lane.
@@ -27,8 +25,6 @@ impl MainWindow {
             Origin::HelpButton
         } else if self.notebook.has_focus() {
             Origin::Tabs
-        } else if self.page().input_mode_has_focus() {
-            Origin::InputMode
         } else if let Some(global) = self.page().global.focused() {
             Origin::Global(global)
         } else if self.page().match_lanes.has_focus() {
@@ -63,11 +59,11 @@ impl MainWindow {
                     self.page().chain.tree.set_focus();
                 }
             }
-            Origin::InputMode => match &self.page().input_mode {
-                Some(choice) => choice.set_focus(),
-                None => self.page().chain.tree.set_focus(),
-            },
-            Origin::Global(global) => self.page().global.focus(global),
+            Origin::Global(global) => {
+                if !self.page().global.focus(global) {
+                    self.page().chain.tree.set_focus();
+                }
+            }
             Origin::MatchLanes => {
                 let page = self.page();
                 if page.match_lanes.is_shown() {

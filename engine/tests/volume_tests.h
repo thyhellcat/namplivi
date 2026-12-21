@@ -74,7 +74,7 @@ void leavesTheTunerAlone() {
     std::cout<<"TEST the volume does not act on the tuner's tone nor on the dry guitar it lets through\n";
     const auto heard=[](double volume,tunertest::Under under) {
         Handle e;ok(namplivi_offline(e.h,48000,128));load(e.h,at(volume,Json::array()),1);ok(namplivi_mute(e.h,0));
-        auto on=tunertest::settings(true,under);ok(namplivi_tuner(e.h,&on,sizeof(on)));
+        auto on=tunertest::settings(true,under);on.toneDb=tunertest::LoudToneDb;ok(namplivi_tuner(e.h,&on,sizeof(on)));
         const double sharp=110*std::pow(2.0,12/1200.0);
         tunertest::playUntilLocked(e.h,sharp,std::chrono::seconds(5));
         check(tunertest::reading(e.h).locked,"a note is heard");

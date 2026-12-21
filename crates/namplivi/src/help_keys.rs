@@ -16,6 +16,8 @@ pub struct Source {
     window: Dialog,
     help: Help,
     opens: bool,
+    /// What the window that F1 pressed twice opens holds before the help of the focused element.
+    preface: Option<fn() -> String>,
 }
 
 thread_local! {
@@ -28,33 +30,69 @@ pub type Registered = window_registry::Registered<Source>;
 /// F1 in `window` says `help()`, the help of what has the focus in it, and F1 pressed twice opens
 /// it followed by the list of commands.
 pub fn register(window: Dialog, help: impl Fn() -> String + 'static) -> Registered {
-    add(window, Rc::new(help), true)
+    add(window, Rc::new(help), true, None)
+}
+
+/// As [`register`], the window that F1 pressed twice opens starting with `preface()`, what the
+/// window is for, before the help of the focused element.
+pub fn register_with_preface(
+    window: Dialog,
+    preface: fn() -> String,
+    help: impl Fn() -> String + 'static,
+) -> Registered {
+    add(window, Rc::new(help), true, Some(preface))
 }
 
 /// F1 in `window` says `help()`, however often it is pressed: the window that F1 pressed twice
 /// opens, which opens no second one over it.
 pub fn register_said_only(window: Dialog, help: impl Fn() -> String + 'static) -> Registered {
-    add(window, Rc::new(help), false)
+    add(window, Rc::new(help), false, None)
 }
 
-fn add(window: Dialog, help: Help, opens: bool) -> Registered {
+fn add(window: Dialog, help: Help, opens: bool, preface: Option<fn() -> String>) -> Registered {
     let source = Source {
         window,
         help,
         opens,
+        preface,
     };
     Registered::new(&SOURCES, window.get_handle() as usize, source)
 }
 
-/// The help of the window `root`, if it has one: the window, the help of its focused element,
-/// and whether a second press opens it.
-pub fn of(root: usize) -> Option<(Dialog, String, bool)> {
+/// The help of a window, as F1 finds it.
+pub struct Found {
+    pub window: Dialog,
+    /// The help of its focused element, which one press says.
+    pub help: String,
+    /// Whether a second press opens it.
+    pub opens: bool,
+    preface: Option<String>,
+}
+
+impl Found {
+    /// What the window that F1 pressed twice opens holds before the list of commands.
+    pub fn opened(&self, help: &str) -> String {
+        match &self.preface {
+            Some(preface) => format!("{preface}\n\n{help}"),
+            None => help.to_string(),
+        }
+    }
+}
+
+/// The help of the window `root`, if it has one.
+pub fn of(root: usize) -> Option<Found> {
     let Source {
         window,
         help,
         opens,
+        preface,
     } = SOURCES.with(|sources| sources.of(root))?;
-    Some((window, help(), opens))
+    Some(Found {
+        window,
+        help: help(),
+        opens,
+        preface: preface.map(|preface| preface()),
+    })
 }
 
 /// A control of a window, and its own help.

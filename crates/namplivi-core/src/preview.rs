@@ -4,11 +4,14 @@
 //! on its block: the trial chain is derived from the project's whenever it is published. A chain is
 //! tried whole, in place of the project's.
 
+use std::path::Path;
+
 use crate::chain::{Chain, Node, NodeId, NodeKind, Processor};
 use crate::impulse::ImpulseResponseAsset;
-use crate::model::{CHAIN_SAMPLE_RATE, ModelAsset, ModelInfo, refusal_text};
+use crate::model::{CHAIN_SAMPLE_RATE, Consents, ModelAsset, ModelInfo, refusal_text};
 use crate::parameters;
-use crate::session::{give_model, unique_name};
+use crate::presets;
+use crate::session::{Session, give_model, unique_name};
 use crate::settings::Settings;
 use crate::text::{fill, t};
 
@@ -26,6 +29,13 @@ pub enum Trial {
     Silent { reason: String },
     /// The chain of the project file at `path`, heard in place of the whole one, at its own volume.
     Chain { path: String, chain: Chain },
+    /// The preset file at `path`, heard in `chain`, the whole chain with the preset on its block;
+    /// `note`: what the browser says of it, a file set aside or a rate not declared.
+    Preset {
+        path: String,
+        chain: Chain,
+        note: Option<String>,
+    },
     /// A chain that cannot play, for this reason: the listening stops, and the project's is heard.
     Unheard { reason: String },
 }
@@ -39,14 +49,8 @@ impl Trial {
     /// What the browser's details say first of this trial, when there is something to say.
     pub fn note(&self) -> Option<String> {
         match self {
-            Trial::Model { asset, .. } => asset.assumed_sample_rate.map(|rate| {
-                fill(
-                    &t(
-                        "Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement.",
-                    ),
-                    &[&rate.to_string()],
-                )
-            }),
+            Trial::Model { asset, .. } => asset.assumed_sample_rate.map(assumed_rate_note),
+            Trial::Preset { note, .. } => note.clone(),
             Trial::Response { .. } | Trial::Chain { .. } => None,
             Trial::Silent { reason } => Some(fill(&t("Preview silent: {0}"), &[reason])),
             Trial::Unheard { reason } => {
@@ -54,6 +58,14 @@ impl Trial {
             }
         }
     }
+}
+
+/// What the browser says of a model that declares no sample rate, heard at `rate`.
+pub fn assumed_rate_note(rate: u32) -> String {
+    fill(
+        &t("Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement."),
+        &[&rate.to_string()],
+    )
 }
 
 /// What the preview plays of a model the browser read, or why it plays nothing. A model that
@@ -97,6 +109,64 @@ pub fn response_trial(read: &Result<ImpulseResponseAsset, String>) -> Trial {
         Err(reason) => Trial::Silent {
             reason: reason.clone(),
         },
+    }
+}
+
+/// What is heard of the preset at `path`, read in full: `session`'s chain with the preset loaded on
+/// `block`, or added as a new block for `None`. The block plays even when it is bypassed. `facts`:
+/// what the file of the preset's model says, `None` when it cannot be read. A model of unknown rate
+/// plays without the agreement, which only loading the preset asks for.
+pub fn preset_trial(
+    mut session: Session,
+    block: Option<NodeId>,
+    path: &Path,
+    facts: impl FnOnce(&Path) -> Option<ModelInfo>,
+) -> Trial {
+    let unheard = |reason| Trial::Unheard { reason };
+    let mut checked = match presets::load(path) {
+        Ok(preset) => presets::check(preset),
+        Err(error) => return unheard(error.text()),
+    };
+    if let Some(id) = block {
+        let processor = checked.preset.processor;
+        match session.chain().node(id) {
+            None => return unheard(crate::channel::block_gone_text()),
+            Some(node) if node.processor != processor => {
+                return unheard(presets::other_type_text(processor));
+            }
+            Some(_) => {}
+        }
+    }
+    let mut notes = Vec::new();
+    if let Some(model) = checked.model_to_admit().cloned() {
+        let facts = facts(Path::new(&model.path));
+        let mut consents = Consents::default();
+        if let Some(rate) = checked.admit_model(facts.as_ref(), &consents) {
+            consents.grant(&model.sha256, rate);
+            checked.admit_model(facts.as_ref(), &consents);
+            notes.push(assumed_rate_note(rate));
+        }
+    }
+    notes.extend(checked.set_aside.iter().map(|s| s.text()));
+    let note = (!notes.is_empty()).then(|| notes.join("\n"));
+    let id = match block {
+        Some(id) => {
+            session.load_preset(id, &checked);
+            Some(id)
+        }
+        None => session.add_preset(&presets::name_of(path), &checked),
+    };
+    let Some(id) = id else {
+        return unheard(note.unwrap_or_default());
+    };
+    let mut chain = session.chain().clone();
+    if let Some(node) = chain.node_mut(id) {
+        node.bypassed = false;
+    }
+    Trial::Preset {
+        path: path.display().to_string(),
+        chain,
+        note,
     }
 }
 
@@ -159,9 +229,10 @@ fn nearest_amp(chain: &Chain, block: NodeId) -> Option<&Node> {
 /// What the Journal says of `trial` on the file `file_name`.
 pub fn journal_text(file_name: &str, trial: &Trial) -> String {
     match trial {
-        Trial::Model { .. } | Trial::Response { .. } | Trial::Chain { .. } => {
-            fill(&t("Preview: {0}."), &[file_name])
-        }
+        Trial::Model { .. }
+        | Trial::Response { .. }
+        | Trial::Chain { .. }
+        | Trial::Preset { .. } => fill(&t("Preview: {0}."), &[file_name]),
         Trial::Unheard { reason } => {
             fill(&t("Preview of {0} not heard: {1}"), &[file_name, reason])
         }
@@ -218,6 +289,12 @@ impl Choices {
     pub fn chain_preview_help() -> String {
         t(
             "When checked, the selected chain is heard in place of the open one as soon as the arrows stop on it, until it is opened or the window is cancelled. Unchecked, the open chain is heard.",
+        )
+    }
+
+    pub fn preset_preview_help() -> String {
+        t(
+            "When checked, the selected preset is heard in the chain as soon as the arrows stop on it, until it is loaded or the window is cancelled. Unchecked, the chain is heard as it is.",
         )
     }
 
@@ -290,7 +367,9 @@ impl Preview {
     /// whole chain is no longer heard.
     pub fn silenced(&self, reason: String) -> Preview {
         let trial = match self.trial {
-            Trial::Chain { .. } | Trial::Unheard { .. } => Trial::Unheard { reason },
+            Trial::Chain { .. } | Trial::Preset { .. } | Trial::Unheard { .. } => {
+                Trial::Unheard { reason }
+            }
             _ => Trial::Silent { reason },
         };
         Preview {
@@ -311,7 +390,7 @@ impl Preview {
     /// block tried plays even when it is bypassed in the project: the browser is open to hear it.
     pub fn chain(&self, project: &Chain) -> Chain {
         match &self.trial {
-            Trial::Chain { chain, .. } => chain.clone(),
+            Trial::Chain { chain, .. } | Trial::Preset { chain, .. } => chain.clone(),
             Trial::Unheard { .. } => project.clone(),
             _ => self.tried(project).with_volume(project.volume()),
         }
@@ -373,7 +452,9 @@ impl Preview {
                     heard.children_mut(None)[location.index] = silence;
                 }
             },
-            Trial::Chain { .. } | Trial::Unheard { .. } => unreachable!("no block's"),
+            Trial::Chain { .. } | Trial::Preset { .. } | Trial::Unheard { .. } => {
+                unreachable!("no block's")
+            }
         }
         heard
     }
@@ -498,6 +579,72 @@ mod tests {
         assert_eq!(*session.heard(), project);
         session.set_preview(None);
         assert_eq!(*session.heard(), project);
+    }
+
+    /// The same sound as loading or adding the preset would give, the block's bypass apart.
+    #[test]
+    fn a_preset_is_heard_on_its_block_or_added_and_one_of_another_type_leaves_the_chain() {
+        let folder = std::env::temp_dir().join(format!("namplivi-heard-{}", NodeId::new()));
+        let write = |name: &str, text: &str| {
+            std::fs::create_dir_all(&folder).unwrap();
+            let path = folder.join(format!("{name}.namplivi-preset"));
+            std::fs::write(&path, text).unwrap();
+            path
+        };
+        let deep = write(
+            "deep",
+            r#"{"version": 2, "processor": "reverb", "parameters": {"reverb.decay.percent": 90},
+                "model": null, "impulseResponse": null, "outputModeChosen": false}"#,
+        );
+        let lost = write(
+            "lost",
+            r#"{"version": 2, "processor": "nam", "parameters": {}, "outputModeChosen": false,
+                "model": {"path": "absent.nam", "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "assumedSampleRate": null, "submodel": null}, "impulseResponse": null}"#,
+        );
+        let mut room = Node::block_of(Processor::Reverb, "room");
+        room.bypassed = true;
+        let (amp, room_id) = (Node::block("amp"), room.id);
+        let amp_id = amp.id;
+        let project = Chain::new(vec![amp, room]).unwrap();
+        let mut session = Session::new(project.clone());
+        session.select(Some(amp_id));
+        let decay = |node: &Node| {
+            let decay = parameters::find(node, parameters::REVERB_DECAY).unwrap();
+            (node.parameters.value(decay), node.bypassed)
+        };
+        with_locale("en", || {
+            let trial = preset_trial(session.clone(), Some(room_id), &deep, |_| None);
+            assert_eq!(trial.note(), None);
+            session.set_preview(Some(Preview::whole(trial)));
+            assert_eq!(decay(session.heard().node(room_id).unwrap()), (90.0, false));
+            assert_eq!(*session.chain(), project, "the project's is untouched");
+
+            let trial = preset_trial(session.clone(), None, &deep, |_| None);
+            session.set_preview(Some(Preview::whole(trial)));
+            let heard = session.heard().into_owned();
+            let names: Vec<&str> = heard.roots().iter().map(|n| n.name.as_str()).collect();
+            assert_eq!(names, ["amp", "deep", "room"]);
+            assert_eq!(decay(&heard.roots()[1]), (90.0, false));
+
+            let trial = preset_trial(session.clone(), Some(amp_id), &deep, |_| None);
+            assert_eq!(
+                trial.note().as_deref(),
+                Some(
+                    "Not heard, the open chain plays: This preset is for a block of the type Reverb: the chain is unchanged."
+                )
+            );
+            session.set_preview(Some(Preview::whole(trial)));
+            assert_eq!(*session.heard(), project);
+
+            // What loading it would set aside is said while it is heard.
+            let trial = preset_trial(session, Some(amp_id), &lost, |_| None);
+            assert_eq!(
+                trial.note().as_deref(),
+                Some("The preset's model absent.nam is missing or has changed: it was set aside.")
+            );
+        });
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

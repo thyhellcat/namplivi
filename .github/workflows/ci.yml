@@ -128,6 +128,9 @@ jobs:
       - name: Fetch the engine's C++ libraries
         run: bash scripts/fetch_deps.sh
 
+      - name: Build Prism
+        run: bash scripts/build_prism.sh
+
       - name: Build the engine and the plugin
         run: bash scripts/build_engine.sh
 
@@ -145,9 +148,6 @@ jobs:
       # The runner is thrown away after the job, with what this registers.
       - name: Validate the Audio Unit
         run: bash scripts/validate_audio_unit.sh "$RUNNER_TEMP/audio-unit"
-
-      - name: Build Prism
-        run: bash scripts/build_prism.sh
 
       - name: Run the Rust tests
         run: cargo test --workspace --locked

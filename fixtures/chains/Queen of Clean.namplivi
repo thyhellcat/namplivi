@@ -1,0 +1,45 @@
+{
+  "board": {
+    "roots": [
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "6c3a892b-7b1b-4b08-8cd6-7ddab53585ff",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": {
+          "assumedSampleRate": null,
+          "path": "../../Models/examples/RiffSmith Clean.nam",
+          "sha256": "433f93c73abfc86b1ab46adc8ec7e0eaa46a7286727708880c285c10a1642741",
+          "submodel": 1
+        },
+        "name": "NAM",
+        "outputModeChosen": false,
+        "parameters": {
+          "nam.output.mode": 1,
+          "nam.tone.bass": 6,
+          "nam.tone.treble": 7
+        },
+        "processor": "nam"
+      },
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "35355d9b-1228-4436-bffa-e29c5b4d8511",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": null,
+        "name": "Reverb",
+        "outputModeChosen": false,
+        "parameters": {
+          "reverb.damping.percent": 40,
+          "reverb.decay.percent": 20,
+          "reverb.mix.percent": 20,
+          "reverb.type": 1
+        },
+        "processor": "reverb"
+      }
+    ]
+  },
+  "version": 7
+}

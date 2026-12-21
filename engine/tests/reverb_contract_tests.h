@@ -24,8 +24,8 @@ void admission() {
     check(values[0]==83.567 && values[1]==94.875 && values[2]==37.125,"public IDs map to exact physical slots");
     check(values[3]==namplivi::ReverbDigital && namplivi::reverbParameterSlot("reverb.type")==namplivi::ReverbTypeIndex,"the type defaults to digital");
     check(namplivi::reverbParameterSlot("reverb.width.percent")==namplivi::ReverbWidthPercent,"the width has its slot");
-    for(double type:{0.,1.,2.,3.}) {auto typed=values;typed[3]=type;check(namplivi::validReverbParameters(typed),"the four types admitted");}
-    for(double type:{-1.,.5,4.,std::numeric_limits<double>::quiet_NaN()}) {auto typed=values;typed[3]=type;check(!namplivi::validReverbParameters(typed),"an unknown type rejected");}
+    for(double type:{0.,1.,2.,3.,4.}) {auto typed=values;typed[3]=type;check(namplivi::validReverbParameters(typed),"the five types admitted");}
+    for(double type:{-1.,.5,5.,std::numeric_limits<double>::quiet_NaN()}) {auto typed=values;typed[3]=type;check(!namplivi::validReverbParameters(typed),"an unknown type rejected");}
     for(const char* key:{"gain.db","nam.output.gain.db","lane.delay.ms","delay.time.ms","reverb.unknown"})rejects([&]{namplivi::reverbParameterSlot(key);},"foreign reverb parameter rejected");
     for(uint32_t slot:{0u,1u,2u,4u})for(double bad:{-1.0,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN(),100.1}) {
         auto invalid=values;invalid[slot]=bad;check(!namplivi::validReverbParameters(invalid),"reverb physical boundary/nonfinite rejected");
@@ -49,9 +49,9 @@ void admission() {
     check(namplivi::reverbDigitalBytes({192000,32,1})==886320 && namplivi::reverbDigitalBytes({8000,256,2})==36832,
         "mono and minimum-rate digital byte bounds are topology calculations, not DSP measurements");
     check(namplivi::reverbLineBytes({192000,256,2})+namplivi::ReverbPreparationReserveBytes<=namplivi::ReverbInstanceMemoryBytes,
-        "the four types' lines at the highest rate fit the instance budget");
+        "the five types' lines at the highest rate fit the instance budget");
     check(namplivi::reverbLineBytes({192000,256,2})>namplivi::reverbDigitalBytes({192000,256,2})+1024*1024,
-        "room, plate and spring hold lines of their own");
+        "room, plate, spring and hall hold lines of their own");
     const auto lengths=namplivi::reverbLineLengths({192000,256,2});
     check(lengths[0]==std::array<uint32_t,12>{4858,5172,5559,5903,6191,6491,6778,7040,2420,1920,1484,979}
         && lengths[1]==std::array<uint32_t,12>{4958,5272,5659,6003,6291,6591,6878,7140,2520,2020,1584,1079},"exact maximum lengths in line order");

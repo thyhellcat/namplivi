@@ -10,6 +10,7 @@ use crate::audio::{AudioConfiguration, State};
 use crate::chain::{Chain, Node, NodeId, same_name};
 use crate::dialog_keys::{DialogKey, with_close_window};
 use crate::model::ModelAsset;
+use crate::output_level;
 use crate::platform::Platform;
 use crate::text::{fill, t};
 
@@ -762,13 +763,30 @@ pub(crate) fn told_apart(block: &Node, among: &[&Node], chain: &Chain) -> String
     name
 }
 
+/// Neither `node` nor a lane or section around it is bypassed.
+fn plays(node: &Node, chain: &Chain) -> bool {
+    let mut inner = node;
+    loop {
+        if inner.bypassed {
+            return false;
+        }
+        match chain.locate(inner.id).and_then(|place| place.parent) {
+            Some(parent) => inner = chain.node(parent).expect("a parent in its chain"),
+            None => return true,
+        }
+    }
+}
+
 /// `costs` by the names `chain` gives the blocks, the costliest first, those of one cost in the
 /// chain's order. A name two of them have is followed by the lane's, then the section's. A block the
-/// chain no longer has is left out: the engine may play its last moments.
+/// chain no longer has is left out: the engine may play its last moments. So is a block that does not
+/// play, bypassed itself or by its lane or section: the list tells which block to remove when the
+/// sound crackles, and a light active block also reads 0.0 %.
 pub fn named_costs(costs: &[BlockCost], chain: &Chain) -> Vec<(String, f64)> {
     let nodes = chain.nodes();
     let blocks: Vec<(&Node, f64)> = nodes
         .iter()
+        .filter(|&&node| plays(node, chain))
         .filter_map(|&node| {
             let id = node.id.to_string();
             let cost = costs.iter().find(|cost| cost.node == id)?;
@@ -805,7 +823,9 @@ pub struct AudioStatus {
     pub input_latency: u32,
     pub output_latency: u32,
     pub input_peak: f64,
-    pub output_peak: f64,
+    /// How far the output's peak is over its ceiling, before it, in decibels: negative under it, `None`
+    /// when nothing was heard of the chain ([`output_level::OutputLevel::over`]).
+    pub output_over: Option<f64>,
     pub cpu_last: f64,
     pub cpu_max: f64,
     /// What each block costs ([`named_costs`]), the costliest first.
@@ -903,7 +923,11 @@ fn engine_lines(s: &AudioStatus) -> Vec<String> {
     let mut lines = vec![
         fill(
             &t("Input peak: {0}; output: {1}."),
-            &[&peak(s.input_peak), &peak(s.output_peak)],
+            &[
+                &peak(s.input_peak),
+                &s.output_over
+                    .map_or_else(|| t("Unknown"), output_level::status_text),
+            ],
         ),
         fill(
             &t("Last callback load: {0}; maximum: {1}. Overruns: {2}."),
@@ -1447,7 +1471,7 @@ mod tests {
             input_latency: 64,
             output_latency: 96,
             input_peak: 0.5,
-            output_peak: 0.0,
+            output_over: Some(-2.4),
             cpu_last: 0.123,
             cpu_max: 0.5,
             blocks: Vec::new(),
@@ -1479,7 +1503,7 @@ mod tests {
                 "Période effective : 128 échantillons. Bloc de calcul : 64 échantillons.",
                 // 64 + 96 + 64 = 224 samples at 48000 Hz.
                 "Latence totale rapportée : 4,67 ms, soit 224 échantillons : entrée du pilote 64, sortie du pilote 96, moteur 64. Ce n’est pas un aller-retour mesuré.",
-                "Crête entrée : -6,0 dBFS ; sortie : Silence numérique.",
+                "Crête entrée : -6,0 dBFS ; sortie : 2,4 dB sous la saturation.",
                 "Charge dernier callback : 12,3 % ; maximum : 50,0 %. Dépassements : 2.",
                 "Défauts : 0. Allocations ou libérations observées en rendu : 0.",
                 "Révision audio appliquée : 3.",
@@ -1501,6 +1525,34 @@ mod tests {
                 "Total reported latency: 4.67 ms, that is 224 samples: driver input 64, driver output 96, engine 64. This is not a measured round trip."
             )
         );
+    }
+
+    #[test]
+    fn the_status_tells_the_output_before_its_ceiling_and_by_how_much_it_goes_over() {
+        for (over, expected) in [
+            (
+                Some(-2.4),
+                "Crête entrée : -6,0 dBFS ; sortie : 2,4 dB sous la saturation.",
+            ),
+            (
+                Some(6.8),
+                "Crête entrée : -6,0 dBFS ; sortie : 6,8 dB au-dessus de la saturation.",
+            ),
+            (None, "Crête entrée : -6,0 dBFS ; sortie : Inconnu."),
+        ] {
+            let status = AudioStatus {
+                output_over: over,
+                ..status_at_48_khz()
+            };
+            with_locale("fr", || {
+                for text in [
+                    audio_status_text(Some(&status), None, None, Platform::Windows),
+                    instance_status_text(Some(&status), &InstanceNames::default(), None),
+                ] {
+                    assert!(text.lines().any(|line| line == expected), "{text}");
+                }
+            });
+        }
     }
 
     #[test]
@@ -1579,6 +1631,161 @@ mod tests {
         assert_eq!(
             names,
             ["Ampli, Voie 1, Amplis", "Cab", "Ampli, Voie 2, Amplis"]
+        );
+    }
+
+    fn bypassed(mut node: Node) -> Node {
+        node.bypassed = true;
+        node
+    }
+
+    /// A share for each block of `chain`, as the engine would report it.
+    fn every_block_costs(chain: &Chain, share: f64) -> Vec<BlockCost> {
+        chain
+            .nodes()
+            .iter()
+            .filter(|n| n.kind == NodeKind::Block)
+            .map(|n| BlockCost {
+                node: n.id.to_string(),
+                share,
+            })
+            .collect()
+    }
+
+    /// The block lines of the local tab's text and of an instance tab's.
+    fn block_lines(blocks: Vec<(String, f64)>) -> [Vec<String>; 2] {
+        let status = AudioStatus {
+            blocks,
+            ..status_at_48_khz()
+        };
+        let (local, instance) = with_locale("fr", || {
+            (
+                audio_status_text(Some(&status), None, None, Platform::Windows),
+                instance_status_text(Some(&status), &InstanceNames::default(), None),
+            )
+        });
+        [local, instance].map(|text| {
+            text.lines()
+                .filter(|l| l.starts_with("Charge du bloc"))
+                .map(str::to_string)
+                .collect()
+        })
+    }
+
+    #[test]
+    fn a_bypassed_block_or_one_in_a_bypassed_lane_or_section_has_no_line_until_reactivated() {
+        let chain = Chain::new(vec![
+            bypassed(Node::block("Fuzz")),
+            Node::block("Boost"),
+            Node::section(
+                "Amplis",
+                vec![
+                    bypassed(Node::lane("Voie 1", vec![Node::block("Plexi")])),
+                    Node::lane("Voie 2", vec![Node::block("Twin")]),
+                ],
+            ),
+            bypassed(Node::section(
+                "Échos",
+                vec![Node::lane("Voie 1", vec![Node::block("Delay")])],
+            )),
+        ])
+        .unwrap();
+        let costs = every_block_costs(&chain, 0.1);
+        let lines = |chain: &Chain| block_lines(with_locale("fr", || named_costs(&costs, chain)));
+        for tab in lines(&chain) {
+            assert_eq!(
+                tab,
+                [
+                    "Charge du bloc Boost : 10,0 %.",
+                    "Charge du bloc Twin : 10,0 %."
+                ]
+            );
+        }
+        let mut roots = chain.roots().to_vec();
+        roots[0].bypassed = false;
+        let reactivated = Chain::new(roots).unwrap();
+        for tab in lines(&reactivated) {
+            assert_eq!(
+                tab,
+                [
+                    "Charge du bloc Fuzz : 10,0 %.",
+                    "Charge du bloc Boost : 10,0 %.",
+                    "Charge du bloc Twin : 10,0 %."
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn an_active_block_that_reads_zero_keeps_its_line() {
+        let chain = Chain::new(vec![
+            Node::block_of(crate::chain::Processor::Gain, "Boost"),
+            bypassed(Node::block("Fuzz")),
+        ])
+        .unwrap();
+        let costs = every_block_costs(&chain, 0.0004);
+        for tab in block_lines(with_locale("fr", || named_costs(&costs, &chain))) {
+            assert_eq!(tab, ["Charge du bloc Boost : 0,0 %."]);
+        }
+    }
+
+    #[test]
+    fn a_name_shared_with_a_bypassed_block_alone_is_not_followed_by_its_lane() {
+        let chain = Chain::new(vec![Node::section(
+            "Amplis",
+            vec![
+                Node::lane("Voie 1", vec![Node::block("Ampli")]),
+                Node::lane("Voie 2", vec![bypassed(Node::block("Ampli"))]),
+                Node::lane("Voie 3", vec![Node::block("Cab")]),
+                bypassed(Node::lane("Voie 4", vec![Node::block("Cab")])),
+            ],
+        )])
+        .unwrap();
+        let costs = every_block_costs(&chain, 0.1);
+        for tab in block_lines(with_locale("fr", || named_costs(&costs, &chain))) {
+            assert_eq!(
+                tab,
+                [
+                    "Charge du bloc Ampli : 10,0 %.",
+                    "Charge du bloc Cab : 10,0 %."
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn a_chain_whose_blocks_are_all_bypassed_has_no_block_line_and_the_rest_unchanged() {
+        let chain = Chain::new(vec![
+            bypassed(Node::block("Boost")),
+            Node::section(
+                "Amplis",
+                vec![bypassed(Node::lane("Voie 1", vec![Node::block("Plexi")]))],
+            ),
+        ])
+        .unwrap();
+        let costs = every_block_costs(&chain, 0.1);
+        let silent = AudioStatus {
+            blocks: with_locale("fr", || named_costs(&costs, &chain)),
+            ..status_at_48_khz()
+        };
+        let without = AudioStatus {
+            blocks: Vec::new(),
+            ..status_at_48_khz()
+        };
+        with_locale("fr", || {
+            assert_eq!(
+                audio_status_text(Some(&silent), None, None, Platform::Windows),
+                audio_status_text(Some(&without), None, None, Platform::Windows)
+            );
+            let names = InstanceNames::default();
+            assert_eq!(
+                instance_status_text(Some(&silent), &names, None),
+                instance_status_text(Some(&without), &names, None)
+            );
+        });
+        assert_eq!(
+            block_lines(silent.blocks),
+            [Vec::<String>::new(), Vec::new()]
         );
     }
 
@@ -1697,7 +1904,7 @@ mod tests {
                 "Fréquence de l’hôte : 44100 Hz. Fréquence de la chaîne : 48000 Hz.",
                 "Frontière de rééchantillonnage : active. Retard ajouté : 29 échantillons, 0,66 ms.",
                 "Retard annoncé à l’hôte : 189 échantillons, 4,29 ms.",
-                "Crête entrée : -6,0 dBFS ; sortie : Silence numérique.",
+                "Crête entrée : -6,0 dBFS ; sortie : 2,4 dB sous la saturation.",
                 "Charge dernier callback : 12,3 % ; maximum : 50,0 %. Dépassements : 2.",
                 "Défauts : 0. Allocations ou libérations observées en rendu : 0.",
                 "Révision audio appliquée : 3.",

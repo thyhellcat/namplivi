@@ -55,7 +55,7 @@ namplivi::tuner::Settings defaults() {
     namplivi::tuner::Settings s;
     s.wave=namplivi::tuner::Wave::Sawtooth;
     s.referenceHz=440;s.thresholdCents=1;s.hysteresisMs=100;
-    s.toneDb=-6;s.baseDb=-12;s.octaveOneDb=-8;s.octaveTwoDb=-6;
+    s.toneDb=-18;s.baseDb=-12;s.octaveOneDb=-8;s.octaveTwoDb=-6;
     return s;
 }
 

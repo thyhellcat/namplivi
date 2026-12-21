@@ -10,6 +10,7 @@
 #include "effects/equalizer.h"
 #include "effects/stereo_widener.h"
 #include "effects/pitch.h"
+#include "effects/harmonizer.h"
 #include "effects/nam_tone_stack.h"
 #include "effects/nam_ir.h"
 #include "effects/delay.h"
@@ -154,7 +155,7 @@ int textResult(std::string_view value, char* out, uint32_t capacity, uint32_t* n
     std::memcpy(out,value.data(),value.size());out[value.size()]=0;return NAMPLIVI_OK;
 }
 namplivi::NodeParameters parameterValues(const Json& parameters,int processor,int kind=0) {
-    require(parameters.is_object() && parameters.size()<=(kind==2 ? 6u : kind==1 ? 1u : processor==BoostBlock ? 2u : processor==DelayBlock ? namplivi::DelayParameterCount : processor==ReverbBlock ? 5u : processor==CompressorBlock ? 6u : processor==NoiseGateBlock ? 4u : processor==PedalCompressorBlock ? 4u : processor==ConvolutionBlock ? 2u : processor==ModulationBlock ? namplivi::ModulationParameterCount : processor==EqualizerBlock ? namplivi::EqualizerParameterCount : processor==StereoWidenerBlock ? namplivi::StereoWidenerParameterCount : processor==PitchBlock ? namplivi::PitchParameterCount : 10u),npl::tr("Invalid parameters."));
+    require(parameters.is_object() && parameters.size()<=(kind==2 ? 6u : kind==1 ? 1u : processor==BoostBlock ? 2u : processor==DelayBlock ? namplivi::DelayParameterCount : processor==ReverbBlock ? 5u : processor==CompressorBlock ? 6u : processor==NoiseGateBlock ? 4u : processor==PedalCompressorBlock ? 4u : processor==ConvolutionBlock ? 2u : processor==ModulationBlock ? namplivi::ModulationParameterCount : processor==EqualizerBlock ? namplivi::EqualizerParameterCount : processor==StereoWidenerBlock ? namplivi::StereoWidenerParameterCount : processor==PitchBlock ? namplivi::PitchParameterCount : processor==HarmonizerBlock ? namplivi::HarmonizerParameterCount : 10u),npl::tr("Invalid parameters."));
     namplivi::NodeParameters result{};
     if(kind==0 && processor==NamBlock) {result[namplivi::ToneBass]=result[namplivi::ToneMiddle]=result[namplivi::ToneTreble]=5;}
     if(kind==0 && processor==ReverbBlock)result=namplivi::reverbDefaults();
@@ -190,6 +191,7 @@ namplivi::NodeParameters parameterValues(const Json& parameters,int processor,in
         else if(kind==0 && processor==EqualizerBlock)result[namplivi::equalizerParameterSlot(i.key())]=value;
         else if(kind==0 && processor==StereoWidenerBlock)result[namplivi::stereoWidenerParameterSlot(i.key())]=value;
         else if(kind==0 && processor==PitchBlock)result[namplivi::pitchParameterSlot(i.key())]=value;
+        else if(kind==0 && processor==HarmonizerBlock)result[namplivi::harmonizerParameterSlot(i.key())]=value;
         else if(kind==0 && processor==ConvolutionBlock && i.key()=="convolution.level.db")result[namplivi::ConvolutionLevelDb]=value;
         else if(kind==0 && processor==ConvolutionBlock && i.key()=="convolution.mix.percent")result[namplivi::ConvolutionMixPercent]=value;
         else if(kind==0 && processor==NamBlock && i.key()=="nam.ir.enabled") {require(value==0 || value==1,npl::tr("Invalid IR state."));result[namplivi::IrEnabled]=value;}
@@ -213,13 +215,15 @@ namplivi::NodeParameters parameterValues(const Json& parameters,int processor,in
     // The engine holds no modulation default: the application sends every setting.
     if(kind==0 && processor==ModulationBlock)require(parameters.size()==namplivi::ModulationParameterCount && namplivi::validModulationParameters(result),
         npl::tr("Modulation parameters missing or invalid."));
-    // Nor an equaliser's, a stereo widener's or a pitch block's.
+    // Nor an equaliser's, a stereo widener's, a pitch block's or a harmonizer's.
     if(kind==0 && processor==EqualizerBlock)require(parameters.size()==namplivi::EqualizerParameterCount && namplivi::validEqualizerParameters(result),
         npl::tr("Equaliser parameters missing or out of range."));
     if(kind==0 && processor==StereoWidenerBlock)require(parameters.size()==namplivi::StereoWidenerParameterCount && namplivi::validStereoWidenerParameters(result),
         npl::tr("Stereo widener parameters missing or out of range."));
     if(kind==0 && processor==PitchBlock)require(parameters.size()==namplivi::PitchParameterCount && namplivi::validPitchParameters(result),
         npl::tr("Pitch parameters missing or out of range."));
+    if(kind==0 && processor==HarmonizerBlock)require(parameters.size()==namplivi::HarmonizerParameterCount && namplivi::validHarmonizerParameters(result),
+        npl::tr("Harmonizer parameters missing or out of range."));
     return result;
 }
 using namplivi::ParameterFrame;
@@ -281,12 +285,12 @@ struct ParameterMailbox {
         return models[index] ? models[index]->levels : none;
     }
     // For each node, the calibration of a NAM block's input, and the level it gives the next one instead
-    // of being normalized.
+    // of its Raw or Normalized output.
     struct NamLevels { std::array<std::optional<double>,namplivi::MaxPlanNodes> input,transmitted; };
     // From the user's settings in `at` and the machine's `sound`. A block that is not heard, its mix at
     // 0 % or its lane silent, counts for no other one. A block gives its real level only if every
     // one that hears it can be told what it receives: it declares an input level, and all that plays into
-    // it is at its real level too. Else they keep their normalization, all of them.
+    // it is at its real level too. Else they keep their own mode, all of them.
     template<class Values> NamLevels namLevels(const Values& at,const namplivi::SoundSettings& sound) const {
         NamLevels levels;
         std::array<std::vector<size_t>,namplivi::MaxPlanNodes> feeders;
@@ -310,7 +314,7 @@ struct ParameterMailbox {
             before=std::move(after);
         }
         for(size_t i=0;i<ids.size();++i)if(heard[i])for(const auto feeder:feeders[i])
-            if(at[feeder][namplivi::OutputMode]==1)levels.transmitted[feeder]=namplivi::transmittedLevel(sound,modelLevels(feeder));
+            levels.transmitted[feeder]=namplivi::transmittedLevel(sound,modelLevels(feeder));
         const auto told=[&](size_t i) {
             return namplivi::inputCalibration(sound,modelLevels(i))
                 && std::all_of(feeders[i].begin(),feeders[i].end(),[&](size_t feeder) {return levels.transmitted[feeder].has_value();});
@@ -460,7 +464,7 @@ uint32_t blockOutputChannels(int processor,const namplivi::NodeParameters& value
         case ModulationBlock:return namplivi::modulationChannels(values,input);
         case ReverbBlock:case StereoWidenerBlock:return 2;
         case NamBlock:case ConvolutionBlock:return std::max(input,irChannels);
-        case BoostBlock:case CompressorBlock:case NoiseGateBlock:case PedalCompressorBlock:case EqualizerBlock:case PitchBlock:break;
+        case BoostBlock:case CompressorBlock:case NoiseGateBlock:case PedalCompressorBlock:case EqualizerBlock:case PitchBlock:case HarmonizerBlock:break;
     }
     return input;
 }
@@ -469,7 +473,7 @@ uint32_t preparedChannels(int processor,uint32_t input,uint32_t output) noexcept
     switch(static_cast<namplivi::ProcessorKind>(processor)) {
         case DelayBlock:case ModulationBlock:return output; // Two when it widens.
         case ReverbBlock:case StereoWidenerBlock:return 2; // One or two enter it, so that its tail goes on when their number changes.
-        case NamBlock:case BoostBlock:case CompressorBlock:case NoiseGateBlock:case PedalCompressorBlock:case ConvolutionBlock:case EqualizerBlock:case PitchBlock:break;
+        case NamBlock:case BoostBlock:case CompressorBlock:case NoiseGateBlock:case PedalCompressorBlock:case ConvolutionBlock:case EqualizerBlock:case PitchBlock:case HarmonizerBlock:break;
     }
     return input;
 }
@@ -727,7 +731,7 @@ struct Plan {
         each([](double& former,double value) {former=value;});
     }
     bool process(const float* in,const float* inRight,float* out,float* outRight,int n,namplivi::NamMeter* meter,uint64_t configuration,
-        uint64_t firstFrame,const float* raw,const bool* present,std::array<namplivi::DcBlocker,2>& blockers,namplivi::OutputVolume& volume,bool silent,namplivi::Level* level) noexcept {
+        uint64_t firstFrame,const float* raw,const bool* present,std::array<namplivi::DcBlocker,2>& blockers,namplivi::OutputVolume& volume,bool silent,namplivi::Level* level,double ceiling) noexcept {
         for(int i=0;i<n;++i)a[0][i]=a[1][i]=std::isfinite(in[i]) ? in[i] : 0;
         if(secondInput.moving() || secondInput.value!=0) {
             ramp(secondInput,weights,n);
@@ -755,8 +759,8 @@ struct Plan {
                 if(!std::isfinite(left) || !std::isfinite(right))return fail();
                 const double size=std::max(std::abs(left),std::abs(right));
                 highest=std::max(highest,size);clipped+=size>namplivi::OutputCeiling;
-                out[i]=static_cast<float>(std::clamp(left,-namplivi::OutputCeiling,namplivi::OutputCeiling));
-                outRight[i]=static_cast<float>(std::clamp(right,-namplivi::OutputCeiling,namplivi::OutputCeiling));
+                out[i]=static_cast<float>(std::clamp(left,-ceiling,ceiling));
+                outRight[i]=static_cast<float>(std::clamp(right,-ceiling,ceiling));
             }
             if(level)level->note(highest,clipped);
             return true;
@@ -1245,6 +1249,10 @@ struct Engine : juce::AudioIODeviceCallback {
         apart=false;stats.appliedRevision=active->revision;tailSequence=0;
         if(leaving && !active->moving()) {active->settle();retire(std::exchange(leaving,nullptr));}
     }
+    // Where the output is cut: the application talks to the sound card itself; a host is behind the
+    // plugin, where turning the track down must give the sound back intact. The largest `float`, for
+    // a host: a sum beyond it would reach it infinite.
+    double ceiling() const noexcept { return hosted ? std::numeric_limits<float>::max() : namplivi::OutputCeiling; }
     void renderBlock() noexcept {
         advancePlans();
         bool ok=true;
@@ -1253,7 +1261,7 @@ struct Engine : juce::AudioIODeviceCallback {
         // and after: no peak nor clipping is the chain's own then.
         const bool unread=active && (active->moving() || (tuner.on() && tuner.heardUnder()!=namplivi::tuner::Under::Chain));
         if(active) ok=active->process(input.data(),inputRight.data(),output.data(),outputRight.data(),block,leaving ? nullptr : &meter,configurationRevision,planFrames,meterInput.data(),meterPresent.data(),blockers,volume,fade==0,
-            unread ? nullptr : &outputLevel);
+            unread ? nullptr : &outputLevel,ceiling());
         else {output.fill(0);outputRight.fill(0);}
         if(active) {
             active->costs.finish(active->nodes.size(),block/rate);
@@ -1311,30 +1319,37 @@ struct Engine : juce::AudioIODeviceCallback {
         }
     }
     // The tuner's tone over the chain's output, or over the dry input or alone in its place, with
-    // the output's gain: the emergency mute and the ramps hold it as they hold the chain.
+    // the output's gain: the emergency mute and the ramps hold it as they hold the chain. The sum is
+    // held under the chain's own ceiling, uncounted: the levels are the chain's, and a tone over a
+    // chain already at its ceiling would otherwise go past full scale. A host gets it whole, as the
+    // chain.
     void applyTuner(const float* in,float* out,float* right,int frames,double& peakOut) noexcept {
         if(frames<=0 || frames>namplivi::MaximumDeviceFrames)return;
         tuner.render(in,toneBuffer.data(),frames);
         const auto under=tuner.heardUnder();
         const bool overChain=under==namplivi::tuner::Under::Chain,overInput=under==namplivi::tuner::Under::DryInput;
+        const float highest=static_cast<float>(ceiling());
         for(int i=0;i<frames;++i) {
             const float g=gainTrace[i],tone=toneBuffer[i]*g;
             float dry=in && overInput ? in[i] : 0.f;
             if(!std::isfinite(dry))dry=0;
-            const float left=overChain ? out[i]+tone : dry*g+tone;
+            const float left=std::clamp(overChain ? out[i]+tone : dry*g+tone,-highest,highest);
             out[i]=left;
-            if(right)right[i]=overChain ? right[i]+tone : left;
+            if(right)right[i]=overChain ? std::clamp(right[i]+tone,-highest,highest) : left;
             peakOut=std::max({peakOut,std::abs(double(left)),right ? std::abs(double(right[i])) : 0.0});
         }
     }
-    // The test sound over what plays, with the output's gain, as the tuner's tone. `fold`: both sides
-    // are one output.
+    // The test sound over what plays, with the output's gain, as the tuner's tone; alone, in place of
+    // what plays, at its own level. `fold`: both sides are one output.
     void applyTestSound(float* out,float* right,int frames,bool fold,double& peakOut) noexcept {
         if(frames<=0 || frames>namplivi::MaximumDeviceFrames)return;
         if(muted.load(std::memory_order_relaxed)) {testSound.drop();return;}
+        const bool alone=testSound.lone();
         for(int i=0;i<frames;++i) {
             float left,other;testSound.next(left,other);
-            out[i]+=(fold ? left+other : left)*gainTrace[i];if(right)right[i]+=other*gainTrace[i];
+            const float gain=alone ? 1.f : gainTrace[i];
+            if(alone) {out[i]=0;if(right)right[i]=0;}
+            out[i]+=(fold ? left+other : left)*gain;if(right)right[i]+=other*gain;
             peakOut=std::max({peakOut,std::abs(double(out[i])),right ? std::abs(double(right[i])) : 0.0});
         }
     }
@@ -1974,6 +1989,9 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
         if(processor==PitchBlock) {
             plan->nodes[index].node=std::make_shared<NodeRuntime>(signature,namplivi::effects::createPitch({engine.rate,static_cast<uint32_t>(engine.block),channels},values));return;
         }
+        if(processor==HarmonizerBlock) {
+            plan->nodes[index].node=std::make_shared<NodeRuntime>(signature,namplivi::effects::createHarmonizer({engine.rate,static_cast<uint32_t>(engine.block),channels},values));return;
+        }
         if(processor==DelayBlock) {
             std::unique_ptr<namplivi::ProcessingNode> loop;std::shared_ptr<const ModelSource> model;
             if(modelled) {
@@ -2193,7 +2211,7 @@ NAMPLIVI_API uint32_t namplivi_features() {
     result|=NAMPLIVI_FEATURE_REVERB;
     result|=NAMPLIVI_FEATURE_DELAY;
     result|=NAMPLIVI_FEATURE_NOISE_GATE;
-    result|=NAMPLIVI_FEATURE_MODULATION|NAMPLIVI_FEATURE_EQUALIZER|NAMPLIVI_FEATURE_STEREO_WIDENER|NAMPLIVI_FEATURE_PITCH;
+    result|=NAMPLIVI_FEATURE_MODULATION|NAMPLIVI_FEATURE_EQUALIZER|NAMPLIVI_FEATURE_STEREO_WIDENER|NAMPLIVI_FEATURE_PITCH|NAMPLIVI_FEATURE_HARMONIZER;
     result|=NAMPLIVI_FEATURE_NAM_TONE_STACK;
     result|=NAMPLIVI_FEATURE_NAM_IR|NAMPLIVI_FEATURE_CONVOLUTION;
     result|=NAMPLIVI_FEATURE_TUNER;
@@ -2369,6 +2387,13 @@ NAMPLIVI_API int32_t namplivi_tuner_poll(uint64_t h,NampliviTunerReading* out,ui
     value.played=r.played;value.changed=r.changed;value.settledCents=r.settledCents;std::memcpy(out,&value,size); }); }
 NAMPLIVI_API int32_t namplivi_sound_test(uint64_t h) { return guard([&] {
     auto e=get(h);require(e->running,npl::tr("Audio not configured."));e->testSound.ask(); }); }
+NAMPLIVI_API int32_t namplivi_sound_test_alone(uint64_t h) { return guard([&] {
+    auto e=get(h);require(e->running,npl::tr("Audio not configured."));
+    // The output let out first: asked for under the mute, the sound would be dropped by a callback that
+    // came in between. The chain stays silent, the suspension being there before the mute goes.
+    e->suspended=true;e->muted=false;e->testSound.ask(true); }); }
+NAMPLIVI_API int32_t namplivi_sound_test_playing(uint64_t h,uint32_t* playing) { return guard([&] {
+    require(playing!=nullptr,npl::tr("Audio pointer missing."));*playing=get(h)->testSound.playing() ? 1 : 0; }); }
 NAMPLIVI_API int32_t namplivi_suspend(uint64_t h,uint32_t value) { return guard([&] { require(value<=1,npl::tr("Invalid suspension state."));auto e=get(h);e->suspended=value!=0; }); }
 NAMPLIVI_API int32_t namplivi_stop(uint64_t h) { return guard([&] { auto e=get(h);
     e->meter.cancelCurrent(namplivi::MeterReason::Stopped); // Before control can wait for an in-flight loader.
@@ -2637,7 +2662,7 @@ NAMPLIVI_API int32_t namplivi_nam_output_info(uint64_t h,char* out,uint32_t capa
                 const auto& levels=mailbox->modelLevels(i);const auto info=namplivi::normalizationInfo(levels);
                 const auto& values=frame.nodes[i];
                 const auto transmitted=namLevels.transmitted[i];
-                const double target=values[namplivi::OutputGainDb]+(values[namplivi::OutputMode]==1 ? transmitted.value_or(info.correction.value_or(0)) : 0);
+                const double target=values[namplivi::OutputGainDb]+namplivi::outputCorrection(values,info,transmitted);
                 const auto reason=namplivi::normalizationReason(info);
                 const Json measured=levels ? Json{{"reference",namplivi::ReferenceVersion},{"failure",static_cast<uint32_t>(levels->measured.failure)},
                     {"loudnessDb",levels->measured.loudness.value_or(0)}} : Json();

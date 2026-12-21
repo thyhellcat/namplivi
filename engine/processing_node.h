@@ -8,8 +8,8 @@ inline constexpr uint32_t MaxBlockFrames=256, MaxNodeParameters=32;
 // The kinds of block, as a plan numbers them. A new one is added here, to the switches over them, which
 // do not compile without it, and to what engine.cpp reads and prepares.
 enum ProcessorKind : int { NamBlock=0,BoostBlock=1,DelayBlock=2,ReverbBlock=3,CompressorBlock=4,NoiseGateBlock=5,
-    PedalCompressorBlock=6,ConvolutionBlock=7,ModulationBlock=8,EqualizerBlock=9,StereoWidenerBlock=10,PitchBlock=11 };
-inline constexpr int LastProcessorKind=PitchBlock;
+    PedalCompressorBlock=6,ConvolutionBlock=7,ModulationBlock=8,EqualizerBlock=9,StereoWidenerBlock=10,PitchBlock=11,HarmonizerBlock=12 };
+inline constexpr int LastProcessorKind=HarmonizerBlock;
 // What a processor still has of the sound it received, which a change of chain has to know.
 enum class Memory {
     // Nothing that lasts beyond the 5 ms ramps: what it gives follows what it receives.
@@ -51,7 +51,8 @@ enum ModulationParameterSlot : uint32_t { ModulationTypeIndex=0,ModulationRateHz
 // Six bands, then the widths of the four between the shelves.
 enum EqualizerParameterSlot : uint32_t { EqualizerFirstHz=0,EqualizerFirstDb=6,EqualizerFirstQ=12 };
 enum StereoWidenerParameterSlot : uint32_t { StereoWidenerWidthPercent=0,StereoWidenerSplitHz=1 };
-enum PitchParameterSlot : uint32_t { PitchSemitones=0,PitchWindowMs=1,PitchMixPercent=2 };
+enum PitchParameterSlot : uint32_t { PitchSemitones=0,PitchWindowMs=1,PitchMixPercent=2,PitchAttackAligned=3 };
+enum HarmonizerParameterSlot : uint32_t { HarmonizerTonic=0,HarmonizerScaleIndex=1,HarmonizerInterval=2,HarmonizerBelow=3,HarmonizerMixPercent=4 };
 enum CompressorParameterSlot : uint32_t { CompressorThresholdDb=0,CompressorRatio=1,CompressorAttackMs=2,CompressorReleaseMs=3,CompressorOutputGainDb=4,CompressorMixPercent=5 };
 struct ProcessBlock {
     const double* const* input=nullptr;

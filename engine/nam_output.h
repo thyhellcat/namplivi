@@ -63,14 +63,18 @@ inline std::string normalizationReason(const NormalizationInfo& info) {
         return npl::tr("Normalization unavailable: the model's output on the reference recording is not finite.");
     return {};
 }
-// Control-only derivation. The public JSON schema never accepts OutputCoefficient. A block that
-// asks for Normalized without an available correction plays Raw: one unusual model never takes the
-// whole chain down, and namplivi_nam_output_info gives the reason. `transmitted`, what such a block
-// gives the next model instead (transmittedLevel).
+// The gain, in dB, a NAM block's model gets on top of the user's output gain. `transmitted`, the level
+// the block gives the next model (transmittedLevel), takes the place of its mode, Raw as Normalized:
+// the next model's input calibration expects that level. Otherwise a block that asks for Normalized
+// without an available correction plays Raw: one unusual model never takes the whole chain down, and
+// namplivi_nam_output_info gives the reason.
+inline double outputCorrection(const NodeParameters& values,const NormalizationInfo& info,std::optional<double> transmitted) {
+    if(transmitted)return *transmitted;
+    return values[OutputMode]==1 ? info.correction.value_or(0) : 0;
+}
+// Control-only derivation. The public JSON schema never accepts OutputCoefficient.
 inline void prepareOutputParameters(NodeParameters& values,const NormalizationInfo& info,std::optional<double> transmitted={}) {
-    const bool normalized=values[OutputMode]==1;
-    const double correction=normalized ? transmitted.value_or(info.correction.value_or(0)) : 0;
-    const double total=values[OutputGainDb]+correction;
+    const double total=values[OutputGainDb]+outputCorrection(values,info,transmitted);
     if(!std::isfinite(total) || total< -100 || total>100)throw std::invalid_argument(npl::tr("Total NAM output gain out of range."));
     values[OutputCoefficient]=std::pow(10.0,total/20);
     if(!std::isfinite(values[OutputCoefficient]))throw std::invalid_argument(npl::tr("NAM output coefficient not finite."));

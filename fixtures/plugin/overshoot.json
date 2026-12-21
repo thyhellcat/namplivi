@@ -1,0 +1,65 @@
+[
+  {
+    "case": "an overshoot is announced first, then only when it is a decibel worse",
+    "steps": [
+      { "plays": -0.5, "says": null },
+      { "plays": 2.02, "says": 2.1 },
+      { "plays": 2.02, "says": null },
+      { "plays": 3.0, "says": null },
+      { "plays": 3.1, "says": 3.1 },
+      { "plays": 4.0, "says": null },
+      { "plays": 6.8, "says": 6.8 },
+      { "plays": 1.0, "says": null }
+    ]
+  },
+  {
+    "case": "what was never said is still to announce, at the next overshoot",
+    "steps": [
+      { "plays": 6.8, "says": 6.8 },
+      { "unsaid": true },
+      { "plays": -3.0, "says": null },
+      { "plays": 2.0, "says": 6.8 }
+    ]
+  },
+  {
+    "case": "the volume lowered and the output still over: nothing is worse",
+    "steps": [
+      { "plays": 6.8, "says": 6.8 },
+      { "volume": -4.0 },
+      { "plays": 2.8, "says": null }
+    ]
+  },
+  {
+    "case": "the volume lowered until nothing is over: the next overshoot is the first",
+    "steps": [
+      { "plays": 6.8, "says": 6.8 },
+      { "volume": -7.0 },
+      { "plays": 0.6, "says": 0.6 }
+    ]
+  },
+  {
+    "case": "the volume raised: louder by a decibel is worse",
+    "steps": [
+      { "plays": 2.0, "says": 2.0 },
+      { "volume": 0.5 },
+      { "plays": 2.5, "says": null },
+      { "volume": 1.0 },
+      { "plays": 3.0, "says": 3.0 }
+    ]
+  },
+  {
+    "case": "a change to the chain: the next overshoot is the first",
+    "steps": [
+      { "plays": 6.8, "says": 6.8 },
+      { "chain": true },
+      { "plays": 2.0, "says": 2.0 }
+    ]
+  },
+  {
+    "case": "muted, nothing is heard over the ceiling",
+    "steps": [
+      { "plays": 6.0, "muted": true, "says": null },
+      { "plays": 1.0, "says": 1.0 }
+    ]
+  }
+]

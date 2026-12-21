@@ -48,7 +48,7 @@ The settings of the selected element are in the pane next to the tree. Tab or En
 
 Compact settings are another way to show them: a single row, where Left and Right move from one setting to the next, and Up and Down change the value. Ctrl+E, or the "Compact settings" check box in the Options menu, switches between the two views for the whole application. With compact settings, Tab goes to the row.
 
-A block is a NAM model, a boost, a delay, a reverb, a modulation, a compressor, a noise gate, an equalizer, a stereo widener, a pitch block or a convolution, which plays an impulse response. A NAM block can also carry its own impulse response.
+A block is a NAM model, a boost, a delay, a reverb, a modulation, a compressor, a noise gate, an equalizer, a stereo widener, a pitch shifter, a harmonizer or a convolution, which plays an impulse response. A NAM block can also carry its own impulse response.
 
 The manual describes the rest.
 

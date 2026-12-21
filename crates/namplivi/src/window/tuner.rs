@@ -5,6 +5,7 @@
 //! The tuner is the engine's of the tab in front: the local engine, or in a remote tab its
 //! instance's, which hears its track and plays the reference tone into it.
 
+use namplivi_core::shown_once::Once;
 use namplivi_core::tuner::{Heard, TunerSettings};
 
 use super::*;
@@ -16,6 +17,8 @@ struct WindowTuner {
     /// The last error written to the log: a remote instance gone fails every poll, and the log
     /// keeps one line of it.
     logged: RefCell<Option<String>>,
+    /// The window's count of open dialogs while the tuner's is the top one.
+    depth: u32,
 }
 
 impl WindowTuner {
@@ -50,8 +53,19 @@ impl TunerHost for WindowTuner {
         }
     }
 
+    /// Nothing is said while a window, the help, is over the dialog: an urgent note would cut its
+    /// reading. The tuner still hears the guitar and plays its tone under it.
     fn say(&self, text: &str) {
-        crate::with_window(|w| w.announce(Announcement::TunerNote, text, Priority::Urgent));
+        crate::with_window(|w| {
+            if w.modal_depth.get() > self.depth {
+                app_log::write(
+                    LogKind::Event,
+                    &format!("tuner note not said, a window over the tuner: {text:?}"),
+                );
+            } else {
+                w.announce(Announcement::TunerNote, text, Priority::Urgent);
+            }
+        });
     }
 }
 
@@ -68,15 +82,17 @@ impl MainWindow {
             self.configure_then_start();
             return;
         }
+        // While macOS asks, no control of the window has the focus.
+        let origin = self.origin();
         if self.tuner_starts_the_sound() {
-            self.once_input_access_is_known(|w| {
+            self.once_input_access_is_known(move |w| {
                 // Another dialog opened while macOS asked: Ctrl+T was not meant for it.
                 if w.modal_depth.get() == 0 {
-                    w.open_tuner_once_asked();
+                    w.open_tuner_once_asked(origin);
                 }
             });
         } else {
-            self.open_tuner_once_asked();
+            self.open_tuner_once_asked(origin);
         }
     }
 
@@ -85,7 +101,8 @@ impl MainWindow {
         self.current_instance().is_none() && self.f5_opens_the_device()
     }
 
-    fn open_tuner_once_asked(&self) {
+    /// `origin`: where the focus goes back as the dialog closes.
+    fn open_tuner_once_asked(&self, origin: Origin) {
         let configuration = self.audio.borrow().clone();
         if self.tuner_starts_the_sound() && !self.may_start(&configuration) {
             return;
@@ -123,12 +140,16 @@ impl MainWindow {
         if !remote && self.transport.borrow().state() == State::Stopped {
             self.toggle_sound();
         }
-        let origin = self.origin();
+        let explained = self.shows_first(Once::TunerExplanation);
+        if explained {
+            app_log::write(LogKind::Event, "tuner explanation opens");
+        }
         let host = Rc::new(WindowTuner {
             engine: engine.clone(),
             logged: RefCell::new(None),
+            depth: self.modal_depth.get() + 1,
         });
-        self.modal(|| tuner_dialog::show(&self.frame, settings, host));
+        self.modal(|| tuner_dialog::show(&self.frame, settings, host, explained));
         let kept = TunerSettings::read(&self.settings.borrow());
         if let Err(error) = engine.set_tuner(false, &kept) {
             app_log::write(LogKind::Error, &format!("tuner: {error}"));

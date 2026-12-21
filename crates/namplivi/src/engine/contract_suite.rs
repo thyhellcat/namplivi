@@ -491,6 +491,7 @@ pub fn the_tuner_locks_the_note_played_and_plays_its_tone_over_what_is_chosen(be
     assert!(level(a2(0, 9600)) < 1e-3, "the quiet chain alone");
     assert_eq!(contract.tuner_reading(), Ok(None), "nothing heard yet");
     let mut settings = TunerSettings::default();
+    settings.set(descriptor(parameters::TUNER_TONE), -6.0);
     contract.set_tuner(true, &settings).unwrap();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let mut fed = 0;
@@ -505,7 +506,8 @@ pub fn the_tuner_locks_the_note_played_and_plays_its_tone_over_what_is_chosen(be
     };
     assert_eq!(reading.note, 45, "{reading:?}");
     assert!((reading.cents - 8.0).abs() < 1.0, "{reading:?}");
-    // The base note of a sawtooth, -6 dB and -12 dB down: 0.125 at its peak, 0.072 RMS.
+    // The base note of a sawtooth, the tone at -6 dB and the note -12 dB down: 0.125 at its peak,
+    // 0.072 RMS.
     let tone = level(a2(fed, 24_000));
     assert!(tone > 0.05, "the tone alone: {tone}");
     // The tone at its lowest: what is left is what plays under it.

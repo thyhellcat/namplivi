@@ -40,9 +40,13 @@ impl Default for TunerSettings {
 }
 
 /// The line that says which defaults the kept settings were chosen over. Settings kept without it,
-/// or with another number, are not read.
+/// or with another number, are not read, but for the previous version's.
 const VERSION: &str = "tuner.version";
-const CURRENT_VERSION: &str = "2";
+const CURRENT_VERSION: &str = "3";
+/// Its settings are this version's, but for the tone's volume: every value is written, so its
+/// former default, -6 dB, cannot be told from a value chosen, and is taken for the default it was.
+const PREVIOUS_VERSION: &str = "2";
+const PREVIOUS_TONE_DB: f64 = -6.0;
 const SAY_NOTES: &str = "tuner.say.notes";
 const SAY_DEVIATION: &str = "tuner.say.deviation";
 
@@ -112,10 +116,12 @@ impl TunerSettings {
 
     /// The settings as `settings` keeps them: a value missing or unreadable takes its default, one
     /// out of its bounds its nearest bound. All take their defaults when an earlier version kept
-    /// them: the first change then keeps them all under this version.
+    /// them: the first change then keeps them all under this version. The previous version's are
+    /// read, its tone's volume at its former default taking the current one.
     pub fn read(settings: &Settings) -> TunerSettings {
         let defaults = TunerSettings::default();
-        if settings.value(VERSION) != Some(CURRENT_VERSION) {
+        let previous = settings.value(VERSION) == Some(PREVIOUS_VERSION);
+        if settings.value(VERSION) != Some(CURRENT_VERSION) && !previous {
             return defaults;
         }
         let flag = |key: &str, default: bool| match settings.value(key) {
@@ -135,6 +141,9 @@ impl TunerSettings {
             {
                 read.set(descriptor, value);
             }
+        }
+        if previous && read.tone_db() == PREVIOUS_TONE_DB {
+            read.set(descriptor(TUNER_TONE), descriptor(TUNER_TONE).default);
         }
         read
     }
@@ -288,7 +297,12 @@ impl Telling {
 /// A MIDI note's name as it is shown and said: its name in the language, then its octave, middle
 /// C being C 4.
 pub fn note_name(note: i32) -> String {
-    let name = match note.rem_euclid(12) {
+    format!("{} {}", pitch_class_name(note), note.div_euclid(12) - 1)
+}
+
+/// The name of the MIDI note `note` without its octave: 0 is C.
+pub fn pitch_class_name(note: i32) -> String {
+    match note.rem_euclid(12) {
         // TRANSLATORS: The twelve notes, as the tuner names them: C is do, B is si (H in German).
         // Write each as the musicians of the language name it.
         0 => t("C"),
@@ -303,8 +317,7 @@ pub fn note_name(note: i32) -> String {
         9 => t("A"),
         10 => t("A sharp"),
         _ => t("B"),
-    };
-    format!("{name} {}", note.div_euclid(12) - 1)
+    }
 }
 
 /// How far the input is from its note, as it is told: in tune when closer than the threshold, else
@@ -324,6 +337,16 @@ impl Deviation {
             cents: cents.abs().round().max(1.0),
         }
     }
+}
+
+/// How the tuner works, for the help window over its dialog. Each sentence follows the engine
+/// (`engine/tuner.h`): the tone sounds only while the input does; the octave above fades in from
+/// eight thresholds away, the one two octaves above from within the threshold, which is also
+/// where the deviation is said to be in tune.
+pub fn explanation() -> String {
+    t(
+        "Play a string. The tuner says the nearest note and plays it for as long as the string rings: this is the reference note. Turn the tuning peg until your string sounds like it. The closer you get, the richer the sound: a note one octave up comes in as you get close, then another, two octaves up, once the string is in tune. When you hear all three, the string is in tune.",
+    )
 }
 
 /// What the tuner shows of `reading`, and says when `with_deviation`: the note, then how far the
@@ -410,7 +433,7 @@ mod tests {
                     "Reference pitch of A4, hertz: 400 Hz to 480 Hz, 440 Hz; steps 0.1 Hz and 1 Hz",
                     "In-tune threshold, cents: 1 cents to 10 cents, 3 cents; steps 0.1 cents and 1 cents",
                     "Note hold, milliseconds: 50 ms to 500 ms, 100 ms; steps 10 ms and 50 ms",
-                    "Reference tone volume, decibels: -60 dB to 6 dB, -6 dB; steps 0.5 dB and 3 dB",
+                    "Reference tone volume, decibels: -60 dB to 6 dB, -18 dB; steps 0.5 dB and 3 dB",
                     "Base note volume, decibels: -60 dB to 0 dB, -12 dB; steps 0.5 dB and 3 dB",
                     "First octave volume, decibels: -60 dB to 0 dB, -8 dB; steps 0.5 dB and 3 dB",
                     "Second octave volume, decibels: -60 dB to 0 dB, -6 dB; steps 0.5 dB and 3 dB",
@@ -461,7 +484,7 @@ mod tests {
                 read.octave_one_db(),
                 read.octave_two_db()
             ],
-            [440.0, 3.0, 100.0, -6.0, -12.0, -8.0, -6.0]
+            [440.0, 3.0, 100.0, -18.0, -12.0, -8.0, -6.0]
         );
     }
 
@@ -503,9 +526,57 @@ mod tests {
     }
 
     #[test]
+    fn the_reference_tone_starts_at_minus_18_db_and_its_help_says_so() {
+        assert_eq!(TunerSettings::default().tone_db(), -18.0);
+        let tone = descriptor(TUNER_TONE);
+        assert_eq!((tone.minimum, tone.maximum), (-60.0, 6.0));
+        assert_eq!((tone.fine, tone.coarse), (0.5, 3.0));
+        with_locale("en", || {
+            let help = setting_help(tone);
+            assert!(
+                help.contains("from -60 dB to 6 dB, -18 dB by default"),
+                "{help}"
+            );
+        });
+        with_locale("fr", || {
+            let help = setting_help(tone);
+            assert!(help.contains("-18 dB"), "{help}");
+        });
+    }
+
+    #[test]
+    fn settings_kept_before_the_new_default_keep_their_values_and_the_former_default_gives_way() {
+        let kept = |tone: &str| {
+            Settings::parse(&format!(
+                "tuner.version=2\ntuner.say.notes=off\ntuner.under=0\ntuner.wave=2\ntuner.threshold.cents=1.5\ntuner.tone.db={tone}\ntuner.base.db=-3\n"
+            ))
+        };
+        let read = TunerSettings::read(&kept("-6"));
+        assert_eq!(read.tone_db(), -18.0, "the former default");
+        assert!(!read.say_notes);
+        assert_eq!(read.under(), 0);
+        assert_eq!(read.wave(), 2);
+        assert_eq!(read.threshold_cents(), 1.5);
+        assert_eq!(read.base_db(), -3.0);
+        assert_eq!(
+            TunerSettings::read(&kept("-20")).tone_db(),
+            -20.0,
+            "a value chosen"
+        );
+        // Written again under this version, -6 dB chosen now is kept.
+        let mut chosen = read;
+        chosen.set(descriptor(TUNER_TONE), -6.0);
+        let mut settings = kept("-6");
+        chosen.write(&mut settings);
+        let next = Settings::parse(&settings.to_text());
+        assert_eq!(next.value("tuner.version"), Some("3"));
+        assert_eq!(TunerSettings::read(&next), chosen);
+    }
+
+    #[test]
     fn values_out_of_bounds_or_unreadable_are_brought_back() {
         let settings = Settings::parse(
-            "tuner.version=2\ntuner.reference.hz=1000\ntuner.tone.db=-500\ntuner.threshold.cents=25\ntuner.wave=7\ntuner.say.notes=maybe\ntuner.hold.ms=123.4\ntuner.base.db=soon\n",
+            "tuner.version=3\ntuner.reference.hz=1000\ntuner.tone.db=-500\ntuner.threshold.cents=25\ntuner.wave=7\ntuner.say.notes=maybe\ntuner.hold.ms=123.4\ntuner.base.db=soon\n",
         );
         let read = TunerSettings::read(&settings);
         assert_eq!(read.reference_hz(), 480.0);

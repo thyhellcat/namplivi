@@ -42,7 +42,7 @@ fn the_shortcut_table_lists_every_chord_of_the_registry_and_nothing_else() {
                 .map(|c| {
                     let mut chords = vec![c.chord.or(c.system).unwrap().written(platform)];
                     chords.extend(c.aliases.iter().map(|a| a.written(platform)));
-                    (label(&command_label(c.id)), chords.join(" / "))
+                    (without_mnemonic(&command_label(c.id)), chords.join(" / "))
                 })
                 .collect();
             let mut found = rows(&page(code, platform));
@@ -168,9 +168,9 @@ fn each_translation_has_the_french_manuals_headings_lists_and_paragraphs() {
 
 #[test]
 fn a_label_loses_its_mnemonic_mark_and_a_trailing_one_in_brackets() {
-    assert_eq!(label("&Fichier"), "Fichier");
-    assert_eq!(label("ファイル(&F)"), "ファイル");
-    assert_eq!(label("更新を確認(&U)…"), "更新を確認…");
+    assert_eq!(without_mnemonic("&Fichier"), "Fichier");
+    assert_eq!(without_mnemonic("ファイル(&F)"), "ファイル");
+    assert_eq!(without_mnemonic("更新を確認(&U)…"), "更新を確認…");
 }
 
 #[test]
@@ -214,5 +214,49 @@ fn the_mac_chapters_write_each_chord_as_the_application_writes_it_on_a_mac() {
                 }
             }
         });
+    }
+}
+
+#[test]
+fn the_manual_gives_its_own_shortcut_in_its_table_and_beside_f1() {
+    for code in codes() {
+        with_locale(code, || {
+            let manual = without_mnemonic(&command_label(CommandId::Manual));
+            for platform in [Platform::Windows, Platform::Mac] {
+                let written = crate::chord::Chord::parse("Ctrl+F1")
+                    .unwrap()
+                    .written(platform);
+                let row = rows(&page(code, platform))
+                    .into_iter()
+                    .find(|(label, _)| *label == manual)
+                    .map(|(_, chords)| chords);
+                assert_eq!(row, Some(written), "{code} {platform:?}");
+            }
+            let page = page(code, Platform::Windows);
+            let f1 = &page[page.find("<h3>F1</h3>").expect("the F1 section") + 4..];
+            let f1 = &f1[..f1.find("<h3>").expect("the next section")];
+            let chord = if code == "de" { "Strg+F1" } else { "Ctrl+F1" };
+            assert!(f1.contains(chord), "{code}: {f1}");
+        });
+    }
+}
+
+/// A key known by its place is not told by the letter beside it, which is another one on another
+/// keyboard.
+#[test]
+fn no_manual_tells_a_key_by_the_one_beside_it() {
+    for (code, beside) in [
+        ("en", vec!["to the right of"]),
+        ("fr", vec!["à droite d"]),
+        ("de", vec!["rechts vo"]),
+        ("es", vec!["a la derecha de"]),
+        ("it", vec!["a destra d"]),
+        ("ja", vec!["のすぐ右", "の右 2"]),
+        ("pt_BR", vec!["à direita d"]),
+    ] {
+        let page = with_locale(code, || page(code, Platform::Windows));
+        for words in beside {
+            assert!(!page.contains(words), "{code}: {words}");
+        }
     }
 }

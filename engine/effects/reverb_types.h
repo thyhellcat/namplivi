@@ -1,8 +1,10 @@
 #pragma once
-// The room, plate and spring reverbs. Original code written from the published algorithms:
+// The room, plate, spring and hall reverbs. Original code written from the published algorithms:
 // J. Dattorro, "Effect Design, Part 1: Reverberator and Other Filters", JAES 1997 (the plate);
 // a feedback delay network after Jot and Chaigne, 1991 (the room); V. Välimäki, J. Parker and
-// J. S. Abel, "Parametric Spring Reverberation Effect", JAES 2010 (the spring).
+// J. S. Abel, "Parametric Spring Reverberation Effect", JAES 2010 (the spring);
+// J. A. Moorer, "About This Reverberation Business", Computer Music Journal 1979, with a network after
+// J. Stautner and M. Puckette, "Designing Multi-Channel Reverberators", Computer Music Journal 1982 (the hall).
 // Each type renders one sample of a mono excitation into a left and a right output, in place in
 // the storage the reverb hands it. No allocation, lock or call outside this file while processing.
 #include "../reverb_contract.h"
@@ -119,53 +121,32 @@ public:
     }
 };
 
-class Room {
-    // The seconds in which the sound falls 60 dB.
-    static double decayTime(double decayPercent) noexcept {return .2*std::pow(10.,decayPercent/100);}
-    struct Tap {double ms,left,right;};
-    static constexpr std::array<Tap,8> Taps{{{4.3,.84,.70},{7.1,.72,.80},{11.9,.62,.55},{15.3,.50,.58},
-        {19.7,.42,.38},{24.1,.33,.36},{29.3,.26,.24},{35.9,.19,.21}}};
+// Eight lines fed back through an orthonormal Hadamard matrix, each losing 60 dB in the same time and
+// its highs through a lowpass; the room's and the hall's tail.
+class Network {
     // Output signs of the eight lines, left and right, and of their excitation.
     static constexpr std::array<double,8> LeftSigns{1,1,-1,1,-1,-1,1,-1},RightSigns{1,-1,1,1,-1,1,-1,-1},
         InputSigns{1,-1,1,-1,1,-1,1,-1};
-    DelayLine early;
     std::array<DelayLine,8> lines;
-    std::array<uint32_t,8> tapSamples{};
     std::array<double,8> gains{},lowpass{};
-    uint32_t predelay=1;
     double damping=0;
 public:
-    double* attach(double* at,const ReverbLayout& l,double rate) noexcept {
-        at=early.attach(at,l.roomEarly);
-        for(size_t i=0;i<8;++i)at=lines[i].attach(at,l.roomLines[i]);
-        for(size_t i=0;i<8;++i)tapSamples[i]=reverbSamples(Taps[i].ms,rate);
-        predelay=reverbSamples(RoomPredelayMs,rate);
+    double* attach(double* at,const std::array<uint32_t,8>& lengths) noexcept {
+        for(size_t i=0;i<8;++i)at=lines[i].attach(at,lengths[i]);
         return at;
     }
-    void configure(double decayPercent,double dampingPercent,double rate) noexcept {
-        const double seconds=decayTime(decayPercent);
+    void configure(double seconds,double dampingPercent,double rate) noexcept {
         for(size_t i=0;i<8;++i)gains[i]=std::pow(10.,-3.*lines[i].length/(seconds*rate));
         damping=poleAt(.7*dampingPercent/100,48000,rate);
     }
-    // The early reflections, then every line at the same rate, 60 dB in the decay time.
-    double tailSeconds(double decayPercent,double fallDb,double rate) const noexcept {
-        double longest=0;for(const auto& line:lines)longest=std::max(longest,double(line.length));
-        return (early.length+longest)/rate+decayTime(decayPercent)*std::max(0.,fallDb)/60;
-    }
-    void clear() noexcept {early.clear();for(auto& line:lines)line.clear();lowpass={};}
-    bool render(double input,double& left,double& right) noexcept {
-        double earlyLeft=0,earlyRight=0;
-        for(size_t i=0;i<8;++i) {
-            const double value=early.read(tapSamples[i]);
-            earlyLeft+=Taps[i].left*value;earlyRight+=Taps[i].right*value;
-        }
-        const double feed=.5*early.read(predelay);
-        early.write(input);
+    uint32_t longest() const noexcept {uint32_t most=0;for(const auto& line:lines)most=std::max(most,line.length);return most;}
+    void clear() noexcept {for(auto& line:lines)line.clear();lowpass={};}
+    bool render(double feed,double& left,double& right) noexcept {
         std::array<double,8> z;
         for(size_t i=0;i<8;++i)z[i]=lines[i].read(lines[i].length);
-        double lateLeft=0,lateRight=0;
-        for(size_t i=0;i<8;++i) {lateLeft+=LeftSigns[i]*z[i];lateRight+=RightSigns[i]*z[i];}
-        // An orthonormal Hadamard matrix of order eight, in place.
+        left=right=0;
+        for(size_t i=0;i<8;++i) {left+=LeftSigns[i]*z[i];right+=RightSigns[i]*z[i];}
+        // The matrix, in place.
         for(size_t span=1;span<8;span*=2)for(size_t i=0;i<8;i+=2*span)for(size_t j=i;j<i+span;++j) {
             const double sum=z[j]+z[j+span],difference=z[j]-z[j+span];z[j]=sum;z[j+span]=difference;
         }
@@ -175,7 +156,107 @@ public:
             if(!std::isfinite(stored))return false;
             lines[i].write(stored);
         }
+        return true;
+    }
+};
+
+class Room {
+    // The seconds in which the sound falls 60 dB.
+    static double decayTime(double decayPercent) noexcept {return .2*std::pow(10.,decayPercent/100);}
+    struct Tap {double ms,left,right;};
+    static constexpr std::array<Tap,8> Taps{{{4.3,.84,.70},{7.1,.72,.80},{11.9,.62,.55},{15.3,.50,.58},
+        {19.7,.42,.38},{24.1,.33,.36},{29.3,.26,.24},{35.9,.19,.21}}};
+    DelayLine early;
+    Network network;
+    std::array<uint32_t,8> tapSamples{};
+    uint32_t predelay=1;
+public:
+    double* attach(double* at,const ReverbLayout& l,double rate) noexcept {
+        at=early.attach(at,l.roomEarly);
+        at=network.attach(at,l.roomLines);
+        for(size_t i=0;i<8;++i)tapSamples[i]=reverbSamples(Taps[i].ms,rate);
+        predelay=reverbSamples(RoomPredelayMs,rate);
+        return at;
+    }
+    void configure(double decayPercent,double dampingPercent,double rate) noexcept {
+        network.configure(decayTime(decayPercent),dampingPercent,rate);
+    }
+    // The early reflections, then every line at the same rate, 60 dB in the decay time.
+    double tailSeconds(double decayPercent,double fallDb,double rate) const noexcept {
+        return (early.length+double(network.longest()))/rate+decayTime(decayPercent)*std::max(0.,fallDb)/60;
+    }
+    void clear() noexcept {early.clear();network.clear();}
+    bool render(double input,double& left,double& right) noexcept {
+        double earlyLeft=0,earlyRight=0;
+        for(size_t i=0;i<8;++i) {
+            const double value=early.read(tapSamples[i]);
+            earlyLeft+=Taps[i].left*value;earlyRight+=Taps[i].right*value;
+        }
+        const double feed=.5*early.read(predelay);
+        early.write(input);
+        double lateLeft=0,lateRight=0;
+        if(!network.render(feed,lateLeft,lateRight))return false;
         left=.5*earlyLeft+.35*lateLeft;right=.5*earlyRight+.35*lateRight;
+        return finite(left,right);
+    }
+};
+
+// Moorer's reverberator: early reflections, which with the direct sound feed a recirculating part
+// whose first echo comes as they end. His six parallel combs leave a guitar's attacks a rattle of
+// separate echoes: the network, behind the diffusers, is dense within a tenth of a second.
+class Hall {
+    // The seconds in which the sound falls 60 dB: a concert hall's 2 s at half decay.
+    static double decayTime(double decayPercent) noexcept {return .8*std::pow(6.25,decayPercent/100);}
+    // Moorer's nineteen taps, the direct sound apart, from the geometry of Boston Symphony Hall.
+    struct Tap {double ms,gain;};
+    static constexpr std::array<Tap,18> Taps{{{4.3,.841},{21.5,.504},{22.5,.491},{26.8,.379},{27.0,.380},{29.8,.346},
+        {45.8,.289},{48.5,.272},{57.2,.192},{58.7,.193},{59.5,.217},{61.2,.181},{70.7,.180},{70.8,.181},{72.6,.176},
+        {74.1,.142},{75.3,.167},{HallLastReflectionMs,.134}}};
+    // The tail against the reflections: its level carries on from theirs.
+    static constexpr double LateGain=.3;
+    static constexpr std::array<double,4> Diffusions{.75,.75,.625,.625};
+    DelayLine early,onset;
+    std::array<DelayLine,4> diffusers;
+    Network network;
+    // The right side's reflections come later by a small share: alike to the ear, and unlike the left's.
+    std::array<uint32_t,18> leftSamples{},rightSamples{};
+public:
+    double* attach(double* at,const ReverbLayout& l,double rate) noexcept {
+        at=early.attach(at,l.hallEarly);at=onset.attach(at,l.hallOnset);
+        for(size_t i=0;i<4;++i)at=diffusers[i].attach(at,l.plateDiffusers[i]);
+        for(size_t i=0;i<Taps.size();++i) {
+            leftSamples[i]=reverbSamples(Taps[i].ms,rate);rightSamples[i]=reverbSamples(Taps[i].ms*HallRightSpread,rate);
+        }
+        return network.attach(at,l.hallLines);
+    }
+    void configure(double decayPercent,double dampingPercent,double rate) noexcept {
+        network.configure(decayTime(decayPercent),dampingPercent,rate);
+    }
+    // The reflections, which feed the tail as they come, then the diffusers, then the network. A
+    // diffuser of coefficient g holds a sound back (1+g)/(1-g) times its length at most. A steady
+    // sound builds the network's eight lines up over its level, from which it then falls.
+    double tailSeconds(double decayPercent,double fallDb,double rate) const noexcept {
+        double held=early.length+onset.length+network.longest();
+        for(size_t i=0;i<4;++i)held+=(1+Diffusions[i])/(1-Diffusions[i])*diffusers[i].length;
+        double fed=1;
+        for(const auto& tap:Taps)fed+=tap.gain*tap.gain;
+        const double kept=std::pow(10.,-6.*network.longest()/(decayTime(decayPercent)*rate));
+        const double built=std::max(1.,LateGain*std::sqrt(8*fed/(1-kept)));
+        return held/rate+decayTime(decayPercent)*std::max(0.,fallDb+tailDecibels(built))/60;
+    }
+    void clear() noexcept {early.clear();onset.clear();for(auto& line:diffusers)line.clear();network.clear();}
+    bool render(double input,double& left,double& right) noexcept {
+        double earlyLeft=0,earlyRight=0;
+        for(size_t i=0;i<Taps.size();++i) {
+            earlyLeft+=Taps[i].gain*early.read(leftSamples[i]);earlyRight+=Taps[i].gain*early.read(rightSamples[i]);
+        }
+        early.write(input);
+        double x=onset.read(onset.length);
+        onset.write(input+earlyLeft);
+        for(size_t i=0;i<4;++i)x=allpass(diffusers[i],x,Diffusions[i]);
+        double lateLeft=0,lateRight=0;
+        if(!network.render(x,lateLeft,lateRight))return false;
+        left=earlyLeft+LateGain*lateLeft;right=earlyRight+LateGain*lateRight;
         return finite(left,right);
     }
 };

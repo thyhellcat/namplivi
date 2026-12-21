@@ -483,7 +483,8 @@ fn children_changes(parent: Option<NodeId>, old: &[Node], new: &[Node], found: &
 /// What VoiceOver must be told of the selection when the outline goes from showing `old` with `was`
 /// selected to showing `new` with `selection`; `None` when it reads the row by itself. It then hears
 /// nothing of the change itself. Measured: the same row selected at another place, it may or may not
-/// read again; nor does it always read a section or a lane that an edit selects after another.
+/// read again; nor does it always read a section or a lane that an edit selects after another, nor
+/// a block that an edit selects after one of the same name, as a copy in parallel and its undo do.
 fn told_text(
     old: &Chain,
     new: &Chain,
@@ -496,24 +497,41 @@ fn told_text(
     }
     let (left, node) = (old.node(was)?, new.node(id)?);
     let ids = |chain: &Chain| -> Vec<NodeId> { chain.nodes().iter().map(|n| n.id).collect() };
-    let containers = left.kind != NodeKind::Block && node.kind != NodeKind::Block;
-    (containers && ids(old) != ids(new)).then(|| {
-        let state = check_state_said(Platform::Mac, CheckToggle::Space, !node.bypassed);
-        fill(&t("{0}, {1}"), &[&node.name, &state.unwrap_or_default()])
-    })
+    if ids(old) == ids(new) {
+        return None;
+    }
+    match (left.kind, node.kind) {
+        (NodeKind::Block, NodeKind::Block) if left.name == node.name => {
+            let lane = new.locate(id).and_then(|l| l.parent);
+            Some(named_in(node, lane.and_then(|lane| new.node(lane))))
+        }
+        (NodeKind::Block, _) | (_, NodeKind::Block) => None,
+        _ => {
+            let state = check_state_said(Platform::Mac, CheckToggle::Space, !node.bypassed);
+            Some(fill(
+                &t("{0}, {1}"),
+                &[&node.name, &state.unwrap_or_default()],
+            ))
+        }
+    }
 }
 
 /// What is said of the node `id` moved between `old` and `new`: its name, then the lane it arrives
 /// in when it comes from elsewhere, in the words of their rows.
 fn moved_text(old: &Chain, new: &Chain, id: NodeId) -> String {
     let parent = |chain: &Chain| chain.locate(id).and_then(|l| l.parent);
-    let name = new.node(id).map_or("", |n| &n.name);
     let lane = parent(new)
         .filter(|lane| parent(old) != Some(*lane))
         .and_then(|lane| new.node(lane));
+    new.node(id)
+        .map_or_else(String::new, |node| named_in(node, lane))
+}
+
+/// The name of `node`, then that of `lane`, in the words of their rows.
+fn named_in(node: &Node, lane: Option<&Node>) -> String {
     match lane {
-        Some(lane) => fill(&t("{0}, {1}"), &[name, &lane.name]),
-        None => name.to_string(),
+        Some(lane) => fill(&t("{0}, {1}"), &[&node.name, &lane.name]),
+        None => node.name.clone(),
     }
 }
 
@@ -745,6 +763,33 @@ mod tests {
         // VoiceOver reads these by itself: a block, and a selection that moves with no edit.
         assert_eq!(told(&old, &without_split, "split", "reverb"), None);
         assert_eq!(told(&old, &old, "a", "b"), None);
+    }
+
+    #[test]
+    fn a_copy_in_parallel_is_told_with_its_lane_and_its_undo_tells_the_original() {
+        let old = chain();
+        let copy = Node::block("reverb");
+        let new = edited(&old, |roots| {
+            let reverb = roots.pop().unwrap();
+            roots.push(Node::section(
+                "Parallel",
+                vec![
+                    Node::lane("Lane", vec![reverb]),
+                    Node::lane("Lane (2)", vec![copy.clone()]),
+                ],
+            ));
+        });
+        let said = with_locale("en", || {
+            told_text(&old, &new, Some(id(&old, "reverb")), Some(copy.id))
+        });
+        assert_eq!(said.as_deref(), Some("reverb, Lane (2)"));
+        let undone = told_text(&new, &old, Some(copy.id), Some(id(&old, "reverb")));
+        assert_eq!(undone.as_deref(), Some("reverb"));
+        // A new block of another name VoiceOver reads by itself.
+        let added = edited(&old, |roots| roots.push(block("room")));
+        let room = id(&added, "room");
+        let said = told_text(&old, &added, Some(id(&old, "reverb")), Some(room));
+        assert_eq!(said, None);
     }
 
     #[test]

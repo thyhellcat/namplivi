@@ -100,12 +100,14 @@ void announcedCoversTheSound() {
         {"flanger",Json::array({mod({{"modulation.type",2},{"modulation.feedback.percent",90},{"modulation.manual.ms",8},{"modulation.depth.percent",0}})})},
         {"phaser",Json::array({mod({{"modulation.type",3},{"modulation.feedback.percent",90},{"modulation.stages",3},{"modulation.depth.percent",0}})})},
         {"vibrato",Json::array({mod({{"modulation.type",4}})})},{"harmonic tremolo",Json::array({mod({{"modulation.type",7}})})},
-        {"pitch up",Json::array({pitchtest::block(12,60)})},{"pitch down",Json::array({pitchtest::block(-24,60,50)})},{"pitch at rest",Json::array({pitchtest::block(0,20)})},
+        {"pitch up",Json::array({pitchtest::block(12,60)})},{"pitch down",Json::array({pitchtest::block(-24,60,50)})},{"pitch up, attacks held",Json::array({pitchtest::aligned(24,60)})},{"pitch down, attacks held",Json::array({pitchtest::aligned(-24,60)})},
+        {"pitch at rest",Json::array({pitchtest::block(0,20)})},
+        {"harmonizer below",Json::array({harmonizertest::block(4,1,6,1,50)})},{"harmonizer above",Json::array({harmonizertest::block(0,0,3,0,100)})},
         {"stereo widener",Json::array({widenertest::block(100,32.5)})},{"stereo widener, closed",Json::array({widenertest::block(0,130)})},
         {"equaliser, flat",Json::array({equalizertest::block(Json::object())})},
         {"equaliser",Json::array({equalizertest::block({{"equalizer.band1.db",12},{"equalizer.band3.hz",60},{"equalizer.band3.db",15},{"equalizer.band3.q",8},{"equalizer.band4.db",-12},{"equalizer.band6.db",9}})})},
     };
-    for(int type=0;type<4;++type)for(double decay:{0.,50.,100.})for(double damping:{0.,50.})
+    for(int type=0;type<5;++type)for(double decay:{0.,50.,100.})for(double damping:{0.,50.})
         chains.push_back({std::string(reverbtypestest::Names[type])+" decay "+std::to_string(int(decay))+" damping "+std::to_string(int(damping)),Json::array({reverb(type,decay,damping)})});
     std::string failures;
     for(const auto& [name,plan]:chains) {

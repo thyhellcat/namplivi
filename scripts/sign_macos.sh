@@ -68,8 +68,9 @@ app="$work/Namplivi.app"
 # audio input, without which macOS gives the hardened application silence instead of the guitar,
 # and Apple events, without which macOS refuses it the control of VoiceOver and never asks the user.
 # The VST3 runs in a host's process, whose own entitlements apply: it gets none. The extension
-# runs in a sandbox of its own, which its entitlements open to the loopback address and to the
-# application's data folder, where the channel's discovery file and the settings are.
+# runs in a sandbox of its own, which its entitlements open to the loopback address, to the
+# application's data folder, where the channel's discovery file and the settings are, and to Apple
+# events to VoiceOver, which macOS asks the user about as the application's.
 # Signed locally, hardened code refuses the libraries it loads: library validation loads only a
 # library of the same team, and an ad hoc signature has none. That signature alone switches the
 # validation off; a Developer ID signature keeps it.
@@ -96,6 +97,10 @@ for right in device.audio-input automation.apple-events; do
 done
 codesign -d --entitlements - --xml "$work/$appex" 2>/dev/null | grep -q "com.apple.security.app-sandbox" || {
   echo "sign_macos.sh: the Audio Unit lacks its sandbox: macOS would refuse it." >&2
+  exit 1
+}
+codesign -d --entitlements - --xml "$work/$appex" 2>/dev/null | grep -q "com.apple.security.temporary-exception.apple-events" || {
+  echo "sign_macos.sh: the Audio Unit lacks its right to VoiceOver: it could not speak." >&2
   exit 1
 }
 

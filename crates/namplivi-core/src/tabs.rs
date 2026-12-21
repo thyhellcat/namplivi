@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 
 use crate::chain::{Chain, same_name};
 use crate::commands::CommandId;
+use crate::levels::Levels;
+use crate::output_level::OutputLevel;
+use crate::parameters::HeardIn;
 use crate::project::{self, Project, ProjectError};
 use crate::session::Session;
 use crate::text::{fill, t};
@@ -44,11 +47,23 @@ pub enum TabKind {
     Remote(InstanceId),
 }
 
+impl TabKind {
+    /// Where the tab's chain is heard.
+    fn place(&self) -> HeardIn {
+        match self {
+            TabKind::Local => HeardIn::Application,
+            TabKind::Remote(_) => HeardIn::Plugin,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Tab<F> {
     kind: TabKind,
     name: String,
     session: Session,
+    /// How far its output went over the ceiling.
+    output: OutputLevel,
     /// Where the focus was when the tab was left; `None` until it is left once.
     focus: Option<F>,
     /// A remote tab's copy: the file Ctrl+S writes without asking, once it has written it.
@@ -68,10 +83,12 @@ pub enum CopyTarget {
 
 impl<F> Tab<F> {
     fn new(kind: TabKind, name: &str, session: Session) -> Self {
+        let place = kind.place();
         Tab {
             kind,
             name: name.to_string(),
-            session,
+            session: session.heard_in(place),
+            output: OutputLevel::default(),
             focus: None,
             copy: None,
             opened: None,
@@ -92,6 +109,57 @@ impl<F> Tab<F> {
 
     pub fn session_mut(&mut self) -> &mut Session {
         &mut self.session
+    }
+
+    /// How far its output is over the ceiling, at its general volume: negative under it, `None` when
+    /// nothing was heard of its chain ([`OutputLevel::over`]).
+    pub fn output_over(&self) -> Option<f64> {
+        self.output.over(&self.session)
+    }
+
+    /// How far its output clips; `None` when it does not ([`OutputLevel::overshoot`]).
+    pub fn overshoot(&self) -> Option<f64> {
+        self.output.overshoot(&self.session)
+    }
+
+    /// The tab's chain may have changed ([`OutputLevel::follow`]).
+    pub fn follow_output(&mut self) {
+        self.output.follow(&self.session);
+    }
+
+    /// One reading of the tab's engine ([`OutputLevel::read`]).
+    pub fn read_output(&mut self, levels: &Levels, given: bool, cut: bool) {
+        self.output.read(&self.session, levels, given, cut);
+    }
+
+    /// An output level that hears only what the tab plays from here on ([`OutputLevel::from_here`]).
+    pub fn output_from_here(&self) -> OutputLevel {
+        self.output.from_here()
+    }
+
+    /// The user was told what `heard` holds ([`OutputLevel::checked`]).
+    pub fn output_checked(&mut self, heard: &OutputLevel) {
+        self.output.checked(heard, &self.session);
+    }
+
+    /// The general volume that ends the clipping of its output ([`OutputLevel::correction`]).
+    pub fn output_correction(&self) -> Option<f64> {
+        self.output.correction(&self.session)
+    }
+
+    /// The overshoot of its output to announce now, if any ([`OutputLevel::to_announce`]).
+    pub fn overshoot_to_announce(&mut self) -> Option<f64> {
+        self.output.to_announce(&self.session)
+    }
+
+    /// The last one was never said ([`OutputLevel::not_announced`]).
+    pub fn overshoot_not_announced(&mut self) {
+        self.output.not_announced();
+    }
+
+    /// That volume was set ([`OutputLevel::corrected`]).
+    pub fn output_corrected(&mut self) {
+        self.output.corrected();
     }
 
     /// Ctrl+S in a remote tab, or Ctrl+Shift+S with `choose`: the first copy asks where, proposing
@@ -273,6 +341,14 @@ impl<F: Clone> Tabs<F> {
         &mut self.tabs[0]
     }
 
+    /// Every chain gives another sound, for a reason none of them tells: the machine's sound settings
+    /// ([`OutputLevel::changed`]).
+    pub fn outputs_changed(&mut self) {
+        for tab in &mut self.tabs {
+            tab.output.changed();
+        }
+    }
+
     pub fn rename(&mut self, index: usize, name: &str) {
         if let Some(tab) = self.tabs.get_mut(index) {
             tab.name = name.to_string();
@@ -309,7 +385,7 @@ impl<F: Clone> Tabs<F> {
             let tab = &mut self.tabs[index];
             let mut session = session;
             session.set_clipboard(tab.session.take_clipboard());
-            tab.session = session;
+            tab.session = session.heard_in(tab.kind.place());
             return Linked {
                 index,
                 instance,
@@ -523,8 +599,12 @@ pub fn remote_name(track: Option<&str>, host: Option<&str>, number: usize) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chain::{Chain, Node};
-    use crate::state_package::InputMode;
+    use crate::chain::{Chain, Node, Processor};
+    use crate::parameters;
+    use crate::plan::plan_json;
+    use crate::presets::{self, Preset};
+    use crate::session::ParameterAddress;
+    use crate::state_package::{self, InputMode};
     use crate::text::with_locale;
 
     /// Where the focus was, as a window would say it.
@@ -959,6 +1039,165 @@ mod tests {
         assert_eq!(again, 1);
         assert_eq!(names(&tabs), ["Song", "Rhythm", "Lead"]);
         assert_eq!(tabs.find_remote(&instance("b")), Some(2));
+    }
+
+    /// Whether the attacks of the first block of the tab in front wait for the delay it declares: as
+    /// its box shows it, and as the engine is told.
+    fn aligned(tabs: &Tabs<Focus>) -> bool {
+        let heard = tabs.current().session().heard();
+        let node = &heard.roots()[0];
+        let box_ = parameters::find(node, parameters::PITCH_ALIGNED).unwrap();
+        let plan: serde_json::Value = serde_json::from_str(&plan_json(&heard)).unwrap();
+        let shown = node.parameters.value(box_) == 1.0;
+        assert_eq!(
+            plan[0]["parameters"][parameters::PITCH_ALIGNED] == 1.0,
+            shown
+        );
+        shown
+    }
+
+    /// Checks or unchecks that box, as the user does.
+    fn choose(tabs: &mut Tabs<Focus>, value: f64) {
+        let session = tabs.current_mut().session_mut();
+        let node = session.chain().roots()[0].id;
+        let id = parameters::PITCH_ALIGNED;
+        assert_eq!(
+            session.set_parameter(ParameterAddress { node, id }, value),
+            Ok(true)
+        );
+    }
+
+    /// The chain of the tab in front as a file gives it back.
+    fn saved(tabs: &Tabs<Focus>) -> Project {
+        let chain = tabs.current().session().chain().clone();
+        let bytes = project::to_json(&Project { chain }, Path::new(""));
+        project::parse(&bytes, Path::new("")).unwrap()
+    }
+
+    /// The local tab and an instance's, each with a pitch shifter just added.
+    fn two_pitch_shifters() -> Tabs<Focus> {
+        let mut tabs = three_tabs();
+        for index in 0..2 {
+            tabs.show(index, None);
+            let session = tabs.current_mut().session_mut();
+            session
+                .add_block(Processor::Pitch, "Pitch shifter")
+                .unwrap();
+        }
+        tabs
+    }
+
+    #[test]
+    fn a_pitch_shifter_starts_its_attacks_at_once_in_the_local_tab_and_aligned_in_an_instance() {
+        let mut tabs = two_pitch_shifters();
+        assert!(aligned(&tabs), "in the instance");
+        tabs.show(0, None);
+        assert!(!aligned(&tabs), "in the local tab");
+        // A chain the instance's host gives, then the same instance linking again.
+        let chain = saved(&tabs).chain;
+        tabs.show(1, None);
+        let session = tabs.current_mut().session_mut();
+        session.take_host_chain(chain.clone(), InputMode::Average);
+        assert!(aligned(&tabs));
+        tabs.link(instance("a"), false, "ignored", Session::new(chain));
+        assert!(aligned(&tabs));
+    }
+
+    #[test]
+    fn a_box_never_touched_follows_the_place_and_one_touched_follows_the_chain() {
+        let mut tabs = two_pitch_shifters();
+        let from_instance = saved(&tabs);
+        tabs.show(0, None);
+        let from_local = saved(&tabs);
+        let open = |tabs: &mut Tabs<Focus>, index, project: &Project| {
+            tabs.show(index, None);
+            tabs.current_mut()
+                .open_copy(Path::new("x"), project.clone());
+        };
+        open(&mut tabs, 1, &from_local);
+        assert!(
+            aligned(&tabs),
+            "saved in the local tab, opened in an instance"
+        );
+        open(&mut tabs, 0, &from_instance);
+        assert!(
+            !aligned(&tabs),
+            "saved in an instance, opened in the local tab"
+        );
+        // Unchecked in the instance: so in the local tab, and back.
+        tabs.show(1, None);
+        choose(&mut tabs, 0.0);
+        assert!(!aligned(&tabs));
+        let chosen = saved(&tabs);
+        open(&mut tabs, 0, &chosen);
+        assert!(!aligned(&tabs));
+        let again = saved(&tabs);
+        open(&mut tabs, 1, &again);
+        assert!(!aligned(&tabs), "unchecked by hand, everywhere");
+        // Checked, then put back by hand where the local tab starts it: chosen all the same.
+        open(&mut tabs, 0, &from_local);
+        choose(&mut tabs, 1.0);
+        let chosen = saved(&tabs);
+        open(&mut tabs, 1, &chosen);
+        assert!(aligned(&tabs));
+        tabs.show(0, None);
+        choose(&mut tabs, 0.0);
+        let chosen = saved(&tabs);
+        open(&mut tabs, 1, &chosen);
+        assert!(!aligned(&tabs));
+    }
+
+    #[test]
+    fn a_box_changed_is_undone_in_one_step_and_is_never_touched_again() {
+        let mut tabs = two_pitch_shifters();
+        choose(&mut tabs, 0.0);
+        assert!(tabs.current_mut().session_mut().undo());
+        assert!(aligned(&tabs));
+        let project = saved(&tabs);
+        tabs.show(0, None);
+        tabs.current_mut().open_copy(Path::new("x"), project);
+        assert!(!aligned(&tabs), "nothing of the choice undone is saved");
+    }
+
+    #[test]
+    fn a_block_preset_and_a_host_state_carry_the_box_only_once_touched() {
+        let mut tabs = two_pitch_shifters();
+        for (chosen, in_local, in_instance) in [(None, false, true), (Some(0.0), false, false)] {
+            if let Some(value) = chosen {
+                choose(&mut tabs, value);
+            }
+            let block = tabs.current().session().chain().roots()[0].clone();
+            let preset = presets::to_json(&Preset::of(&block).unwrap(), Path::new(""));
+            let preset = presets::parse(&preset, Path::new("")).unwrap();
+            let project = Project {
+                chain: tabs.current().session().chain().clone(),
+            };
+            let package = state_package::build(
+                &project,
+                Path::new(""),
+                "N",
+                &instance("a"),
+                InputMode::Average,
+                &mut |_, _| unreachable!(),
+            )
+            .unwrap();
+            let state = state_package::read(&package).unwrap();
+            let told = &state.plan[0]["parameters"][parameters::PITCH_ALIGNED];
+            assert_eq!(*told == 1.0, in_instance, "what the plugin plays alone");
+            let bytes = serde_json::to_vec(&state.project).unwrap();
+            let held = project::parse(&bytes, Path::new("")).unwrap();
+            let mut others = three_tabs();
+            for (index, expected) in [(0, in_local), (1, in_instance)] {
+                others.show(index, None);
+                others.current_mut().open_copy(Path::new("x"), held.clone());
+                assert_eq!(aligned(&others), expected, "the host's state, tab {index}");
+                let session = others.current_mut().session_mut();
+                session.replace(Chain::empty());
+                let block = presets::check(preset.clone()).new_block("P").unwrap();
+                session.replace(Chain::new(vec![block]).unwrap());
+                assert_eq!(aligned(&others), expected, "the preset, tab {index}");
+            }
+        }
     }
 
     #[test]

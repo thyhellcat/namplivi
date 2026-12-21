@@ -38,8 +38,8 @@ cargo build
 
 `scripts/fetch_deps.sh` downloads Eigen, JUCE, NAM Core, NAM A2 Engine and AudioDSPTools into `third_party\`.
 
-`scripts\build_prism.cmd` builds Prism, the library that talks to the screen reader, into
-`build\prism\0.1.7\`.
+`scripts\build_prism.cmd` builds Prism, the library that talks to the screen reader, which the
+plugin and the application link, into `build\prism\0.1.7\`.
 
 `scripts\build_engine.cmd` builds the engine, `NampliviEngine.dll`, the VST3 plugin,
 `Namplivi.vst3`, and their test programs into `build\cmake\Release\`.
@@ -65,7 +65,8 @@ bash scripts/bundle_macos.sh
 open target/debug/Namplivi.app
 ```
 
-`scripts/build_prism.sh` builds Prism into `build/prism/0.1.7/`; Prism speaks through VoiceOver.
+`scripts/build_prism.sh` builds Prism, which the plugin and the application link, into
+`build/prism/0.1.7/`; Prism speaks through VoiceOver.
 
 `scripts/build_engine.sh` builds the engine, `libNampliviEngine.dylib`, the plugin as
 `Namplivi.vst3` and the Audio Unit, an app extension, `Namplivi.appex` with its framework

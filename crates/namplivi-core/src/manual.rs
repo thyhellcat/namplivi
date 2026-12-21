@@ -7,7 +7,7 @@ use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::commands::{Command, CommandId, Menu, Registry};
 use crate::platform::Platform;
-use crate::text::{command_label, fill, languages, menu_title, plain, t};
+use crate::text::{command_label, fill, languages, menu_title, t, without_mnemonic};
 
 /// Where the table of the shortcuts goes in a manual's source: the keys of the page's system.
 const SHORTCUTS: &str = "<!-- shortcuts -->";
@@ -176,7 +176,7 @@ fn shortcuts(platform: Platform, html: &mut String) {
                 .iter()
                 .filter(|c| c.menu == Some(menu))
                 .collect();
-            (label(&menu_title(menu)), commands)
+            (without_mnemonic(&menu_title(menu)), commands)
         })
         .collect();
     groups.push((
@@ -192,7 +192,7 @@ fn shortcuts(platform: Platform, html: &mut String) {
             .into_iter()
             .filter_map(|command| {
                 Some((
-                    label(&command_label(command.id)),
+                    without_mnemonic(&command_label(command.id)),
                     chords(command, platform)?,
                 ))
             })
@@ -247,19 +247,6 @@ fn chords(command: &Command, platform: Platform) -> Option<String> {
         written.push(everywhere(system));
     }
     (!written.is_empty()).then(|| written.join(" / "))
-}
-
-/// A menu label as the manual writes it: without its mnemonic marks, nor the "(&X)" that a label
-/// whose script has no letter to mark carries.
-fn label(text: &str) -> String {
-    let mut text = text.to_string();
-    if let Some(at) = text.find("(&") {
-        let mark: String = text[at..].chars().take(4).collect();
-        if mark.ends_with(')') {
-            text.replace_range(at..at + mark.len(), "");
-        }
-    }
-    plain(text.trim_end())
 }
 
 fn escape(text: &str) -> String {

@@ -21,6 +21,7 @@ impl Features {
     pub const EQUALIZER: u32 = 65536;
     pub const STEREO_WIDENER: u32 = 131072;
     pub const PITCH: u32 = 262144;
+    pub const HARMONIZER: u32 = 524288;
 
     /// Whether the engine plays blocks of the kind `processor`. NAM and gain blocks need no
     /// feature; a compressor needs both of its types', which the engine plays as two processors.
@@ -36,6 +37,7 @@ impl Features {
             Processor::Equalizer => Features::EQUALIZER,
             Processor::StereoWidener => Features::STEREO_WIDENER,
             Processor::Pitch => Features::PITCH,
+            Processor::Harmonizer => Features::HARMONIZER,
         };
         self.0 & bits == bits
     }
@@ -63,6 +65,7 @@ mod tests {
             CommandId::AddEqualizer,
             CommandId::AddStereoWidener,
             CommandId::AddPitch,
+            CommandId::AddHarmonizer,
         ] {
             assert!(!none.permits(command), "{command:?}");
         }

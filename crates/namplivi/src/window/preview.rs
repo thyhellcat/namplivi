@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use namplivi_core::chain::NodeId;
 use namplivi_core::folders::UserFolders;
 use namplivi_core::kept_files::KeptFiles;
-use namplivi_core::preview::{Preview, Trial, alone_hindrance, journal_text};
+use namplivi_core::preview::{Preview, Trial, alone_hindrance, journal_text, preset_trial};
 
 use namplivi_core::project::search::find;
 use namplivi_core::project::{self, Missing};
@@ -59,9 +59,13 @@ impl Added {
             frames: 1,
             cabinet: true,
         });
-        let name = proposed_name(processor);
+        let block = NewBlock {
+            processor,
+            preset: parameters::CUSTOM,
+            name: proposed_name(processor),
+        };
         Added::new(session, move |session| {
-            add(session, processor, &name, unheard.clone())
+            add(session, &block, unheard.clone())
         })
     }
 
@@ -165,19 +169,16 @@ fn link_is_gone(tab: &Option<InstanceId>) -> bool {
     .unwrap_or(true)
 }
 
-/// How long the arrows rest on a chain before it is read and played: longer than the keyboard's
-/// repeat, so that a key held plays none of the chains it passes.
+/// How long the arrows rest on a chain or a preset before it is read and played: longer than the keyboard's
+/// repeat, so that a key held plays none of those it passes.
 const RESTS_FOR: Duration = Duration::from_millis(100);
 
-/// What the picker of chains hears through, on the tab it was opened on. A chain is read with its
-/// files off the UI thread, then heard by the path of every preview; until then, what played goes
-/// on.
-pub(super) struct ChainPreview {
+/// What the pickers of chains and of presets hear through, on the tab they were opened on. The file
+/// is read with those it plays off the UI thread, then heard as a whole chain by the path of every
+/// preview; until then, what played goes on.
+pub(super) struct WholePreview {
     tab: Option<InstanceId>,
-    /// Where the files that only a chain listened to holds are copied.
-    files: KeptFiles,
-    /// Where those that moved are looked for.
-    folders: UserFolders,
+    tried: Tried,
     asked: RefCell<Option<Asked>>,
     /// The number of the last chain asked for: what was read of another one is dropped.
     number: Cell<u64>,
@@ -185,6 +186,45 @@ pub(super) struct ChainPreview {
     receiver: Receiver<(u64, Trial)>,
     /// The picker is closed, and the files listened to are about to be erased.
     closed: Arc<AtomicBool>,
+}
+
+/// What a picker tries.
+pub(super) enum Tried {
+    /// The chain of a project.
+    Chain {
+        /// Where the files that only a chain listened to holds are copied.
+        files: KeptFiles,
+        /// Where those that moved are looked for.
+        folders: UserFolders,
+    },
+    /// A preset on this block of the tab's chain, or added to it as a new block for `None`.
+    Preset(Option<NodeId>),
+}
+
+/// A trial read off the UI thread, until it is given up, and the folder of the files it copied.
+type Read = Box<dyn FnOnce(&AtomicBool) -> (Trial, Option<PathBuf>) + Send>;
+
+impl Tried {
+    /// How the file at `path` is read. `None` when there is no window.
+    fn reading(&self, path: PathBuf) -> Option<Read> {
+        match self {
+            Tried::Chain { files, folders } => {
+                let (files, folders) = (files.clone(), folders.clone());
+                Some(Box::new(move |given_up| {
+                    let trial = whole_trial(&path, &files, &folders, given_up);
+                    (trial, Some(files.folder().to_path_buf()))
+                }))
+            }
+            Tried::Preset(block) => {
+                let block = *block;
+                let session = crate::with_window(|w| w.session.borrow().clone())?;
+                Some(Box::new(move |_| {
+                    let facts = |model: &Path| crate::nam_file::inspect(model).ok();
+                    (preset_trial(session, block, &path, facts), None)
+                }))
+            }
+        }
+    }
 }
 
 /// The chain the picker asks for.
@@ -213,17 +253,12 @@ enum Step {
     Given,
 }
 
-impl ChainPreview {
-    pub(super) fn new(
-        tab: Option<InstanceId>,
-        files: KeptFiles,
-        folders: UserFolders,
-    ) -> ChainPreview {
+impl WholePreview {
+    pub(super) fn new(tab: Option<InstanceId>, tried: Tried) -> WholePreview {
         let (sender, receiver) = mpsc::channel();
-        ChainPreview {
+        WholePreview {
             tab,
-            files,
-            folders,
+            tried,
             asked: RefCell::default(),
             number: Cell::new(0),
             sender,
@@ -251,16 +286,20 @@ impl ChainPreview {
         {
             asked.step = Step::Reading;
             let (number, path) = (asked.number, asked.path.clone());
-            if asked.trial.is_file() {
-                let (files, folders) = (self.files.clone(), self.folders.clone());
+            let reading = self.tried.reading(PathBuf::from(path));
+            if asked.trial.is_file()
+                && let Some(read) = reading
+            {
                 let (given_up, sender) = (asked.given_up.clone(), self.sender.clone());
                 let closed = self.closed.clone();
                 std::thread::spawn(move || {
-                    let trial = whole_trial(Path::new(&path), &files, &folders, &given_up);
+                    let (trial, copied) = read(&given_up);
                     let _ = sender.send((number, trial));
                     // The picker's own erasing may have come before the last copy.
-                    if closed.load(Ordering::SeqCst) {
-                        erase(files.folder().to_path_buf());
+                    if let Some(copied) = copied
+                        && closed.load(Ordering::SeqCst)
+                    {
+                        erase(copied);
                     }
                 });
             } else {
@@ -311,7 +350,7 @@ fn whole_trial(
     }
 }
 
-impl Previewer for ChainPreview {
+impl Previewer for WholePreview {
     fn hear(&self, trial: Option<Trial>, file: &str, _alone: bool) {
         if self.asked.borrow().as_ref().map(|asked| &asked.trial) == trial.as_ref() {
             return;
@@ -322,7 +361,7 @@ impl Previewer for ChainPreview {
             self.give(None, "");
         }
         let path = match &trial {
-            Some(Trial::Chain { path, .. }) => path.clone(),
+            Some(Trial::Chain { path, .. } | Trial::Preset { path, .. }) => path.clone(),
             _ => file.to_string(),
         };
         *self.asked.borrow_mut() = trial.map(|trial| Asked {
@@ -481,7 +520,7 @@ impl MainWindow {
         let path = match refused {
             Trial::Model { asset, .. } => &asset.path,
             Trial::Response { asset } => &asset.path,
-            Trial::Chain { path, .. } => path,
+            Trial::Chain { path, .. } | Trial::Preset { path, .. } => path,
             Trial::Silent { .. } | Trial::Unheard { .. } => return,
         };
         app_log::write(

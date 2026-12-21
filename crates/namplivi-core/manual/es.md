@@ -19,9 +19,9 @@ En Mac, desde otra aplicación, el silencio de emergencia puede anunciarse con u
 ## Primer sonido
 
 1. Inicie Namplivi.
-2. La primera vez, la configuración de audio se abre sola, ya rellenada. Compruebe el controlador ASIO (en Mac, el dispositivo de entrada), el canal de entrada de su guitarra y el dispositivo de salida, y luego elija «Aplicar»: el sonido se inicia. Si la cerró sin aplicarla, F5 vuelve a abrirla; F4 la abre en cualquier momento.
-3. Toque: la cadena ya contiene un amplificador limpio, RiffSmith Clean.
-4. Para otro sonido, Ctrl+M en este bloque abre el Explorador de modelos NAM. Elija un modelo y luego «Cargar». Ctrl+B agrega un bloque.
+2. La primera vez, la configuración de audio se abre sola, ya rellenada. Compruebe el controlador ASIO (en Mac, el dispositivo de entrada), el canal de entrada de su guitarra y el dispositivo de salida, y luego elija «Aplicar»: el sonido se inicia. Si la cerró sin aplicarla, F5 vuelve a abrirla; F4 la abre en cualquier momento. Un breve mensaje de bienvenida dice después lo esencial; Ayuda, Mensaje de bienvenida lo muestra de nuevo.
+3. Toque: la cadena de ejemplo Queen of Clean ya está abierta.
+4. Para otro sonido, Ctrl+M en un bloque NAM abre el Explorador de modelos NAM. Elija un modelo y luego «Cargar». Ctrl+B agrega un bloque.
 5. F5 detiene el sonido. Una nueva pulsación de F5 lo inicia.
 
 Si no sale nada, Ctrl+I muestra el estado del audio.
@@ -32,9 +32,15 @@ Para ajustar la ganancia de su interfaz de audio, elija Audio, Comprobar el nive
 
 ### La ventana
 
-La ventana principal contiene el árbol de la cadena, el panel de ajustes del elemento seleccionado, el botón «Ayuda del teclado», las pestañas y los ajustes globales, encima del árbol. Tab y Mayús+Tab pasan de uno a otro: desde el árbol, Mayús+Tab llega a los ajustes globales, donde el botón «Afinador» abre el afinador. Entrar sobre un bloque lleva a sus ajustes, Esc vuelve al bloque.
+La ventana principal contiene el árbol de la cadena, el panel de ajustes del elemento seleccionado, el botón «Ayuda del teclado», las pestañas y los ajustes globales, encima del árbol. Tab y Mayús+Tab pasan de uno a otro: desde el árbol, Mayús+Tab llega a los ajustes globales. Entrar sobre un bloque lleva a sus ajustes, Esc vuelve al bloque.
 
-El volumen general, en los ajustes globales, actúa sobre toda la cadena, después de su último bloque, de -60 a +24 dB, 0 al principio. Al bajarlo, cesa la saturación de la salida. No cambia el afinador. Escríbalo en su campo, o muévalo en pasos de 1 dB con las dos teclas a la derecha de la P, desde cualquier parte de la ventana: la primera lo baja, la segunda lo sube. Se guarda con la cadena, y Ctrl+Z, Comando+Z en un Mac, lo deshace. En la pestaña de una pista va antes del volumen de salida del plugin, que Namplivi no cambia.
+Los ajustes globales son, en el orden de Tab, los botones «Comprobar el nivel de entrada», «Afinador», «Estado del audio y del modelo» y «Medidor numérico NAM», la lista «Modo de entrada», solo en la pestaña de una pista, y después el volumen general. Cada botón hace lo que hace su comando en los menús. En Windows, su atajo está en su nombre, como «Afinador (Ctrl+T)»; en Mac, VoiceOver lo dice después del nombre. Cuando el comando no puede actuar, por ejemplo el medidor numérico sin un bloque NAM seleccionado, el botón no está disponible, y al pulsarlo se dice por qué.
+
+El volumen general, en los ajustes globales, actúa sobre toda la cadena, después de su último bloque, de -60 a +24 dB, 0 al principio. Al bajarlo, cesa la saturación de la salida. No cambia el afinador. Escríbalo en su campo, o muévalo en pasos de 1 dB desde cualquier parte de la ventana: en un teclado español, la tecla de la cedilla (ç) lo baja y la tecla del signo más (+) lo sube; en un teclado estadounidense, son la barra invertida (\\) y el corchete de cierre (]). Estas dos teclas se reconocen por su lugar: en otro teclado, son las teclas del mismo lugar, y la ayuda las nombra como lo hace ese teclado. Se guarda con la cadena, y Ctrl+Z, Comando+Z en un Mac, lo deshace. En la pestaña de una pista va antes del volumen de salida del plugin, que Namplivi no cambia.
+
+Cuando la salida satura, una tecla lo corrige: en un teclado español, la tecla del acento grave (\`); en un teclado estadounidense, el corchete de apertura ([); en otro teclado, es la tecla del mismo lugar, y la ayuda la nombra como lo hace ese teclado. Namplivi nunca baja el volumen por sí mismo: la tecla, o Audio, Corregir la saturación en la salida, baja el volumen general de la pestaña mostrada tanto como la salida se ha pasado desde la última corrección, la última comprobación del nivel de salida o el último cambio de la cadena, más 1 dB, y dice cuánto. Si nada ha saturado, nada cambia y Namplivi lo dice. Lo mismo tocado de nuevo ya no satura; suba el volumen de sus auriculares o altavoces para recuperar el volumen perdido. Ctrl+Z, Comando+Z en un Mac, lo deshace. En un campo de texto, esta tecla escribe su carácter. Namplivi nombra esta tecla solo cuando funciona en ese momento: con Namplivi delante, en la pestaña que satura.
+
+Para conocer el margen de la salida, pulse la tecla que lo comprueba, mientras el sonido está en marcha: en un teclado español, la tecla del acento agudo (´); en un teclado estadounidense, las comillas rectas ('); en otro teclado, es la tecla del mismo lugar, y la ayuda la nombra como lo hace ese teclado. Audio, Comprobar el nivel de salida hace lo mismo. Namplivi dice «Toque fuerte», escucha unos segundos y luego dice a cuánto está el pico por debajo de la saturación, o cuánto satura la salida y qué tecla lo corrige. No cambia el volumen. Después de una saturación, la tecla que corrige baja el volumen lo que se ha dicho, más 1 dB. Esc detiene la escucha. En un campo de texto, esta tecla escribe su carácter.
 
 Alt abre la barra de menús. La tecla Aplicaciones o Mayús+F10 abre el menú contextual del elemento seleccionado, con tres submenús: Bloque, Edición y Cadena.
 
@@ -54,6 +60,8 @@ Una pulsación dice la ayuda del elemento que tiene el foco: para un bloque, su 
 
 Dos pulsaciones rápidas abren esta ayuda en una ventana, seguida de la lista de todos los comandos, con sus atajos y si están disponibles donde usted está. Esc cierra la ventana.
 
+Ctrl+F1 abre este manual en su navegador web, desde la ventana principal y desde cada diálogo.
+
 ### La paleta de búsqueda
 
 Ctrl+Mayús+P abre la paleta de búsqueda. Escriba algunas palabras: encuentra los comandos cuyo nombre o ayuda las contiene. Deben encontrarse todas las palabras; las mayúsculas y los acentos no cuentan. Abajo o Tab lleva a los resultados, Entrar ejecuta el comando elegido, F1 dice su ayuda, Esc cierra la paleta.
@@ -67,7 +75,7 @@ Un primer carácter cambia lo que busca:
 
 ### Los anuncios y el Registro
 
-En el nivel Mínimo, el inicial, Namplivi anuncia los fallos, los incidentes de audio, el silencio de emergencia y el motivo por el que un comando se niega a actuar. El nivel Normal anuncia también el modelo o la respuesta al impulso elegidos, la apertura y el guardado de una cadena, el deshacer y el rehacer, el inicio y la parada del audio. El submenú Opciones, Nivel de anuncios elige el nivel. En los dos niveles, Namplivi dice cuándo se satura la entrada o la salida de la pestaña local o de una instancia vinculada, con el nombre de la pestaña, como mucho una vez cada cinco segundos. Opciones, Anunciar las saturaciones silencia este anuncio; el Registro lo conserva.
+En el nivel Mínimo, el inicial, Namplivi anuncia los fallos, los incidentes de audio, el silencio de emergencia y el motivo por el que un comando se niega a actuar. El nivel Normal anuncia también el modelo o la respuesta al impulso elegidos, la apertura y el guardado de una cadena, el deshacer y el rehacer, el inicio y la parada del audio. El submenú Opciones, Nivel de anuncios elige el nivel. En los dos niveles, Namplivi dice cuándo se satura la entrada o la salida de la pestaña local o de una instancia vinculada, con el nombre de la pestaña. Para la entrada, lo dice como mucho una vez cada cinco segundos. Para la salida, dice de cuánto es el exceso y nombra la tecla que lo corrige cuando funciona en ese momento, y solo lo repite si el exceso supera en al menos 1 dB el último número dicho, o si es el primero tras una corrección o un cambio de la cadena. Opciones, Anunciar las saturaciones silencia este anuncio; el Registro lo conserva. También silencia el plugin no vinculado a ninguna aplicación.
 
 Ctrl+J abre el Registro: la lista de los 500 últimos eventos desde el inicio de Namplivi. Entrar abre el texto de un evento. Esc vuelve a donde usted estaba.
 
@@ -75,13 +83,13 @@ Ctrl+J abre el Registro: la lista de los 500 últimos eventos desde el inicio de
 
 ### Agregar un bloque
 
-Ctrl+B abre el diálogo «Agregar un bloque». Elija el tipo y luego el nombre, que sigue al tipo mientras usted no lo cambie. El bloque llega después del elemento seleccionado, al final de la vía seleccionada, o al final de la cadena si no hay nada seleccionado.
+Ctrl+B abre el diálogo «Agregar un bloque». Elija el tipo, si lo desea uno de los preajustes incluidos de ese tipo en la lista «Preajuste», y luego el nombre, que sigue al tipo mientras usted no lo cambie. El bloque llega después del elemento seleccionado, al final de la vía seleccionada, o al final de la cadena si no hay nada seleccionado.
 
-Cada efecto tiene también su atajo directo, que abre el mismo diálogo con el tipo ya elegido: Ctrl+Mayús+O para un boost, Ctrl+Mayús+D para un delay, Ctrl+Mayús+R para una reverberación, Ctrl+Mayús+M para una modulación, Ctrl+Mayús+C para un compresor, Ctrl+Mayús+G para una puerta de ruido. «Agregar una convolución…», en el menú Cadena, abre directamente el Explorador de respuestas al impulso. «Agregar un ecualizador…», «Agregar un ensanchador estéreo…» y «Agregar un bloque de tono…», en el mismo menú, no tienen atajo.
+Cada efecto tiene también su atajo directo, que abre el mismo diálogo con el tipo ya elegido: Ctrl+Mayús+O para un boost, Ctrl+Mayús+D para un delay, Ctrl+Mayús+R para una reverberación, Ctrl+Mayús+M para una modulación, Ctrl+Mayús+C para un compresor, Ctrl+Mayús+G para una puerta de ruido, Ctrl+Mayús+E para un ecualizador. «Agregar una convolución…», en el menú Cadena, abre directamente el Explorador de respuestas al impulso. «Agregar un ensanchador estéreo…», «Agregar un pitch shifter…» y «Agregar un armonizador…», en el mismo menú, no tienen atajo.
 
 ### Cambiar el nombre y mover
 
-F2 cambia el nombre del elemento seleccionado. Dos elementos vecinos no pueden tener el mismo nombre. Cuando un nombre ya está en uso, agregar, pegar y duplicar añaden «(2)», «(3)».
+F2 cambia el nombre del elemento seleccionado. Dos elementos vecinos no pueden tener el mismo nombre. Cuando un nombre ya está en uso, agregar, pegar y duplicar una vía añaden «(2)», «(3)».
 
 Alt+Arriba y Alt+Abajo mueven el elemento antes o después de su vecino. En el extremo, Namplivi dice que no va más allá.
 
@@ -89,7 +97,7 @@ Alt+Arriba y Alt+Abajo mueven el elemento antes o después de su vecino. En el e
 
 Supr elimina el elemento seleccionado, sin preguntar: Ctrl+Z lo devuelve. El foco va al elemento siguiente, si no al anterior, si no al padre.
 
-Ctrl+X corta, Ctrl+C copia, Ctrl+V pega, Ctrl+D duplica. Este portapapeles es el de la cadena, no el del sistema.
+Ctrl+X corta, Ctrl+C copia, Ctrl+V pega. Este portapapeles es el de la cadena, no el del sistema.
 
 Con el foco en una vía, estas teclas actúan sobre la vía, con sus bloques y sus ajustes. Una vía copiada se pega después de la vía seleccionada, y en ningún otro lugar. Alt+Arriba y Alt+Abajo mueven una vía dentro de su sección; para llevarla a otra sección, córtela y péguela allí. Una sección solo se pega en el primer nivel.
 
@@ -100,6 +108,8 @@ Ctrl+Z deshace, Ctrl+Y rehace. Cada modificación de la cadena y cada cambio de 
 ## Los modelos NAM
 
 Un modelo NAM es un archivo `.nam` que reproduce el sonido de un amplificador o de un pedal reales.
+
+Namplivi incluye siete modelos de amplificador, en la subcarpeta `examples` de `Documents\Namplivi\Models` (`~/Documents/Namplivi/Models` en un Mac). El ajuste Modelo de un bloque que usa uno de ellos ofrece los demás. En cada inicio, Namplivi repone los que faltan o han cambiado; no toca ninguno de sus propios archivos.
 
 ### Elegir un modelo
 
@@ -179,6 +189,7 @@ Tab, desde la cadena, lleva a la fila. Izquierda y Derecha eligen el ajuste. Arr
 
 ### Boost
 
+- Preajuste: Boost limpio, Boost de agudos o Boost de medios ajustan a la vez el tipo y la ganancia; cambiar uno de ellos lo vuelve Personalizado.
 - Tipo: Limpio solo sube el nivel; Agudos corta los graves y Medios realza los medios, ambos saturando suavemente.
 - Ganancia de entrada: cuánto sube el nivel el boost, para empujar lo que le sigue.
 
@@ -203,7 +214,8 @@ Con un modelo de bucle, el tiempo más corto es un bloque de audio.
 
 ### Reverberación
 
-- Tipo: Digital, Sala, Placa o Muelle.
+- Preajuste: ajusta a la vez el tipo, el decaimiento, la amortiguación, la mezcla y la anchura para un sonido conocido, como Sala pequeña o Muelle surf; cambiar uno de ellos lo vuelve Personalizado.
+- Tipo: Digital, Sala, Placa, Muelle o Sala de conciertos.
 - Decaimiento: la duración de la reverberación.
 - Amortiguación de agudos: cuanto más fuerte es, más oscura suena la reverberación.
 - Mezcla: el equilibrio entre el sonido original y la reverberación.
@@ -213,6 +225,7 @@ Con un modelo de bucle, el tiempo más corto es un bloque de audio.
 
 Ctrl+Mayús+M agrega una. Su tipo elige el efecto; los ajustes que no usa quedan no disponibles y conservan su valor. Los dos chorus, el flanger y el vibrato imitan una línea de retardo analógica, con su compansor, su ancho de banda limitado y su soplido; el phaser imita una cadena de etapas pasa todo; los trémolos imitan una lámpara y una fotorresistencia (óptico), una etapa de potencia cuya polarización oscila (polarización), o un divisor cuyos graves y agudos oscilan uno contra otro (armónico). Los dos chorus suenan siempre en estéreo.
 
+- Preajuste: Chorus lento, Phaser lento o Trémolo de amplificador ajustan a la vez el tipo y todos los ajustes salvo la anchura; cambiar uno de ellos lo vuelve Personalizado.
 - Tipo: Chorus, Chorus de tres voces, Flanger, Phaser, Vibrato, Trémolo óptico, Trémolo de polarización o Trémolo armónico.
 - Velocidad: la velocidad del barrido del efecto, en hercios.
 - Profundidad: la amplitud del barrido; en 0 se queda quieto.
@@ -229,6 +242,8 @@ Ctrl+Mayús+M agrega una. Su tipo elige el efecto; los ajustes que no usa quedan
 
 El Tipo elige entre un compresor Pedal, con pocos ajustes sencillos, y un compresor Estudio. Cada tipo conserva sus valores cuando usted pasa al otro.
 
+- Preajuste: ajusta a la vez el tipo y sus ajustes. Suave, Sustain, Squash, Limitador y Bajo estable son del tipo Estudio y no tocan su mezcla; Rítmica uniforme y Sustain largo son del tipo Pedal. El otro tipo recupera sus valores predeterminados. Cambiar uno de estos ajustes, o el tipo, lo vuelve Personalizado.
+
 En Pedal:
 
 - Sustain: cuánto iguala el compresor el nivel y sostiene las notas.
@@ -238,7 +253,6 @@ En Pedal:
 
 En Estudio:
 
-- Preajuste: Suave, Sustain, Squash o Limitador ajustan de una vez el umbral, la ratio, el ataque, la liberación y la ganancia de salida. Cambiar uno a mano pasa a Personalizado.
 - Umbral: el nivel por encima del cual el compresor baja el sonido.
 - Ratio: la fuerza de la reducción; en 4, 4 dB por encima del umbral salen como 1 dB.
 - Ataque: la rapidez con la que reacciona el compresor.
@@ -248,6 +262,7 @@ En Estudio:
 
 ### Puerta de ruido
 
+- Preajuste: Puerta de ruido suave o Puerta de ruido firme ajustan a la vez el umbral, la liberación, el mantenimiento y el rango; cambiar uno de ellos lo vuelve Personalizado.
 - Umbral: el nivel que la señal debe alcanzar para que la puerta se abra; por debajo, se cierra y silencia el ruido.
 - Liberación: la rapidez con la que se cierra la puerta.
 - Mantenimiento: cuánto tiempo la puerta sigue abierta, para no cortar el final de las notas.
@@ -262,6 +277,7 @@ En Estudio:
 
 Seis bandas, todas planas al principio: un ecualizador plano no cambia el sonido. La primera banda realza o atenúa todo lo que está por debajo de su frecuencia, la última todo lo que está por encima de la suya, y las otras cuatro lo que está alrededor de la suya. Los ajustes de una banda llevan su frecuencia actual: «Ganancia, banda 850 Hz».
 
+- Preajuste: Más presencia, Graves más firmes o Medios para solo ajustan a la vez todas las bandas; cambiar una de ellas lo vuelve Personalizado.
 - Frecuencia, banda 1 a 6: de 20 a 20000 Hz.
 - Ganancia: de -15 a +15 dB; a 0 dB, la banda no actúa.
 - Anchura, para las cuatro bandas centrales: bajo, la banda es ancha y suave; alto, estrecha.
@@ -270,22 +286,40 @@ Seis bandas, todas planas al principio: un ecualizador plano no cambia el sonido
 
 Ensancha un sonido mono: lo que está por encima de su frecuencia de separación llega un poco más tarde a la derecha, con un retardo que varía lentamente, y los graves se quedan en el centro. Suele ir al final de la cadena. Un sonido que ya es estéreo conserva sus dos lados.
 
+- Preajuste: Ensanche ligero o Ensanche para auriculares ajustan a la vez la anchura y la frecuencia de separación; cambiar una de ellas lo vuelve Personalizado.
 - Anchura: de 0 a 100 %; a 0 %, el sonido pasa tal como llegó.
 - Frecuencia de separación: de 32,5 a 520 Hz; por debajo, el sonido se queda en el centro.
 
-### Tono
+### Pitch shifter
 
-Transpone el sonido hasta dos octavas, hacia abajo o hacia arriba. Suele ir al principio de la cadena. Retrasa el sonido, algo que por lo demás solo hace un bloque NAM con el sobremuestreo de los modelos NAM activado, y mucho menos: su software de música conoce su retardo y lo compensa, y una sección paralela lo espera.
+Transpone el sonido hasta dos octavas, hacia abajo o hacia arriba. Suele ir al principio de la cadena. Retrasa el sonido, como un armonizador y, mucho menos, un bloque NAM con el sobremuestreo de los modelos NAM activado: su software de música conoce su retardo y lo compensa, y una sección paralela lo espera.
 
+- Preajuste: ajusta a la vez la transposición, la ventana de análisis y la mezcla para un intervalo conocido, como Octava abajo o Duplicación a la quinta; cambiar uno de ellos lo vuelve Personalizado. Una duplicación añade su intervalo por encima de cada nota: un intervalo fijo que no sigue la tonalidad, de modo que una tercera solo es correcta en algunas notas de una escala.
 - Transposición: de -24 a 24 semitonos; Arriba y Abajo cambian un semitono, Re Pág y Av Pág una octava, y se puede escribir un valor decimal.
 - Ventana de análisis: 20, 30, 40 o 60 ms; más larga, sigue mejor las notas graves y retrasa más el sonido.
 - Mezcla: el equilibrio entre el sonido original y el transpuesto.
+- Alinear el ataque para la reproducción: desmarcada, la nota llega bajo los dedos lo antes posible; marcada, cae a tiempo cuando usted vuelve a escuchar una toma, pero llega más tarde al tocar. Un programa de música suele grabar la guitarra sin procesar y vuelve a pasar la toma por el plugin en cada reproducción, adelantando la pista el retardo que el bloque declara: una nota que llegara antes de ese retardo quedaría entonces adelantada respecto a las demás pistas. La casilla empieza marcada en el plugin y desmarcada en la pestaña local, donde nada compensa el retardo. En cuanto usted la cambia, su elección se guarda con la cadena y la sigue a todas partes.
+
+### Armonizador
+
+Añade a lo que toca una segunda voz, a un intervalo que sigue la tonalidad de la canción: en mi menor, la tercera por encima de mi es sol, tres semitonos más arriba, la de fa sostenido es la, también tres semitonos, pero la de sol es si, cuatro semitonos más arriba. Retrasa el sonido tanto como un pitch shifter nuevo; su software de música conoce su retardo y lo compensa, y una sección paralela lo espera.
+
+- Preajuste: ajusta a la vez el intervalo, la dirección y la mezcla, como Tercera por encima para guitarras gemelas o Quinta por encima para un power chord; cambiar uno de ellos lo vuelve Personalizado. Tercera discreta por encima mantiene la voz detrás de la guitarra. La tónica y la escala siguen siendo las de la canción.
+- Tónica: la nota que da nombre a la tonalidad, mi al principio.
+- Escala: Mayor o Menor natural, menor al principio.
+- Intervalo: Tercera, Cuarta, Quinta o Sexta, contadas en notas de la escala.
+- Dirección: la voz Por encima o Por debajo de la nota tocada.
+- Mezcla: el equilibrio entre el sonido original y la voz añadida. Al 100 % solo se oye la voz.
+
+Sigue una sola nota a la vez: un acorde no tiene voz, o tiene una equivocada. La voz llega un instante después del ataque, el tiempo de reconocer la nota, algo más tarde en las notas graves. La nota más grave que reconoce es el sol sostenido 1, 52 Hz, muy por debajo del mi grave de una guitarra; más abajo, y mientras no se reconozca ninguna nota, solo suena el original, y con la mezcla al 100 % no se oye nada. Una nota ajena a la escala toma el intervalo de la nota de la escala que está justo por debajo.
 
 ## Tocar en paralelo
 
 Una sección paralela reparte el sonido entre varias vías, que suenan al mismo tiempo. Sus vías están en el segundo nivel del árbol, y sus bloques en el tercero.
 
 Ctrl+Mayús+B abre el diálogo «Agregar un bloque en paralelo». Sobre un bloque del primer nivel, crea una sección «Paralelo» de dos vías: el bloque original en la primera, el nuevo en la segunda. Sobre una vía o un bloque de una vía, agrega una vía después de esta; sobre una sección, una última vía. Una sección tiene ocho vías como máximo, y una vía no contiene ninguna sección.
+
+Ctrl+D, Comando+D en un Mac, duplica en paralelo: la copia del bloque seleccionado va a una nueva vía junto a la suya, y toma el foco. Sobre un bloque del primer nivel, el bloque y su copia forman una sección «Paralelo», cada uno en su vía. Sobre una vía, la copia es la vía entera, con sus bloques y sus ajustes. Una sección no se duplica en paralelo: cópiela y luego péguela. Ctrl+Z lo deshace todo en un paso.
 
 Alt+Izquierda y Alt+Derecha pasan un bloque al final de la vía anterior o siguiente. Una vía vaciada desaparece. Una sección reducida a una vía devuelve sus bloques a la cadena, si ni la sección ni esa vía están omitidas o ajustadas. Todo esto se deshace en un paso.
 
@@ -300,11 +334,15 @@ Los ajustes de una vía:
 
 El ajuste de la sección, «Compensar las diferencias de retardo y de polaridad», marcado al principio, retrasa las vías más rápidas y endereza las invertidas, según la medición de sus modelos, para que no se anulen entre sí. Un modelo cuyo retardo o polaridad no está claro se deja tal cual. «Invertir la polaridad» de una vía se suma a esta corrección.
 
-Ctrl+Mayús+E da el mismo nivel a las vías de una sección: Namplivi dice «Toque», escucha unos segundos, luego ajusta el volumen de cada vía para llevarlas todas a su nivel medio y dice los volúmenes. Las vías silenciadas u omitidas quedan como están. El comando actúa sobre la sección que contiene la selección; en una vía, Tab llega primero a su botón, «Igualar las vías». El sonido debe estar en marcha. Esc detiene la escucha y Ctrl+Z deshace el resultado en un paso.
+Ctrl+Mayús+L da el mismo nivel a las vías de una sección: Namplivi dice «Toque», escucha unos segundos, luego ajusta el volumen de cada vía para llevarlas todas a su nivel medio y dice los volúmenes. Las vías silenciadas u omitidas quedan como están. El comando actúa sobre la sección que contiene la selección; en una vía, Tab llega primero a su botón, «Igualar las vías». El sonido debe estar en marcha. Esc detiene la escucha y Ctrl+Z deshace el resultado en un paso.
 
 ## El afinador
 
-Ctrl+T, Comando+T en un Mac, abre el afinador en un diálogo; el afinador funciona hasta que se cierra el diálogo, y el audio se inicia si estaba detenido. El afinador siempre escucha la guitarra antes de la cadena. También oye un bajo, hasta el si grave de uno de cinco cuerdas. De forma predeterminada oye solo un tono de referencia en la nota más cercana, sin su guitarra: su primera octava entra a medida que se acerca, y la segunda cuando la nota está afinada.
+Ctrl+T, Comando+T en un Mac, abre el afinador en un diálogo; el afinador funciona hasta que se cierra el diálogo, y el audio se inicia si estaba detenido. El afinador siempre escucha la guitarra antes de la cadena. También oye un bajo, hasta el si grave de uno de cinco cuerdas. De forma predeterminada oye solo el tono de referencia, sin su guitarra.
+
+Toque una cuerda. El afinador dice la nota más cercana y la toca mientras la cuerda suena: es el tono de referencia. Gire la clavija hasta que su cuerda suene como él. Cuanto más se acerque, más rico es el sonido: una nota una octava más arriba entra cuando está cerca, y luego una segunda, dos octavas más arriba, cuando la cuerda está afinada. Cuando oiga las tres, la cuerda está afinada.
+
+Esta explicación se abre sola la primera vez que abre el afinador. F1 pulsado dos veces en su diálogo la vuelve a abrir.
 
 El diálogo contiene:
 
@@ -325,6 +363,8 @@ Cada ajuste se aplica en el acto y se conserva para la próxima vez. Para ajusta
 
 Ctrl+S guarda la cadena; la primera vez, Namplivi pregunta dónde. Ctrl+Mayús+S la guarda en otro archivo. Ctrl+O abre una cadena guardada. Ctrl+N vacía la cadena. Los archivos de cadena llevan la extensión `.namplivi` y van por defecto a `Documents\Namplivi\Chains`, en Mac a `~/Documents/Namplivi/Chains`.
 
+Namplivi incluye cadenas de ejemplo como punto de partida, en la subcarpeta `examples` de la carpeta de cadenas. Usan los modelos de ejemplo. Namplivi las repone en cada inicio y nunca guarda nada en esa subcarpeta: Ctrl+S sobre un ejemplo, o la pregunta sobre sus cambios, pregunta dónde guardar su versión, entre sus cadenas.
+
 Ctrl+O abre el selector de cadenas, con el foco en la lista. Se recorre como el explorador de modelos: carpeta, búsqueda, árbol, lista, detalles. Los detalles de la cadena seleccionada dan sus bloques en orden, con las vías de las secciones paralelas, los modelos y respuestas al impulso que usa, los que no se encuentran y la fecha de modificación del archivo. La búsqueda también mira en estos detalles: el nombre de un modelo encuentra las cadenas que lo usan. Entrar abre la cadena seleccionada, Esc deja la suya como está. Un archivo dañado aparece en la lista con el motivo; no se abre. «Abrir un archivo…» pasa por el diálogo del sistema. La casilla «Preescucha», sin marcar al principio, hace oír la cadena seleccionada en lugar de la suya en cuanto las flechas se detienen en ella; Esc devuelve la suya. Una cadena que no puede sonar dice por qué en sus detalles.
 
 Archivo, Proyectos recientes muestra las nueve últimas cadenas abiertas o guardadas, la más reciente primero; una cifra abre una de ellas. Archivo, Proyecto siguiente y Proyecto anterior recorren las cadenas de la carpeta de la cadena abierta, por orden alfabético, y se detienen en los extremos.
@@ -337,17 +377,17 @@ Un archivo dañado se rechaza, y la cadena abierta no cambia. Las versiones ante
 
 Antes de Ctrl+N, Ctrl+O o del cierre de Namplivi, si la cadena tiene cambios sin guardar, Namplivi pregunta si hay que guardarlos. En la pestaña de una pista, Ctrl+N y Ctrl+O no preguntan nada: Ctrl+Z deshace. Durante una actualización, Namplivi no pregunta nada: aparta los cambios y los devuelve en el siguiente inicio.
 
-Al iniciarse, Namplivi vuelve a abrir la cadena que tenía abierta al cerrarlo. Si el sonido estaba en marcha, vuelve a empezar solo; detenido con F5, sigue detenido; bajo el silencio de emergencia, vuelve silenciado. Tras un cierre inesperado, Namplivi restaura su cadena con los cambios sin guardar, y lo dice; el sonido espera entonces a F5. Si no hay ninguna cadena que volver a abrir, empieza con el amplificador limpio de la primera vez.
+Al iniciarse, Namplivi vuelve a abrir la cadena que tenía abierta al cerrarlo. Si el sonido estaba en marcha, vuelve a empezar solo; detenido con F5, sigue detenido; bajo el silencio de emergencia, vuelve silenciado. Tras un cierre inesperado, Namplivi restaura su cadena con los cambios sin guardar, y lo dice; el sonido espera entonces a F5. Si no hay ninguna cadena que volver a abrir, abre la cadena de ejemplo Queen of Clean, como la primera vez.
 
 ## Los preajustes de bloque
 
-Un preajuste guarda el sonido de un bloque: sus ajustes, y su modelo o su respuesta al impulso. En el menú Bloque, «Guardar el bloque como preajuste…» pide un nombre y guarda el bloque seleccionado; un preajuste del mismo nombre y tipo solo se reemplaza con su acuerdo. «Cargar un preajuste…» lista los preajustes del tipo del bloque seleccionado y le da el que elija: el bloque conserva su nombre y sigue activo u omitido. «Añadir desde un preajuste…» lista todos sus preajustes por tipo y añade el que elija como nuevo bloque activo, con su nombre, donde Ctrl+B añadiría un bloque. Ctrl+Z deshace una carga o una adición en un paso.
+Un preajuste guarda el sonido de un bloque: sus ajustes, y su modelo o su respuesta al impulso. En el menú Bloque, «Guardar el bloque como preajuste…» abre el diálogo de guardar del sistema, en la carpeta del tipo del bloque y con el nombre del bloque: cámbielos como quiera; pregunta antes de reemplazar un archivo. «Cargar un preajuste…» (Ctrl+P) abre el mismo explorador que los modelos NAM, en los preajustes del tipo del bloque seleccionado y, después, en la última carpeta de la que se cargó un preajuste. Los detalles dan el tipo de bloque de cada preajuste, y el modelo o la respuesta al impulso que carga; Preescucha permite oírlo en la cadena. El preajuste elegido reemplaza los ajustes del bloque, que conserva su nombre y sigue activo u omitido. Un preajuste de otro tipo de bloque se rechaza. «Añadir desde un preajuste…» (Ctrl+Mayús+A) abre el explorador en la carpeta de preajustes, cuyas subcarpetas son los tipos de bloque, y añade el que elija como nuevo bloque activo, con su nombre, donde Ctrl+B añadiría un bloque. Ctrl+Z deshace una carga o una adición en un paso.
 
 Un preajuste no contiene su modelo ni su respuesta al impulso, solo dónde están y su huella. Si uno de ellos se ha movido o ha cambiado, el resto del preajuste se aplica, y Namplivi dice qué archivo se ha descartado.
 
-Namplivi incluye sus propios preajustes: dos o tres por cada tipo de efecto, salvo Convolución, y uno por cada uno de siete modelos de amplificador. Siguen a los suyos en las mismas listas, marcados «incluido». No están en ninguna carpeta y nunca se reemplazan: guardar un bloque con el nombre de uno de ellos crea el suyo al lado.
+Namplivi incluye sus propios preajustes. Los de los efectos están en la lista Preajuste de cada bloque, el primero de sus ajustes; guardar un bloque como preajuste conserva el que tiene elegido.
 
-Los preajustes van a `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` en Mac), una carpeta por tipo de bloque. «Abrir la carpeta de preajustes» la abre, para cambiar el nombre de los preajustes, eliminarlos o copiarlos. Opciones, Carpetas… elige otra.
+Los preajustes van a `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` en Mac), una carpeta por tipo de bloque. En el menú Archivo, Abrir una carpeta, «Abrir la carpeta de preajustes» la abre, para cambiar el nombre de los preajustes, eliminarlos o copiarlos.
 
 ## TONE3000
 
@@ -396,13 +436,15 @@ La ventana del plugin tiene un botón «Editar en Namplivi». Inicia la aplicaci
 
 Ctrl+Tab y Ctrl+Mayús+Tab pasan de una pestaña a otra, Ctrl+1 a Ctrl+9 van a una pestaña por su posición. Ctrl+F4 cierra la pestaña de una pista; la pestaña local no se cierra.
 
-La pestaña de una pista tiene un ajuste «Modo de entrada»: Promedio de ambos canales, Solo izquierdo, Solo derecho o Mono dual.
+La pestaña de una pista tiene un ajuste «Modo de entrada», entre los ajustes globales: Promedio de ambos canales, Solo izquierdo, Solo derecho o Mono dual.
 
 El programa de música inicia el audio y gestiona los dispositivos: F5 no sirve en esta pestaña, y F4 solo ajusta en ella el nivel de entrada máximo de su interfaz y el sobremuestreo de los modelos NAM. Puede automatizar dos ajustes del plugin, Ganancia de entrada y Volumen de salida. La cadena se guarda con el proyecto del programa de música; en esta pestaña, Ctrl+S guarda una copia en un archivo.
 
 En la pestaña de una pista, Ctrl+T abre el mismo afinador, que funciona en el plugin: escucha la entrada de la pista y toca su tono de referencia en la pista. Se detiene cuando se cierra el diálogo o termina el vínculo con la aplicación, y no toca ningún tono de referencia en una exportación sin conexión.
 
 Una instancia que no está vinculada a ninguna aplicación no tiene silencio de emergencia: use entonces los comandos de su programa de música.
+
+Cuando su salida supera el nivel máximo, el plugin no recorta el sonido: baje la pista en su programa de música y el sonido queda intacto. Si la instancia no está vinculada a ninguna aplicación, el plugin dice mediante su lector de pantalla en cuánto se supera, y solo lo repite si el exceso empeora al menos 1 dB; su ventana lo conserva en el campo «Errores». Opciones, Anunciar las saturaciones, en Namplivi, silencia también este anuncio, de inmediato en las instancias ya abiertas. En Mac, macOS pregunta una vez si Namplivi puede controlar VoiceOver: la Audio Unit lo necesita para hablar. El plugin VST3 habla en nombre de su programa de música: detrás de otra aplicación, solo lo oye si ese programa tiene este permiso.
 
 La aplicación y el plugin deben ser de la misma versión. En Windows, el instalador instala los dos juntos y le pide que cierre su programa de música si está usando el plugin; en Mac, la aplicación actualiza sus plugins al iniciarse.
 
@@ -419,17 +461,17 @@ F4 abre la configuración de audio:
 - Canal de entrada;
 - Dispositivo de salida: las salidas del controlador ASIO, o un dispositivo de Windows, que añade latencia;
 - Canal de salida izquierdo y Canal de salida derecho;
-- el botón «Sonido de prueba», que reproduce un sonido corto a la izquierda y luego a la derecha, cuando el sonido está iniciado;
+- el botón «Sonido de prueba», que reproduce un sonido corto a la izquierda y luego a la derecha, con las opciones mostradas, aplicadas o no;
 - Sobremuestreo de los modelos NAM: véase más abajo;
 - los botones «Actualizar dispositivos», «Aplicar» y «Cancelar».
 
 Namplivi conserva esta configuración para los próximos inicios. Si el controlador desaparece, por ejemplo cuando se desconecta la interfaz, Namplivi lo vuelve a abrir por sí mismo cuando regresa. También recuerda la frecuencia de muestreo, el período y los canales usados la última vez con cada dispositivo, y los restablece cuando vuelve a elegirlo.
 
-El nivel de entrada máximo permite atacar un modelo NAM como cuando fue capturado. La ficha técnica de su interfaz lo da para la entrada de instrumento, normalmente con la ganancia al mínimo; solo vale para esa posición del control de ganancia. Namplivi ajusta entonces el nivel delante de cada modelo que declara el suyo; cuando varios bloques NAM se suceden, solo se ajusta así el primero, salvo si el anterior transmite su nivel real. Lo hace un bloque NAM en modo Normalizado, seguido de otro, cuyo modelo declara su nivel de salida, si el modelo siguiente declara su nivel de entrada: entonces no se normaliza, y el modelo siguiente se ataca como en la realidad. Un bloque en modo Sin normalizar no transmite nada. El último bloque NAM sigue normalizado. Este nivel se recuerda para cada interfaz, y las instancias del plugin también lo usan. Si no lo conoce, deje el campo vacío y ajuste su nivel con el control de ganancia de su interfaz.
+El nivel de entrada máximo permite atacar un modelo NAM como cuando fue capturado. La ficha técnica de su interfaz lo da para la entrada de instrumento, normalmente con la ganancia al mínimo; solo vale para esa posición del control de ganancia. Namplivi ajusta entonces el nivel delante de cada modelo que declara el suyo; cuando varios bloques NAM se suceden, solo se ajusta así el primero, salvo si el anterior transmite su nivel real. Lo hace un bloque NAM seguido de otro, tanto en modo Sin normalizar como en modo Normalizado, si su modelo declara su nivel de salida y el modelo siguiente su nivel de entrada: entonces suena a ese nivel real en lugar del de su modo, y el modelo siguiente se ataca como en la realidad. Si no, un bloque en modo Sin normalizar suena al nivel con el que se grabó. El último bloque NAM conserva su modo. Este nivel se recuerda para cada interfaz, y las instancias del plugin también lo usan. Si no lo conoce, deje el campo vacío y ajuste su nivel con el control de ganancia de su interfaz.
 
 El sobremuestreo de los modelos NAM los calcula a 2, 4 u 8 veces la frecuencia de la cadena. Una distorsión fuerte crea frecuencias muy agudas que la frecuencia normal no puede contener: vuelven más abajo, como notas falsas. Cuanto mayor es el número, menos quedan, pero el procesador trabaja aproximadamente esas mismas veces más para cada bloque NAM; si el sonido crepita, elija un número menor. Los modelos de tipo LSTM se quedan en la frecuencia normal. Las instancias del plugin también usan este ajuste. Al principio está en «No».
 
-Ctrl+I abre la ventana «Estado del audio y del modelo»: el controlador, la frecuencia y el período efectivos, la latencia total, los niveles de pico, la carga, la de cada bloque de mayor a menor, los errores y el modelo del bloque seleccionado. Esc la cierra.
+Ctrl+I abre la ventana «Estado del audio y del modelo»: el controlador, la frecuencia y el período efectivos, la latencia total, el pico de la entrada, el de la salida por debajo o por encima de la saturación, la carga, la de cada bloque de mayor a menor, los errores y el modelo del bloque seleccionado. Esc la cierra.
 
 Ctrl+L abre el Medidor numérico NAM del bloque NAM seleccionado. «Medir dos segundos» mide los niveles en la entrada de Namplivi, en la entrada del modelo y en la salida del bloque. En la pestaña local, el audio debe estar iniciado; en la pestaña de una pista, su programa de música debe estar reproduciendo.
 
@@ -439,7 +481,7 @@ Namplivi habla alemán, español, francés, inglés, italiano, japonés y portug
 
 ### Carpetas
 
-Opciones, Carpetas… elige la carpeta de modelos, la carpeta de respuestas al impulso y la carpeta de preajustes. Por defecto, son `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` y `Documents\Namplivi\Presets`; en Mac, las mismas carpetas bajo `~/Documents/Namplivi`. Cambiar de carpeta no mueve ningún archivo.
+Namplivi guarda sus archivos en la carpeta Namplivi de sus documentos: las cadenas en `Documents\Namplivi\Chains`, los modelos en `Documents\Namplivi\Models`, las respuestas al impulso en `Documents\Namplivi\Impulse responses` y los preajustes de bloque en `Documents\Namplivi\Presets`; en Mac, en las mismas carpetas bajo `~/Documents/Namplivi`. Las descargas de TONE3000 también van ahí. Para archivos guardados en otro lugar, elija otra carpeta en el explorador de Namplivi que los carga: la próxima vez se abrirá en ella. El submenú Archivo, Abrir una carpeta abre, en el Explorador o el Finder, la carpeta Namplivi, y luego las carpetas de cadenas, modelos, respuestas al impulso y preajustes; una carpeta que falta se crea primero.
 
 ### Actualizaciones
 
@@ -465,7 +507,7 @@ En el resto de este manual, las teclas son las de Windows. En Mac, Comando susti
 - Frecuencia de muestreo en hercios y Período solicitado en muestras, como en Windows;
 - Canal de entrada, entre los canales del dispositivo de entrada;
 - Canal de salida izquierdo y Canal de salida derecho, entre los canales del dispositivo de salida;
-- el botón «Sonido de prueba», que reproduce un sonido corto a la izquierda y luego a la derecha, cuando el sonido está iniciado;
+- el botón «Sonido de prueba», que reproduce un sonido corto a la izquierda y luego a la derecha, con las opciones mostradas, aplicadas o no;
 - Sobremuestreo de los modelos NAM, como en Windows;
 - los botones «Actualizar dispositivos», «Aplicar» y «Cancelar».
 

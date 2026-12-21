@@ -123,7 +123,7 @@ impl KeptFiles {
 
 /// The file name of `path`, written by any system, made one every system takes, with `extension`:
 /// a project comes from anywhere.
-fn safe_name(path: &str, extension: &str) -> String {
+pub(crate) fn safe_name(path: &str, extension: &str) -> String {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let stem = match name.rsplit_once('.') {
         Some((stem, end)) if end.eq_ignore_ascii_case(extension) => stem,

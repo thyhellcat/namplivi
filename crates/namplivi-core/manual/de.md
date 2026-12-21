@@ -19,9 +19,9 @@ Auf dem Mac kann die Not-Stummschaltung aus einer anderen Anwendung heraus von e
 ## Der erste Ton
 
 1. Starten Sie Namplivi.
-2. Beim ersten Start öffnet sich die Audiokonfiguration von selbst, bereits ausgefüllt. Prüfen Sie den ASIO-Treiber (auf dem Mac das Eingangsgerät), den Eingangskanal Ihrer Gitarre und das Ausgangsgerät und wählen Sie dann „Übernehmen“: Der Ton startet. Haben Sie sie geschlossen, ohne sie zu übernehmen, öffnet F5 sie wieder; F4 öffnet sie jederzeit.
-3. Spielen Sie: Die Kette enthält bereits einen Clean-Verstärker, RiffSmith Clean.
-4. Für einen anderen Klang öffnet Strg+M auf diesem Block den NAM-Modellbrowser. Wählen Sie ein Modell, dann „Laden“. Strg+B fügt einen Block hinzu.
+2. Beim ersten Start öffnet sich die Audiokonfiguration von selbst, bereits ausgefüllt. Prüfen Sie den ASIO-Treiber (auf dem Mac das Eingangsgerät), den Eingangskanal Ihrer Gitarre und das Ausgangsgerät und wählen Sie dann „Übernehmen“: Der Ton startet. Haben Sie sie geschlossen, ohne sie zu übernehmen, öffnet F5 sie wieder; F4 öffnet sie jederzeit. Eine kurze Willkommensnachricht nennt danach das Wichtigste; Hilfe, Willkommensnachricht zeigt sie erneut.
+3. Spielen Sie: Die Beispielkette Queen of Clean ist bereits geöffnet.
+4. Für einen anderen Klang öffnet Strg+M auf einem NAM-Block den NAM-Modellbrowser. Wählen Sie ein Modell, dann „Laden“. Strg+B fügt einen Block hinzu.
 5. F5 stoppt den Ton. Ein erneuter Druck auf F5 startet ihn wieder.
 
 Wenn nichts herauskommt, zeigt Strg+I den Audiostatus.
@@ -32,9 +32,15 @@ Um den Gain Ihres Audiointerface einzustellen, wählen Sie Audio, Eingangspegel 
 
 ### Das Fenster
 
-Das Hauptfenster enthält den Baum der Kette, den Einstellungsbereich des ausgewählten Elements, die Schaltfläche „Tastaturhilfe“, die Tabs und die globalen Einstellungen über dem Baum. Tab und Umschalt+Tab wechseln von einem zum anderen: Vom Baum aus erreicht Umschalt+Tab die globalen Einstellungen, wo die Schaltfläche „Stimmgerät“ das Stimmgerät öffnet. Eingabe auf einem Block führt zu seinen Einstellungen, Esc führt zum Block zurück.
+Das Hauptfenster enthält den Baum der Kette, den Einstellungsbereich des ausgewählten Elements, die Schaltfläche „Tastaturhilfe“, die Tabs und die globalen Einstellungen über dem Baum. Tab und Umschalt+Tab wechseln von einem zum anderen: Vom Baum aus erreicht Umschalt+Tab die globalen Einstellungen. Eingabe auf einem Block führt zu seinen Einstellungen, Esc führt zum Block zurück.
 
-Die Gesamtlautstärke in den globalen Einstellungen wirkt auf die ganze Kette, nach ihrem letzten Block, von -60 bis +24 dB, anfangs 0. Verringert man sie, hört das Übersteuern des Ausgangs auf. Das Stimmgerät ändert sie nicht. Geben Sie sie in ihr Feld ein, oder verstellen Sie sie um 1 dB mit den beiden Tasten rechts vom P, von überall im Fenster aus: Die erste senkt sie, die zweite hebt sie an. Sie wird mit der Kette gespeichert, und Strg+Z, auf dem Mac Befehl+Z, macht sie rückgängig. Im Tab einer Spur kommt sie vor der Ausgangslautstärke des Plugins, die Namplivi nicht ändert.
+Die globalen Einstellungen sind, in der Reihenfolge von Tab, die Schaltflächen „Eingangspegel prüfen“, „Stimmgerät“, „Audio- und Modellstatus“ und „Numerische NAM-Messanzeige“, die Liste „Eingangsmodus“, nur im Tab einer Spur, und dann die Gesamtlautstärke. Jede Schaltfläche tut dasselbe wie ihr Befehl in den Menüs. Unter Windows steht ihr Tastenkürzel in ihrem Namen, etwa „Stimmgerät (Strg+T)“; auf dem Mac sagt VoiceOver es nach dem Namen. Kann der Befehl nichts tun, etwa die numerische Messanzeige, wenn kein NAM-Block ausgewählt ist, ist die Schaltfläche nicht verfügbar, und beim Drücken wird der Grund gesagt.
+
+Die Gesamtlautstärke in den globalen Einstellungen wirkt auf die ganze Kette, nach ihrem letzten Block, von -60 bis +24 dB, anfangs 0. Verringert man sie, hört das Übersteuern des Ausgangs auf. Das Stimmgerät ändert sie nicht. Geben Sie sie in ihr Feld ein, oder verstellen Sie sie um 1 dB von überall im Fenster aus: Auf einer deutschen Tastatur senkt die Taste Doppelkreuz (#) sie und die Plustaste (+) hebt sie an; auf einer amerikanischen Tastatur sind es der umgekehrte Schrägstrich (\\) und die schließende eckige Klammer (]). Diese beiden Tasten werden an ihrem Platz erkannt: Auf einer anderen Tastatur sind es die Tasten am selben Platz, und die Hilfe nennt sie so, wie diese Tastatur es tut. Sie wird mit der Kette gespeichert, und Strg+Z, auf dem Mac Befehl+Z, macht sie rückgängig. Im Tab einer Spur kommt sie vor der Ausgangslautstärke des Plugins, die Namplivi nicht ändert.
+
+Wenn der Ausgang übersteuert, behebt es eine Taste: auf einer deutschen Tastatur die Taste Ü, auf einer amerikanischen die öffnende eckige Klammer ([); auf einer anderen Tastatur ist es die Taste am selben Platz, und die Hilfe nennt sie so, wie diese Tastatur es tut. Namplivi senkt die Lautstärke nie von selbst: Die Taste, oder Audio, Übersteuerung am Ausgang korrigieren, senkt die Gesamtlautstärke des angezeigten Tabs um so viel, wie der Ausgang seit der letzten Korrektur, der letzten Prüfung des Ausgangspegels oder der letzten Änderung an der Kette übersteuert hat, und um 1 dB mehr, und sagt, um wie viel. Hat nichts übersteuert, ändert sich nichts, und Namplivi sagt es. Dasselbe Spiel übersteuert dann nicht mehr; drehen Sie Ihren Kopfhörer oder Ihre Lautsprecher lauter, um die verlorene Lautstärke zurückzubekommen. Strg+Z, auf dem Mac Befehl+Z, macht es rückgängig. In einem Textfeld schreibt diese Taste ihr Zeichen. Namplivi nennt diese Taste nur, wenn sie in diesem Moment wirkt: Namplivi im Vordergrund, auf dem Tab, der übersteuert.
+
+Um die Reserve des Ausgangs zu erfahren, drücken Sie, während der Ton läuft, die Taste, die ihn prüft: auf einer deutschen Tastatur die Taste Ä, auf einer amerikanischen der Apostroph ('); auf einer anderen Tastatur ist es die Taste am selben Platz, und die Hilfe nennt sie so, wie diese Tastatur es tut. Audio, Ausgangspegel prüfen tut dasselbe. Namplivi sagt „Spielen Sie kräftig“, hört einige Sekunden Spiel an und sagt dann, wie weit die Spitze unter der Übersteuerung liegt, oder um wie viel der Ausgang übersteuert und welche Taste es korrigiert. Es ändert die Lautstärke nicht. Nach einer Übersteuerung senkt die Taste, die korrigiert, die Lautstärke um die genannte Übersteuerung und um 1 dB mehr. Esc beendet das Zuhören. In einem Textfeld schreibt diese Taste ihr Zeichen.
 
 Alt öffnet die Menüleiste. Die Anwendungstaste oder Umschalt+F10 öffnet das Kontextmenü des ausgewählten Elements, mit drei Untermenüs: Block, Bearbeiten und Kette.
 
@@ -54,6 +60,8 @@ Ein Druck spricht die Hilfe zum Element, das den Fokus hat: für einen Block sei
 
 Zwei schnelle Drücke öffnen diese Hilfe in einem Fenster, gefolgt von der Liste aller Befehle, mit ihren Tastenkombinationen und der Angabe, ob sie dort, wo Sie sind, verfügbar sind. Esc schließt das Fenster.
 
+Strg+F1 öffnet dieses Handbuch in Ihrem Webbrowser, aus dem Hauptfenster und aus jedem Dialogfeld.
+
 ### Die Suchpalette
 
 Strg+Umschalt+P öffnet die Suchpalette. Tippen Sie einige Wörter: Sie findet die Befehle, deren Name oder Hilfe sie enthält. Alle Wörter müssen gefunden werden; Groß- und Kleinschreibung und Akzente spielen keine Rolle. Nach-unten oder Tab führt zu den Ergebnissen, Eingabe führt den gewählten Befehl aus, F1 spricht seine Hilfe, Esc schließt die Palette.
@@ -67,7 +75,7 @@ Ein erstes Zeichen ändert, wonach sie sucht:
 
 ### Die Ansagen und das Protokoll
 
-Auf der Ebene Minimal, der anfänglichen, sagt Namplivi Fehlschläge, Audiostörungen, die Not-Stummschaltung und den Grund an, aus dem ein Befehl nicht ausgeführt wird. Die Ebene Normal sagt außerdem das gewählte Modell oder die gewählte Impulsantwort an, das Öffnen und Speichern einer Kette, Rückgängig und Wiederherstellen, das Starten und Stoppen des Audios. Das Untermenü Optionen, Ebene der Ansagen wählt die Ebene. Auf beiden Ebenen sagt Namplivi mit dem Namen des Tabs, wenn der Eingang oder der Ausgang des lokalen Tabs oder einer verbundenen Instanz übersteuert, höchstens einmal alle fünf Sekunden. Optionen, Übersteuerungen ansagen schaltet diese Ansage ab; das Protokoll behält sie.
+Auf der Ebene Minimal, der anfänglichen, sagt Namplivi Fehlschläge, Audiostörungen, die Not-Stummschaltung und den Grund an, aus dem ein Befehl nicht ausgeführt wird. Die Ebene Normal sagt außerdem das gewählte Modell oder die gewählte Impulsantwort an, das Öffnen und Speichern einer Kette, Rückgängig und Wiederherstellen, das Starten und Stoppen des Audios. Das Untermenü Optionen, Ebene der Ansagen wählt die Ebene. Auf beiden Ebenen sagt Namplivi mit dem Namen des Tabs, wenn der Eingang oder der Ausgang des lokalen Tabs oder einer verbundenen Instanz übersteuert. Beim Eingang sagt es das höchstens einmal alle fünf Sekunden. Beim Ausgang sagt es, um wie viel, und nennt die Taste, die es korrigiert, wenn sie in diesem Moment wirkt; danach sagt es das nur erneut, wenn die Überschreitung mindestens 1 dB über der zuletzt angesagten Zahl liegt oder wenn sie die erste nach einer Korrektur oder einer Änderung der Kette ist. Optionen, Übersteuerungen ansagen schaltet diese Ansage ab; das Protokoll behält sie. Sie schaltet auch das Plugin stumm, das mit keiner Anwendung verbunden ist.
 
 Strg+J öffnet das Protokoll: die Liste der letzten 500 Ereignisse seit dem Start von Namplivi. Eingabe öffnet den Text eines Ereignisses. Esc führt dorthin zurück, wo Sie waren.
 
@@ -75,13 +83,13 @@ Strg+J öffnet das Protokoll: die Liste der letzten 500 Ereignisse seit dem Star
 
 ### Einen Block hinzufügen
 
-Strg+B öffnet das Dialogfeld „Block hinzufügen“. Wählen Sie den Typ, dann den Namen, der dem Typ folgt, solange Sie ihn nicht ändern. Der Block kommt nach dem ausgewählten Element, an das Ende des ausgewählten Pfads oder an das Ende der Kette, wenn nichts ausgewählt ist.
+Strg+B öffnet das Dialogfeld „Block hinzufügen“. Wählen Sie den Typ, bei Bedarf eine der mitgelieferten Voreinstellungen dieses Typs in der Liste „Voreinstellung“, dann den Namen, der dem Typ folgt, solange Sie ihn nicht ändern. Der Block kommt nach dem ausgewählten Element, an das Ende des ausgewählten Pfads oder an das Ende der Kette, wenn nichts ausgewählt ist.
 
-Jeder Effekt hat auch eine eigene direkte Tastenkombination, die dasselbe Dialogfeld mit bereits gewähltem Typ öffnet: Strg+Umschalt+O für einen Boost, Strg+Umschalt+D für ein Delay, Strg+Umschalt+R für einen Hall, Strg+Umschalt+M für eine Modulation, Strg+Umschalt+C für einen Kompressor, Strg+Umschalt+G für ein Noise-Gate. „Faltung hinzufügen…“ im Menü Kette öffnet direkt den Impulsantwort-Browser. „Equalizer hinzufügen…“, „Stereo-Verbreiterer hinzufügen…“ und „Tonhöhen-Block hinzufügen…“ im selben Menü haben keine Tastenkombination.
+Jeder Effekt hat auch eine eigene direkte Tastenkombination, die dasselbe Dialogfeld mit bereits gewähltem Typ öffnet: Strg+Umschalt+O für einen Boost, Strg+Umschalt+D für ein Delay, Strg+Umschalt+R für einen Hall, Strg+Umschalt+M für eine Modulation, Strg+Umschalt+C für einen Kompressor, Strg+Umschalt+G für ein Noise-Gate, Strg+Umschalt+E für einen Equalizer. „Faltung hinzufügen…“ im Menü Kette öffnet direkt den Impulsantwort-Browser. „Stereo-Verbreiterer hinzufügen…“, „Pitch-Shifter hinzufügen…“ und „Harmonizer hinzufügen…“ im selben Menü haben keine Tastenkombination.
 
 ### Umbenennen und verschieben
 
-F2 benennt das ausgewählte Element um. Zwei benachbarte Elemente können nicht denselben Namen tragen. Ist ein Name schon vergeben, hängen Hinzufügen, Einfügen und Duplizieren „(2)“, „(3)“ an.
+F2 benennt das ausgewählte Element um. Zwei benachbarte Elemente können nicht denselben Namen tragen. Ist ein Name schon vergeben, hängen Hinzufügen, Einfügen und das Duplizieren eines Pfads „(2)“, „(3)“ an.
 
 Alt+Nach-oben und Alt+Nach-unten verschieben das Element vor oder hinter seinen Nachbarn. Am Ende sagt Namplivi, dass es nicht weiter geht.
 
@@ -89,7 +97,7 @@ Alt+Nach-oben und Alt+Nach-unten verschieben das Element vor oder hinter seinen 
 
 Entf löscht das ausgewählte Element, ohne Rückfrage: Strg+Z bringt es zurück. Der Fokus geht zum nächsten Element, sonst zum vorherigen, sonst zum übergeordneten.
 
-Strg+X schneidet aus, Strg+C kopiert, Strg+V fügt ein, Strg+D dupliziert. Diese Zwischenablage gehört der Kette, nicht dem System.
+Strg+X schneidet aus, Strg+C kopiert, Strg+V fügt ein. Diese Zwischenablage gehört der Kette, nicht dem System.
 
 Liegt der Fokus auf einem Pfad, wirken diese Tasten auf den Pfad, mit seinen Blöcken und Einstellungen. Ein kopierter Pfad wird hinter dem ausgewählten Pfad eingefügt, und nirgendwo sonst. Alt+Nach-oben und Alt+Nach-unten verschieben einen Pfad innerhalb seines Abschnitts; um ihn in einen anderen Abschnitt zu bringen, schneiden Sie ihn aus und fügen ihn dort ein. Ein Abschnitt lässt sich nur auf der ersten Ebene einfügen.
 
@@ -100,6 +108,8 @@ Strg+Z macht rückgängig, Strg+Y stellt wieder her. Jede Änderung der Kette un
 ## Die NAM-Modelle
 
 Ein NAM-Modell ist eine `.nam`-Datei, die den Klang eines echten Verstärkers oder Pedals nachbildet.
+
+Namplivi bringt sieben Verstärkermodelle mit, im Unterordner `examples` von `Documents\Namplivi\Models` (auf dem Mac `~/Documents/Namplivi/Models`). Die Einstellung Modell eines Blocks, der eines davon spielt, bietet die anderen an. Bei jedem Start stellt Namplivi fehlende oder geänderte wieder her; Ihre eigenen Dateien rührt es nicht an.
 
 ### Ein Modell wählen
 
@@ -179,6 +189,7 @@ Tab führt von der Kette zur Reihe. Nach-links und Nach-rechts wählen die Einst
 
 ### Boost
 
+- Voreinstellung: Cleaner Boost, Höhen-Boost oder Mitten-Boost setzen Typ und Gain auf einmal; wird einer davon geändert, wird es wieder zu Eigene Werte.
 - Typ: Clean hebt nur den Pegel an; Höhen senkt die Bässe und Mitten betont die Mitten, beide mit sanfter Sättigung.
 - Eingangs-Gain: wie stark der Boost den Pegel anhebt, um das Folgende anzutreiben.
 
@@ -203,7 +214,8 @@ Mit einem Loop-Modell ist die kürzeste Zeit ein Audioblock.
 
 ### Hall
 
-- Typ: Digital, Raum, Platte oder Feder.
+- Voreinstellung: setzt Typ, Abklingzeit, Dämpfung, Mix und Breite auf einmal für einen bekannten Klang, etwa Kleiner Raum oder Surf-Feder; wird einer davon geändert, wird es wieder zu Eigene Werte.
+- Typ: Digital, Raum, Platte, Feder oder Konzertsaal.
 - Abklingzeit: die Dauer des Halls.
 - Höhendämpfung: Je stärker sie ist, desto dunkler klingt der Hall.
 - Mix: das Verhältnis zwischen dem Originalklang und dem Hall.
@@ -213,6 +225,7 @@ Mit einem Loop-Modell ist die kürzeste Zeit ein Audioblock.
 
 Strg+Umschalt+M fügt eine hinzu. Ihr Typ wählt den Effekt; die Einstellungen, die er nicht nutzt, bleiben nicht verfügbar und behalten ihre Werte. Beide Chorus-Typen, Flanger und Vibrato ahmen eine analoge Eimerketten-Verzögerung nach, mit ihrem Kompander, ihrer begrenzten Bandbreite und ihrem Rauschen; der Phaser ahmt eine Kette von Allpass-Stufen nach; die Tremolos ahmen eine Lampe mit Fotowiderstand (optisch), eine Endstufe mit schwankendem Bias (Bias) oder eine Frequenzweiche nach, deren Tiefen und Höhen gegeneinander schwanken (harmonisch). Beide Chorus-Typen spielen immer in Stereo.
 
+- Voreinstellung: Langsamer Chorus, Langsamer Phaser oder Verstärker-Tremolo setzen den Typ und alle Einstellungen außer der Breite auf einmal; wird eine davon geändert, wird es wieder zu Eigene Werte.
 - Typ: Chorus, Dreistimmiger Chorus, Flanger, Phaser, Vibrato, Optisches Tremolo, Bias-Tremolo oder Harmonisches Tremolo.
 - Rate: wie schnell der Effekt schwingt, in Hertz.
 - Tiefe: wie weit er schwingt; bei 0 steht er still.
@@ -229,6 +242,8 @@ Strg+Umschalt+M fügt eine hinzu. Ihr Typ wählt den Effekt; die Einstellungen, 
 
 Der Typ wählt zwischen einem Kompressor Pedal, mit wenigen einfachen Einstellungen, und einem Kompressor Studio. Jeder Typ behält seine Werte, wenn Sie zum anderen wechseln.
 
+- Voreinstellung: setzt den Typ und seine Einstellungen auf einmal. Leicht, Sustain, Squash, Limiter und Gleichmäßiger Bass sind vom Typ Studio und lassen dessen Mix, wie er ist; Gleichmäßiger Rhythmus und Langes Sustain sind vom Typ Pedal. Der andere Typ erhält wieder seine Standardwerte. Wird eine dieser Einstellungen oder der Typ geändert, wird es wieder zu Eigene Werte.
+
 In Pedal:
 
 - Sustain: wie stark der Kompressor den Pegel ausgleicht und die Noten hält.
@@ -238,7 +253,6 @@ In Pedal:
 
 In Studio:
 
-- Voreinstellung: Leicht, Sustain, Squash oder Limiter stellen auf einmal Schwelle, Ratio, Attack, Release und Ausgangs-Gain ein. Wenn Sie einen davon von Hand ändern, wechselt sie zu Eigene Werte.
 - Schwelle: der Pegel, oberhalb dessen der Kompressor den Ton absenkt.
 - Ratio: die Stärke der Absenkung; bei 4 kommen 4 dB über der Schwelle als 1 dB heraus.
 - Attack: wie schnell der Kompressor reagiert.
@@ -248,6 +262,7 @@ In Studio:
 
 ### Noise-Gate
 
+- Voreinstellung: Sanftes Noise-Gate oder Straffes Noise-Gate setzen Schwelle, Release, Haltezeit und Bereich auf einmal; wird eine dieser Einstellungen geändert, wird es wieder zu Eigene Werte.
 - Schwelle: der Pegel, den das Signal erreichen muss, damit sich das Gate öffnet; darunter schließt es sich und bringt das Rauschen zum Schweigen.
 - Release: wie schnell sich das Gate schließt.
 - Haltezeit: wie lange das Gate offen bleibt, um das Ende der Noten nicht abzuschneiden.
@@ -262,6 +277,7 @@ In Studio:
 
 Sechs Bänder, anfangs alle neutral: Ein neutraler Equalizer verändert den Klang nicht. Das erste Band hebt alles unter seiner Frequenz an oder senkt es ab, das letzte alles darüber, und die vier anderen das, was um ihre Frequenz liegt. Die Einstellungen eines Bands tragen seine aktuelle Frequenz im Namen: „Gain, Band 850 Hz“.
 
+- Voreinstellung: Mehr Präsenz, Straffere Bässe oder Solo-Mitten setzen alle Bänder auf einmal; wird eines davon geändert, wird es wieder zu Eigene Werte.
 - Frequenz, Band 1 bis 6: von 20 bis 20000 Hz.
 - Gain: von -15 bis +15 dB; bei 0 dB ist das Band aus.
 - Breite, für die vier mittleren Bänder: niedrig ist das Band breit und sanft, hoch schmal.
@@ -270,22 +286,40 @@ Sechs Bänder, anfangs alle neutral: Ein neutraler Equalizer verändert den Klan
 
 Er macht einen Monoklang breit: Was über seiner Trennfrequenz liegt, kommt rechts etwas später an, mit einer Verzögerung, die langsam schwankt, und die Tiefen bleiben in der Mitte. Meist steht er am Ende der Kette. Ein Klang, der schon stereo ist, behält seine beiden Seiten.
 
+- Voreinstellung: Leichte Verbreiterung oder Verbreiterung für Kopfhörer setzen Breite und Trennfrequenz auf einmal; wird eine davon geändert, wird es wieder zu Eigene Werte.
 - Breite: von 0 bis 100 %; bei 0 % geht der Klang unverändert durch.
 - Trennfrequenz: von 32,5 bis 520 Hz; darunter bleibt der Klang in der Mitte.
 
-### Tonhöhe
+### Pitch-Shifter
 
-Er transponiert den Klang um bis zu zwei Oktaven nach unten oder oben. Meist steht er am Anfang der Kette. Er verzögert den Klang, was sonst nur ein NAM-Block bei eingeschaltetem Oversampling der NAM-Modelle tut, und dann viel weniger: Ihre Musiksoftware erfährt seine Verzögerung und gleicht sie aus, und ein paralleler Abschnitt wartet auf ihn.
+Er transponiert den Klang um bis zu zwei Oktaven nach unten oder oben. Meist steht er am Anfang der Kette. Er verzögert den Klang, wie ein Harmonizer und, viel weniger, ein NAM-Block bei eingeschaltetem Oversampling der NAM-Modelle: Ihre Musiksoftware erfährt seine Verzögerung und gleicht sie aus, und ein paralleler Abschnitt wartet auf ihn.
 
+- Voreinstellung: setzt Transposition, Analysefenster und Mix auf einmal für ein bekanntes Intervall, etwa Oktave darunter oder Dopplung mit Quinte; wird einer davon geändert, wird es wieder zu Eigene Werte. Eine Dopplung fügt jeder Note ihr Intervall darüber hinzu: ein festes Intervall, das keiner Tonart folgt, sodass eine Terz nur auf einigen Noten einer Tonleiter stimmt.
 - Transposition: von -24 bis 24 Halbtöne; Auf und Ab ändern um einen Halbton, Bild auf und Bild ab um eine Oktave, und ein Dezimalwert kann eingetippt werden.
 - Analysefenster: 20, 30, 40 oder 60 ms; länger folgt es tiefen Noten besser und verzögert den Klang mehr.
 - Mix: das Verhältnis zwischen dem Originalklang und dem transponierten.
+- Anschlag für die Wiedergabe ausrichten: Deaktiviert kommt eine Note so früh wie möglich unter den Fingern; aktiviert liegt sie genau in der Zeit, wenn Sie eine Aufnahme abspielen, kommt beim Spielen aber später. Musiksoftware nimmt meist die unbearbeitete Gitarre auf und schickt die Aufnahme bei jeder Wiedergabe erneut durch das Plugin, wobei sie die Spur um die Verzögerung vorzieht, die der Block angibt: Eine Note, die früher als diese Verzögerung käme, läge dann vor den anderen Spuren. Das Kontrollkästchen ist im Plugin anfangs aktiviert und im lokalen Tab deaktiviert, wo nichts die Verzögerung ausgleicht. Sobald Sie es ändern, wird Ihre Wahl mit der Kette gespeichert und folgt ihr überallhin.
+
+### Harmonizer
+
+Er fügt Ihrem Spiel eine zweite Stimme hinzu, in einem Intervall, das der Tonart des Stücks folgt: In e-Moll ist die Terz über E ein G, drei Halbtöne höher, die über Fis ein A, ebenfalls drei Halbtöne höher, die über G aber ein H, vier Halbtöne höher. Er verzögert den Klang so stark wie ein neuer Pitch-Shifter; Ihre Musiksoftware erfährt seine Verzögerung und gleicht sie aus, und ein paralleler Abschnitt wartet auf ihn.
+
+- Voreinstellung: setzt Intervall, Richtung und Mix auf einmal, etwa Terz darüber für Zwillingsgitarren oder Quinte darüber für einen Powerchord; wird einer davon geändert, wird es wieder zu Eigene Werte. Leise Terz darüber hält die Stimme hinter der Gitarre. Grundton und Tonleiter bleiben die des Stücks.
+- Grundton: die Note, nach der die Tonart benannt ist, anfangs E.
+- Tonleiter: Dur oder Natürliches Moll, anfangs Moll.
+- Intervall: Terz, Quarte, Quinte oder Sexte, in Tönen der Tonleiter gezählt.
+- Richtung: die Stimme Darüber oder Darunter, von der gespielten Note aus.
+- Mix: das Verhältnis zwischen dem Originalklang und der zusätzlichen Stimme. Bei 100 % ist nur die Stimme zu hören.
+
+Er folgt jeweils einer einzelnen Note: Ein Akkord bekommt keine oder eine falsche Stimme. Die Stimme setzt kurz nach dem Anschlag ein, sobald die Note erkannt ist, bei tiefen Noten etwas später. Die tiefste Note, die er erkennt, ist Gis 1, 52 Hz, weit unter dem tiefen E einer Gitarre; darunter, und solange keine Note erkannt ist, erklingt nur das Original, und bei 100 % Mix ist nichts zu hören. Eine Note außerhalb der Tonleiter bekommt das Intervall des nächsttieferen Tons der Tonleiter.
 
 ## Parallel spielen
 
 Ein paralleler Abschnitt teilt den Ton auf mehrere Pfade auf, die gleichzeitig spielen. Seine Pfade liegen auf der zweiten Ebene des Baums, und ihre Blöcke auf der dritten.
 
 Strg+Umschalt+B öffnet das Dialogfeld „Block parallel hinzufügen“. Auf einem Block der ersten Ebene erstellt es einen Abschnitt „Parallel“ mit zwei Pfaden: den ursprünglichen Block im ersten, den neuen im zweiten. Auf einem Pfad oder einem Block in einem Pfad fügt es nach diesem einen Pfad hinzu; auf einem Abschnitt einen letzten Pfad. Ein Abschnitt hat höchstens acht Pfade, und ein Pfad enthält keinen Abschnitt.
+
+Strg+D, auf dem Mac Befehl+D, dupliziert parallel: Die Kopie des ausgewählten Blocks kommt in einen neuen Pfad neben seinem eigenen und erhält den Fokus. Auf einem Block der ersten Ebene bilden der Block und seine Kopie einen Abschnitt „Parallel“, jeder in seinem eigenen Pfad. Auf einem Pfad ist die Kopie der ganze Pfad, mit seinen Blöcken und seinen Einstellungen. Ein Abschnitt wird nicht parallel dupliziert: Kopieren Sie ihn und fügen Sie ihn dann ein. Strg+Z macht alles in einem Schritt rückgängig.
 
 Alt+Nach-links und Alt+Nach-rechts verschieben einen Block an das Ende des vorherigen oder nächsten Pfads. Ein geleerter Pfad verschwindet. Ein Abschnitt, der auf einen Pfad geschrumpft ist, gibt seine Blöcke an die Kette zurück, wenn weder der Abschnitt noch dieser Pfad im Bypass oder eingestellt ist. All das wird in einem Schritt rückgängig gemacht.
 
@@ -300,11 +334,15 @@ Die Einstellungen eines Pfads:
 
 Die Einstellung des Abschnitts, „Verzögerungs- und Polaritätsunterschiede ausgleichen“, anfangs aktiviert, verzögert die schnellsten Pfade und dreht die invertierten zurück, nach der Messung ihrer Modelle, damit sie sich nicht gegenseitig auslöschen. Ein Modell, dessen Verzögerung oder Polarität nicht eindeutig ist, bleibt, wie es ist. „Polarität umkehren“ eines Pfads kommt zu dieser Korrektur hinzu.
 
-Strg+Umschalt+E gibt den Pfaden eines Abschnitts den gleichen Pegel: Namplivi sagt „Spielen Sie“, hört einige Sekunden Spiel an, stellt dann die Lautstärke jedes Pfads so ein, dass alle auf ihrem mittleren Pegel liegen, und sagt die Lautstärken. Stummgeschaltete Pfade und solche im Bypass bleiben, wie sie sind. Der Befehl wirkt auf den Abschnitt, der die Auswahl enthält; auf einem Pfad erreicht Tab zuerst seine Schaltfläche „Pfade angleichen“. Der Ton muss laufen. Esc beendet das Zuhören, und Strg+Z macht das Ergebnis in einem Schritt rückgängig.
+Strg+Umschalt+L gibt den Pfaden eines Abschnitts den gleichen Pegel: Namplivi sagt „Spielen Sie“, hört einige Sekunden Spiel an, stellt dann die Lautstärke jedes Pfads so ein, dass alle auf ihrem mittleren Pegel liegen, und sagt die Lautstärken. Stummgeschaltete Pfade und solche im Bypass bleiben, wie sie sind. Der Befehl wirkt auf den Abschnitt, der die Auswahl enthält; auf einem Pfad erreicht Tab zuerst seine Schaltfläche „Pfade angleichen“. Der Ton muss laufen. Esc beendet das Zuhören, und Strg+Z macht das Ergebnis in einem Schritt rückgängig.
 
 ## Das Stimmgerät
 
-Strg+T, auf dem Mac Befehl+T, öffnet das Stimmgerät in einem Dialog; das Stimmgerät läuft, bis der Dialog geschlossen wird, und das Audio startet, falls es gestoppt war. Das Stimmgerät hört die Gitarre immer vor der Kette. Es hört auch einen Bass, bis hinunter zum tiefen H eines Fünfsaiters. Standardmäßig hören Sie nur einen Referenzton auf der nächstgelegenen Note, ohne Ihre Gitarre: Seine erste Oktave setzt ein, je näher Sie kommen, die zweite, sobald die Note gestimmt ist.
+Strg+T, auf dem Mac Befehl+T, öffnet das Stimmgerät in einem Dialog; das Stimmgerät läuft, bis der Dialog geschlossen wird, und das Audio startet, falls es gestoppt war. Das Stimmgerät hört die Gitarre immer vor der Kette. Es hört auch einen Bass, bis hinunter zum tiefen H eines Fünfsaiters. Standardmäßig hören Sie nur den Referenzton, ohne Ihre Gitarre.
+
+Schlagen Sie eine Saite an. Das Stimmgerät sagt die nächstgelegene Note und spielt sie, solange die Saite klingt: Das ist der Referenzton. Drehen Sie den Stimmwirbel, bis Ihre Saite wie er klingt. Je näher Sie kommen, desto voller wird der Klang: Eine Note eine Oktave höher setzt ein, wenn Sie nah dran sind, dann eine zweite, zwei Oktaven höher, sobald die Saite gestimmt ist. Wenn Sie alle drei hören, ist die Saite gestimmt.
+
+Diese Erklärung öffnet sich von selbst, wenn Sie das Stimmgerät zum ersten Mal öffnen. Zweimal F1 in seinem Dialog öffnet sie wieder.
 
 Der Dialog enthält:
 
@@ -325,6 +363,8 @@ Jede Einstellung gilt sofort und bleibt für das nächste Mal erhalten. Um die B
 
 Strg+S speichert die Kette; beim ersten Mal fragt Namplivi, wohin. Strg+Umschalt+S speichert sie in einer anderen Datei. Strg+O öffnet eine gespeicherte Kette. Strg+N leert die Kette. Kettendateien haben die Endung `.namplivi` und kommen standardmäßig nach `Documents\Namplivi\Chains`, auf dem Mac nach `~/Documents/Namplivi/Chains`.
 
+Namplivi bringt Beispielketten als Ausgangspunkt mit, im Unterordner `examples` des Kettenordners. Sie spielen die Beispielmodelle. Namplivi stellt sie bei jedem Start wieder her und speichert nie etwas in diesem Unterordner: Strg+S bei einem Beispiel oder die Frage nach seinen Änderungen fragt, wo Ihre Version unter Ihren Ketten gespeichert werden soll.
+
 Strg+O öffnet die Kettenauswahl, mit dem Fokus auf der Liste. Sie wird bedient wie der Modellbrowser: Ordner, Suche, Ordnerstruktur, Liste, Details. Die Details der ausgewählten Kette nennen ihre Blöcke in Reihenfolge, mit den Pfaden der parallelen Abschnitte, die Modelle und Impulsantworten, die sie spielt, die nicht gefundenen und das Änderungsdatum der Datei. Die Suche durchsucht auch diese Details: Der Name eines Modells findet die Ketten, die es spielen. Eingabe öffnet die ausgewählte Kette, Esc lässt Ihre, wie sie ist. Eine beschädigte Datei steht mit dem Grund in der Liste; sie lässt sich nicht öffnen. „Datei öffnen…“ geht über den Dialog des Systems. Das Kontrollkästchen „Vorhören“, anfangs nicht angehakt, spielt die ausgewählte Kette anstelle Ihrer, sobald die Pfeiltasten auf ihr anhalten; Esc gibt Ihre zurück. Eine Kette, die nicht spielen kann, nennt den Grund in ihren Details.
 
 Datei, Zuletzt geöffnete Projekte führt die neun zuletzt geöffneten oder gespeicherten Ketten auf, die neueste zuerst; eine Ziffer öffnet eine davon. Datei, Nächstes Projekt und Vorheriges Projekt gehen die Ketten im Ordner der geöffneten Kette in alphabetischer Reihenfolge durch und halten an den Enden an.
@@ -337,17 +377,17 @@ Eine beschädigte Datei wird abgelehnt, und die geöffnete Kette ändert sich ni
 
 Vor Strg+N, Strg+O oder dem Schließen von Namplivi fragt Namplivi, ob die Änderungen gespeichert werden sollen, wenn die Kette ungespeicherte Änderungen hat. Im Tab einer Spur fragen Strg+N und Strg+O nichts: Strg+Z macht rückgängig. Während eines Updates fragt Namplivi nichts: Es legt die Änderungen beiseite und gibt sie beim nächsten Start zurück.
 
-Beim Start öffnet Namplivi die Kette wieder, die beim Schließen geöffnet war. War der Ton an, startet er von selbst wieder; mit F5 gestoppt, bleibt er gestoppt; unter der Not-Stummschaltung kommt er stumm zurück. Nach einem unerwarteten Ende stellt Namplivi Ihre Kette mit ihren nicht gespeicherten Änderungen wieder her und sagt es; der Ton wartet dann auf F5. Gibt es keine Kette zum Wiederöffnen, beginnt es mit dem Clean-Verstärker des ersten Starts.
+Beim Start öffnet Namplivi die Kette wieder, die beim Schließen geöffnet war. War der Ton an, startet er von selbst wieder; mit F5 gestoppt, bleibt er gestoppt; unter der Not-Stummschaltung kommt er stumm zurück. Nach einem unerwarteten Ende stellt Namplivi Ihre Kette mit ihren nicht gespeicherten Änderungen wieder her und sagt es; der Ton wartet dann auf F5. Gibt es keine Kette zum Wiederöffnen, öffnet es wie beim ersten Start die Beispielkette Queen of Clean.
 
 ## Blockvoreinstellungen
 
-Eine Voreinstellung bewahrt den Klang eines Blocks: seine Einstellungen und sein Modell oder seine Impulsantwort. Im Menü Block fragt „Block als Voreinstellung speichern…“ nach einem Namen und speichert den ausgewählten Block; eine Voreinstellung mit demselben Namen und Typ wird erst nach Ihrer Zustimmung ersetzt. „Voreinstellung laden…“ listet die Voreinstellungen vom Typ des ausgewählten Blocks auf und gibt ihm die gewählte: Der Block behält seinen Namen und bleibt aktiv oder im Bypass. „Aus Voreinstellung hinzufügen…“ listet alle Ihre Voreinstellungen nach Typ auf und fügt die gewählte als neuen aktiven Block mit ihrem Namen dort hinzu, wo Strg+B einen Block hinzufügen würde. Strg+Z macht ein Laden oder Hinzufügen in einem Schritt rückgängig.
+Eine Voreinstellung bewahrt den Klang eines Blocks: seine Einstellungen und sein Modell oder seine Impulsantwort. Im Menü Block öffnet „Block als Voreinstellung speichern…“ den Speicherdialog des Systems, im Ordner des Blocktyps und mit dem Namen des Blocks: Ändern Sie beides nach Belieben; er fragt nach, bevor eine Datei ersetzt wird. „Voreinstellung laden…“ (Strg+P) öffnet denselben Browser wie die NAM-Modelle, bei den Voreinstellungen vom Typ des ausgewählten Blocks, danach im letzten Ordner, aus dem eine Voreinstellung geladen wurde. Die Details nennen den Blocktyp jeder Voreinstellung und das Modell oder die Impulsantwort, die sie lädt; Vorhören lässt sie in der Kette hören. Die gewählte Voreinstellung ersetzt die Einstellungen des Blocks: Er behält seinen Namen und bleibt aktiv oder im Bypass. Eine Voreinstellung für einen anderen Blocktyp wird abgelehnt. „Aus Voreinstellung hinzufügen…“ (Strg+Umschalt+A) öffnet den Browser im Ordner der Voreinstellungen, dessen Unterordner die Blocktypen sind, und fügt die gewählte als neuen aktiven Block mit ihrem Namen dort hinzu, wo Strg+B einen Block hinzufügen würde. Strg+Z macht ein Laden oder Hinzufügen in einem Schritt rückgängig.
 
 Eine Voreinstellung enthält weder ihr Modell noch ihre Impulsantwort, nur deren Ort und Fingerabdruck. Wurde eine davon verschoben oder geändert, gilt der Rest der Voreinstellung, und Namplivi sagt, welche Datei übergangen wurde.
 
-Namplivi bringt eigene Voreinstellungen mit: zwei oder drei für jeden Effekttyp außer Faltung und eine für jedes von sieben Verstärkermodellen. Sie stehen in denselben Listen nach Ihren eigenen, mit dem Zusatz „mitgeliefert“. Sie liegen in keinem Ordner und werden nie ersetzt: Wird ein Block unter dem Namen einer von ihnen gespeichert, entsteht daneben Ihre eigene.
+Namplivi bringt eigene Voreinstellungen mit. Die der Effekte stehen in der Liste Voreinstellung jedes Blocks, der ersten seiner Einstellungen; wird ein Block als Voreinstellung gespeichert, bleibt darin die gewählte erhalten.
 
-Voreinstellungen liegen in `Documents\Namplivi\Presets` (auf dem Mac `~/Documents/Namplivi/Presets`), ein Ordner pro Blocktyp. „Ordner der Voreinstellungen öffnen“ öffnet ihn, um Voreinstellungen umzubenennen, zu löschen oder zu kopieren. Optionen, Ordner… wählt einen anderen.
+Voreinstellungen liegen in `Documents\Namplivi\Presets` (auf dem Mac `~/Documents/Namplivi/Presets`), ein Ordner pro Blocktyp. Im Menü Datei, Ordner öffnen, öffnet „Ordner der Voreinstellungen öffnen“ ihn, um Voreinstellungen umzubenennen, zu löschen oder zu kopieren.
 
 ## TONE3000
 
@@ -396,13 +436,15 @@ Das Fenster des Plugins hat eine Schaltfläche „In Namplivi bearbeiten“. Sie
 
 Strg+Tab und Strg+Umschalt+Tab wechseln von einem Tab zum anderen, Strg+1 bis Strg+9 gehen zu einem Tab nach seiner Position. Strg+F4 schließt den Tab einer Spur; der lokale Tab wird nicht geschlossen.
 
-Der Tab einer Spur hat eine Einstellung „Eingangsmodus“: Mittelwert beider Kanäle, Nur links, Nur rechts oder Dual-Mono.
+Der Tab einer Spur hat unter den globalen Einstellungen eine Einstellung „Eingangsmodus“: Mittelwert beider Kanäle, Nur links, Nur rechts oder Dual-Mono.
 
 Die Musiksoftware startet das Audio und verwaltet die Geräte: F5 hat in diesem Tab keine Funktion, und F4 stellt dort nur den maximalen Eingangspegel Ihres Interfaces und das Oversampling der NAM-Modelle ein. Sie kann zwei Einstellungen des Plugins automatisieren, Eingangs-Gain und Ausgangslautstärke. Die Kette wird mit dem Projekt der Musiksoftware gespeichert; in diesem Tab speichert Strg+S eine Kopie davon in einer Datei.
 
 Im Tab einer Spur öffnet Strg+T dasselbe Stimmgerät, das im Plugin läuft: Es hört den Eingang der Spur und spielt seinen Referenzton in der Spur. Es stoppt, wenn der Dialog geschlossen wird oder die Verbindung zur Anwendung endet, und spielt bei einem Offline-Export keinen Referenzton.
 
 Eine Instanz, die mit keiner Anwendung verbunden ist, hat keine Not-Stummschaltung: Verwenden Sie dann die Befehle Ihrer Musiksoftware.
+
+Wenn der Ausgang den maximalen Pegel überschreitet, begrenzt das Plugin den Klang nicht: Senken Sie die Spur in Ihrer Musiksoftware ab, und der Klang ist unversehrt. Ist die Instanz mit keiner Anwendung verbunden, sagt das Plugin über Ihren Screenreader, um wie viel der Ausgang darüber liegt, und wiederholt es nur, wenn die Überschreitung um mindestens 1 dB zunimmt; sein Fenster behält es im Feld „Fehler“. Optionen, Übersteuerungen ansagen in Namplivi schaltet auch diese Ansage ab, sofort auch in den bereits geöffneten Instanzen. Auf dem Mac fragt macOS einmal, ob Namplivi VoiceOver steuern darf: Die Audio Unit braucht das, um zu sprechen. Das VST3-Plugin spricht im Namen Ihrer Musiksoftware: Hinter einer anderen Anwendung hören Sie es nur, wenn diese Software die Berechtigung hat.
 
 Die Anwendung und das Plugin müssen dieselbe Version haben. Unter Windows richtet das Installationsprogramm beide zusammen ein und bittet Sie, Ihre Musiksoftware zu schließen, wenn sie das Plugin verwendet; auf dem Mac bringt die Anwendung ihre Plugins beim Start auf den neuesten Stand.
 
@@ -419,17 +461,17 @@ F4 öffnet die Audiokonfiguration:
 - Eingangskanal;
 - Ausgangsgerät: die Ausgänge des ASIO-Treibers oder ein Windows-Gerät, das Latenz hinzufügt;
 - Linker Ausgangskanal und Rechter Ausgangskanal;
-- die Schaltfläche „Testton“, die einen kurzen Ton links, dann rechts spielt, wenn der Ton gestartet ist;
+- die Schaltfläche „Testton“, die einen kurzen Ton links, dann rechts spielt, mit den angezeigten Einstellungen, angewendet oder nicht;
 - Oversampling der NAM-Modelle: siehe unten;
 - die Schaltflächen „Geräte aktualisieren“, „Übernehmen“ und „Abbrechen“.
 
 Namplivi behält diese Konfiguration für die nächsten Starts. Verschwindet der Treiber, zum Beispiel wenn das Interface ausgesteckt wird, öffnet Namplivi ihn von selbst wieder, sobald er zurückkommt. Es merkt sich auch die Abtastrate, die Periode und die Kanäle, die zuletzt mit jedem Gerät verwendet wurden, und stellt sie wieder ein, wenn Sie das Gerät erneut wählen.
 
-Mit dem maximalen Eingangspegel steuert Namplivi ein NAM-Modell so an wie bei seiner Aufnahme. Das Datenblatt Ihres Interfaces gibt ihn für den Instrumenteneingang an, meist mit dem Gain auf Minimum; er gilt nur für diese Stellung des Gain-Reglers. Namplivi stellt dann den Pegel vor jedem Modell ein, das seinen eigenen angibt; folgen mehrere NAM-Blöcke aufeinander, wird nur der erste so eingestellt, außer wenn der vorige seinen echten Pegel weitergibt. Das tut ein NAM-Block im Modus Normalisiert, auf den ein weiterer folgt und dessen Modell seinen Ausgangspegel angibt, wenn auch das nächste Modell seinen Eingangspegel angibt: Er wird dann nicht normalisiert, und das nächste Modell wird wie in Wirklichkeit angesteuert. Ein Block im Modus Roh gibt nichts weiter. Der letzte NAM-Block bleibt normalisiert. Dieser Pegel wird für jedes Interface gemerkt, und auch die Instanzen des Plugins verwenden ihn. Wenn Sie ihn nicht kennen, lassen Sie das Feld leer und stellen Sie Ihren Pegel mit dem Gain-Regler Ihres Interfaces ein.
+Mit dem maximalen Eingangspegel steuert Namplivi ein NAM-Modell so an wie bei seiner Aufnahme. Das Datenblatt Ihres Interfaces gibt ihn für den Instrumenteneingang an, meist mit dem Gain auf Minimum; er gilt nur für diese Stellung des Gain-Reglers. Namplivi stellt dann den Pegel vor jedem Modell ein, das seinen eigenen angibt; folgen mehrere NAM-Blöcke aufeinander, wird nur der erste so eingestellt, außer wenn der vorige seinen echten Pegel weitergibt. Das tut ein NAM-Block, auf den ein weiterer folgt, im Modus Roh wie im Modus Normalisiert, wenn sein Modell seinen Ausgangspegel und das nächste Modell seinen Eingangspegel angibt: Er spielt dann mit diesem echten Pegel statt mit dem seines Modus, und das nächste Modell wird wie in Wirklichkeit angesteuert. Sonst spielt ein Block im Modus Roh mit dem Pegel, mit dem er aufgenommen wurde. Der letzte NAM-Block behält seinen Modus. Dieser Pegel wird für jedes Interface gemerkt, und auch die Instanzen des Plugins verwenden ihn. Wenn Sie ihn nicht kennen, lassen Sie das Feld leer und stellen Sie Ihren Pegel mit dem Gain-Regler Ihres Interfaces ein.
 
 Das Oversampling der NAM-Modelle berechnet sie mit der 2-, 4- oder 8-fachen Abtastrate der Kette. Eine starke Verzerrung erzeugt sehr hohe Frequenzen, die die normale Rate nicht fassen kann: Sie kommen tiefer zurück, als falsche Töne. Je höher die Zahl, desto weniger bleiben davon, aber der Prozessor arbeitet für jeden NAM-Block etwa um dieses Vielfache mehr; wenn der Ton knackt, wählen Sie eine kleinere Zahl. Modelle vom Typ LSTM bleiben bei der normalen Rate. Die Instanzen des Plugins verwenden diese Einstellung ebenfalls. Zu Beginn steht sie auf „Nein“.
 
-Strg+I öffnet das Fenster „Audio- und Modellstatus“: den tatsächlichen Treiber, die tatsächliche Abtastrate und Periode, die Gesamtlatenz, die Spitzenpegel, die Last, die jedes Blocks von der höchsten zur niedrigsten, die Fehler und das Modell des ausgewählten Blocks. Esc schließt es.
+Strg+I öffnet das Fenster „Audio- und Modellstatus“: den tatsächlichen Treiber, die tatsächliche Abtastrate und Periode, die Gesamtlatenz, die Spitze des Eingangs, die des Ausgangs unter oder über der Übersteuerung, die Last, die jedes Blocks von der höchsten zur niedrigsten, die Fehler und das Modell des ausgewählten Blocks. Esc schließt es.
 
 Strg+L öffnet die numerische Messanzeige des ausgewählten NAM-Blocks. „Zwei Sekunden messen“ misst die Pegel am Eingang von Namplivi, am Eingang des Modells und am Ausgang des Blocks. Im lokalen Tab muss das Audio gestartet sein; im Tab einer Spur muss die Wiedergabe Ihrer Musiksoftware laufen.
 
@@ -439,7 +481,7 @@ Namplivi spricht Deutsch, Englisch, Spanisch, Französisch, Italienisch, Japanis
 
 ### Ordner
 
-Optionen, Ordner… wählt den Modellordner, den Impulsantwortordner und den Ordner der Voreinstellungen. Standardmäßig sind das `Documents\Namplivi\Models`, `Documents\Namplivi\Impulse responses` und `Documents\Namplivi\Presets`; auf dem Mac dieselben Ordner unter `~/Documents/Namplivi`. Ein Wechsel des Ordners verschiebt keine Datei.
+Namplivi legt Ihre Dateien im Namplivi-Ordner Ihrer Dokumente ab: Ketten in `Documents\Namplivi\Chains`, Modelle in `Documents\Namplivi\Models`, Impulsantworten in `Documents\Namplivi\Impulse responses` und Blockvoreinstellungen in `Documents\Namplivi\Presets`; auf dem Mac in denselben Ordnern unter `~/Documents/Namplivi`. Auch die Downloads von TONE3000 kommen dorthin. Für Dateien, die anderswo liegen, wählen Sie einen anderen Ordner im Browser, der sie lädt: Beim nächsten Mal öffnet er sich dort. Das Untermenü Datei, Ordner öffnen öffnet im Explorer oder im Finder den Namplivi-Ordner, dann die Ordner der Ketten, der Modelle, der Impulsantworten und der Voreinstellungen; ein fehlender Ordner wird zuerst angelegt.
 
 ### Updates
 
@@ -465,7 +507,7 @@ An anderen Stellen dieses Handbuchs sind die Tasten die von Windows. Auf dem Mac
 - Abtastrate in Hertz und Angeforderte Periode in Samples, wie unter Windows;
 - Eingangskanal, unter den Kanälen des Eingangsgeräts;
 - Linker Ausgangskanal und Rechter Ausgangskanal, unter den Kanälen des Ausgangsgeräts;
-- die Schaltfläche „Testton“, die einen kurzen Ton links, dann rechts spielt, wenn der Ton gestartet ist;
+- die Schaltfläche „Testton“, die einen kurzen Ton links, dann rechts spielt, mit den angezeigten Einstellungen, angewendet oder nicht;
 - Oversampling der NAM-Modelle, wie unter Windows;
 - die Schaltflächen „Geräte aktualisieren“, „Übernehmen“ und „Abbrechen“.
 

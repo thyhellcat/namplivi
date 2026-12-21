@@ -77,16 +77,10 @@ impl MainWindow {
 impl Page {
     /// Gives the focus to the first control of the page.
     fn focus_first(&self) {
-        match &self.input_mode {
-            Some(choice) => choice.set_focus(),
-            None => self.global.focus(Global::FIRST),
-        }
+        self.global.focus(Global::FIRST);
     }
 
     fn first_has_focus(&self) -> bool {
-        match &self.input_mode {
-            Some(choice) => choice.has_focus(),
-            None => self.global.focused() == Some(Global::FIRST),
-        }
+        self.global.focused() == Some(Global::FIRST)
     }
 }

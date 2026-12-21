@@ -426,6 +426,7 @@ void deviceTest(const char* configPath,const char* planPath) {
 #include "convolution_tests.h"
 #include "room_level_tests.h"
 #include "normalization_tests.h"
+#include "harmonizer_tests.h"
 #include "alignment_tests.h"
 #include "a2_reference_tests.h"
 #include "tuner_contract_tests.h"
@@ -605,7 +606,7 @@ int main(int argc,char** argv) {
     }
     const auto manifest=fixtures();
     const std::string suite=argc==3 && std::string(argv[1])=="--suite" ? argv[2] : "";
-    check(suite.empty() || suite=="contracts" || suite=="models" || suite=="container" || suite=="a2-reference" || suite=="lifetime" || suite=="preflight" || suite=="suspension" || suite=="gain" || suite=="parallel" || suite=="nam-output" || suite=="oversampling" || suite=="normalization" || suite=="alignment" || suite=="nam-meter" || suite=="delay-contract" || suite=="reverb-contract" || suite=="compressor-contract" || suite=="mix-level" || suite=="reverb-types" || suite=="noise-gate" || suite=="pedal-compressor" || suite=="boost" || suite=="resampling" || suite=="dc-blocker" || suite=="drivers" || suite=="block-size" || suite=="device-events" || suite=="drift" || suite=="driver-rate" || suite=="delay-stereo" || suite=="ir-length" || suite=="convolution" || suite=="room-level" || suite=="tuner" || suite=="modulation" || suite=="stereo-widener" || suite=="pitch" || suite=="equalizer" || suite=="levels" || suite=="test-sound" || suite=="block-costs" || suite=="tail" || suite=="transition","unknown test suite");
+    check(suite.empty() || suite=="contracts" || suite=="models" || suite=="container" || suite=="a2-reference" || suite=="lifetime" || suite=="preflight" || suite=="suspension" || suite=="gain" || suite=="parallel" || suite=="nam-output" || suite=="oversampling" || suite=="normalization" || suite=="alignment" || suite=="nam-meter" || suite=="delay-contract" || suite=="reverb-contract" || suite=="compressor-contract" || suite=="mix-level" || suite=="reverb-types" || suite=="noise-gate" || suite=="pedal-compressor" || suite=="boost" || suite=="resampling" || suite=="dc-blocker" || suite=="drivers" || suite=="block-size" || suite=="device-events" || suite=="drift" || suite=="driver-rate" || suite=="delay-stereo" || suite=="ir-length" || suite=="convolution" || suite=="room-level" || suite=="tuner" || suite=="modulation" || suite=="stereo-widener" || suite=="pitch" || suite=="harmonizer" || suite=="equalizer" || suite=="levels" || suite=="test-sound" || suite=="block-costs" || suite=="tail" || suite=="transition","unknown test suite");
     if(suite=="ir-length")irtest::longest(manifest);
     if(suite.empty() || suite=="drivers")driverTests();
     if(suite.empty() || suite=="drivers")concurrentListingTests();
@@ -631,6 +632,7 @@ int main(int argc,char** argv) {
     if(suite.empty() || suite=="equalizer")equalizerTests();
     if(suite.empty() || suite=="stereo-widener")stereoWidenerTests();
     if(suite.empty() || suite=="pitch")pitchTests(manifest);
+    if(suite.empty() || suite=="harmonizer")harmonizerTests();
     if(suite.empty() || suite=="delay-stereo")hostTempoTests();
     if(suite.empty() || suite=="transition")transitionTests(manifest);
     if(suite.empty() || suite=="convolution")convolutionTests(manifest);

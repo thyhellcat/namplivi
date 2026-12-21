@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use namplivi_core::chain::NodeId;
 use namplivi_core::chain_details::brought_back_missing;
+use namplivi_core::examples;
 use namplivi_core::kept_files::KeptFiles;
 use namplivi_core::model::chain_consent_question;
 use namplivi_core::project::{self, Document, Missing, Opened, Project};
@@ -44,7 +45,14 @@ impl MainWindow {
         self.document.borrow().is_modified(&self.current_project())
     }
 
-    /// The folder the file dialogs start in: the open project's, otherwise the last one a
+    /// Whether losing the local chain asks first: an empty one has nothing to lose.
+    pub(super) fn has_changes_to_protect(&self) -> bool {
+        self.document
+            .borrow()
+            .has_changes_to_protect(&self.current_project())
+    }
+
+    /// The folder the picker of chains starts in: the open project's, otherwise the last one a
     /// project was opened from or saved in, otherwise the projects folder.
     fn project_folder(&self) -> String {
         let own = self
@@ -88,10 +96,12 @@ impl MainWindow {
 
     /// The file chosen in the picker, the files of the chains listened to copied in `listened`.
     fn pick_chain(&self, folder: &str, own: Option<&Path>, listened: PathBuf) -> Option<PathBuf> {
-        let previewer = Rc::new(preview::ChainPreview::new(
+        let previewer = Rc::new(preview::WholePreview::new(
             self.current_instance(),
-            KeptFiles::beside(listened, &self.kept_files),
-            self.user_folders(),
+            preview::Tried::Chain {
+                files: KeptFiles::beside(listened, &self.kept_files),
+                folders: self.user_folders(),
+            },
         ));
         let choices = Choices::for_chains(&self.settings.borrow());
         let chosen = self.modal(|| {
@@ -261,9 +271,8 @@ impl MainWindow {
             let modified = self.document.borrow().is_modified(&project);
             let chain = found.chain.clone();
             let document = match origin {
-                _ if modified => self.document.take(),
-                Some(path) => Document::opened(path, found),
-                None => Document::supplied(found),
+                Some(path) if !modified => Document::opened(path, found),
+                _ => self.document.take(),
             };
             self.replace_local_chain(chain, document);
             self.show_chain();
@@ -377,50 +386,29 @@ impl MainWindow {
     /// keeping the previous save as `.bak`. A first save asks where, and so does the first save
     /// of a project opened from a name without an extension: the name with the project's
     /// extension is proposed, never written over unasked. It asks too once nothing of the saved
-    /// chain is left: another chain made in its place would replace it. Whether it was saved.
+    /// chain is left: another chain made in its place would replace it. An example is never written:
+    /// its name is proposed among the user's chains. Whether it was saved.
     pub(super) fn save_project(&self, choose: bool) -> bool {
         // Text typed in a setting is part of the chain to save; a refused one keeps the focus.
         if !self.accept_typed() {
             return false;
         }
-        let (known, another) = {
+        let (rewritten, known) = {
             let document = self.document.borrow();
+            let chains = self.user_folders().chains;
+            let rewritten = document.to_rewrite(&self.current_project(), &chains);
             (
+                rewritten.filter(|_| !choose).map(Path::to_path_buf),
                 document.path().map(Path::to_path_buf),
-                document.is_another_chain(&self.current_project()),
             )
         };
-        let path = match known {
-            Some(path) if !choose && !another && !project::needs_new_name(&path) => path,
-            known => {
-                let file = known
-                    .map(|path| project::save_path(&path))
-                    .as_deref()
-                    .and_then(Path::file_name)
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let folder = self.project_folder();
-                let chosen = self.modal(|| {
-                    let picker = FileDialog::builder(&self.frame)
-                        .with_message(&plain(&command_label(CommandId::SaveAs)))
-                        .with_default_dir(&folder)
-                        .with_default_file(&file)
-                        .with_wildcard(&project::filter())
-                        .with_style(FileDialogStyle::Save | FileDialogStyle::OverwritePrompt)
-                        .build();
-                    (picker.show_modal() == ID_OK)
-                        .then(|| picker.get_path())
-                        .flatten()
-                });
-                let Some(chosen) = chosen.map(PathBuf::from) else {
+        let path = match rewritten {
+            Some(path) => path,
+            None => {
+                let own = known.as_deref().and_then(Path::parent);
+                let Some(path) = self.ask_where_to_save_chain(own, known.as_deref()) else {
                     return false;
                 };
-                let path = project::save_path(&chosen);
-                // Under the project filter the dialog itself appends `.namplivi`; under "All
-                // files" it does not, and it asked about the name typed, not this one.
-                if path != chosen && path.exists() && !self.confirm_replace(&path) {
-                    return false;
-                }
                 path
             }
         };
@@ -445,6 +433,75 @@ impl MainWindow {
         }
     }
 
+    /// Where to save a chain: the save dialog on `own`, as [`examples::folder_to_save_in`] has it,
+    /// the name of `proposed` offered. The examples' folder is refused with its reason, then the
+    /// dialog comes back on the user's folder for chains, the name kept. `None` when the user gives up.
+    pub(super) fn ask_where_to_save_chain(
+        &self,
+        own: Option<&Path>,
+        proposed: Option<&Path>,
+    ) -> Option<PathBuf> {
+        let folders = self.user_folders();
+        let mut folder = examples::folder_to_save_in(&self.settings.borrow(), &folders, own);
+        let mut proposed = proposed.map(project::save_path);
+        loop {
+            // Written to the log, which is where a test reads it.
+            let start = self.start_folder(folders::Kind::Project, Some(&folder));
+            let file = proposed
+                .as_deref()
+                .and_then(Path::file_name)
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let path = self.ask_where_to_save(
+                CommandId::SaveAs,
+                &start.display().to_string(),
+                &file,
+                &project::filter(),
+                project::save_path,
+            )?;
+            if !examples::is_among(&folders.chains, &path) {
+                return Some(path);
+            }
+            app_log::write(
+                LogKind::Event,
+                &format!("project {} not saved: among the examples", path.display()),
+            );
+            self.warn(&examples::not_among_text());
+            folder = folders.chains.clone();
+            proposed = Some(path);
+        }
+    }
+
+    /// The system's save dialog of the command `title`, on `folder`, the name `file` proposed: the
+    /// file to write, `written` giving a name without the extension its own. `None` when the user
+    /// cancels, or refuses to replace a file.
+    pub(super) fn ask_where_to_save(
+        &self,
+        title: CommandId,
+        folder: &str,
+        file: &str,
+        wildcard: &str,
+        written: fn(&Path) -> PathBuf,
+    ) -> Option<PathBuf> {
+        let chosen = self.modal(|| {
+            let picker = FileDialog::builder(&self.frame)
+                .with_message(&plain(&command_label(title)))
+                .with_default_dir(folder)
+                .with_default_file(file)
+                .with_wildcard(wildcard)
+                .with_style(FileDialogStyle::Save | FileDialogStyle::OverwritePrompt)
+                .build();
+            (picker.show_modal() == ID_OK)
+                .then(|| picker.get_path())
+                .flatten()
+        });
+        let chosen = PathBuf::from(chosen?);
+        let path = written(&chosen);
+        // Under the filter of the files saved the dialog itself appends their extension; under "All
+        // files" it does not, and it asked about the name typed, not this one.
+        (path == chosen || !path.exists() || self.confirm_replace(&path)).then_some(path)
+    }
+
     /// Whether the user agrees to write over `path`. No is the default.
     pub(super) fn confirm_replace(&self, path: &Path) -> bool {
         let answer = self.modal(|| {
@@ -465,13 +522,14 @@ impl MainWindow {
     }
 
     /// Before what would lose unsaved changes: asks whether to save them. `false` when the user
-    /// cancels, or a save fails or is cancelled. Nothing is asked without changes. Text typed in a
-    /// setting is one of them, accepted first; a refused one keeps the focus: `false`.
+    /// cancels, or a save fails or is cancelled. Nothing is asked without changes, nor over an
+    /// empty chain. Text typed in a setting is one of them, accepted first; a refused one keeps the
+    /// focus: `false`.
     pub(super) fn protect_changes(&self) -> bool {
         if !self.accept_typed() {
             return false;
         }
-        if !self.is_modified() {
+        if !self.has_changes_to_protect() {
             return true;
         }
         app_log::write(LogKind::Event, "unsaved changes: asked");

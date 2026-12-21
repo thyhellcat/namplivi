@@ -7,7 +7,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{IN_DOCUMENTS, Kind, SET_FOLDERS, UserFolders};
+use super::{IN_DOCUMENTS, Kind, UserFolders};
 use crate::paths::below;
 use crate::settings::Settings;
 
@@ -29,8 +29,14 @@ pub struct AtStart {
 pub fn at_start(settings: &mut Settings, documents: &Path) -> AtStart {
     let mut done = AtStart::default();
     done.rename_the_former_folder(documents);
-    let last = [Kind::Model, Kind::ImpulseResponse, Kind::Project].map(Kind::last_setting);
-    for key in last.into_iter().chain(SET_FOLDERS) {
+    let last = [
+        Kind::Model,
+        Kind::ImpulseResponse,
+        Kind::Project,
+        Kind::Preset,
+    ]
+    .map(Kind::last_setting);
+    for key in last {
         let Some(folder) = settings.value(key).filter(|v| !v.is_empty()) else {
             continue;
         };
@@ -41,7 +47,7 @@ pub fn at_start(settings: &mut Settings, documents: &Path) -> AtStart {
             done.settings_changed = true;
         }
     }
-    done.make_the_missing(settings, documents);
+    done.make_the_missing(documents);
     done
 }
 
@@ -119,19 +125,15 @@ impl AtStart {
         }
     }
 
-    /// A folder the user set is never made: it may be on a disk that is not plugged in.
-    fn make_the_missing(&mut self, settings: &Settings, documents: &Path) {
+    fn make_the_missing(&mut self, documents: &Path) {
         let ours = UserFolders::in_documents(documents);
-        let used = UserFolders::read(settings, documents);
-        for (folder, used) in [
-            (ours.models, used.models),
-            (ours.impulse_responses, used.impulse_responses),
-            (ours.chains, used.chains),
-            (ours.presets, used.presets),
+        for folder in [
+            ours.models,
+            ours.impulse_responses,
+            ours.chains,
+            ours.presets,
         ] {
-            if used == folder
-                && let Err(error) = fs::create_dir_all(&folder)
-            {
+            if let Err(error) = fs::create_dir_all(&folder) {
                 self.failed("not made", &folder, &error);
             }
         }

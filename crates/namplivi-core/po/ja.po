@@ -18,8 +18,8 @@ msgstr "ライセンス: GNU Affero General Public License バージョン 3 以
 msgid "Source code: {0}"
 msgstr "ソースコード: {0}"
 
-msgid "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate, the equalizer, the stereo widener, the pitch block, the alignment of parallel lanes and the NAM model oversampling are built on those of the TONE3000 plugin."
-msgstr "TONE3000 は Namplivi がサウンドを探してダウンロードするサービスです。ノイズゲート、イコライザー、ステレオワイドナー、ピッチブロック、並列レーンの位置合わせ、NAM モデルのオーバーサンプリングは TONE3000 プラグインのものを元にしています。"
+msgid "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate, the equalizer, the stereo widener, the pitch shifter, the alignment of parallel lanes and the NAM model oversampling are built on those of the TONE3000 plugin."
+msgstr "TONE3000 は Namplivi がサウンドを探してダウンロードするサービスです。ノイズゲート、イコライザー、ステレオワイドナー、ピッチシフター、並列レーンの位置合わせ、NAM モデルのオーバーサンプリングは TONE3000 プラグインのものを元にしています。"
 
 msgid "Contributed by {0} ({1}): the Mac build; the tuner, from Chooner, a project of the same author ({2}); the delay's tempo sync, repeat equaliser and loop model; the modulation block."
 msgstr "{0} ({1}) による貢献: Mac 版、同じ作者のプロジェクト Chooner ({2}) から来たチューナー、ディレイのテンポ同期・エコーのイコライザー・ループモデル、モジュレーションブロック。"
@@ -124,8 +124,8 @@ msgstr "音の右側を再生する出力デバイスのチャンネルです。
 msgid "The driver's channel that plays the right side of the sound."
 msgstr "音の右側を再生するドライバーのチャンネルです。"
 
-msgid "Plays a short sound on the left output, then on the right one. The sound must be started, with the choices shown here applied."
-msgstr "短い音を左の出力で、次に右の出力で再生します。音が開始されていて、ここに表示されている選択が適用されている必要があります。"
+msgid "Plays a short sound on the left output, then on the right one, with the choices shown here, applied or not. Only Apply keeps them."
+msgstr "ここに表示中の選択で、適用済みかどうかにかかわらず、短い音を左の出力、次に右の出力で再生します。選択を保持するのは「適用」だけです。"
 
 msgid "Computes the NAM models at 2, 4 or 8 times the chain's rate. A strong distortion makes frequencies that the normal rate cannot hold and that come back as wrong notes: the higher the number, the fewer remain. The processor works about as many times more for each model. Models of the LSTM type stay at the normal rate. It also applies to the instances of the plugin."
 msgstr "NAM モデルをチェーンのサンプルレートの 2、4、8 倍で計算します。強い歪みは、通常のサンプルレートでは表せない周波数を生み、それが誤った音として戻ってきます。数字が大きいほど、残る音は少なくなります。プロセッサーの負荷は、モデルごとにほぼその倍数だけ増えます。LSTM 型のモデルは通常のサンプルレートのままです。この設定はプラグインのインスタンスにも有効です。"
@@ -186,18 +186,6 @@ msgstr "コンピューターのマイクとスピーカーが一緒に選ばれ
 
 msgid "Do not ask again for these two devices"
 msgstr "この 2 つのデバイスについては今後確認しない"
-
-msgid "These choices are not applied yet. Apply them, then open this window again to play the test sound."
-msgstr "これらの選択はまだ適用されていません。適用してから、このウィンドウを開き直してテスト音を再生してください。"
-
-msgid "The sound is stopped. Start it with F5, then try again."
-msgstr "音は停止しています。F5 キーで開始してから、もう一度試してください。"
-
-msgid "The output is muted. Bring the sound back with F5, then try again."
-msgstr "出力はミュートされています。F5 キーで音を戻してから、もう一度試してください。"
-
-msgid "The sound is not there yet. Wait for it to start, then try again."
-msgstr "音はまだ始まっていません。始まるまで待ってから、もう一度試してください。"
 
 msgid "Configured ASIO driver absent: {0}. Choose another one in Audio configuration."
 msgstr "構成した ASIO ドライバーが見つかりません：{0}。オーディオ構成で別のドライバーを選んでください。"
@@ -325,6 +313,9 @@ msgstr "セクションは第 1 レベルにだけ貼り付けられます。"
 msgid "A parallel section has {0} lanes at most."
 msgstr "並列セクションのレーンは最大 {0} 本です。"
 
+msgid "A section cannot be duplicated in parallel. Copy it, then paste it."
+msgstr "セクションは並列に複製できません。コピーしてから貼り付けてください。"
+
 msgid "Block at the top."
 msgstr "ブロックは一番上です。"
 
@@ -376,12 +367,6 @@ msgstr "この Namplivi は更新を確認しません。"
 msgid "The audio engine cannot run the tuner."
 msgstr "オーディオエンジンはチューナーを実行できません。"
 
-msgid "There is no preset for this type of block."
-msgstr "この種類のブロックのプリセットはありません。"
-
-msgid "There is no preset to add."
-msgstr "追加できるプリセットはありません。"
-
 msgid "Audio is stopped. Start it with F5, then try again."
 msgstr "オーディオは停止しています。F5 で開始してから、もう一度お試しください。"
 
@@ -419,8 +404,12 @@ msgid "Stereo widener"
 msgstr "ステレオワイドナー"
 
 #. TRANSLATORS: A block that transposes the sound.
-msgid "Pitch"
-msgstr "ピッチ"
+msgid "Pitch shifter"
+msgstr "ピッチシフター"
+
+#. TRANSLATORS: The block that adds to each note another voice, in a musical scale.
+msgid "Harmonizer"
+msgstr "ハーモナイザー"
 
 msgid "Empty chain."
 msgstr "チェーンは空です。"
@@ -580,20 +569,8 @@ msgstr "Caps Lock"
 msgid "numeric keypad"
 msgstr "テンキー"
 
-#. TRANSLATORS: A key named by its place: the key P's neighbour, whatever it types. The text
-#. may stand in a sentence: "the first key to the right of P lowers it".
-msgid "the first key to the right of P"
-msgstr "P キーの右隣のキー"
-
-#. TRANSLATORS: A key named by its place: the second one after the key P.
-msgid "the key two places to the right of P"
-msgstr "P キーの右に 2 つ目のキー"
-
 msgid "Clipping at the input, tab {0}"
 msgstr "入力でクリップ、タブ {0}"
-
-msgid "Clipping at the output, tab {0}"
-msgstr "出力でクリップ、タブ {0}"
 
 msgid "Clipping announcements on."
 msgstr "クリップのアナウンスをオンにしました。"
@@ -621,6 +598,10 @@ msgstr "{0}でリストを開きます。"
 
 msgid "{0} closes this window, as Escape does."
 msgstr "{0} キーでも、Esc キーと同じくこのウィンドウを閉じます。"
+
+#. TRANSLATORS: "examples" is the name of the folder on the disk: it stays as it is.
+msgid "Chain not saved: the examples folder is reserved for the example chains that come with Namplivi. Choose another folder."
+msgstr "チェーンは保存されませんでした：examples フォルダーは、Namplivi に付属するサンプルのチェーン専用です。別のフォルダーを選んでください。"
 
 msgid "The folder {0} did not open."
 msgstr "フォルダー {0} を開けませんでした。"
@@ -1063,8 +1044,46 @@ msgstr "インパルスレスポンス：{0} 件の結果"
 msgid "Chains: {0} results"
 msgstr "チェーン：{0} 件の結果"
 
+msgid "Presets: {0} results"
+msgstr "プリセット：{0} 件の結果"
+
 msgid "No results. Change the search."
 msgstr "結果がありません。検索を変更してください。"
+
+#. TRANSLATORS: {0} is a level, as in "2.4 dB". The output is not named: the user asked for it.
+msgid "Peak {0} below clipping."
+msgstr "ピークはクリップより {0} 低い値です。"
+
+#. TRANSLATORS: {0} is by how much, as in "6.8 dB".
+msgid "The output clips by {0}."
+msgstr "出力が {0} クリップしています。"
+
+#. TRANSLATORS: {0} is by how much, as in "6.8 dB", and {1} the name of a key.
+msgid "The output clips by {0}. Press the {1} key to correct it automatically."
+msgstr "出力が {0} クリップしています。{1} キーを押すと自動で補正します。"
+
+#. TRANSLATORS: the output's peak in the audio status. {0} is a level, as in "2.4 dB".
+msgid "{0} below clipping"
+msgstr "クリップより {0} 低い"
+
+#. TRANSLATORS: the output's peak in the audio status. {0} is a level, as in "6.8 dB".
+msgid "{0} above clipping"
+msgstr "クリップより {0} 高い"
+
+#. TRANSLATORS: {0} is by how much, as in "6.8 dB", {1} the tab's name.
+msgid "Clipping at the output by {0}, tab {1}."
+msgstr "出力が {0} クリップしています、タブ {1}。"
+
+#. TRANSLATORS: {0} is by how much, as in "6.8 dB", {1} the tab's name, {2} the key's name.
+msgid "Clipping at the output by {0}, tab {1}. Press the {2} key to correct it automatically."
+msgstr "出力が {0} クリップしています、タブ {1}。{2} キーを押すと自動で補正します。"
+
+#. TRANSLATORS: {0} is by how much, as in "7.5 dB".
+msgid "General volume lowered by {0}."
+msgstr "全体の音量を {0} 下げました。"
+
+msgid "The output is not clipping."
+msgstr "出力はクリップしていません。"
 
 msgid "selected setting"
 msgstr "選択した設定"
@@ -1089,6 +1108,213 @@ msgstr "検索パレット"
 
 msgid "> commands; @ blocks; # settings of the selected block; ? help. Down or Tab: the results; Enter: open or run; F1: help on the selected result; Escape: back."
 msgstr "> コマンド、@ ブロック、# 選択したブロックの設定、? ヘルプ。下方向キーまたは Tab キー：結果へ。Enter キー：開くまたは実行。F1 キー：選択した結果のヘルプ。Esc キー：戻る。"
+
+#. TRANSLATORS: The first choice of every list of presets: the values as set by hand.
+msgid "Custom settings"
+msgstr "カスタム"
+
+#. TRANSLATORS: The delay's presets. Slapback: one short echo; Tape echo and Analog
+#. darken their repeats like a tape or a bucket-brigade chip.
+msgid "Slapback"
+msgstr "スラップバック"
+
+msgid "Dotted eighths"
+msgstr "付点八分"
+
+msgid "Quarter notes"
+msgstr "四分"
+
+msgid "Tape echo"
+msgstr "テープエコー"
+
+msgid "Analog"
+msgstr "アナログ"
+
+msgid "Ping-pong eighths"
+msgstr "ピンポン八分"
+
+msgid "Ambient"
+msgstr "アンビエント"
+
+msgid "Old tape echo"
+msgstr "古いテープエコー"
+
+msgid "Wide dotted eighths"
+msgstr "ワイドな付点8分"
+
+msgid "Discreet solo delay"
+msgstr "控えめなソロ用ディレイ"
+
+msgid "Sets the delay's mode, time and EQ at once, for a known sound: touching one of them makes it Custom settings again."
+msgstr "ディレイのモード、タイム、EQ をまとめて設定し、定番のサウンドにします。いずれかを変えるとカスタムに戻ります。"
+
+#. TRANSLATORS: The compressor's presets. Light smooths a clean sound; Sustain holds
+#. the notes; Squash compresses hard (funk, country); Limiter only holds back the peaks.
+msgid "Light"
+msgstr "ライト"
+
+#. TRANSLATORS: How long a pedal compressor holds a note, from 0 to 10.
+msgid "Sustain"
+msgstr "サステイン"
+
+msgid "Squash"
+msgstr "スカッシュ"
+
+msgid "Limiter"
+msgstr "リミッター"
+
+msgid "Even rhythm"
+msgstr "均一なリズム"
+
+msgid "Long sustain"
+msgstr "ロングサステイン"
+
+msgid "Steady bass"
+msgstr "安定したベース"
+
+msgid "Sets the compressor's type and its settings at once, for a known sound: touching one of them makes it Custom settings again."
+msgstr "コンプレッサーの種類と設定をまとめて設定し、定番のサウンドにします。いずれかを変えるとカスタムに戻ります。"
+
+msgid "Clean boost"
+msgstr "クリーンブースト"
+
+msgid "Treble booster"
+msgstr "トレブルブースター"
+
+msgid "Middle push"
+msgstr "ミドルブースト"
+
+msgid "Sets the boost's type and gain at once, for a known sound: touching one of them makes it Custom settings again."
+msgstr "ブーストの種類とゲインをまとめて設定し、定番のサウンドにします。いずれかを変えるとカスタムに戻ります。"
+
+msgid "Slow chorus"
+msgstr "スローコーラス"
+
+msgid "Slow phaser"
+msgstr "スローフェイザー"
+
+msgid "Amp tremolo"
+msgstr "アンプトレモロ"
+
+msgid "Sets the modulation's type and every setting but the width at once, for a known sound: touching one of them makes it Custom settings again."
+msgstr "モジュレーションの種類と、幅以外のすべての設定をまとめて設定し、定番のサウンドにします。いずれかを変えるとカスタムに戻ります。"
+
+msgid "Gentle gate"
+msgstr "やさしいノイズゲート"
+
+msgid "Tight gate"
+msgstr "タイトなノイズゲート"
+
+msgid "Sets the threshold, the release, the hold and the range at once, from a gentle gate to a tight one: touching one of them makes it Custom settings again."
+msgstr "スレッショルド、リリース、ホールド、レンジをまとめて設定し、穏やかなゲートから厳しいゲートまで選べます。いずれかを変えるとカスタムに戻ります。"
+
+msgid "More presence"
+msgstr "プレゼンスアップ"
+
+msgid "Tighter bass"
+msgstr "引き締まった低音"
+
+msgid "Solo middles"
+msgstr "ソロ用ミドル"
+
+msgid "Sets every band of the equalizer at once, for a known correction: touching one of them makes it Custom settings again."
+msgstr "イコライザーのすべてのバンドをまとめて設定し、定番の補正にします。いずれかを変えるとカスタムに戻ります。"
+
+msgid "Slight widening"
+msgstr "わずかなワイド化"
+
+msgid "Headphone widening"
+msgstr "ヘッドホン用ワイド化"
+
+msgid "Sets the width and the split frequency at once: touching one of them makes it Custom settings again."
+msgstr "幅と分割周波数をまとめて設定します。いずれかを変えるとカスタムに戻ります。"
+
+#. TRANSLATORS: The reverb's presets. Surf spring: a very marked spring; Amp spring: a
+#. short, discreet one, like an amplifier's own; Short plate: brief, for a rhythm part;
+#. Ambient wash: very long, wide and strong, for ambient sounds; Hall: a concert hall, like the
+#. hall reverb of an amplifier.
+msgid "Small room"
+msgstr "小さなルーム"
+
+msgid "Surf spring"
+msgstr "サーフスプリング"
+
+msgid "Large plate"
+msgstr "大きなプレート"
+
+msgid "Amp spring"
+msgstr "アンプのスプリング"
+
+msgid "Short plate"
+msgstr "短いプレート"
+
+msgid "Ambient wash"
+msgstr "アンビエントの広がり"
+
+msgid "Hall"
+msgstr "ホール"
+
+msgid "Sets the type, the decay, the damping, the mix and the width at once, for a known sound: touching one of them makes it Custom settings again."
+msgstr "種類、ディケイ、ダンピング、ミックス、幅をまとめて設定し、定番のサウンドにします。いずれかを変えるとカスタムに戻ります。"
+
+#. TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar; Octave
+#. below plays it with its lower octave, like an octave pedal. A doubling adds the
+#. interval it names above every note, more quietly than the guitar.
+msgid "Half step down"
+msgstr "半音下げ"
+
+msgid "Whole step down"
+msgstr "全音下げ"
+
+msgid "Octave below"
+msgstr "1オクターブ下"
+
+msgid "Octave above"
+msgstr "1オクターブ上"
+
+msgid "Octave doubling"
+msgstr "オクターブのダブリング"
+
+msgid "Fifth doubling"
+msgstr "5度のダブリング"
+
+msgid "Fourth doubling"
+msgstr "4度のダブリング"
+
+msgid "Major third doubling"
+msgstr "長3度のダブリング"
+
+msgid "Minor third doubling"
+msgstr "短3度のダブリング"
+
+msgid "Sets the transposition, the analysis window and the mix at once, for a known interval: touching one of them makes it Custom settings again."
+msgstr "移調、分析ウィンドウ、ミックスをまとめて設定し、定番の音程にします。いずれかを変えるとカスタムに戻ります。"
+
+#. TRANSLATORS: The harmonizer's presets: the musical interval of the added voice, and
+#. whether it is higher or lower than the note played. Quiet: softer than the guitar.
+msgid "Third above"
+msgstr "上の3度"
+
+msgid "Third below"
+msgstr "下の3度"
+
+msgid "Sixth above"
+msgstr "上の6度"
+
+msgid "Sixth below"
+msgstr "下の6度"
+
+msgid "Fifth above"
+msgstr "上の5度"
+
+msgid "Fourth below"
+msgstr "下の4度"
+
+msgid "Quiet third above"
+msgstr "控えめな上の3度"
+
+msgid "Sets the interval, the direction and the mix at once, and leaves the tonic and the scale of the song: touching one of the three makes it Custom settings again."
+msgstr "音程、方向、ミックスをまとめて設定し、曲の主音とスケールはそのままにします。この 3 つのいずれかを変えるとカスタムに戻ります。"
 
 msgid "decibels"
 msgstr "デシベル"
@@ -1115,8 +1341,8 @@ msgid "semitones"
 msgstr "半音"
 
 #. TRANSLATORS: {0} and {1} are the keys that lower and raise it, {2} the change one press makes, as in "1 dB".
-msgid "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, {0} lowers it and {1} raises it, by {2}."
-msgstr "チェーン全体の音量を設定します。ブロックやレーンの音量に重ねて働きます。下げると出力のクリップがなくなります。ウィンドウのどこからでも、{0}で下げ、{1}で上げます。変化量は {2} です。"
+msgid "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, the {0} key lowers it and the {1} key raises it, by {2}."
+msgstr "チェーン全体の音量を設定します。ブロックやレーンの音量に重ねて働きます。下げると出力のクリップがなくなります。ウィンドウのどこからでも、{0} キーで下げ、{1} キーで上げます。変化量は {2} です。"
 
 msgid "Sets the lane's level in the mix of its parallel section."
 msgstr "並列セクションのミックスの中で、このレーンのレベルを設定します。"
@@ -1142,8 +1368,8 @@ msgstr "モデルの音の中域を上げ下げします。"
 msgid "Raises or lowers the high frequencies of the model's sound."
 msgstr "モデルの音の高域を上げ下げします。"
 
-msgid "Raw plays the model at the level it was recorded at; Normalized brings its loudness to a common level, so that models can be compared."
-msgstr "未加工は、モデルを録音されたときのレベルで再生します。正規化は、モデルを比べられるように、ラウドネスを共通のレベルにそろえます。"
+msgid "Raw plays the model at the level it was recorded at; Normalized brings its loudness to a common level, so that models can be compared. With the maximum input level set, a block that plays into another NAM model gives it its real level instead, in either mode, when both models declare their levels."
+msgstr "未加工は、モデルを録音されたときのレベルで再生します。正規化は、モデルを比べられるように、ラウドネスを共通のレベルにそろえます。 最大入力レベルを設定していると、別の NAM モデルに音を送るブロックは、どちらのモードでも、両方のモデルがレベルを宣言していれば、代わりに実際のレベルを渡します。"
 
 msgid "Sets the balance between the sound that enters the block, before its input gain, and the model's sound: at 0 % the input alone, at 100 % the model alone."
 msgstr "ブロックに入る音（入力ゲインの前）とモデルの音のバランスを設定します。0 % では入力だけ、100 % ではモデルだけになります。"
@@ -1174,9 +1400,6 @@ msgstr "オフセットで、片側のエコーがもう片側よりどれだけ
 
 msgid "In Offset, makes the echo on the right come first instead of the one on the left."
 msgstr "オフセットで、左ではなく右のエコーを先に鳴らします。"
-
-msgid "Sets the delay's mode, time and EQ at once, for a known sound: touching one of them makes it Custom settings again."
-msgstr "ディレイのモード、タイム、EQ をまとめて設定し、定番のサウンドにします。いずれかを変えるとカスタムに戻ります。"
 
 msgid "Makes the time a note value at the tempo: the music software's when the delay plays in it, otherwise the delay's own."
 msgstr "タイムをテンポに合わせた音符の値にします。音楽ソフト内で鳴るときはそのテンポ、それ以外は自身のテンポです。"
@@ -1220,8 +1443,8 @@ msgstr "エコーがディレイのループモデル (繰り返しのたびに�
 msgid "Raises or lowers the echoes after the loop model, which already plays them back at the level they went in."
 msgstr "ループモデルを通った後のエコーを上げ下げします。ループモデルは、入ってきたときのレベルでエコーをすでに返しています。"
 
-msgid "Chooses the character of the reverb: digital, a room, a plate or a spring."
-msgstr "リバーブの性格を選びます。デジタル、ルーム、プレート、スプリングのいずれかです。"
+msgid "Chooses the character of the reverb: digital, a room, a plate, a spring or a concert hall."
+msgstr "リバーブの性格を選びます。デジタル、ルーム、プレート、スプリング、コンサートホールのいずれかです。"
 
 msgid "Sets how long the reverb lasts."
 msgstr "リバーブが続く長さを設定します。"
@@ -1282,9 +1505,6 @@ msgstr "元の音と圧縮した音のバランスを設定します。"
 
 msgid "Sets the compressor's output level, to make up for the level the compression takes away."
 msgstr "コンプレッサーの出力レベルを設定します。圧縮で下がったレベルを補うためです。"
-
-msgid "Sets the threshold, the ratio, the attack, the release and the output gain at once from a profile; changing one of them by hand makes it Custom settings."
-msgstr "スレッショルド、レシオ、アタック、リリース、出力ゲインをプロファイルから一度に設定します。どれかを手で変えるとカスタムになります。"
 
 msgid "Sets the level above which the compressor starts lowering the sound."
 msgstr "コンプレッサーが音を下げ始めるレベルを設定します。"
@@ -1348,6 +1568,24 @@ msgstr "移調のためにブロックが調べる音の長さを設定します
 
 msgid "Sets the balance between the original sound and the transposed one: at the minimum the original alone, at the maximum the transposed one alone."
 msgstr "元の音と移調した音のバランスを設定します。最小では元の音だけ、最大では移調した音だけになります。"
+
+msgid "Unchecked, a note comes under your fingers as early as it can. Checked, it falls in time when you play back a take in your music software, but comes later while you play."
+msgstr "オフでは、弾いた音ができるだけ早く出ます。オンでは、音楽ソフトで録音を再生したときに音がタイミングどおりに鳴りますが、弾いているときは遅れて出ます。"
+
+msgid "Sets the note the scale of the song starts on: E for a song in E minor. The added voice stays in that scale."
+msgstr "曲のスケールが始まる音を選びます。E マイナーの曲なら E です。加わる声部はそのスケールの中にとどまります。"
+
+msgid "Sets the scale of the song, which the added voice takes its notes from."
+msgstr "曲のスケールを選びます。加わる声部はその音から選ばれます。"
+
+msgid "Sets how far the added voice is from the note played, in notes of the scale, both counted: a third is two notes further. The number of semitones changes with the note."
+msgstr "弾いた音から加わる声部までの隔たりを、両方の音を含めてスケールの音で数えて選びます。3度は 2 音先です。半音の数は音によって変わります。"
+
+msgid "Sets whether the added voice is higher or lower than the note played."
+msgstr "加わる声部を、弾いた音より高くするか低くするかを選びます。"
+
+msgid "Sets the balance between the original sound and the added voice: at the minimum the original alone, at the maximum the voice alone."
+msgstr "元の音と加わる声部のバランスを設定します。最小では元の音だけ、最大では声部だけになります。"
 
 msgid "At the centre, both sides play at full volume. Towards one side, the other side gets quieter, down to silence at 100%. The lane's stereo sound is kept. {0} and {1} move it from the chain, {2} brings it back to the centre."
 msgstr "中央では左右とも最大音量で鳴ります。片側へ寄せると反対側が小さくなり、100% で無音になります。レーンのステレオ音は保たれます。{0} と {1} でチェーンから動かし、{2} で中央に戻します。"
@@ -1522,16 +1760,37 @@ msgstr "幅"
 msgid "Split frequency"
 msgstr "分割周波数"
 
-#. TRANSLATORS: By how many semitones a pitch block moves the sound.
+#. TRANSLATORS: By how many semitones a pitch shifter moves the sound.
 msgid "Transposition"
 msgstr "移調"
 
-#. TRANSLATORS: How much of the sound a pitch block looks at, a list from 20 to 60 ms.
+#. TRANSLATORS: How much of the sound a pitch shifter looks at, a list from 20 to 60 ms.
 msgid "Analysis window"
 msgstr "分析ウィンドウ"
 
-#. TRANSLATORS: The kind of a reverb block (Digital, Room, Plate or Spring), of a boost
-#. (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
+#. TRANSLATORS: A pitch shifter's check box: checked, the start of each note waits for the
+#. delay the music software makes up for, so that a take played back falls in time.
+msgid "Align the attack for playback"
+msgstr "再生に合わせてアタックを揃える"
+
+#. TRANSLATORS: The note a scale starts on, chosen among the twelve.
+msgid "Tonic"
+msgstr "主音"
+
+#. TRANSLATORS: The musical scale of a harmonizer: Major or Natural minor.
+msgid "Scale"
+msgstr "スケール"
+
+#. TRANSLATORS: The musical interval of a harmonizer's voice: Third, Fourth, Fifth, Sixth.
+msgid "Interval"
+msgstr "音程"
+
+#. TRANSLATORS: Whether a harmonizer's voice is Above or Below the note played.
+msgid "Direction"
+msgstr "方向"
+
+#. TRANSLATORS: The kind of a reverb block (Digital, Room, Plate, Spring or Hall), of a
+#. boost (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
 #. (Chorus, Phaser, Tremolo...).
 msgid "Type"
 msgstr "種類"
@@ -1565,7 +1824,7 @@ msgstr "ドライブ"
 msgid "Compander"
 msgstr "コンパンダー"
 
-#. TRANSLATORS: The compressor's list of profiles: Custom settings, Light, Sustain, Squash, Limiter.
+#. TRANSLATORS: A block's list of presets: Custom settings, then sounds it sets at once.
 msgid "Preset"
 msgstr "プリセット"
 
@@ -1577,10 +1836,6 @@ msgstr "レシオ"
 
 msgid "Attack"
 msgstr "アタック"
-
-#. TRANSLATORS: How long a pedal compressor holds a note, from 0 to 10.
-msgid "Sustain"
-msgstr "サステイン"
 
 #. TRANSLATORS: A pedal compressor's output volume, or the volume of a convolution
 #. block's impulse response.
@@ -1713,36 +1968,8 @@ msgstr "十六分音符の三連符"
 msgid "32nd note"
 msgstr "三十二分音符"
 
-#. TRANSLATORS: The delay's presets. Slapback: one short echo; Tape echo and Analog
-#. darken their repeats like a tape or a bucket-brigade chip.
-#. TRANSLATORS: The compressor's presets. Custom settings: the values set by hand. Light smooths
-#. a clean sound; Sustain holds the notes; Squash compresses hard (funk, country);
-#. Limiter only holds back the peaks.
-msgid "Custom settings"
-msgstr "カスタム"
-
-msgid "Slapback"
-msgstr "スラップバック"
-
-msgid "Dotted eighths"
-msgstr "付点八分"
-
-msgid "Quarter notes"
-msgstr "四分"
-
-msgid "Tape echo"
-msgstr "テープエコー"
-
-msgid "Analog"
-msgstr "アナログ"
-
-msgid "Ping-pong eighths"
-msgstr "ピンポン八分"
-
-msgid "Ambient"
-msgstr "アンビエント"
-
-#. TRANSLATORS: The four kinds of reverb; Digital is the one it always had.
+#. TRANSLATORS: The five kinds of reverb; Digital imitates no place and no device, Hall
+#. is a concert hall.
 msgid "Digital"
 msgstr "デジタル"
 
@@ -1754,15 +1981,6 @@ msgstr "プレート"
 
 msgid "Spring"
 msgstr "スプリング"
-
-msgid "Light"
-msgstr "ライト"
-
-msgid "Squash"
-msgstr "スカッシュ"
-
-msgid "Limiter"
-msgstr "リミッター"
 
 #. TRANSLATORS: A pedal compressor's attack, the feminine "attaque" in French: Slow lets
 #. the pick through.
@@ -1835,6 +2053,33 @@ msgstr "正弦波"
 msgid "Triangle"
 msgstr "三角波"
 
+#. TRANSLATORS: The scales of a harmonizer, a feminine "gamme" in French.
+msgid "Major"
+msgstr "メジャー"
+
+msgid "Natural minor"
+msgstr "ナチュラルマイナー"
+
+#. TRANSLATORS: The musical intervals of a harmonizer's voice.
+msgid "Third"
+msgstr "3度"
+
+msgid "Fourth"
+msgstr "4度"
+
+msgid "Fifth"
+msgstr "5度"
+
+msgid "Sixth"
+msgstr "6度"
+
+#. TRANSLATORS: A harmonizer's voice is higher (Above) or lower (Below) than the note.
+msgid "Above"
+msgstr "上"
+
+msgid "Below"
+msgstr "下"
+
 msgid "Enter a value between {0} and {1}. The unit is optional."
 msgstr "{0} から {1} までの値を入力してください。単位は省略できます。"
 
@@ -1872,6 +2117,10 @@ msgstr "{0}：{1}。"
 msgid "{0}: {1}, no change."
 msgstr "{0}：{1}、変更なし。"
 
+#. TRANSLATORS: A value, which the key just pressed left where it was: "24 dB, no change."
+msgid "{0}, no change."
+msgstr "{0}、変更なし。"
+
 msgid "Up and Down change the value by {0}; Page Up and Page Down by {1}. The limits go from {2} to {3}. Type an exact value, the unit optional, then Enter. Holding a key makes one change, undone in one step."
 msgstr "上方向キーと下方向キーで値を {0} ずつ、Page Up キーと Page Down キーで {1} ずつ変更します。範囲は {2} から {3} までです。正確な値を入力し（単位は省略可）、Enter キーを押してください。キーを押し続けても変更は 1 回となり、1 回の操作で元に戻せます。"
 
@@ -1905,81 +2154,6 @@ msgstr "「正規化」は使用できません：{0}"
 msgid "No NAM model is set on this block."
 msgstr "このブロックには NAM モデルが設定されていません。"
 
-msgid "Clean boost"
-msgstr "クリーンブースト"
-
-msgid "Treble booster"
-msgstr "トレブルブースター"
-
-msgid "Middle push"
-msgstr "ミドルブースト"
-
-msgid "Old tape echo"
-msgstr "古いテープエコー"
-
-msgid "Wide dotted eighths"
-msgstr "ワイドな付点8分"
-
-msgid "Discreet solo delay"
-msgstr "控えめなソロ用ディレイ"
-
-msgid "Small room"
-msgstr "小さなルーム"
-
-msgid "Surf spring"
-msgstr "サーフスプリング"
-
-msgid "Large plate"
-msgstr "大きなプレート"
-
-msgid "Slow chorus"
-msgstr "スローコーラス"
-
-msgid "Slow phaser"
-msgstr "スローフェイザー"
-
-msgid "Amp tremolo"
-msgstr "アンプトレモロ"
-
-msgid "Even rhythm"
-msgstr "均一なリズム"
-
-msgid "Long sustain"
-msgstr "ロングサステイン"
-
-msgid "Steady bass"
-msgstr "安定したベース"
-
-msgid "Gentle gate"
-msgstr "やさしいノイズゲート"
-
-msgid "Tight gate"
-msgstr "タイトなノイズゲート"
-
-msgid "More presence"
-msgstr "プレゼンスアップ"
-
-msgid "Tighter bass"
-msgstr "引き締まった低音"
-
-msgid "Solo middles"
-msgstr "ソロ用ミドル"
-
-msgid "Slight widening"
-msgstr "わずかなワイド化"
-
-msgid "Headphone widening"
-msgstr "ヘッドホン用ワイド化"
-
-msgid "Half step down"
-msgstr "半音下げ"
-
-msgid "Octave below"
-msgstr "1オクターブ下"
-
-msgid "Twelve strings"
-msgstr "12弦"
-
 msgid "The preset could not be read: {0}"
 msgstr "プリセットを読み込めませんでした：{0}"
 
@@ -1998,13 +2172,17 @@ msgstr "このファイルは破損しているか、Namplivi のプリセット
 msgid "The preset was not saved: {0}"
 msgstr "プリセットは保存されませんでした：{0}"
 
-msgid "Enter a name with 1 to 120 characters, without line breaks, without these characters: {0}, and not ending with a full stop."
-msgstr "1～120 文字の名前を入力してください。改行と次の文字は使えず、末尾をピリオドにはできません：{0}"
+msgid "Namplivi preset (*.namplivi-preset)|*.namplivi-preset|All files (*.*)|*.*"
+msgstr "Namplivi プリセット (*.namplivi-preset)|*.namplivi-preset|すべてのファイル (*.*)|*.*"
 
-#. TRANSLATORS: A preset that comes with Namplivi, in the list of presets: {0} is its
-#. name, with its type of block when the list has every type.
-msgid "{0}, supplied"
-msgstr "{0}、付属"
+msgid "Block type: {0}"
+msgstr "ブロックの種類：{0}"
+
+msgid "Model: {0}"
+msgstr "モデル：{0}"
+
+msgid "Impulse response: {0}"
+msgstr "インパルスレスポンス：{0}"
 
 msgid "The preset's model {0} declares {1} Hz, not the chain's {2} Hz: it was set aside."
 msgstr "プリセットのモデル {0} は {1} Hz を宣言しており、チェーンの {2} Hz ではありません。除外しました。"
@@ -2024,30 +2202,23 @@ msgstr "プリセットを保存しました：{0}。"
 msgid "Preset loaded: {0}."
 msgstr "プリセットを読み込みました：{0}。"
 
-msgid "A preset named {0} already exists for this type of block. Replace it?"
-msgstr "この種類のブロックには {0} という名前のプリセットがすでにあります。置き換えますか？"
-
-msgid "Preset not used: {0} The chain is unchanged."
-msgstr "プリセットは使われませんでした：{0} チェーンは変わっていません。"
-
 msgid "This preset is for a block of the type {0}: the chain is unchanged."
 msgstr "このプリセットは種類 {0} のブロック用です。チェーンは変わっていません。"
 
+msgid "The audio engine cannot play a block of the type {0}: the chain is unchanged."
+msgstr "オーディオエンジンは種類 {0} のブロックを鳴らせません。チェーンは変わっていません。"
+
 msgid "The preset's impulse response is missing or has changed: a convolution block cannot play without one, and none was added."
 msgstr "プリセットのインパルスレスポンスが見つからないか変更されています。コンボリューションブロックはそれなしでは鳴らせないため、追加しませんでした。"
-
-#. TRANSLATORS: A type of tone to list: every type.
-msgid "All"
-msgstr "すべて"
-
-msgid "Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement."
-msgstr "サンプルレートの宣言がないため {0} Hz で再生しています。読み込むときに同意を求めます。"
 
 msgid "Preview silent: {0}"
 msgstr "試聴は無音です：{0}"
 
 msgid "Not heard, the open chain plays: {0}"
 msgstr "再生できません。開いているチェーンを再生中です：{0}"
+
+msgid "Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement."
+msgstr "サンプルレートの宣言がないため {0} Hz で再生しています。読み込むときに同意を求めます。"
 
 msgid "No NAM block with a model comes before this block: only the whole chain can be heard."
 msgstr "このブロックの前にモデルのある NAM ブロックがありません。チェーン全体しか聞けません。"
@@ -2066,6 +2237,9 @@ msgstr "{0} の試聴は無音です：{1}"
 
 msgid "When checked, the selected chain is heard in place of the open one as soon as the arrows stop on it, until it is opened or the window is cancelled. Unchecked, the open chain is heard."
 msgstr "オンにすると、方向キーが止まったところで、選択したチェーンが開いているチェーンの代わりに聞こえます。チェーンを開くか、ウィンドウをキャンセルするまで続きます。オフのときは、開いているチェーンが聞こえます。"
+
+msgid "When checked, the selected preset is heard in the chain as soon as the arrows stop on it, until it is loaded or the window is cancelled. Unchecked, the chain is heard as it is."
+msgstr "オンにすると、方向キーが止まったところで、選択したプリセットがチェーンの中で聞こえます。プリセットを読み込むか、ウィンドウをキャンセルするまで続きます。オフのときは、チェーンがそのまま聞こえます。"
 
 msgid "Pre&view"
 msgstr "試聴(&V)"
@@ -2226,14 +2400,17 @@ msgstr "TONE3000 を参照(&B)…"
 msgid "Sign out of &TONE3000"
 msgstr "TONE3000 からサインアウト(&T)"
 
+msgid "Open the &Namplivi folder"
+msgstr "Namplivi フォルダーを開く(&N)"
+
+msgid "Open the &chains folder"
+msgstr "チェーンのフォルダーを開く(&C)"
+
 msgid "Open the &models folder"
 msgstr "モデルフォルダーを開く(&M)"
 
 msgid "Open the &impulse responses folder"
 msgstr "インパルスレスポンスのフォルダーを開く(&I)"
-
-msgid "&Folders…"
-msgstr "フォルダー(&F)…"
 
 msgid "E&xit"
 msgstr "終了(&X)"
@@ -2268,8 +2445,11 @@ msgstr "イコライザーを追加(&Q)…"
 msgid "Add a stereo &widener…"
 msgstr "ステレオワイドナーを追加(&W)…"
 
-msgid "Add a &pitch block…"
-msgstr "ピッチブロックを追加(&P)…"
+msgid "Add a &pitch shifter…"
+msgstr "ピッチシフターを追加(&P)…"
+
+msgid "Add a &harmonizer…"
+msgstr "ハーモナイザーを追加(&H)…"
 
 msgid "Add &in parallel…"
 msgstr "並列に追加(&I)…"
@@ -2289,8 +2469,8 @@ msgstr "上へ移動(&U)"
 msgid "Move &down"
 msgstr "下へ移動(&D)"
 
-msgid "Du&plicate"
-msgstr "複製(&P)"
+msgid "Du&plicate in parallel"
+msgstr "並列に複製(&P)"
 
 msgid "&Bypass / enable"
 msgstr "バイパス/有効(&B)"
@@ -2325,6 +2505,12 @@ msgstr "チューナー(&T)…"
 msgid "Check the &input level"
 msgstr "入力レベルを確認(&I)"
 
+msgid "Check the outp&ut level"
+msgstr "出力レベルを確認(&U)"
+
+msgid "Correct the output clippin&g"
+msgstr "出力のクリップを補正(&G)"
+
 msgid "Choose the block's NAM &model…"
 msgstr "ブロックの NAM モデルを選択(&M)…"
 
@@ -2346,8 +2532,8 @@ msgstr "プリセットを読み込む(&E)…"
 msgid "Add from pre&set…"
 msgstr "プリセットから追加(&S)…"
 
-msgid "Open presets &folder"
-msgstr "プリセットフォルダーを開く(&F)"
+msgid "Open the &presets folder"
+msgstr "プリセットフォルダーを開く(&P)"
 
 msgid "NAM &numeric meter…"
 msgstr "NAM 数値メーター(&N)…"
@@ -2399,6 +2585,9 @@ msgstr "Namplivi について(&A)"
 
 msgid "&Manual"
 msgstr "マニュアル(&M)"
+
+msgid "&Welcome message"
+msgstr "ウェルカムメッセージ(&W)"
 
 msgid "&Next tab"
 msgstr "次のタブ(&N)"
@@ -2466,6 +2655,9 @@ msgstr "言語(&L)"
 msgid "&Announcement level"
 msgstr "アナウンスのレベル(&A)"
 
+msgid "Open a &folder"
+msgstr "フォルダーを開く(&F)"
+
 msgid "Empty the chain and forget its file name, after protecting unsaved changes. Audio keeps playing. For a plugin instance, empty that instance's chain; undo gives it back."
 msgstr "未保存の変更を保護したうえで、チェーンを空にしてファイルの名前を忘れます。オーディオは再生を続けます。プラグインのインスタンスでは、そのインスタンスのチェーンを空にします。元に戻すで復元できます。"
 
@@ -2493,20 +2685,29 @@ msgstr "TONE3000 のウィンドウを開きます。ブラウザーで、また
 msgid "Forget the TONE3000 session kept on this computer. Signing in again is needed to reach your account."
 msgstr "このコンピューターに保存された TONE3000 のセッションを破棄します。アカウントを使うには再度サインインが必要です。"
 
-msgid "Open the models folder in the Explorer: the tones of models downloaded from TONE3000 are there, one folder per tone."
-msgstr "モデルフォルダーをエクスプローラーで開きます。TONE3000 からダウンロードしたモデルのトーンが、トーンごとに 1 つのフォルダーに入っています。"
+msgid "Open the Namplivi folder of your documents in the Explorer: it holds the folders of the chains, the models, the impulse responses and the presets."
+msgstr "ドキュメントの Namplivi フォルダーをエクスプローラーで開きます。チェーン、モデル、インパルスレスポンス、プリセットのフォルダーが入っています。"
 
-msgid "Open the models folder in the Finder: the tones of models downloaded from TONE3000 are there, one folder per tone."
-msgstr "モデルフォルダーを Finder で開きます。TONE3000 からダウンロードしたモデルのトーンが、トーンごとに 1 つのフォルダーに入っています。"
+msgid "Open the Namplivi folder of your documents in the Finder: it holds the folders of the chains, the models, the impulse responses and the presets."
+msgstr "ドキュメントの Namplivi フォルダーを Finder で開きます。チェーン、モデル、インパルスレスポンス、プリセットのフォルダーが入っています。"
 
-msgid "Open the impulse responses folder in the Explorer: the tones of impulse responses downloaded from TONE3000 are there, one folder per tone."
-msgstr "インパルスレスポンスのフォルダーをエクスプローラーで開きます。TONE3000 からダウンロードしたインパルスレスポンスのトーンが、トーンごとに 1 つのフォルダーに入っています。"
+msgid "Open the chains folder in the Explorer: opening or saving a chain starts there when nothing closer is known."
+msgstr "チェーンのフォルダーをエクスプローラーで開きます。より近いフォルダーがわからないときは、チェーンを開くときや保存するときにここから始まります。"
 
-msgid "Open the impulse responses folder in the Finder: the tones of impulse responses downloaded from TONE3000 are there, one folder per tone."
-msgstr "インパルスレスポンスのフォルダーを Finder で開きます。TONE3000 からダウンロードしたインパルスレスポンスのトーンが、トーンごとに 1 つのフォルダーに入っています。"
+msgid "Open the chains folder in the Finder: opening or saving a chain starts there when nothing closer is known."
+msgstr "チェーンのフォルダーを Finder で開きます。より近いフォルダーがわからないときは、チェーンを開くときや保存するときにここから始まります。"
 
-msgid "Choose the models folder, the impulse responses folder and the presets folder: the next downloads go to the first two, choosing a model or an impulse response starts there when nothing closer is known, and presets are saved in the third. Nothing already there is moved."
-msgstr "モデルフォルダー、インパルスレスポンスのフォルダー、プリセットのフォルダーを選びます。次回からのダウンロードは最初の 2 つに入り、より近いフォルダーがわからないときは、モデルやインパルスレスポンスの選択がそこから始まり、プリセットは 3 つ目に保存されます。すでにあるものは移動しません。"
+msgid "Open the models folder in the Explorer: the model browser starts there when it has read no other folder, and the models downloaded from TONE3000 go there, one folder per tone."
+msgstr "モデルフォルダーをエクスプローラーで開きます。モデルブラウザーは、ほかのフォルダーを読んでいないときはここから始まり、TONE3000 からダウンロードしたモデルは、トーンごとに 1 つのフォルダーでここに入ります。"
+
+msgid "Open the models folder in the Finder: the model browser starts there when it has read no other folder, and the models downloaded from TONE3000 go there, one folder per tone."
+msgstr "モデルフォルダーを Finder で開きます。モデルブラウザーは、ほかのフォルダーを読んでいないときはここから始まり、TONE3000 からダウンロードしたモデルは、トーンごとに 1 つのフォルダーでここに入ります。"
+
+msgid "Open the impulse responses folder in the Explorer: choosing an impulse response starts there when nothing closer is known, and the impulse responses downloaded from TONE3000 go there, one folder per tone."
+msgstr "インパルスレスポンスのフォルダーをエクスプローラーで開きます。より近いフォルダーがわからないときは、インパルスレスポンスの選択がここから始まり、TONE3000 からダウンロードしたインパルスレスポンスは、トーンごとに 1 つのフォルダーでここに入ります。"
+
+msgid "Open the impulse responses folder in the Finder: choosing an impulse response starts there when nothing closer is known, and the impulse responses downloaded from TONE3000 go there, one folder per tone."
+msgstr "インパルスレスポンスのフォルダーを Finder で開きます。より近いフォルダーがわからないときは、インパルスレスポンスの選択がここから始まり、TONE3000 からダウンロードしたインパルスレスポンスは、トーンごとに 1 つのフォルダーでここに入ります。"
 
 msgid "Close Namplivi."
 msgstr "Namplivi を閉じます。"
@@ -2541,8 +2742,11 @@ msgstr "イコライザーを、選択の後、または選択したレーンの
 msgid "Add a stereo widener after the selection or inside the selected lane: it spreads the sound between the two sides and keeps the lows in the centre. A dialog asks for its name."
 msgstr "ステレオワイドナーを、選択の後、または選択したレーンの中に追加します。音を左右に広げ、低音は中央に保ちます。ダイアログで名前を尋ねます。"
 
-msgid "Add a pitch block after the selection or inside the selected lane: it transposes the sound by up to two octaves. A dialog asks for its name."
-msgstr "ピッチブロックを、選択の後、または選択したレーンの中に追加します。音を最大 2 オクターブ移調します。ダイアログで名前を尋ねます。"
+msgid "Add a pitch shifter after the selection or inside the selected lane: it transposes the sound by up to two octaves. A dialog asks for its name."
+msgstr "ピッチシフターを、選択の後、または選択したレーンの中に追加します。音を最大 2 オクターブ移調します。ダイアログで名前を尋ねます。"
+
+msgid "Add a harmonizer after the selection or inside the selected lane: it adds to each note another voice, in the scale of the song. A dialog asks for its name."
+msgstr "ハーモナイザーを、選択の後、または選択したレーンの中に追加します。各音に、曲のスケールに沿った別の声部を加えます。ダイアログで名前を尋ねます。"
 
 msgid "Add a block in a new parallel lane, around the selected block or in the selected parallel section. A dialog asks for its name."
 msgstr "選択したブロックを囲む新しい並列レーン、または選択した並列セクションの中にブロックを追加します。ダイアログで名前を尋ねます。"
@@ -2562,8 +2766,8 @@ msgstr "選択項目を、識別情報と名前を保ったまま、同じ階層
 msgid "Move the selection after its next sibling, keeping its identity and its name."
 msgstr "選択項目を、識別情報と名前を保ったまま、同じ階層の次の項目の後に移動します。"
 
-msgid "Create a distinct copy right after the selection. A name its siblings already have gets a number."
-msgstr "選択項目の直後に別個のコピーを作成します。同じ階層の項目と名前が重なる場合は番号が付きます。"
+msgid "Put a copy of the selected block or lane in a new lane beside it, and select the copy. Around a first-level block, a parallel section of two lanes takes its place."
+msgstr "選択したブロックまたはレーンのコピーを隣の新しいレーンに置き、コピーを選択します。第 1 レベルのブロックでは、2 つのレーンを持つ並列セクションがその位置に入ります。"
 
 msgid "Toggle between active and bypassed. The check box of the block tells its state."
 msgstr "有効とバイパスを切り替えます。ブロックのチェックボックスで状態がわかります。"
@@ -2598,20 +2802,26 @@ msgstr "チューナーを開きます。ダイアログを閉じるまで動作
 msgid "Listens while you play hard, leaving the silences out, then says whether the audio interface clips before Namplivi, or whether the input is too loud, right or too quiet, and how far its peak is below clipping. No setting changes. For a plugin instance, it measures the track's input, before the plugin's input gain. Escape stops the listening. Audio must be running."
 msgstr "強く弾いている間、無音の部分を除いて聴き取り、オーディオインターフェイスが Namplivi の手前でクリップしているか、入力が大きすぎるか、適正か、小さすぎるか、そしてピークがクリップよりどれだけ低いかを伝えます。設定は変わりません。プラグインのインスタンスでは、プラグインの入力ゲインの前で、トラックの入力を測定します。Escape で聴き取りを止めます。オーディオが動作している必要があります。"
 
+msgid "Listens while you play hard, leaving the silences out, then says how far the peak of the chain in front is below clipping, or by how much its output clips and which key corrects it. The volume does not change. For a plugin instance, it measures the output before the plugin's output volume. Escape stops the listening. Audio must be running."
+msgstr "強く弾いている間、無音の部分を除いて聴き取り、表示中のチェーンのピークがクリップよりどれだけ低いか、または出力がどれだけクリップしているかと、補正するキーを伝えます。音量は変わりません。プラグインのインスタンスでは、プラグインの出力音量の前で出力を測定します。Escape で聴き取りを止めます。オーディオが動作している必要があります。"
+
+msgid "Lower the general volume of the chain in front by as much as its output clips, plus a margin of {0}, from anywhere in the window. It counts the highest overshoot since the last correction, the last check of the output level or the last change to the chain. Turn up your headphones or speakers to get the lost volume back. Undo is available."
+msgstr "表示中のチェーンの全体の音量を、出力がクリップを超えた分に {0} の余裕を加えて下げます。ウィンドウのどこからでも使えます。前回の補正、前回の出力レベルの確認、またはチェーンの最後の変更より後で、最も大きく超えた分を使います。下がった音量は、ヘッドホンやスピーカーの音量を上げて取り戻してください。元に戻すことができます。"
+
 msgid "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown."
 msgstr "NAM モデルのフォルダーとそのサブフォルダーを参照し、名前、フォルダー、メタデータを検索して、選択したブロックにファイルを設定します。ディレイでは、リピートのたびにそこを通ります。サンプルレートが不明な場合は同意を求めます。"
 
 msgid "Take the loop model off the selected delay: its repeats no longer pass through a NAM model. Undo puts it back."
 msgstr "選択したディレイからループモデルを外します。リピートは NAM モデルを通らなくなります。元に戻すと戻ります。"
 
-msgid "Save the selected block's settings and its model or impulse response as a preset of its type, under a name you choose. Replacing a preset asks first."
-msgstr "選択したブロックの設定とモデルまたはインパルスレスポンスを、その種類のプリセットとして、選んだ名前で保存します。プリセットを置き換える前には確認します。"
+msgid "Save the selected block's settings and its model or impulse response as a preset of its type, in the file you choose. The save dialog opens in the folder of that type; replacing a preset asks first."
+msgstr "選択したブロックの設定とモデルまたはインパルスレスポンスを、その種類のプリセットとして、選んだファイルに保存します。保存ダイアログはその種類のフォルダーで開きます。プリセットを置き換える前には確認します。"
 
-msgid "Choose a preset of the selected block's type: its settings and its model or impulse response replace the block's, which keeps its name and stays active or bypassed. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back."
-msgstr "選択したブロックの種類のプリセットを選びます。その設定とモデルまたはインパルスレスポンスがブロックのものを置き換え、ブロックは名前を保ち、有効またはバイパスのままです。見つからないか変更されたプリセットのファイルは除外され、そのことが読み上げられます。元に戻すとブロックが戻ります。"
+msgid "Choose a preset in the file browser: its settings and its model or impulse response replace the selected block's, which keeps its name and stays active or bypassed. A preset of another type of block is refused. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back."
+msgstr "ファイルブラウザーでプリセットを選びます。その設定とモデルまたはインパルスレスポンスが選択したブロックのものを置き換え、ブロックは名前を保ち、有効またはバイパスのままです。ほかの種類のブロック用のプリセットは拒否されます。見つからないか変更されたプリセットのファイルは除外され、そのことが読み上げられます。元に戻すとブロックが戻ります。"
 
-msgid "Choose a preset among all of them, listed by type, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back."
-msgstr "種類ごとに並んだすべてのプリセットから 1 つを選び、その名前の有効なブロックを選択範囲の後ろか選択したレーンの中に追加します。元に戻すと取り除かれます。"
+msgid "Choose a preset in the file browser, which opens on the presets folder and its subfolder for each type of block, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back."
+msgstr "ファイルブラウザーでプリセットを選び、その名前の有効なブロックを選択範囲の後ろか選択したレーンの中に追加します。ブラウザーは、ブロックの種類ごとにサブフォルダーがあるプリセットのフォルダーで開きます。元に戻すと取り除かれます。"
 
 msgid "Open the presets folder in the Explorer: one folder per type of block, where presets are renamed, deleted or copied."
 msgstr "プリセットフォルダーをエクスプローラーで開きます。ブロックの種類ごとに 1 つのフォルダーがあり、そこでプリセットの名前の変更、削除、コピーを行います。"
@@ -2658,6 +2868,9 @@ msgstr "現在の場所で使用できるキーとコマンドを表示します
 msgid "Open Namplivi's manual in your web browser: how to build a chain, load models and impulse responses, use the plugin, and every shortcut."
 msgstr "Namplivi のマニュアルを Web ブラウザーで開きます。チェーンの組み方、モデルとインパルスレスポンスの読み込み、プラグインの使い方、すべてのショートカットを説明しています。"
 
+msgid "Show the message of the first launch again: how to start the sound, change the chain and find help. Enter or Escape closes it."
+msgstr "初回起動時のメッセージをもう一度表示します：音の出し方、チェーンの変更、ヘルプの見つけ方。Enter キーまたは Esc キーで閉じます。"
+
 msgid "Switch the interface to this language at once. The next starts keep it."
 msgstr "インターフェイスをすぐにこの言語に切り替えます。次回以降の起動でもこの言語を使用します。"
 
@@ -2667,8 +2880,8 @@ msgstr "コマンド、ブロック、選択したブロックの設定、また
 msgid "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were."
 msgstr "このセッションのジャーナルを専用のウィンドウで、最新のイベントの位置で開きます。Enter キーでイベントを開き、Esc キーでウィンドウを閉じて元の場所に戻ります。"
 
-msgid "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, at most once every five seconds. Off, the journal still keeps it."
-msgstr "ローカルタブまたはリンクされたインスタンスの入力や出力がクリップしたことを、タブの名前とともに最大で 5 秒に 1 回アナウンスします。オフにしても、ジャーナルには残ります。"
+msgid "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, the input at most once every {0} seconds, and when the output of an instance linked to no application is over. Off, the journal still keeps the tabs' clipping, and the plugin's window its own overshoot."
+msgstr "ローカルタブまたはリンクされたインスタンスの入力や出力がクリップしたことを、タブの名前とともにアナウンスします。入力については最大で {0} 秒に 1 回です。どのアプリケーションにもリンクしていないインスタンスの出力が最大レベルを超えたことも知らせます。オフにしても、タブのクリップはジャーナルに、プラグインの超過はそのウィンドウに残ります。"
 
 msgid "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors."
 msgstr "技術的な項目もジャーナルと診断ログに書き込みます：コマンド、アナウンスのキュー、失われたアナウンス、音声、エンジンとのやり取り。オフのときは、どちらもあなたに関係する内容とエラーだけを残します。"
@@ -2934,6 +3147,10 @@ msgstr "NAM モデル"
 msgid "Impulse responses"
 msgstr "インパルスレスポンス"
 
+#. TRANSLATORS: A type of tone to list: every type.
+msgid "All"
+msgstr "すべて"
+
 msgid "A2"
 msgstr "A2"
 
@@ -3071,6 +3288,16 @@ msgstr "1 トーン。"
 msgid "{0} tones."
 msgstr "{0} トーン。"
 
+#. TRANSLATORS: The end of a list's load on TONE3000, when more pages are to come and
+#. TONE3000's own count holds tones the application leaves out.
+msgid "At least 1 tone."
+msgstr "少なくとも 1 トーン。"
+
+#. TRANSLATORS: The end of a list's load on TONE3000, when more pages are to come and
+#. TONE3000's own count holds tones the application leaves out: {0} is the number shown.
+msgid "At least {0} tones."
+msgstr "少なくとも {0} トーン。"
+
 msgid "TONE3000 could not be reached. Check the Internet connection."
 msgstr "TONE3000 に接続できません。インターネット接続を確認してください。"
 
@@ -3165,6 +3392,9 @@ msgstr "A シャープ"
 
 msgid "B"
 msgstr "B"
+
+msgid "Play a string. The tuner says the nearest note and plays it for as long as the string rings: this is the reference note. Turn the tuning peg until your string sounds like it. The closer you get, the richer the sound: a note one octave up comes in as you get close, then another, two octaves up, once the string is in tune. When you hear all three, the string is in tune."
+msgstr "弦を 1 本弾きます。チューナーが最も近い音を読み上げ、弦が鳴っている間その音を鳴らします。これが基準音です。弦がその音と同じに聞こえるまでペグを回します。近づくほど音が豊かになります。近くなると 1 オクターブ上の音が加わり、弦が合うと 2 オクターブ上の 2 つ目の音が加わります。3 つすべてが聞こえたら、弦は合っています。"
 
 msgid "No note heard yet"
 msgstr "まだ音が聞こえていません"
@@ -3326,14 +3556,66 @@ msgstr "Namplivi は、別のアプリが前面にあるときも、VoiceOver �
 msgid "Namplivi plays your guitar through its chain: it needs the audio input."
 msgstr "Namplivi はギターの音をチェーンに通して鳴らします。そのためオーディオ入力が必要です。"
 
+msgid "Welcome to Namplivi."
+msgstr "Namplivi へようこそ。"
+
+#. TRANSLATORS: In the lines of this message, {0} is a shortcut, such as "F5" or "Ctrl+B".
+msgid "{0} starts or stops the sound."
+msgstr "{0} キーで音を出したり止めたりします。"
+
+#. TRANSLATORS: {0} is the name of an example chain.
+msgid "At the first launch, the chain {0} is open: it already has a clean amp."
+msgstr "初回の起動では、チェーン {0} が開いています。クリーンなアンプが入っています。"
+
+msgid "{0} adds a block to the chain."
+msgstr "{0} キーでチェーンにブロックを追加します。"
+
+msgid "On a NAM block, {0} chooses the model: the amp or pedal it plays."
+msgstr "NAM ブロックでは、{0} キーでモデル（鳴らすアンプやペダル）を選びます。"
+
+msgid "Enter on a block goes to its settings, Escape goes back to the block."
+msgstr "ブロックで Enter キーを押すと設定に移り、Esc キーでブロックに戻ります。"
+
+#. TRANSLATORS: "examples" is the folder's own name: it stays as it is.
+msgid "{0} opens a chain. The example chains are in the examples folder."
+msgstr "{0} キーでチェーンを開きます。サンプルのチェーンは examples フォルダーにあります。"
+
+msgid "{0} opens the tuner."
+msgstr "{0} キーでチューナーを開きます。"
+
+msgid "{0} says the help for where you are."
+msgstr "{0} キーで、今いる場所のヘルプを読み上げます。"
+
+msgid "{0} pressed twice also shows every command."
+msgstr "{0} キーを 2 回押すと、すべてのコマンドも表示します。"
+
+msgid "{0} opens the search palette: type a word to find a command."
+msgstr "{0} キーで検索パレットを開き、言葉を入力してコマンドを探します。"
+
+msgid "{0} opens the manual in your web browser."
+msgstr "{0} キーでマニュアルを Web ブラウザーで開きます。"
+
+msgid "The Help menu shows this message again."
+msgstr "このメッセージは、ヘルプメニューからもう一度表示できます。"
+
+msgid "Enter or Escape closes it."
+msgstr "Enter キーまたは Esc キーで閉じます。"
+
 msgid "&Type"
 msgstr "種類(&T)"
 
-msgid "The type of the new block, then its name, from 1 to {0} characters. OK adds it; Cancel adds nothing."
-msgstr "新しいブロックの種類、次にその名前（1～{0} 文字）。OK で追加し、キャンセルでは何も追加しません。"
+#. TRANSLATORS: In the dialog that adds a block, the list of the presets of its type.
+msgid "&Preset"
+msgstr "プリセット(&P)"
 
-msgid "The type of the new block: Up and Down choose it. The name after it follows the type until it is changed."
-msgstr "新しいブロックの種類です。上方向キーと下方向キーで選びます。後に続く名前は、変更するまで種類に合わせて変わります。"
+msgid "The type of the new block, its preset, then its name, from 1 to {0} characters. OK adds it; Cancel adds nothing."
+msgstr "新しいブロックの種類、プリセット、次にその名前（1～{0} 文字）。OK で追加し、キャンセルでは何も追加しません。"
+
+msgid "The type of the new block: Up and Down choose it. The presets after it are those of the type, and the name follows the type until it is changed."
+msgstr "新しいブロックの種類です。上方向キーと下方向キーで選びます。後に続くプリセットはその種類のもので、名前は、変更するまで種類に合わせて変わります。"
+
+msgid "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings."
+msgstr "新しいブロックに最初に設定される付属のプリセットです。上方向キーと下方向キーで選びます。「カスタム」では既定の設定のままブロックを追加します。種類を変えると、リストは「カスタム」に戻ります。"
 
 msgid "The new block's name, from 1 to {0} characters, different from the other names at its level of the chain. Enter adds the block."
 msgstr "新しいブロックの名前です。1～{0} 文字で、チェーンの同じレベルにあるほかの名前と異なるものにします。Enter キーでブロックを追加します。"
@@ -3367,6 +3649,9 @@ msgstr "{0} (WASAPI)"
 
 msgid "Cancel"
 msgstr "キャンセル"
+
+msgid "The test sound did not play: {0}"
+msgstr "テスト音を再生できませんでした: {0}"
 
 msgid "NAM model browser"
 msgstr "NAM モデルブラウザー"
@@ -3509,6 +3794,51 @@ msgstr "選択したチェーンを開き、ウィンドウを閉じます。"
 msgid "The window opens on the list, on the open chain when it is there, otherwise on the first. It lists the chains of the folder and of its subfolders: the arrows move through them without opening them, and Tab reaches the details. {0} goes to the folder, {1} to the search, {2} reads the folder again. A model's name in the search finds the chains that play it. Enter opens the selected chain; Escape leaves the chain as it is."
 msgstr "ウィンドウはリストで開きます。開いているチェーンがあればそのチェーンが、なければ最初のチェーンが選ばれます。フォルダーとサブフォルダーのチェーンがリストに表示され、方向キーで開かずに移動し、Tab キーで詳細に移動します。{0} キーでフォルダーに、{1} キーで検索に移動し、{2} キーでフォルダーを読み直します。検索にモデルの名前を入力すると、それを使うチェーンが見つかります。Enter キーで選択したチェーンを開き、Esc キーではチェーンはそのままです。"
 
+msgid "Block preset browser"
+msgstr "ブロックのプリセットブラウザー"
+
+msgid "Presets"
+msgstr "プリセット"
+
+msgid "Reading the presets…"
+msgstr "プリセットを読み取っています…"
+
+msgid "Presets &folder; Enter reads it"
+msgstr "プリセットのフォルダー（Enter キーで読み取り）(&F)"
+
+msgid "Preset &details"
+msgstr "プリセットの詳細(&D)"
+
+msgid "Presets folder"
+msgstr "プリセットのフォルダー"
+
+msgid "Open a preset"
+msgstr "プリセットを開く"
+
+msgid "The folder whose presets, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window."
+msgstr "このフォルダーとサブフォルダーにあるプリセットがリストに表示されます。フォルダーを入力して Enter キーを押すと読み取ります。{0} キーで、ウィンドウのどこからでもここに戻ります。"
+
+msgid "Chooses the presets folder in a folder picker, reads it and goes to the list."
+msgstr "フォルダー選択ダイアログでプリセットのフォルダーを選んで読み取り、リストに移動します。"
+
+msgid "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names and the details, so that a type of block finds its presets. Down goes to the list; Enter loads the selected preset. {0} comes back here."
+msgstr "入力に合わせてリストを絞り込みます。検索はアクセントと大文字小文字を区別せず、すべての語を必要とし、フォルダーの名前と詳細も対象にします。ブロックの種類で、そのプリセットが見つかります。下方向キーでリストに移動し、Enter キーで選択したプリセットを読み込みます。{0} キーでここに戻ります。"
+
+msgid "The presets found: the arrows move through them without loading them, and the details follow the selection. Enter loads the selected preset."
+msgstr "見つかったプリセットです。方向キーで、読み込まずに移動でき、詳細は選択に合わせて変わります。Enter キーで選択したプリセットを読み込みます。"
+
+msgid "The selected preset's type of block, and the model or the impulse response it loads; or why the file cannot be read."
+msgstr "選択したプリセットのブロックの種類と、読み込むモデルまたはインパルスレスポンスです。読めないファイルの場合は、その理由を示します。"
+
+msgid "Loads a preset chosen in a file dialog, without going through the list."
+msgstr "リストを使わずに、ファイルダイアログで選んだプリセットを読み込みます。"
+
+msgid "Loads the selected preset and closes the window."
+msgstr "選択したプリセットを読み込んでウィンドウを閉じます。"
+
+msgid "The window opens on the list of the presets of the folder and of its subfolders: the arrows move through them without loading them, and Tab reaches the details. {0} goes to the folder, {1} to the search, {2} reads the folder again. A preset loads only on a block of its type. Enter loads the selected preset; Escape leaves the chain as it is."
+msgstr "ウィンドウは、フォルダーとサブフォルダーにあるプリセットのリストで開きます。方向キーで読み込まずに移動し、Tab キーで詳細に移動します。{0} キーでフォルダーに、{1} キーで検索に移動し、{2} キーでフォルダーを読み直します。プリセットは、その種類のブロックにだけ読み込めます。Enter キーで選択したプリセットを読み込み、Esc キーではチェーンはそのままです。"
+
 msgid "C&hoose a folder…"
 msgstr "フォルダーを選択(&H)…"
 
@@ -3562,40 +3892,6 @@ msgstr "このフォルダーへのアクセスは拒否されました：{0}"
 
 msgid "This folder cannot be read: {0}. {1}"
 msgstr "このフォルダーを読み取れません：{0}。{1}"
-
-msgid "Folders"
-msgstr "フォルダー"
-
-msgid "&Models folder"
-msgstr "モデルフォルダー(&M)"
-
-msgid "&Impulse responses folder"
-msgstr "インパルスレスポンスのフォルダー(&I)"
-
-msgid "&Presets folder"
-msgstr "プリセットのフォルダー(&P)"
-
-msgid "The models folder, the impulse responses folder and the presets folder: each field shows a path, and the button after it chooses another. OK keeps them; Cancel changes nothing."
-msgstr "モデルフォルダー、インパルスレスポンスのフォルダー、プリセットのフォルダー：各フィールドはパスを示し、その後のボタンで別のフォルダーを選びます。OK で保存し、キャンセルでは何も変わりません。"
-
-msgid "The folder where choosing a NAM model starts by default, and where the models downloaded from TONE3000 go."
-msgstr "NAM モデルを選ぶときに最初に開くフォルダーで、TONE3000 からダウンロードしたモデルの保存先でもあります。"
-
-msgid "The folder where choosing an impulse response starts by default, and where the impulse responses downloaded from TONE3000 go."
-msgstr "インパルスレスポンスを選ぶときに最初に開くフォルダーで、TONE3000 からダウンロードしたインパルスレスポンスの保存先でもあります。"
-
-msgid "The folder of the block presets, one folder per type of block: saving a preset writes there, and loading or adding one lists what is there."
-msgstr "ブロックのプリセットのフォルダーで、ブロックの種類ごとに 1 つのフォルダーがあります。プリセットの保存はここに書き込み、読み込みや追加はここにあるもののリストを示します。"
-
-msgid "Chooses another folder for the field before it. Nothing is kept before OK."
-msgstr "直前のフィールドに別のフォルダーを選びます。OK を押すまで何も保存されません。"
-
-msgid "Keeps these folders and closes the window."
-msgstr "これらのフォルダーを保存してウィンドウを閉じます。"
-
-#. TRANSLATORS: The button that chooses another folder, after the field that shows one.
-msgid "Browse"
-msgstr "参照"
 
 msgid "Journal"
 msgstr "ジャーナル"
@@ -3677,15 +3973,6 @@ msgstr "システムが拒否しました"
 
 msgid "there is no Recycle Bin there"
 msgstr "その場所にごみ箱がありません"
-
-msgid "&Presets"
-msgstr "プリセット(&P)"
-
-msgid "The presets: Up and Down choose one, Enter uses it. Cancel changes nothing."
-msgstr "プリセット：上下で選び、Enter で使います。キャンセルでは何も変わりません。"
-
-msgid "The type of block whose presets the list after it shows: Up and Down choose it. Enter uses the preset selected in that list."
-msgstr "次のリストにプリセットを表示するブロックの種類：上下で選びます。Enter でそのリストで選択したプリセットを使います。"
 
 msgid "Namplivi looks for the chain's files beside it, then in your folders of models and impulse responses. The button stops the search: the chain opens with what was found, and the files still missing are named."
 msgstr "Namplivi はチェーンのファイルを、チェーンと同じフォルダー、次にモデルとインパルスレスポンスのフォルダーの中から探します。ボタンで検索を停止します。見つかったものでチェーンが開き、まだ見つからないファイルの名前が読み上げられます。"
@@ -3932,14 +4219,8 @@ msgstr "オンにすると、弦を弾くたびに、音の高さが安定して
 msgid "Checked, the deviation is said with the note; unchecked, the name of the note alone. The field always shows both."
 msgstr "オンにすると、ずれを音と一緒に読み上げます。オフにすると、音の名前だけを読み上げます。フィールドには常に両方が表示されます。"
 
-msgid "Models folder: {0}."
-msgstr "モデルフォルダー: {0}。"
-
-msgid "Impulse responses folder: {0}."
-msgstr "インパルスレスポンスのフォルダー: {0}。"
-
-msgid "Presets folder: {0}."
-msgstr "プリセットのフォルダー: {0}。"
+msgid "Input mode"
+msgstr "入力モード"
 
 msgid "Input mode of the plugin's instance: what it plays. Up and Down choose it."
 msgstr "プラグインのインスタンスの入力モード：何を再生するか。上方向キーと下方向キーで選びます。"
@@ -3968,6 +4249,9 @@ msgstr "ヘルプテキスト(&H)"
 msgid "A read-only text: the arrows read it, Shift with the arrows selects, {0} copies. Escape closes the window."
 msgstr "読み取り専用のテキスト：方向キーで読み、Shift キーと方向キーで範囲を指定し、{0} キーでコピーします。Esc キーでウィンドウを閉じます。"
 
+msgid "A read-only text: the arrows read it, Shift with the arrows selects, {0} copies. Enter or Escape closes the window."
+msgstr "読み取り専用のテキスト：方向キーで読み、Shift キーと方向キーで範囲を指定し、{0} キーでコピーします。Enter キーまたは Esc キーでウィンドウを閉じます。"
+
 msgid "Language: {0}."
 msgstr "言語：{0}。"
 
@@ -3985,6 +4269,9 @@ msgstr "TONE3000 からサインアウトしました。"
 
 msgid "The update was not installed: Namplivi is still version {0}. The installer's log is in the log folder."
 msgstr "更新はインストールされませんでした。Namplivi はバージョン {0} のままです。インストーラーのログはログのフォルダーにあります。"
+
+msgid "&Message text"
+msgstr "メッセージのテキスト(&M)"
 
 msgid "Namplivi started, interface in {0}."
 msgstr "Namplivi を起動しました。インターフェイスの言語：{0}。"
@@ -4068,14 +4355,8 @@ msgstr "タブ"
 msgid "&Chain"
 msgstr "チェーン(&C)"
 
-msgid "Input mode"
-msgstr "入力モード"
-
 msgid "Block &name (1 to 120 characters)"
 msgstr "ブロックの名前（1～120 文字）(&N)"
-
-msgid "Preset &name (1 to 120 characters)"
-msgstr "プリセットの名前（1～120 文字）(&N)"
 
 msgid "The help just heard, followed by every command, to read again. Escape closes it."
 msgstr "いま読み上げたヘルプと、そのあとにすべてのコマンド。読み直すためのものです。Esc キーで閉じます。"
@@ -4124,6 +4405,12 @@ msgstr "イコライザーの準備が無効です。"
 
 msgid "Unknown equaliser parameter identifier."
 msgstr "不明なイコライザーパラメーター識別子です。"
+
+msgid "Invalid harmonizer preparation."
+msgstr "ハーモナイザーの準備が無効です。"
+
+msgid "Unknown harmonizer parameter identifier."
+msgstr "不明なハーモナイザーパラメーター識別子です。"
 
 msgid "IR coefficients outside the convolution's numeric range."
 msgstr "IRの係数が畳み込みの数値範囲外です。"
@@ -4280,6 +4567,9 @@ msgstr "ステレオワイドナーのパラメーターがないか、範囲外
 
 msgid "Pitch parameters missing or out of range."
 msgstr "ピッチのパラメーターがないか、範囲外です。"
+
+msgid "Harmonizer parameters missing or out of range."
+msgstr "ハーモナイザーのパラメーターがないか、範囲外です。"
 
 msgid "NAM tone stack factory missing."
 msgstr "NAMトーンスタックのファクトリーがありません。"
@@ -4527,6 +4817,9 @@ msgstr "チューナーの設定が無効です。"
 msgid "Incompatible tuner reading size."
 msgstr "チューナーの読み取り値のサイズに互換性がありません。"
 
+msgid "Audio pointer missing."
+msgstr "オーディオのポインターがありません。"
+
 msgid "Invalid suspension state."
 msgstr "一時停止の状態が無効です。"
 
@@ -4658,9 +4951,6 @@ msgstr "ステレオバッファーまたはサイズが無効です。"
 
 msgid "The stereo outputs must be distinct."
 msgstr "ステレオ出力は別々である必要があります。"
-
-msgid "Audio pointer missing."
-msgstr "オーディオのポインターがありません。"
 
 msgid "Engine not prepared for a host."
 msgstr "エンジンがホスト用に準備されていません。"
@@ -4895,6 +5185,15 @@ msgstr "入力"
 
 msgid "Output"
 msgstr "出力"
+
+msgid "The output is over by {0}."
+msgstr "出力が上限を {0} 超えています。"
+
+msgid "Namplivi: the output is over by {0}."
+msgstr "Namplivi：出力が上限を {0} 超えています。"
+
+msgid "Namplivi, {0}: the output is over by {1}."
+msgstr "Namplivi、{0}：出力が上限を {1} 超えています。"
 
 msgid "Engine unavailable."
 msgstr "エンジンを使用できません。"

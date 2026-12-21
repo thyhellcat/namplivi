@@ -92,6 +92,17 @@ impl ChainTree {
     /// Brings the tree to `chain`, with `selection` selected, changing only what differs from
     /// what it shows.
     pub fn sync(&self, chain: &Chain, selection: Option<NodeId>) {
+        let between = self
+            .selected()
+            .zip(selection)
+            .and_then(|(was, id)| still_holding(&self.shown.borrow(), chain, was, id));
+        if let Some(between) = between {
+            self.bring_to(&between, selection);
+        }
+        self.bring_to(chain, selection);
+    }
+
+    fn bring_to(&self, chain: &Chain, selection: Option<NodeId>) {
         self.syncing.set(true);
         {
             let items = self.items.borrow();
@@ -204,7 +215,9 @@ impl ChainTree {
             };
             self.reconcile(&item, &node.children);
             let open = self.expanded.borrow().get(&node.id).copied();
-            if created && !node.children.is_empty() && open != Some(false) {
+            let was_empty =
+                (self.shown.borrow().node(node.id)).is_some_and(|n| n.children.is_empty());
+            if (created || was_empty) && !node.children.is_empty() && open != Some(false) {
                 self.tree.expand(&item);
             }
         }
@@ -226,5 +239,104 @@ impl ChainTree {
         self.tree.set_custom_data_direct(&item, node.id);
         self.items.borrow_mut().insert(node.id, item.clone());
         item
+    }
+}
+
+/// The chain to show between `old`, where `was` is selected, and `new`, where `selection` is, when
+/// the item of `was` goes and that of `selection` has yet to come: `new`, with what holds `was`
+/// still in its place. The selection then moves before the item it leaves is deleted. Measured:
+/// Windows selects a neighbour of a selected item it deletes, which NVDA reads first; with no
+/// selection at all, NVDA reads the tree.
+fn still_holding(old: &Chain, new: &Chain, was: NodeId, selection: NodeId) -> Option<Chain> {
+    let parent = |chain: &Chain, id: NodeId| chain.locate(id).map(|l| l.parent);
+    let stays = |id: NodeId| parent(old, id) == parent(new, id);
+    if was == selection || stays(selection) {
+        return None;
+    }
+    // The highest node to go among `was` and its parents: the parent of that one stays.
+    let mut leaving = None;
+    let mut at = Some(was);
+    while let Some(id) = at {
+        if !stays(id) {
+            leaving = Some(id);
+        }
+        at = old.locate(id)?.parent;
+    }
+    let leaving = leaving?;
+    let place = old.locate(leaving)?;
+    let target = new.locate(selection)?;
+    let mut held = old.node(leaving)?.clone();
+    without(&mut held.children, &|id| {
+        id != was && new.node(id).is_some()
+    });
+    let mut roots = new.roots().to_vec();
+    without(&mut roots, &|id| id == was);
+    let siblings = match place.parent {
+        None => &mut roots,
+        Some(parent) => children_of(&mut roots, parent)?,
+    };
+    // After the item to select, whose index then stays the same once `held` goes.
+    let after = target.parent == place.parent && target.index <= place.index;
+    let index = (place.index + usize::from(after)).min(siblings.len());
+    siblings.insert(index, held);
+    let between = Chain::new(roots).ok()?;
+    between.node(selection).is_some().then_some(between)
+}
+
+/// Takes out of `nodes`, at any depth, those `goes` designates.
+fn without(nodes: &mut Vec<Node>, goes: &dyn Fn(NodeId) -> bool) {
+    nodes.retain(|node| !goes(node.id));
+    for node in nodes {
+        without(&mut node.children, goes);
+    }
+}
+
+fn children_of(nodes: &mut [Node], id: NodeId) -> Option<&mut Vec<Node>> {
+    for node in nodes {
+        if node.id == id {
+            return Some(&mut node.children);
+        }
+        if let Some(found) = children_of(&mut node.children, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(nodes: &[Node]) -> String {
+        let name = |n: &Node| match n.children.is_empty() {
+            true => n.name.clone(),
+            false => format!("{}({})", n.name, names(&n.children)),
+        };
+        nodes.iter().map(name).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn a_copy_in_parallel_and_its_undo_come_before_the_selected_item_goes() {
+        let (amp, cab, room) = (Node::block("amp"), Node::block("cab"), Node::block("room"));
+        let copy = cab.duplicate();
+        let plain = Chain::new(vec![amp.clone(), cab.clone(), room.clone()]).unwrap();
+        let lanes = vec![
+            Node::lane("L1", vec![cab.clone()]),
+            Node::lane("L2", vec![copy.clone()]),
+        ];
+        let parallel = Chain::new(vec![amp.clone(), Node::section("P", lanes), room]).unwrap();
+        let between =
+            |old, new, was, id| still_holding(old, new, was, id).map(|chain| names(chain.roots()));
+        assert_eq!(
+            between(&plain, &parallel, cab.id, copy.id).as_deref(),
+            Some("amp cab P(L1 L2(cab)) room")
+        );
+        assert_eq!(
+            between(&parallel, &plain, copy.id, cab.id).as_deref(),
+            Some("amp cab P(L1 L2(cab)) room")
+        );
+        // The item to select is there already, or the one selected stays.
+        assert_eq!(between(&plain, &parallel, cab.id, amp.id), None);
+        assert_eq!(between(&plain, &parallel, amp.id, copy.id), None);
     }
 }

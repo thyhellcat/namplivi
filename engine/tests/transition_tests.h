@@ -129,7 +129,7 @@ void ringing(const Json& manifest) {
         std::cout<<"RINGS "<<name<<" level="<<level<<" largest difference="<<apart<<"\n";
         check(level>1e-3f,"it rings");check(apart<=tolerance,"it rings on as if nothing had changed");
     };
-    for(const auto& [name,ring]:{std::pair<std::string,Json>{"delay",delay("ring")},{"ping-pong",delay("ring",1)},{"digital",reverb("ring",0)},{"room",reverb("ring",1)},{"plate",reverb("ring",2)},{"spring",reverb("ring",3)}}) {
+    for(const auto& [name,ring]:{std::pair<std::string,Json>{"delay",delay("ring")},{"ping-pong",delay("ring",1)},{"digital",reverb("ring",0)},{"room",reverb("ring",1)},{"plate",reverb("ring",2)},{"spring",reverb("ring",3)},{"hall",reverb("ring",4)}}) {
         const auto chain=[&](Json before) {before.push_back(ring);return before;};
         keeps(name+", a block bypassed",chain(Json::array({a})),chain(Json::array({off(a)})),0);
         keeps(name+", a block added",chain(Json::array({a})),chain(Json::array({a,c})),0);
@@ -391,11 +391,12 @@ std::vector<Kind> everyKind(const std::filesystem::path& folder) {
         {"compressor",block("x",4,{{"compressor.threshold.db",-40},{"compressor.ratio",10},{"compressor.attack.ms",5},{"compressor.release.ms",900},{"compressor.output.gain.db",0}})},
         {"noise gate",named(noisegatetest::gate(-30,200))},{"pedal compressor",named(pedalcompressortest::pedal(10))},
         {"convolution",named(convolutiontest::convolution(response,Json::object()))}};
-    for(const auto& [type,name]:{std::pair<int,const char*>{0,"digital reverb"},{1,"room reverb"},{2,"plate reverb"},{3,"spring reverb"}})all.push_back({name,reverb("x",type,50)});
+    for(const auto& [type,name]:{std::pair<int,const char*>{0,"digital reverb"},{1,"room reverb"},{2,"plate reverb"},{3,"spring reverb"},{4,"hall reverb"}})all.push_back({name,reverb("x",type,50)});
     for(int type=0;type<=7;++type)all.push_back({"modulation "+std::to_string(type),named(modulationtest::block({{"modulation.type",type},{"modulation.mix.percent",50},{"modulation.feedback.percent",50}}))});
     all.push_back({"equaliser",named(equalizertest::block({{"equalizer.band1.db",9},{"equalizer.band3.hz",200},{"equalizer.band3.db",-12},{"equalizer.band6.db",6}}))});
     all.push_back({"stereo widener",named(widenertest::block(60,130))});
     all.push_back({"pitch at rest",named(pitchtest::block(0,30,50))});all.push_back({"pitch shifted",named(pitchtest::block(-5,30,50))});
+    all.push_back({"harmonizer",named(harmonizertest::block(9,1,3,0,50))});
     std::array<bool,namplivi::LastProcessorKind+1> seen{};
     for(const auto& kind:all)seen[kind.node.value("processor",0)]=true;
     check(std::all_of(seen.begin(),seen.end(),[](bool one) {return one;}),"every kind of block is tried");
@@ -442,13 +443,13 @@ void turnedOnAgain(const std::filesystem::path& folder) {
 }
 // Once its ramp is over, a block turned on again sounds as one that stayed on, on silence. Apart from
 // those whose sound moves on silence too, which start again as they do once loaded (startsEmpty shows
-// it): the modulation's oscillator, the widener's delay, where a pitch block reads, the plate's oscillator,
+// it): the modulation's oscillator, the widener's delay, where a pitch block or a harmonizer reads, the plate's oscillator,
 // and the level a delay holds its loop model at, which follows over seconds what the model gives on silence.
 void asOneLeftOnSilence(const std::filesystem::path& folder) {
     std::cout<<"TEST a block turned on again sounds as one that stayed on, on silence\n";
     const auto a=gain("a",0);
     for(const auto& [name,node]:everyKind(folder)) {
-        if(const int kind=node.value("processor",0);kind==namplivi::ModulationBlock || kind==namplivi::StereoWidenerBlock || name=="pitch shifted" || name=="plate reverb" || name=="delay with a model")continue;
+        if(const int kind=node.value("processor",0);kind==namplivi::ModulationBlock || kind==namplivi::StereoWidenerBlock || name=="pitch shifted" || kind==namplivi::HarmonizerBlock || name=="plate reverb" || name=="delay with a model")continue;
         const auto on=Json::array({a,node});Bench fed(on),left(on);const std::vector<float> rest(24000,0);const auto note=sine(24000);
         fed.play(note);left.play(rest);fed.change(Json::array({a,off(node)}));for(auto* b:{&fed,&left}) {b->play(rest);b->play(rest);}
         fed.change(on);fed.play(rest);left.play(rest);const auto heard=fed.play(note),expected=left.play(note);fed.sound();

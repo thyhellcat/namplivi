@@ -19,30 +19,42 @@ impl MainWindow {
     pub(super) fn help_key(&self, root: usize, at: Instant) {
         if root == self.frame.get_handle() as usize {
             let help = self.focused_help();
-            self.help_pressed(None, help, true, at);
-        } else if let Some((window, help, opens)) = help_keys::of(root) {
-            self.help_pressed(Some(window), help, opens, at);
+            self.help_pressed(None, help, at);
+        } else if let Some(found) = help_keys::of(root) {
+            let help = found.help.clone();
+            self.help_pressed(Some(found), help, at);
         }
     }
 
-    /// `help` said, or opened in the help window over `over` (the main window when `None`) when
-    /// it is the second press of a pair and `opens`.
-    fn help_pressed(&self, over: Option<Dialog>, help: String, opens: bool, at: Instant) {
+    /// `help` said, or opened in the help window over `over`'s window (the main window when
+    /// `None`) when it is the second press of a pair and that window's help opens.
+    fn help_pressed(&self, over: Option<help_keys::Found>, help: String, at: Instant) {
         let press = self
             .help_presses
             .borrow_mut()
             .press(at, platform::double_click_time(), help);
+        let opens = over.as_ref().is_none_or(|found| found.opens);
         match press {
             HelpPress::Open(help) if opens => match over {
                 None => self.open_help(&help),
-                // Closing the help gives the focus back to the dialog's control that had it.
-                Some(dialog) => {
-                    let body = self.help_with_commands(&help);
-                    self.modal(|| show_help_text(&dialog, &body));
-                }
+                Some(found) => self.open_help_over(&found, &help),
             },
             HelpPress::Say(help) | HelpPress::Open(help) => self.say_help(&help),
         }
+    }
+
+    /// What F1 pressed twice in the window `root` opens, opened at once, without being said.
+    pub(crate) fn open_window_help(&self, root: usize) {
+        if let Some(found) = help_keys::of(root).filter(|found| found.opens) {
+            self.open_help_over(&found, &found.help);
+        }
+    }
+
+    /// `help`, after `found`'s preface, then every command, in the help window over `found`'s
+    /// window. Closing it gives the focus back to the dialog's control that had it.
+    fn open_help_over(&self, found: &help_keys::Found, help: &str) {
+        let body = self.help_with_commands(&found.opened(help));
+        self.modal(|| show_help_text(&found.window, &body));
     }
 
     /// Says `help` at once, at any announcement level, over a dialog too.
@@ -112,13 +124,13 @@ impl MainWindow {
         if self.help_button.has_focus() {
             return command_help(CommandId::Help, crate::platform::current());
         }
-        if page.input_mode_has_focus() {
-            return t("Input mode of the plugin's instance: what it plays. Up and Down choose it.");
-        }
         if let Some(global) = page.global.focused() {
-            return match global.command() {
-                Some(command) => command_help(command, platform),
-                None => {
+            return match (global, global.command()) {
+                (_, Some(command)) => command_help(command, platform),
+                (Global::InputMode, None) => {
+                    t("Input mode of the plugin's instance: what it plays. Up and Down choose it.")
+                }
+                (_, None) => {
                     parameters::setting_help(&parameters::VOLUME, &Parameters::default(), platform)
                 }
             };
@@ -203,16 +215,29 @@ pub(crate) fn show_help_text(parent: &dyn WxWidget, body: &str) {
 pub(crate) enum TextHelp {
     /// Says what the window holds; pressed twice, opens it in the help window.
     Opens,
+    /// As `Opens`, in a window that Enter closes too.
+    OpensAndEnterCloses,
     /// Says what the window holds, however often: the help window itself.
     SaidOnly,
 }
 
 /// What F1 says in a read-only text window.
 pub(crate) fn text_window_help() -> String {
+    with_the_copy_chord(&t(
+        "A read-only text: the arrows read it, Shift with the arrows selects, {0} copies. Escape closes the window.",
+    ))
+}
+
+/// What F1 says in one that Enter closes too.
+pub(crate) fn text_window_that_enter_closes_help() -> String {
+    with_the_copy_chord(&t(
+        "A read-only text: the arrows read it, Shift with the arrows selects, {0} copies. Enter or Escape closes the window.",
+    ))
+}
+
+fn with_the_copy_chord(help: &str) -> String {
     fill(
-        &t(
-            "A read-only text: the arrows read it, Shift with the arrows selects, {0} copies. Escape closes the window.",
-        ),
+        help,
         &[&DialogKey::Copy.written(crate::platform::current())],
     )
 }

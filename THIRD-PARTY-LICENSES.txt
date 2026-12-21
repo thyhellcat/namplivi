@@ -96,6 +96,7 @@ aws-lc-sys: ISC and (Apache 2.0 / ISC) and Apache 2.0 and MIT and BSD 3-Clause a
 untrusted: ISC
 once_cell: MIT / Apache 2.0
 subtle: BSD 3-Clause
+Unicode CLDR: Unicode License 3.0
 RiffSmith models by Matt Hartman: MIT
 Marshall JCM800 and Peavey 5150 models by Muhammed Yeter: MIT
 Fender Deluxe Reverb model by Steven Atkinson: MIT
@@ -2907,7 +2908,48 @@ Copyright 2008 Google Inc.
 Copyright (c) The Go Authors. All rights reserved.
 
 
-=== Text 29: GNU AFFERO GENERAL PUBLIC LICENSE ===
+=== Text 29: COPYRIGHT AND PERMISSION NOTICE ===
+COPYRIGHT AND PERMISSION NOTICE
+
+Unicode Technical Standard #35, Unicode Locale Data Markup Language
+(LDML) made available in this repository is protected by copyright, and
+permission must be obtained from Unicode, Inc. prior to any
+reproduction, modification, or other use not permitted by the Unicode
+Terms of Use <https://www.unicode.org/copyright.html>. Specifically, you
+may make copies of this publication and may annotate and translate it
+solely for personal or internal business purposes and not for public
+distribution, provided that any such permitted copies and modifications
+fully reproduce all copyright and other legal notices contained in the
+original. You may not make copies of or modifications to this
+publication for public distribution, or incorporate it in whole or in
+part into any product or publication without the express written
+permission of Unicode. Notwithstanding the foregoing, you may within
+this repository provide comments and propose changes to this standard
+and may make copies/forks solely for such purposes provided that you
+reproduce this copyright notice and these terms of use in any such
+copy/fork.
+
+All other content in this repo is released under UNICODE LICENSE V3
+
+[Here, word for word, the paragraph of the text 17 that begins "NOTICE TO USER: Carefully read the...".]
+
+[Here, word for word, the paragraph of the text 17 that begins "Permission is hereby granted, free of...".]
+
+[Here, word for word, the paragraph of the text 17 that begins "THE DATA FILES AND SOFTWARE ARE...".]
+
+[Here, word for word, the paragraph of the text 17 that begins "IN NO EVENT SHALL THE COPYRIGHT...".]
+
+[Here, word for word, the paragraph of the text 17 that begins "Except as contained in this notice,...".]
+
+SPDX-License-Identifier: Unicode-3.0
+
+Covers:
+
+--- Covers: Unicode CLDR, cldr-49/LICENSE ---
+Copyright © 2001–2026 Unicode, Inc.
+
+
+=== Text 30: GNU AFFERO GENERAL PUBLIC LICENSE ===
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
 
@@ -3575,7 +3617,7 @@ Covers:
 Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
 
 
-=== Text 30: LICENSE ===
+=== Text 31: LICENSE ===
 //-----------------------------------------------------------------------------
 // LICENSE
 //-----------------------------------------------------------------------------
@@ -3627,7 +3669,7 @@ Covers:
 (c) 2025, Steinberg Media Technologies GmbH, All Rights Reserved
 
 
-=== Text 31: GNU GENERAL PUBLIC LICENSE ===
+=== Text 32: GNU GENERAL PUBLIC LICENSE ===
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
 
@@ -3648,7 +3690,7 @@ GNU General Public License for most of our software; it applies also to
 any other work released this way by its authors.  You can apply it to
 your programs, too.
 
-[Here, word for word, the paragraph of the text 29 that begins "When we speak of free software,...".]
+[Here, word for word, the paragraph of the text 30 that begins "When we speak of free software,...".]
 
   To protect your rights, we need to prevent others from denying you
 these rights or asking you to surrender the rights.  Therefore, you have
@@ -3705,16 +3747,16 @@ works, such as semiconductor masks.
 License.  Each licensee is addressed as "you".  "Licensees" and
 "recipients" may be individuals or organizations.
 
-[Here, word for word, the paragraph of the text 29 that begins "To "modify" a work means to...".]
+[Here, word for word, the paragraph of the text 30 that begins "To "modify" a work means to...".]
 
   A "covered work" means either the unmodified Program or a work based
 on the Program.
 
-[Here, word for word, the paragraph of the text 29 that begins "To "propagate" a work means to...".]
+[Here, word for word, the paragraph of the text 30 that begins "To "propagate" a work means to...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "To "convey" a work means any...".]
+[Here, word for word, the paragraph of the text 30 that begins "To "convey" a work means any...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "An interactive user interface displays "Appropriate...".]
+[Here, word for word, the paragraph of the text 30 that begins "An interactive user interface displays "Appropriate...".]
 
   1. Source Code.
 
@@ -3722,11 +3764,11 @@ on the Program.
 for making modifications to it.  "Object code" means any non-source
 form of a work.
 
-[Here, word for word, the paragraph of the text 29 that begins "A "Standard Interface" means an interface...".]
+[Here, word for word, the paragraph of the text 30 that begins "A "Standard Interface" means an interface...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "The "System Libraries" of an executable...".]
+[Here, word for word, the paragraph of the text 30 that begins "The "System Libraries" of an executable...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "The "Corresponding Source" for a work...".]
+[Here, word for word, the paragraph of the text 30 that begins "The "Corresponding Source" for a work...".]
 
   The Corresponding Source need not include anything that users
 can regenerate automatically from other parts of the Corresponding
@@ -3737,9 +3779,9 @@ same work.
 
   2. Basic Permissions.
 
-[Here, word for word, the paragraph of the text 29 that begins "All rights granted under this License...".]
+[Here, word for word, the paragraph of the text 30 that begins "All rights granted under this License...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "You may make, run and propagate...".]
+[Here, word for word, the paragraph of the text 30 that begins "You may make, run and propagate...".]
 
   Conveying under any other circumstances is permitted solely under
 the conditions stated below.  Sublicensing is not allowed; section 10
@@ -3747,67 +3789,67 @@ makes it unnecessary.
 
   3. Protecting Users' Legal Rights From Anti-Circumvention Law.
 
-[Here, word for word, the paragraph of the text 29 that begins "No covered work shall be deemed...".]
+[Here, word for word, the paragraph of the text 30 that begins "No covered work shall be deemed...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "When you convey a covered work,...".]
+[Here, word for word, the paragraph of the text 30 that begins "When you convey a covered work,...".]
 
   4. Conveying Verbatim Copies.
 
-[Here, word for word, the paragraph of the text 29 that begins "You may convey verbatim copies of...".]
+[Here, word for word, the paragraph of the text 30 that begins "You may convey verbatim copies of...".]
 
   You may charge any price or no price for each copy that you convey,
 and you may offer support or warranty protection for a fee.
 
   5. Conveying Modified Source Versions.
 
-[Here, word for word, the paragraph of the text 29 that begins "You may convey a work based...".]
+[Here, word for word, the paragraph of the text 30 that begins "You may convey a work based...".]
 
     a) The work must carry prominent notices stating that you modified
     it, and giving a relevant date.
 
-[Here, word for word, the paragraph of the text 29 that begins "b) The work must carry prominent...".]
+[Here, word for word, the paragraph of the text 30 that begins "b) The work must carry prominent...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "c) You must license the entire...".]
+[Here, word for word, the paragraph of the text 30 that begins "c) You must license the entire...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "d) If the work has interactive...".]
+[Here, word for word, the paragraph of the text 30 that begins "d) If the work has interactive...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "A compilation of a covered work...".]
+[Here, word for word, the paragraph of the text 30 that begins "A compilation of a covered work...".]
 
   6. Conveying Non-Source Forms.
 
-[Here, word for word, the paragraph of the text 29 that begins "You may convey a covered work...".]
+[Here, word for word, the paragraph of the text 30 that begins "You may convey a covered work...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "a) Convey the object code in,...".]
+[Here, word for word, the paragraph of the text 30 that begins "a) Convey the object code in,...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "b) Convey the object code in,...".]
+[Here, word for word, the paragraph of the text 30 that begins "b) Convey the object code in,...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "c) Convey individual copies of the...".]
+[Here, word for word, the paragraph of the text 30 that begins "c) Convey individual copies of the...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "d) Convey the object code by...".]
+[Here, word for word, the paragraph of the text 30 that begins "d) Convey the object code by...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "e) Convey the object code using...".]
+[Here, word for word, the paragraph of the text 30 that begins "e) Convey the object code using...".]
 
   A separable portion of the object code, whose source code is excluded
 from the Corresponding Source as a System Library, need not be
 included in conveying the object code work.
 
-[Here, word for word, the paragraph of the text 29 that begins "A "User Product" is either (1)...".]
+[Here, word for word, the paragraph of the text 30 that begins "A "User Product" is either (1)...".]
 
-[Here, word for word, the paragraph of the text 29 that begins ""Installation Information" for a User Product...".]
+[Here, word for word, the paragraph of the text 30 that begins ""Installation Information" for a User Product...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "If you convey an object code...".]
+[Here, word for word, the paragraph of the text 30 that begins "If you convey an object code...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "The requirement to provide Installation Information...".]
+[Here, word for word, the paragraph of the text 30 that begins "The requirement to provide Installation Information...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "Corresponding Source conveyed, and Installation Information...".]
+[Here, word for word, the paragraph of the text 30 that begins "Corresponding Source conveyed, and Installation Information...".]
 
   7. Additional Terms.
 
-[Here, word for word, the paragraph of the text 29 that begins ""Additional permissions" are terms that supplement...".]
+[Here, word for word, the paragraph of the text 30 that begins ""Additional permissions" are terms that supplement...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "When you convey a copy of...".]
+[Here, word for word, the paragraph of the text 30 that begins "When you convey a copy of...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "Notwithstanding any other provision of this...".]
+[Here, word for word, the paragraph of the text 30 that begins "Notwithstanding any other provision of this...".]
 
     a) Disclaiming warranty or limiting liability differently from the
     terms of sections 15 and 16 of this License; or
@@ -3826,11 +3868,11 @@ included in conveying the object code work.
     e) Declining to grant rights under trademark law for use of some
     trade names, trademarks, or service marks; or
 
-[Here, word for word, the paragraph of the text 29 that begins "f) Requiring indemnification of licensors and...".]
+[Here, word for word, the paragraph of the text 30 that begins "f) Requiring indemnification of licensors and...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "All other non-permissive additional terms are...".]
+[Here, word for word, the paragraph of the text 30 that begins "All other non-permissive additional terms are...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "If you add terms to a...".]
+[Here, word for word, the paragraph of the text 30 that begins "If you add terms to a...".]
 
   Additional terms, permissive or non-permissive, may be stated in the
 form of a separately written license, or stated as exceptions;
@@ -3838,41 +3880,41 @@ the above requirements apply either way.
 
   8. Termination.
 
-[Here, word for word, the paragraph of the text 29 that begins "You may not propagate or modify...".]
+[Here, word for word, the paragraph of the text 30 that begins "You may not propagate or modify...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "However, if you cease all violation...".]
+[Here, word for word, the paragraph of the text 30 that begins "However, if you cease all violation...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "Moreover, your license from a particular...".]
+[Here, word for word, the paragraph of the text 30 that begins "Moreover, your license from a particular...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "Termination of your rights under this...".]
+[Here, word for word, the paragraph of the text 30 that begins "Termination of your rights under this...".]
 
   9. Acceptance Not Required for Having Copies.
 
-[Here, word for word, the paragraph of the text 29 that begins "You are not required to accept...".]
+[Here, word for word, the paragraph of the text 30 that begins "You are not required to accept...".]
 
   10. Automatic Licensing of Downstream Recipients.
 
-[Here, word for word, the paragraph of the text 29 that begins "Each time you convey a covered...".]
+[Here, word for word, the paragraph of the text 30 that begins "Each time you convey a covered...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "An "entity transaction" is a transaction...".]
+[Here, word for word, the paragraph of the text 30 that begins "An "entity transaction" is a transaction...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "You may not impose any further...".]
+[Here, word for word, the paragraph of the text 30 that begins "You may not impose any further...".]
 
   11. Patents.
 
-[Here, word for word, the paragraph of the text 29 that begins "A "contributor" is a copyright holder...".]
+[Here, word for word, the paragraph of the text 30 that begins "A "contributor" is a copyright holder...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "A contributor's "essential patent claims" are...".]
+[Here, word for word, the paragraph of the text 30 that begins "A contributor's "essential patent claims" are...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "Each contributor grants you a non-exclusive,...".]
+[Here, word for word, the paragraph of the text 30 that begins "Each contributor grants you a non-exclusive,...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "In the following three paragraphs, a...".]
+[Here, word for word, the paragraph of the text 30 that begins "In the following three paragraphs, a...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "If you convey a covered work,...".]
+[Here, word for word, the paragraph of the text 30 that begins "If you convey a covered work,...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "If, pursuant to or in connection...".]
+[Here, word for word, the paragraph of the text 30 that begins "If, pursuant to or in connection...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "A patent license is "discriminatory" if...".]
+[Here, word for word, the paragraph of the text 30 that begins "A patent license is "discriminatory" if...".]
 
   Nothing in this License shall be construed as excluding or limiting
 any implied license or other defenses to infringement that may
@@ -3880,7 +3922,7 @@ otherwise be available to you under applicable patent law.
 
   12. No Surrender of Others' Freedom.
 
-[Here, word for word, the paragraph of the text 29 that begins "If conditions are imposed on you...".]
+[Here, word for word, the paragraph of the text 30 that begins "If conditions are imposed on you...".]
 
   13. Use with the GNU Affero General Public License.
 
@@ -3914,27 +3956,27 @@ versions of the GNU General Public License can be used, that proxy's
 public statement of acceptance of a version permanently authorizes you
 to choose that version for the Program.
 
-[Here, word for word, the paragraph of the text 29 that begins "Later license versions may give you...".]
+[Here, word for word, the paragraph of the text 30 that begins "Later license versions may give you...".]
 
   15. Disclaimer of Warranty.
 
-[Here, word for word, the paragraph of the text 29 that begins "THERE IS NO WARRANTY FOR THE...".]
+[Here, word for word, the paragraph of the text 30 that begins "THERE IS NO WARRANTY FOR THE...".]
 
   16. Limitation of Liability.
 
-[Here, word for word, the paragraph of the text 29 that begins "IN NO EVENT UNLESS REQUIRED BY...".]
+[Here, word for word, the paragraph of the text 30 that begins "IN NO EVENT UNLESS REQUIRED BY...".]
 
   17. Interpretation of Sections 15 and 16.
 
-[Here, word for word, the paragraph of the text 29 that begins "If the disclaimer of warranty and...".]
+[Here, word for word, the paragraph of the text 30 that begins "If the disclaimer of warranty and...".]
 
                      END OF TERMS AND CONDITIONS
 
             How to Apply These Terms to Your New Programs
 
-[Here, word for word, the paragraph of the text 29 that begins "If you develop a new program,...".]
+[Here, word for word, the paragraph of the text 30 that begins "If you develop a new program,...".]
 
-[Here, word for word, the paragraph of the text 29 that begins "To do so, attach the following...".]
+[Here, word for word, the paragraph of the text 30 that begins "To do so, attach the following...".]
 
     <one line to give the program's name and a brief idea of what it does.>
     Copyright (C) <year>  <name of author>
@@ -3984,7 +4026,7 @@ Covers:
 Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
 
 
-=== Text 32: PreSonus Plug-In Extensions ===
+=== Text 33: PreSonus Plug-In Extensions ===
 PreSonus Plug-In Extensions
 Written and placed in the PUBLIC DOMAIN by PreSonus Software Ltd.
 
@@ -4003,7 +4045,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 33: HarfBuzz is licensed under the so-called "Old MIT" license.... ===
+=== Text 34: HarfBuzz is licensed under the so-called "Old MIT" license.... ===
 HarfBuzz is licensed under the so-called "Old MIT" license.  Details follow.
 For parts of HarfBuzz that are licensed under different licenses see individual
 files names COPYING in subdirectories where applicable.
@@ -4050,7 +4092,7 @@ Copyright © 2018,2019,2020  Adobe, Inc
 Copyright © 2013-2015  Alexei Podtelezhnikov
 
 
-=== Text 34: The Independent JPEG Group's JPEG software ===
+=== Text 35: The Independent JPEG Group's JPEG software ===
 The Independent JPEG Group's JPEG software
 ==========================================
 
@@ -4423,7 +4465,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 35: Redistribution and use in source and binary forms, with or... ===
+=== Text 36: Redistribution and use in source and binary forms, with or... ===
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
 met:
@@ -4448,7 +4490,7 @@ Covers:
 Copyright (c) 2010, Google Inc. All rights reserved.
 
 
-=== Text 36: libFLAC - Free Lossless Audio Codec library ===
+=== Text 37: libFLAC - Free Lossless Audio Codec library ===
 libFLAC - Free Lossless Audio Codec library
 
 Redistribution and use in source and binary forms, with or without
@@ -4498,7 +4540,7 @@ Copyright (c) 1994-2013 Xiph.Org Foundation and contributors
 Copyright (c) 2017 Jean-Marc Valin
 
 
-=== Text 37: Jean-Marc Valin, Timothy B. Terriberry, ===
+=== Text 38: Jean-Marc Valin, Timothy B. Terriberry, ===
                     Jean-Marc Valin, Timothy B. Terriberry,
                     CSIRO, Gregory Maxwell, Mark Borgerding,
                     Erik de Castro Lopo, Mozilla, Amazon
@@ -4510,7 +4552,7 @@ are met:
 - Redistributions of source code must retain the above copyright
 notice, this list of conditions and the following disclaimer.
 
-[Here, word for word, the paragraph of the text 36 that begins "- Redistributions in binary form must...".]
+[Here, word for word, the paragraph of the text 37 that begins "- Redistributions in binary form must...".]
 
 - Neither the name of Internet Society, IETF or IETF Trust, nor the
 names of specific contributors, may be used to endorse or promote
@@ -4547,7 +4589,7 @@ Covers:
 Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
 
 
-=== Text 38: Redistribution and use in source and binary forms, with or... ===
+=== Text 39: Redistribution and use in source and binary forms, with or... ===
 /*
 
  Redistribution and use in source and binary forms, with or without modification,
@@ -4580,7 +4622,7 @@ Covers:
 Copyright (c) 2011, Intel Corporation. All rights reserved.
 
 
-=== Text 39: Minpack Copyright Notice (1999) University of Chicago.  All... ===
+=== Text 40: Minpack Copyright Notice (1999) University of Chicago.  All... ===
 Minpack Copyright Notice (1999) University of Chicago.  All rights reserved
 
 Redistribution and use in source and binary forms, with or
@@ -4636,7 +4678,7 @@ Covers:
 No copyright notice in this file.
 
 
-=== Text 40: File: ResamplingContainer.h ===
+=== Text 41: File: ResamplingContainer.h ===
 File: ResamplingContainer.h
 Created Date: Saturday December 16th 2023
 
@@ -4670,11 +4712,11 @@ Author: Steven Atkinson (steven@atkinson.mn)
 Copyright (C) the iPlug 2 Developers. Portions copyright other contributors, see each source file for more information.
 
 
-=== Text 41: File: LanczosResampler.h ===
+=== Text 42: File: LanczosResampler.h ===
 File: LanczosResampler.h
 Created Date: Saturday December 16th 2023
 
-[Here, word for word, the paragraph of the text 40 that begins "This file originally came from the...".]
+[Here, word for word, the paragraph of the text 41 that begins "This file originally came from the...".]
 
 iPlug 2 C++ Plug-in Framework.
 
@@ -4686,7 +4728,7 @@ LICENSE:
 
 iPlug 2 includes the following 3rd party libraries (see each license info):
 
-[Here, word for word, the paragraph of the text 40 that begins "Cockos WDL https://www.cockos.com/wdl NanoVG https://github.com/memononen/nanovg NanoSVG...".]
+[Here, word for word, the paragraph of the text 41 that begins "Cockos WDL https://www.cockos.com/wdl NanoVG https://github.com/memononen/nanovg NanoSVG...".]
 
  This code is derived from
  https://github.com/surge-synthesizer/sst-basic-blocks/blob/main/include/sst/basic-blocks/dsp/LanczosResampler.h
@@ -4738,7 +4780,7 @@ Author: Steven Atkinson (steven@atkinson.mn)
 Copyright (C) the iPlug 2 Developers. Portions copyright other contributors, see each source file for more information.
 
 
-=== Text 42: Targeted port: NAM plugin v0.7.15 ToneStack.cpp and... ===
+=== Text 43: Targeted port: NAM plugin v0.7.15 ToneStack.cpp and... ===
 Targeted port: NAM plugin v0.7.15 ToneStack.cpp and AudioDSPTools
 0827c6c2fc0deced568536142ea86f189e0b98a1 RecursiveLinearFilter.cpp.
 Direct Form I, fixed histories; normalized coefficients and bypass mix
@@ -4754,7 +4796,7 @@ Covers:
 Copyright (c) 2022, 2023 Steven Atkinson
 
 
-=== Text 43: Port of the TONE3000 plugin's NoiseGate... ===
+=== Text 44: Port of the TONE3000 plugin's NoiseGate... ===
 Port of the TONE3000 plugin's NoiseGate (plugin/include/NoiseGate.h): the same detector, state
 machine, expander curve and gain smoothing, in double precision, as a ProcessingNode.
 
@@ -4768,7 +4810,7 @@ Covers:
 Copyright (c) 2026 TONE3000.
 
 
-=== Text 44: The delay and the polarity of a NAM model, measured by a... ===
+=== Text 45: The delay and the polarity of a NAM model, measured by a... ===
 The delay and the polarity of a NAM model, measured by a short sweep compared with what the model
 makes of it. From the TONE3000 plugin's plugin/docs/model-latency/nam_latency.h: its sweep, its
 time-domain correlation and the thresholds it was tuned to; the delay between two frames is read
@@ -4784,7 +4826,7 @@ Covers:
 Copyright (c) 2026 TONE3000.
 
 
-=== Text 45: The equaliser block. Its six bands, their first frequencies... ===
+=== Text 46: The equaliser block. Its six bands, their first frequencies... ===
 The equaliser block. Its six bands, their first frequencies and widths and their ranges come from the
 block equaliser of the TONE3000 plugin (BlockEq.cpp, commit 39e00606870ef0532c8020a029fde9e1d922106f).
 Its filters are state-variable ones (A. Simper, "Solving the continuous SVF equations using
@@ -4801,7 +4843,7 @@ Covers:
 Copyright (c) 2026 TONE3000.
 
 
-=== Text 46: The stereo widener block: a port of the TONE3000 plugin's... ===
+=== Text 47: The stereo widener block: a port of the TONE3000 plugin's... ===
 The stereo widener block: a port of the TONE3000 plugin's Spread (Spread.cpp and ImageDeck.h, commit
 39e00606870ef0532c8020a029fde9e1d922106f), its lagging side always the right one and its wandering,
 its diffusion and its level fixed at the values the plugin starts at. Here a stereo sound keeps its
@@ -4817,7 +4859,7 @@ Covers:
 Copyright (c) 2026 TONE3000.
 
 
-=== Text 47: The pitch block: a port of the TONE3000 plugin's PitchShift... ===
+=== Text 48: The pitch block: a port of the TONE3000 plugin's PitchShift... ===
 The pitch block: a port of the TONE3000 plugin's PitchShift (PitchShift.cpp, commit
 39e00606870ef0532c8020a029fde9e1d922106f), without its tonality limit and its power switch.
 
@@ -4827,7 +4869,9 @@ over. The attack of a note makes it jump to the freshest sound at once.
 
 Differences from the plugin: a jump costs a little even to a perfect match; without transposition the reading stands at the declared delay, not where
 the drift had left it, and the original sound of the mix comes at that delay too, so that what a
-host or a parallel section compensates is what the block does.
+host or a parallel section compensates is what the block does; and the attack of a note can be held
+until the declared delay instead of coming at once, for a host that takes that delay back; and a
+transposition raised, during a crossing or not, never makes the reading pass the sound written.
 
 MIT License
 
@@ -4839,7 +4883,7 @@ Covers:
 Copyright (c) 2026 TONE3000.
 
 
-=== Text 48: A NAM model computed at 2, 4 or 8 times the chain's rate,... ===
+=== Text 49: A NAM model computed at 2, 4 or 8 times the chain's rate,... ===
 A NAM model computed at 2, 4 or 8 times the chain's rate, so that the harmonics its saturation makes
 above half the chain's rate are filtered out instead of folding back among the notes. The model
 never runs at another rate than its own: a convolution whose dilations were stretched by N is N
@@ -4903,7 +4947,7 @@ Licence texts: 5, 6
 
 === Component: Prism ===
 Licence: Mozilla Public License 2.0
-Built into the crate prism-sys.
+Built into the crate prism-sys and into the plugin.
 Licence texts: 7
 
 --- Notice: NOTICE ---
@@ -5554,6 +5598,13 @@ Source: https://github.com/dalek-cryptography/subtle
 Licence texts: 9
 
 
+=== Component: Unicode CLDR ===
+Licence: Unicode License 3.0
+Release 49. The names of the signs of the keyboard's keys, in each language, built into the executable.
+Source: https://github.com/unicode-org/cldr
+Licence texts: 29
+
+
 === Component: RiffSmith models by Matt Hartman ===
 Licence: MIT
 The NAM models RiffSmith Clean, RiffSmith Distorted, RiffSmith Bass Clean and RiffSmith Bass Distorted, unchanged, built into the executable.
@@ -5580,7 +5631,7 @@ Licence: GNU AGPL 3.0
 Version 9.0.7.
 JUCE is offered under the GNU AGPL 3.0 or a commercial licence: Namplivi takes it under the GNU AGPL 3.0. The engine's compressor and reverb are adapted from JUCE's.
 In the engine, NampliviEngine.dll, and in the plugin, Namplivi.vst3.
-Licence texts: 29
+Licence texts: 30
 
 --- Notice: LICENSE.md ---
 # The JUCE Framework
@@ -5643,7 +5694,7 @@ Licence: GNU GPL 3.0
 Version 2.3.
 Built into JUCE. The ASIO SDK is offered under Steinberg's ASIO licence or the GNU GPL 3.0: Namplivi takes it under the GNU GPL 3.0. ASIO is a trademark of Steinberg Media Technologies GmbH.
 In the engine, NampliviEngine.dll.
-Licence texts: 30, 31
+Licence texts: 31, 32
 
 
 === Component: VST3 SDK ===
@@ -5659,7 +5710,7 @@ Licence: Public domain
 Version NOASSERTION.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 32
+Licence texts: 33
 
 
 === Component: HarfBuzz ===
@@ -5667,7 +5718,7 @@ Licence: MIT Modern Variant
 Version 15.0.0.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 33
+Licence texts: 34
 
 
 === Component: SheenBidi ===
@@ -5699,7 +5750,7 @@ Licence: IJG License
 Version 10.0.
 Built into JUCE. Its licence is the legal part of its README.
 In the plugin, Namplivi.vst3.
-Licence texts: 34
+Licence texts: 35
 
 
 === Component: libwebp ===
@@ -5707,7 +5758,7 @@ Licence: BSD 3-Clause
 Version 1.6.0.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 35
+Licence texts: 36
 
 --- Notice: PATENTS ---
 Additional IP Rights Grant (Patents)
@@ -5814,7 +5865,7 @@ Licence: BSD 3-Clause
 Version 1.5.0.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 36
+Licence texts: 37
 
 
 === Component: libogg ===
@@ -5822,7 +5873,7 @@ Licence: BSD 3-Clause
 Version 1.3.6.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 36
+Licence texts: 37
 
 
 === Component: libvorbis ===
@@ -5830,7 +5881,7 @@ Licence: BSD 3-Clause
 Version 1.3.7.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 36
+Licence texts: 37
 
 --- Notice: AUTHORS ---
 Monty <monty@xiph.org>
@@ -5843,7 +5894,7 @@ Licence: BSD 3-Clause
 Version 1.6.1.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 37
+Licence texts: 38
 
 --- Notice: LICENSE_PLEASE_READ.txt ---
 Contributions to the collaboration shall not be considered confidential.
@@ -5875,7 +5926,7 @@ Licence: BSD 3-Clause
 Version 0.12-59-g6dfd29e.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 36
+Licence texts: 37
 
 
 === Component: libopusenc ===
@@ -5883,7 +5934,7 @@ Licence: BSD 3-Clause
 Version 0.3.
 Built into JUCE.
 In the plugin, Namplivi.vst3.
-Licence texts: 36
+Licence texts: 37
 
 
 === Component: NAM Core ===
@@ -5913,7 +5964,7 @@ Licence texts: 5
 Licence: Mozilla Public License 2.0
 Version 5.0.1.
 In the engine, NampliviEngine.dll, and in the plugin, Namplivi.vst3.
-Licence texts: 7, 8, 38, 39
+Licence texts: 7, 8, 39, 40
 
 --- Notice: COPYING.README ---
 Eigen is primarily MPL2 licensed. See COPYING.MPL2 and these links:
@@ -5929,18 +5980,18 @@ Licence: MIT / zlib License
 Version commit 95cd88d5fbb31e5470298659b10e6948c46ff001.
 Its resampling container, with the code of iPlug 2 and of Cockos WDL it carries under their zlib-style licence, and its Lanczos resampler, which its author allows under MIT terms. The engine's tone stack also ports its recursive linear filter.
 In the engine, NampliviEngine.dll, and in the plugin, Namplivi.vst3.
-Licence texts: 3, 5, 40, 41
+Licence texts: 3, 5, 41, 42
 
 
 === Component: Neural Amp Modeler plugin ===
 Licence: MIT
 The engine's tone stack is ported from the plugin's. The guitar recording the engine measures each model's loudness on is the plugin's REAPER/Guitar DI.wav, unchanged.
 In the engine, NampliviEngine.dll, and in the plugin, Namplivi.vst3.
-Licence texts: 5, 42
+Licence texts: 5, 43
 
 
 === Component: TONE3000 plugin ===
 Licence: MIT
 The engine's noise gate is ported from the plugin's, its measurement of a model's delay and polarity from the one the plugin's documentation gives, its stereo widener, its pitch block and its oversampling of the models from the plugin's, whose half-band filters adapt those of DLC86's NAM-Oversampler, and its equaliser has the bands of the plugin's.
 In the engine, NampliviEngine.dll, and in the plugin, Namplivi.vst3.
-Licence texts: 43, 44, 45, 46, 47, 48
+Licence texts: 44, 45, 46, 47, 48, 49

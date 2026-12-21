@@ -1,0 +1,50 @@
+{
+  "board": {
+    "roots": [
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "a03c10c1-f7f2-4dcc-9783-dd4a218ed79f",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": {
+          "assumedSampleRate": null,
+          "path": "../../Models/examples/Fender Deluxe Reverb.nam",
+          "sha256": "2d2d744516dc0197737a2c5001010429692d4cb20d72b08264781de626fcf4ca",
+          "submodel": 1
+        },
+        "name": "NAM",
+        "outputModeChosen": false,
+        "parameters": {
+          "nam.output.mode": 1
+        },
+        "processor": "nam"
+      },
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "3406dc36-c0d8-4f85-9eef-758c62bc82ad",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": null,
+        "name": "Modulation",
+        "outputModeChosen": false,
+        "parameters": {},
+        "processor": "modulation"
+      },
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "ca41ed3c-4134-4bfa-aafb-afc73632ca1d",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": null,
+        "name": "Reverb",
+        "outputModeChosen": false,
+        "parameters": {},
+        "processor": "reverb"
+      }
+    ]
+  },
+  "version": 7
+}

@@ -1,0 +1,24 @@
+{
+  "version": 8,
+  "volumeDb": 0,
+  "board": {
+    "roots": [
+      {
+        "id": "b514e7c9-d6f8-4a9a-85bc-def01234567b",
+        "kind": "block",
+        "name": "Hauteur",
+        "bypassed": false,
+        "outputModeChosen": false,
+        "children": [],
+        "processor": "pitch",
+        "parameters": {
+          "pitch.mix.percent": 40,
+          "pitch.semitones": -12,
+          "pitch.window.ms": 40
+        },
+        "model": null,
+        "impulseResponse": null
+      }
+    ]
+  }
+}

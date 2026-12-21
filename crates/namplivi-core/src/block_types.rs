@@ -22,6 +22,7 @@ pub fn add_command(processor: Processor) -> CommandId {
         Processor::Equalizer => CommandId::AddEqualizer,
         Processor::StereoWidener => CommandId::AddStereoWidener,
         Processor::Pitch => CommandId::AddPitch,
+        Processor::Harmonizer => CommandId::AddHarmonizer,
     }
 }
 
@@ -47,7 +48,9 @@ pub fn type_label(processor: Processor) -> String {
         Processor::Equalizer => t("Equalizer"),
         Processor::StereoWidener => t("Stereo widener"),
         // TRANSLATORS: A block that transposes the sound.
-        Processor::Pitch => t("Pitch"),
+        Processor::Pitch => t("Pitch shifter"),
+        // TRANSLATORS: The block that adds to each note another voice, in a musical scale.
+        Processor::Harmonizer => t("Harmonizer"),
     }
 }
 
@@ -102,6 +105,7 @@ mod tests {
                 Processor::Equalizer,
                 Processor::StereoWidener,
                 Processor::Pitch,
+                Processor::Harmonizer,
             ]
         );
         // Every listed type has its command, which adds that type.
@@ -140,7 +144,8 @@ mod tests {
                 ("Convolution", "Convolution"),
                 ("Égaliseur", "Égaliseur"),
                 ("Élargisseur stéréo", "Élargisseur stéréo"),
-                ("Hauteur", "Hauteur"),
+                ("Pitch shifter", "Pitch shifter"),
+                ("Harmoniseur", "Harmoniseur"),
             ];
             assert_eq!(
                 entries,

@@ -237,10 +237,7 @@ fn log(result: &Result<Summary, Error>) {
 /// folder, by tone identifier.
 fn on_disk_in(folders: &UserFolders) -> HashMap<u64, Held> {
     let mut found = on_disk(&folders.impulse_responses);
-    // The same folder twice would count each tone twice.
-    if folders.models != folders.impulse_responses {
-        found.extend(on_disk(&folders.models));
-    }
+    found.extend(on_disk(&folders.models));
     found
 }
 

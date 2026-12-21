@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::chord::{Chord, Key};
+
 /// A local wall-clock time, as the platform gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LocalTime {
@@ -46,11 +48,15 @@ pub enum LogKind {
     /// update search, the load and the levels of the sound. It speaks to no ordinary user, so the
     /// Journal lists it only while the Detailed journal is on.
     Landmark,
+    /// A key pressed that the application received, written before it acts on it: what tells a key
+    /// lost before the application from one lost in it. Only while the Detailed journal is on, and
+    /// never listed: the Journal's own keys would fill it.
+    Key,
     Error,
 }
 
 impl LogKind {
-    pub const ALL: [LogKind; 9] = [
+    pub const ALL: [LogKind; 10] = [
         LogKind::Command,
         LogKind::Queued,
         LogKind::Announcement,
@@ -59,6 +65,7 @@ impl LogKind {
         LogKind::Voice,
         LogKind::Event,
         LogKind::Landmark,
+        LogKind::Key,
         LogKind::Error,
     ];
 
@@ -71,9 +78,9 @@ impl LogKind {
     }
 
     /// Whether an entry of this kind written to the log is listed in the Journal too: an error
-    /// whatever the setting, any other kind only while the Detailed journal is on.
+    /// whatever the setting, a key never, any other kind only while the Detailed journal is on.
     pub fn listed(self, detailed: bool) -> bool {
-        detailed || self == LogKind::Error
+        self != LogKind::Key && (detailed || self == LogKind::Error)
     }
 
     /// Its fixed English word in the log.
@@ -87,6 +94,7 @@ impl LogKind {
             LogKind::Voice => "voice",
             LogKind::Event => "event",
             LogKind::Landmark => "landmark",
+            LogKind::Key => "key",
             LogKind::Error => "error",
         }
     }
@@ -97,6 +105,47 @@ impl LogKind {
 pub fn line(time: LocalTime, kind: LogKind, text: &str) -> String {
     let text = text.replace("\r\n", " / ").replace(['\r', '\n'], " / ");
     format!("{time} {:<KIND_WIDTH$} {text}\n", kind.word())
+}
+
+/// What the log writes of a key that types a character: never which one, since the log may be
+/// sent to someone.
+pub const A_CHARACTER: &str = "a character";
+
+/// The text of a `Key` entry for `chord`, `None` for a key no chord names: the key and its
+/// modifiers by the Mac's English names, `Shift+Command+Z`, unless the key types a character
+/// with neither Command nor Control held, which is only [`A_CHARACTER`].
+pub fn key_text(chord: Option<Chord>) -> String {
+    let Some(chord) = chord else {
+        return A_CHARACTER.to_string();
+    };
+    let types = matches!(
+        chord.key,
+        Key::Char(_) | Key::Space | Key::Numpad | Key::Placed(_)
+    );
+    if types && !chord.ctrl && !chord.mac_control {
+        return A_CHARACTER.to_string();
+    }
+    let alone = Chord {
+        ctrl: false,
+        mac_control: false,
+        alt: false,
+        shift: false,
+        key: chord.key,
+    };
+    let mut text = String::new();
+    for (held, name) in [
+        (chord.mac_control, "Control"),
+        (chord.alt, "Option"),
+        (chord.shift, "Shift"),
+        (chord.ctrl, "Command"),
+    ] {
+        if held {
+            text.push_str(name);
+            text.push('+');
+        }
+    }
+    text.push_str(&alone.accelerator());
+    text
 }
 
 /// The kind and the text of an entry `line` wrote, without its time; `None` for a line it did
@@ -116,6 +165,7 @@ const KIND_WIDTH: usize = 8;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chord::PlacedKey;
 
     const TIME: LocalTime = LocalTime {
         year: 2026,
@@ -165,14 +215,99 @@ mod tests {
                 (LogKind::Voice, false, false),
                 (LogKind::Event, false, false),
                 (LogKind::Landmark, true, false),
+                (LogKind::Key, false, false),
                 (LogKind::Error, true, true),
             ]
         );
-        assert!(
-            sorted(true)
-                .iter()
-                .all(|&(_, written, listed)| written && listed)
-        );
+        for (kind, written, listed) in sorted(true) {
+            assert!(written, "{kind:?}");
+            assert_eq!(listed, kind != LogKind::Key, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_key_received_is_named_unless_it_types_a_character_without_command_or_control() {
+        let chord = |key: Key| Chord {
+            ctrl: false,
+            mac_control: false,
+            alt: false,
+            shift: false,
+            key,
+        };
+        let named = [
+            (chord(Key::Up), "Up"),
+            (chord(Key::Enter), "Enter"),
+            (chord(Key::Tab), "Tab"),
+            (chord(Key::Escape), "Escape"),
+            (chord(Key::Back), "Back"),
+            (chord(Key::F(2)), "F2"),
+            (
+                Chord {
+                    shift: true,
+                    ..chord(Key::Tab)
+                },
+                "Shift+Tab",
+            ),
+            (
+                Chord {
+                    alt: true,
+                    ..chord(Key::Down)
+                },
+                "Option+Down",
+            ),
+            (
+                Chord {
+                    mac_control: true,
+                    ..chord(Key::F(2))
+                },
+                "Control+F2",
+            ),
+            (
+                Chord {
+                    ctrl: true,
+                    ..chord(Key::Char('Z'))
+                },
+                "Command+Z",
+            ),
+            (
+                Chord {
+                    ctrl: true,
+                    shift: true,
+                    ..chord(Key::Char('Z'))
+                },
+                "Shift+Command+Z",
+            ),
+            (
+                Chord {
+                    mac_control: true,
+                    ..chord(Key::Numpad)
+                },
+                "Control+Numpad",
+            ),
+        ];
+        for (pressed, text) in named {
+            assert_eq!(key_text(Some(pressed)), text, "{pressed:?}");
+        }
+        let typing = [
+            chord(Key::Char('A')),
+            chord(Key::Char('3')),
+            chord(Key::Char('-')),
+            chord(Key::Space),
+            chord(Key::Numpad),
+            chord(Key::Placed(PlacedKey::Backslash)),
+            Chord {
+                shift: true,
+                ..chord(Key::Char('A'))
+            },
+            Chord {
+                alt: true,
+                ..chord(Key::Char('E'))
+            },
+        ];
+        for pressed in typing {
+            assert_eq!(key_text(Some(pressed)), A_CHARACTER, "{pressed:?}");
+        }
+        assert_eq!(key_text(None), A_CHARACTER);
     }
 
     #[test]

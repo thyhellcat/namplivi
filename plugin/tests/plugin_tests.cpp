@@ -2,6 +2,7 @@
 // core makes (fixtures/plugin/state.npst), its render compared with NampliviEngine.dll's.
 #include "processor.h"
 #include "editor.h"
+#include "overshoot.h"
 #include "text.h"
 #include "tail.h"
 #include "allocation.h"
@@ -92,6 +93,10 @@ bool same(const Stereo& a,const Stereo& b) {
             return false;
         }
     return true;
+}
+float peak(const std::vector<float>& v) {
+    float highest=0;for(const float sample:v)highest=std::max(highest,std::abs(sample));
+    return highest;
 }
 double rms(const std::vector<float>& v,size_t from=0) {
     double sum=0;for(size_t i=from;i<v.size();++i)sum+=double(v[i])*v[i];return std::sqrt(sum/double(v.size()-from));
@@ -219,6 +224,10 @@ void restoredPackagePlaysLikeTheEngine() {
         std::cout<<"BIT rate="<<rate<<" frames="<<input.size()<<" rms="<<rms(played.left,input.size()/2)<<" right="<<rms(played.right,input.size()/2)<<"\n";
         // The fixture's IR sends a sixth of the left channel's level to the right, 18 dB down.
         check(rms(played.left,input.size()/2)>1e-4 && rms(played.right,input.size()/2)>1e-4,"the chain sounds");
+        // Over the ceiling the application's engine cuts and the plugin does not.
+        const float highest=std::max(peak(reference.left),peak(reference.right));
+        std::cout<<"BIT peak="<<highest<<" ceiling="<<namplivi::OutputCeiling<<"\n";
+        check(highest<namplivi::OutputCeiling,"the chain stays under the ceiling");
         check(same(played,reference),"bit-identical to the engine at "+std::to_string(rate));
     }
 }
@@ -262,7 +271,7 @@ void savedStateRestoresTheSameSound() {
 }
 
 void theEffectsComeBackWithTheSession() {
-    std::cout<<"TEST an equaliser, a stereo widener and a pitch block saved by the host are heard again in a new instance\n";
+    std::cout<<"TEST an equaliser, a stereo widener, a pitch block and a harmonizer saved by the host are heard again in a new instance\n";
     const auto block=[](const char* id,int processor,Json settings) {
         return Json{{"id",id},{"kind",0},{"processor",processor},{"bypassed",false},{"model",nullptr},
             {"impulseResponse",nullptr},{"parameters",std::move(settings)},{"children",Json::array()}};
@@ -276,12 +285,35 @@ void theEffectsComeBackWithTheSession() {
     Plugin plain;plain.prepare(48000);check(plain.restore(makePackage(Json::array({block("gain",1,{{"gain.db",0}})}),{})),"a plain chain");
     const auto dry=plain.render(input);
     for(const auto& effect:{block("eq",9,bands),block("wide",10,{{"widener.width.percent",60},{"widener.split.hz",130}}),
-        block("pitch",11,{{"pitch.semitones",-5},{"pitch.window.ms",30},{"pitch.mix.percent",100}})}) {
+        block("pitch",11,{{"pitch.semitones",-5},{"pitch.window.ms",30},{"pitch.mix.percent",100}}),
+        block("harmony",12,{{"harmonizer.tonic",4},{"harmonizer.scale",1},{"harmonizer.interval",3},{"harmonizer.direction",0},{"harmonizer.mix.percent",50}})}) {
         Plugin first;first.prepare(48000);check(first.restore(makePackage(Json::array({effect}),{})),"the plugin takes the block");
         juce::MemoryBlock saved;first.processor.getStateInformation(saved);
         Plugin second;second.processor.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));second.prepare(48000);
         const auto heard=first.render(input);
         check(same(heard,second.render(input)),"the same sound once restored");check(!same(heard,dry),"and the block is heard");
+    }
+}
+
+void aPitchBlockHoldsItsAttacksUnlessTheUserSaidOtherwise() {
+    std::cout<<"TEST a pitch block whose attacks the user never chose to hold or not holds them; one saved with them not held does not\n";
+    const auto chain=[](const Json& chosen) {
+        Json settings={{"pitch.semitones",-5},{"pitch.window.ms",60},{"pitch.mix.percent",100}};settings.update(chosen);
+        return Json::array({Json{{"id","pitch"},{"kind",0},{"processor",11},{"bypassed",false},{"model",nullptr},
+            {"impulseResponse",nullptr},{"parameters",std::move(settings)},{"children",Json::array()}}});
+    };
+    const Json held={{"pitch.attack.aligned",1}},atOnce={{"pitch.attack.aligned",0}};
+    const auto input=guitar(48000,2);
+    const auto wanted=engineDll().render(48000,chain(held),input,{512}),other=engineDll().render(48000,chain(atOnce),input,{512});
+    check(!same(wanted,other),"the two are told apart");
+    for(const auto& [state,expected]:{std::pair{chain(Json::object()),&wanted},std::pair{chain(held),&wanted},std::pair{chain(atOnce),&other}}) {
+        const auto package=makePackage(state,{});
+        Plugin first;first.prepare(48000);check(first.restore(package),"restored: "+first.processor.status().error.toStdString());
+        check(same(first.render(input,{512}),*expected),"the attacks as the state says");
+        juce::MemoryBlock saved;first.processor.getStateInformation(saved);
+        Plugin second;second.processor.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));second.prepare(48000);
+        check(same(second.render(input,{512}),*expected),"and again once the session is reopened");
+        check(heldPackage(second)==package,"the chain goes back to the host as it came");
     }
 }
 
@@ -428,6 +460,63 @@ Json gainAlone() {
         {"parameters",{{"gain.db",0}}},{"children",Json::array()}}});
 }
 std::string packageAt(const Json& volumeDb) {return makePackage(gainAlone(),{},1,"average",Json::object(),volumeDb);}
+
+void theHostGetsWholeWhatTheApplicationCuts() {
+    std::cout<<"TEST a chain over the ceiling comes out of the plugin whole, and out of the application's engine cut\n";
+    auto plan=gainAlone();plan[0]["parameters"]["gain.db"]=24;
+    const auto ceiling=static_cast<float>(namplivi::OutputCeiling);
+    const auto input=guitar(48000,1);
+    const auto cut=engineDll().render(48000,plan,input,{512});
+    Plugin plugin;plugin.prepare(48000);
+    check(plugin.restore(makePackage(plan,{})),"restored: "+plugin.processor.status().error.toStdString());
+    const auto whole=plugin.render(input,{512});
+    std::cout<<"OVER plugin="<<peak(whole.left)<<" application="<<peak(cut.left)<<" ceiling="<<ceiling<<"\n";
+    check(peak(whole.left)>4*ceiling && peak(whole.right)>4*ceiling,"the plugin's sound goes over the ceiling");
+    check(peak(cut.left)==ceiling && peak(cut.right)==ceiling,"the application's engine cuts at the ceiling");
+    // Past the 5 ms fade of the first plan, which the engine applies to what it has cut.
+    bool alike=true;
+    for(size_t i=4800;i<input.size();++i)
+        alike=alike && std::clamp(whole.left[i],-ceiling,ceiling)==cut.left[i] && std::clamp(whole.right[i],-ceiling,ceiling)==cut.right[i];
+    check(alike,"bit for bit the same sound, but for what is cut");
+}
+
+// The application's own tests play these readings on its rule (crates/namplivi-core/src/output_level.rs).
+void anOvershootIsAnnouncedAsInTheApplication() {
+    std::cout<<"TEST the plugin announces an overshoot on the readings the application announces it on\n";
+    const auto cases=Json::parse(readFile(fixturesDir()/"plugin"/"overshoot.json"));
+    check(cases.size()>=7,"the cases");
+    for(const auto& one:cases) {
+        npl::Overshoot overshoot;npl::Overshoot::Reading reading;
+        // A quarter of a second whose sound is `over` decibels over the ceiling as it is heard.
+        auto read=[&](double over,bool cut=false) {
+            reading.playedSeconds+=.25;reading.cut=cut;
+            reading.peak=namplivi::OutputCeiling*std::pow(10.,(over-reading.volumeDb)/20);
+            overshoot.read(reading);
+        };
+        // The readings that may still tell of before a change, of silence.
+        auto settle=[&] {for(int i=0;i<3;++i)read(-200);};
+        settle();
+        size_t at=0;
+        for(const auto& step:one["steps"]) {
+            const auto where=one["case"].get<std::string>()+", step "+std::to_string(at++);
+            if(step.contains("plays")) {
+                read(step["plays"].get<double>(),step.value("muted",false));
+                const auto said=overshoot.toAnnounce();
+                const auto expected=step["says"].is_null() ? std::nullopt : std::optional(step["says"].get<double>());
+                check(said==expected,where+": "+(said ? std::to_string(*said) : "nothing"));
+            } else if(step.contains("volume")) {reading.volumeDb=step["volume"].get<double>();settle();}
+            else if(step.contains("chain")) {overshoot.changed();settle();}
+            else {check(step.value("unsaid",false),where);overshoot.notAnnounced();}
+        }
+    }
+    // An automated volume: a loud passage turned down, then a quiet one turned up, never over.
+    npl::Overshoot automated;double seconds=0;
+    for(int i=0;i<12;++i) {
+        const bool loud=i%4<2;
+        automated.read({namplivi::OutputCeiling*(loud ? 1.9 : .4),loud ? -6. : 0.,seconds+=.25,false});
+        check(!automated.over(),"nothing went over");
+    }
+}
 
 // The chain's volume is the package's own: the host's "Output volume" comes after it.
 void theChainsVolumeComesWithItsPackage() {
@@ -1148,6 +1237,111 @@ void aChainThatCannotBeLoadedGoesToTheApplication() {
     }
 }
 
+// What stands in for the screen reader's voice: the tests never speak to the user's. What the plugin
+// gives it is what it gives Prism.
+struct Heard {
+    std::mutex lock;
+    std::vector<std::string> sentences;
+    bool deaf=false; // No screen reader runs.
+    Heard() {
+        npl::Processor::setVoiceForTests([this](const std::string& text) {
+            std::lock_guard guard(lock);
+            if(!deaf)sentences.push_back(text);
+            return !deaf;
+        });
+    }
+    ~Heard() {npl::Processor::setVoiceForTests({});}
+    void setDeaf(bool value) {std::lock_guard guard(lock);deaf=value;}
+    std::vector<std::string> all() {std::lock_guard guard(lock);return sentences;}
+};
+// A second of an alternating signal at `level`, played as a host plays it, in real time, so that the
+// announcer, which reads the level four times a second, reads it as it plays.
+void playSecond(Plugin& plugin,float level) {
+    std::vector<float> block(4800);for(size_t i=0;i<block.size();++i)block[i]=i%2 ? -level : level;
+    for(int i=0;i<10;++i) {plugin.render(block);std::this_thread::sleep_for(std::chrono::milliseconds(100));}
+}
+void nameTheTrack(Plugin& plugin,const char* name) {
+    juce::AudioProcessor::TrackProperties track;track.name=juce::String::fromUTF8(name);plugin.processor.updateTrackProperties(track);
+}
+constexpr float AtTheCeiling=static_cast<float>(namplivi::OutputCeiling);
+float over(double decibels) {return AtTheCeiling*static_cast<float>(std::pow(10.,decibels/20));}
+
+void thePluginAloneAnnouncesItsOvershoot() {
+    std::cout<<"TEST alone in a host, the plugin says by how much its output is over, the output volume included, and its window keeps it\n";
+    Heard heard;
+    const auto errors=[](Plugin& plugin) {return npl::Editor::errorText(plugin.processor.status());};
+    const auto expect=[&](const std::vector<std::string>& sentences,const char* what) {
+        const auto all=heard.all();
+        for(const auto& one:all)std::cout<<"SAID "<<one<<"\n";
+        check(all==sentences,what);
+    };
+    Plugin plugin;plugin.prepare(48000);nameTheTrack(plugin,"Guitare");
+    check(plugin.restore(makePackage(gainAlone(),{})),"restored");
+    playSecond(plugin,over(-6.05));playSecond(plugin,over(-6.05));
+    expect({},"nothing under the ceiling");check(errors(plugin).isEmpty(),"and no error");
+    // Levels are a twentieth of a decibel under a tenth: rounded up, whatever the filters add.
+    // The chain is 6 dB under the ceiling: the output volume alone takes it over.
+    setGains(plugin,0,12.8f);playSecond(plugin,over(-6.05));playSecond(plugin,over(-6.05));
+    expect({"Namplivi, Guitare : la sortie dépasse de 6,8 dB."},"said once, with the instance's name");
+    check(errors(plugin)==juce::String::fromUTF8("La sortie dépasse de 6,8 dB."),"the window keeps it: "+errors(plugin).toStdString());
+    playSecond(plugin,over(-5.55));
+    expect({"Namplivi, Guitare : la sortie dépasse de 6,8 dB."},"half a decibel worse says nothing");
+    playSecond(plugin,over(-4.05));
+    expect({"Namplivi, Guitare : la sortie dépasse de 6,8 dB.","Namplivi, Guitare : la sortie dépasse de 8,8 dB."},"two decibels worse is said");
+    setGains(plugin,0,0);playSecond(plugin,over(-4.05));
+    check(errors(plugin).isEmpty(),"turned down, the window says nothing more");
+    // A track without a name.
+    Plugin unnamed;unnamed.prepare(48000);check(unnamed.restore(makePackage(gainAlone(),{})),"restored");
+    heard.setDeaf(true);playSecond(unnamed,over(1.95));playSecond(unnamed,over(1.95));
+    check(heard.all().size()==2,"no screen reader: nothing said");
+    heard.setDeaf(false);playSecond(unnamed,over(1.95));
+    check(heard.all().size()==3 && heard.all().back()=="Namplivi : la sortie dépasse de 2,0 dB.","said once a reader is there, without a name: "+heard.all().back());
+}
+
+void theApplicationsOptionSilencesThePluginAlone() {
+    std::cout<<"TEST the application's option to announce clipping silences the plugin alone, in an instance already there; its window still says the overshoot\n";
+    Heard heard;
+    const auto folder=scratch("announce-clipping");
+    const auto settings=[&](const char* text) {check(folder.getChildFile("settings.txt").replaceWithText(text),"settings written");};
+    const auto errors=[](Plugin& plugin) {return npl::Editor::errorText(plugin.processor.status());};
+    const std::string said="Namplivi, Guitare : la sortie dépasse de 3,0 dB.";
+    settings("language=fr\nannounce_clipping=off\n");
+    npl::Processor::setSettingsFolderForTests(folder);
+    Plugin plugin;npl::Processor::setSettingsFolderForTests({});
+    plugin.prepare(48000);nameTheTrack(plugin,"Guitare");
+    check(plugin.restore(makePackage(gainAlone(),{})),"restored");
+    playSecond(plugin,over(2.95));playSecond(plugin,over(2.95));
+    check(heard.all().empty(),"off, nothing said");
+    check(errors(plugin)==juce::String::fromUTF8("La sortie dépasse de 3,0 dB."),"off, the window says it: "+errors(plugin).toStdString());
+    settings("language=fr\nannounce_clipping=on\n");playSecond(plugin,over(2.95));playSecond(plugin,over(2.95));
+    check(heard.all()==std::vector<std::string>{said},"back on, the overshoot that lasts is said, once");
+    settings("language=fr\nannounce_clipping=off\n");playSecond(plugin,over(2.95));playSecond(plugin,over(4.95));
+    check(heard.all().size()==1,"off again, not even a worse one is said");
+    // Without the file, the option is on, as in the application.
+    check(folder.getChildFile("settings.txt").deleteFile(),"settings deleted");playSecond(plugin,over(4.95));
+    check(heard.all()==std::vector<std::string>{said,"Namplivi, Guitare : la sortie dépasse de 5,0 dB."},"without settings, said");
+}
+
+void linkedThePluginLeavesTheAnnouncementToTheApplication() {
+    std::cout<<"TEST linked, the plugin announces nothing, which the application does; its window still says it\n";
+    Heard heard;
+    Plugin plugin;plugin.prepare(48000);nameTheTrack(plugin,"Guitare");check(plugin.restore(makePackage(gainAlone(),{})),"restored");
+    FakeApplication application(scratch("announcing-channel"));
+    plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
+    plugin.processor.editRequested();
+    application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
+    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
+    playSecond(plugin,over(2.95));playSecond(plugin,over(2.95));
+    check(heard.all().empty(),"linked, nothing said");
+    check(npl::Editor::errorText(plugin.processor.status())==juce::String::fromUTF8("La sortie dépasse de 3,0 dB."),"the window says it");
+    application.connection.reset();
+    waitWindow(plugin,[](const npl::Status& s) {return s.link.isEmpty();});
+    playSecond(plugin,over(2.95));
+    check(heard.all().empty(),"the application closed, what it announced is not announced again");
+    playSecond(plugin,over(4.95));
+    check(heard.all()==std::vector<std::string>{"Namplivi, Guitare : la sortie dépasse de 5,0 dB."},"a worse one is the plugin's to say");
+}
+
 void anApplicationOfAnotherProtocolIsRefusedAndTheSoundGoesOn() {
     std::cout<<"TEST an application of another protocol version is refused, the window says so, the sound goes on\n";
     const auto input=guitar(48000,2);
@@ -1364,6 +1558,41 @@ void theTelemetryHoldsThePeaksAndCountsTheClipping() {
     until("the output's clipping told",[&]{return last["outputClipped"]==outputs+50 && output>1.5;});
     check(last["inputClipped"]==inputs+50,"nothing more at the input");
     check(last["loadPeak"].is_number() && last["busySeconds"].get<double>()>0 && last["playedSeconds"].get<double>()>.5,"the load");
+}
+
+void theTelemetryTellsWhatTheHostReceives() {
+    std::cout<<"TEST the telemetry tells the instance's own gains and counts the frames over the ceiling in what the host receives\n";
+    Plugin plugin;plugin.prepare(48000);check(plugin.restore(makePackage(Json::array(),{})),"restored");
+    FakeApplication application(scratch("received-channel"));
+    plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
+    plugin.processor.editRequested();
+    application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
+    // The levels once a second of a signal `chain` decibels over the ceiling has played under `output`:
+    // the counts are of that second alone.
+    double played=0;uint64_t alone=0,received=0;
+    const auto levels=[&](double chain,float output) {
+        // The volume moves over silence, and more of it gives the end of the signal, which the block adapter holds.
+        const std::vector<float> silence(4800);
+        plugin.render(silence);setGains(plugin,0,output);plugin.render(silence);
+        std::vector<float> signal(48000);for(size_t i=0;i<signal.size();++i)signal[i]=i%2 ? -over(chain) : over(chain);
+        plugin.render(signal);plugin.render(silence);played+=1.3;
+        for(int i=0;i<40;++i) {
+            npl::Message message;check(npl::readFrame(*application.connection,message,10000),"a telemetry frame");
+            if(message.body.value("type",std::string())!="telemetry")continue;
+            auto last=message.body["levels"];
+            if(last["playedSeconds"].get<double>()<played-.01)continue;
+            const auto before=std::pair(std::exchange(alone,last["outputClipped"].get<uint64_t>()),std::exchange(received,last["receivedClipped"].get<uint64_t>()));
+            last["outputClipped"]=alone-before.first;last["receivedClipped"]=received-before.second;
+            std::cout<<"LEVELS "<<last.dump()<<"\n";return last;
+        }
+        throw std::runtime_error("no telemetry after the signal");
+    };
+    const auto raised=levels(-3,10);
+    check(raised["outputClipped"]==0 && raised["receivedClipped"].get<uint64_t>()>47000,"3 dB under the ceiling, 10 dB added: over it");
+    check(std::abs(raised["outputVolumeDb"].get<double>()-10)<.01 && raised["inputGainDb"]==0,"the gains told");
+    const auto lowered=levels(5,-10);
+    check(lowered["outputClipped"].get<uint64_t>()>47000 && lowered["receivedClipped"]==0,"5 dB over the ceiling, 10 dB taken off: under it");
+    check(std::abs(lowered["outputVolumeDb"].get<double>()+10)<.01,"the volume told");
 }
 
 // A chain other than the fixture's, as the application publishes it after a paste: fir.nam alone.
@@ -2423,12 +2652,15 @@ int main(int argc,char** argv) {
         const std::string suite=argc==3 && std::string(argv[1])=="--suite" ? argv[2] : "";
         auto run=[&](const char* name,void(*test)()) {if(suite.empty() || suite==name)test();};
         run("bit",restoredPackagePlaysLikeTheEngine);
+        run("bit",theHostGetsWholeWhatTheApplicationCuts);
+        run("overshoot",anOvershootIsAnnouncedAsInTheApplication);
         run("state",aSectionInvertedByHandKeepsItsSound);
         run("state",savedStateRestoresTheSameSound);
         run("state",theChainsVolumeComesWithItsPackage);
         run("session",theChainsVolumeMovesWithoutANewPlan);
         run("state",theEffectsComeBackWithTheSession);
         run("state",aDelayOf010PlaysAsItWasSaved);
+        run("state",aPitchBlockHoldsItsAttacksUnlessTheUserSaidOtherwise);
         run("state",theHostParametersComeBackWithTheSession);
         run("state",aStateOfTheFormerFormatIsRead);
         run("state",aStateWithoutAChainEmptiesTheInstance);
@@ -2454,6 +2686,9 @@ int main(int argc,char** argv) {
         run("window",theWindowKeepsF6);
         run("window",theFieldsGiveTheirTextAsAReadOnlyValue);
         run("linked",theWindowSaysWhenTheApplicationIsLinked);
+        run("announcement",thePluginAloneAnnouncesItsOvershoot);
+        run("announcement",theApplicationsOptionSilencesThePluginAlone);
+        run("announcement",linkedThePluginLeavesTheAnnouncementToTheApplication);
         run("refused",anApplicationOfAnotherProtocolIsRefusedAndTheSoundGoesOn);
 #if JUCE_MAC
         run("find",theApplicationIsFoundByItsRecordedPathOtherwiseByItsIdentifier);
@@ -2467,6 +2702,7 @@ int main(int argc,char** argv) {
         run("session",everyChangeReceivedIsSignalledToTheHost);
         run("telemetry",theTelemetryFollowsTheHostRate);
         run("levels",theTelemetryHoldsThePeaksAndCountsTheClipping);
+        run("levels",theTelemetryTellsWhatTheHostReceives);
         run("telemetry",dualMonoDoublesTheLoad);
         run("closed",theChainKeepsPlayingWhenTheApplicationLetsGo);
         run("session",theApplicationNeverChangesTheHostParameters);

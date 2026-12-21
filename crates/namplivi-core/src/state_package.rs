@@ -386,6 +386,7 @@ mod tests {
     use crate::chain::{Chain, Processor};
     use crate::impulse::ImpulseResponseAsset;
     use crate::model::ModelAsset;
+    use crate::parameters;
     use sha2::{Digest, Sha256};
     use std::path::PathBuf;
 
@@ -636,6 +637,20 @@ mod tests {
     }
 
     /// A host's session saved by an earlier build holds a project document of that build's version.
+    /// The first message of an instance.
+    fn hello() -> crate::channel::Hello {
+        crate::channel::Hello {
+            protocol: crate::channel::PROTOCOL,
+            token: String::new(),
+            instance: InstanceId("e5a1".into()),
+            track: None,
+            host: None,
+            features: 0,
+            tuner: false,
+            uncorrected: Vec::new(),
+        }
+    }
+
     #[test]
     fn a_package_holding_an_earlier_project_document_opens_migrated() {
         let mut block = Node::block("amp");
@@ -653,20 +668,26 @@ mod tests {
                 node.insert("rawOutputChosen".into(), chosen);
             }
         });
-        let hello = crate::channel::Hello {
-            protocol: crate::channel::PROTOCOL,
-            token: String::new(),
-            instance: InstanceId("e5a1".into()),
-            track: None,
-            host: None,
-            features: 0,
-            tuner: false,
-            uncorrected: Vec::new(),
-        };
         for package in [&package, &older] {
-            let opening = crate::channel::opening(&hello, package, String::new()).unwrap();
+            let opening = crate::channel::opening(&hello(), package, String::new()).unwrap();
             assert_eq!(opening.project, project);
         }
+    }
+
+    /// The state Namplivi 0.2.0 left in a host for a compressor on Pedal whose list was on a studio
+    /// preset.
+    #[test]
+    fn a_host_state_with_a_compressor_preset_of_the_other_type_opens_on_custom_settings() {
+        let state = include_bytes!("../tests/fixtures/compressor-0.2.0.npst");
+        let opening = crate::channel::opening(&hello(), state, String::new()).unwrap();
+        let compressor = &opening.project.chain.roots()[0];
+        let read = |id| {
+            let setting = parameters::find(compressor, id).unwrap();
+            compressor.parameters.value(setting)
+        };
+        assert_eq!(read(parameters::COMPRESSOR_PRESET), parameters::CUSTOM);
+        assert_eq!(read(parameters::COMPRESSOR_TYPE), parameters::PEDAL);
+        assert_eq!(read(parameters::PEDAL_SUSTAIN), 6.0);
     }
 
     /// The plugin gives a delay saved with the eight settings of 0.1.0 the others' defaults, from a
@@ -709,6 +730,21 @@ mod tests {
             .map(|(id, value)| (id.clone(), value.as_f64().unwrap()))
             .collect();
         assert_eq!(plugins, added);
+    }
+
+    /// The plugin plays a state that says nothing of a pitch shifter's attacks as its tab shows it.
+    #[test]
+    fn the_plugin_starts_a_pitch_shifters_attacks_as_this_core_does_there() {
+        let source =
+            std::fs::read_to_string(repository().join("plugin").join("state_package.cpp")).unwrap();
+        let block = Node::block_of(Processor::Pitch, "P");
+        let aligned = crate::parameters::find(&block, crate::parameters::PITCH_ALIGNED).unwrap();
+        let entry = format!(
+            r#"PitchDefaults[]{{{{"{}",{}}}}};"#,
+            aligned.id,
+            aligned.start(crate::parameters::HeardIn::Plugin)
+        );
+        assert!(source.contains(&entry), "{entry}");
     }
 
     #[test]

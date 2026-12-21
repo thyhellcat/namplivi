@@ -127,6 +127,21 @@ fn relabel_menu_bar(bar: &MenuBar, registry: &Registry) {
     }
 }
 
+/// The menu bar's keys known by their place, named as the layout in use names them now: it may have
+/// changed since the bar was made.
+pub(super) fn name_placed_keys(bar: &MenuBar, registry: &Registry) {
+    let placed = registry.listed().filter(|c| c.menu.is_some());
+    for command in placed.filter(|c| c.chord.is_some_and(is_placed)) {
+        let Some(item) = bar.find_item(menu_id(registry, command.id)) else {
+            continue;
+        };
+        let text = menu_text(&registry.menu_label(command.id), command);
+        if item.get_label() != text {
+            item.set_label(&text);
+        }
+    }
+}
+
 /// The accelerator after a relabelled item's tab: on Windows the chord as the interface writes it,
 /// which wxWidgets reads in the language in use; on a Mac in English, which wxWidgets turns into
 /// the system's own symbols.
@@ -143,6 +158,7 @@ fn relabelled_accelerator(registry: &Registry, chord: Chord) -> String {
 fn relabel_item(menu: &Menu, item: &MenuItem, registry: &Registry, command: &Command) {
     let label = registry.menu_label(command.id);
     item.set_label(&match command.chord {
+        Some(chord) if is_placed(chord) => placed_menu_text(&label, chord),
         Some(chord) => format!("{label}\t{}", relabelled_accelerator(registry, chord)),
         None => label,
     });

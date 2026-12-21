@@ -11,7 +11,10 @@ impl MainWindow {
     /// Runs `start`, which opens the audio input, once macOS knows the user's answer about it: now,
     /// or, where it has never asked, when the user answers the question it asks here. The window goes
     /// on answering meanwhile, and the emergency mute pressed before the answer gives `start` up.
-    pub(super) fn once_input_access_is_known(&self, start: fn(&MainWindow)) {
+    pub(super) fn once_input_access_is_known(
+        &self,
+        start: impl FnOnce(&MainWindow) + Send + 'static,
+    ) {
         if platform::input_access() != InputAccess::NotAsked {
             start(self);
             return;

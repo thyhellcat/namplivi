@@ -22,11 +22,12 @@ enum EngineProcessor {
     Equalizer = 9,
     StereoWidener = 10,
     Pitch = 11,
+    Harmonizer = 12,
 }
 
 /// The chain as the engine's plan. Kinds: block 0, section 1, lane 2; processors NAM 0, gain 1,
 /// delay 2, reverb 3, compressor 4, noise gate 5, pedal compressor 6, convolution 7, modulation 8,
-/// equalizer 9, stereo widener 10, pitch 11: a compressor block plays as the engine's compressor or its pedal compressor, by its type. A NAM block
+/// equalizer 9, stereo widener 10, pitch 11, harmonizer 12: a compressor block plays as the engine's compressor or its pedal compressor, by its type. A NAM block
 /// without a model is bypassed in the plan: it has nothing to play, and the engine refuses an
 /// active NAM block without a model. The effects need none; a convolution block always has its
 /// impulse response.
@@ -51,7 +52,7 @@ pub fn measured_plan_json(chain: &Chain, measured: &Known) -> String {
 
 /// What the engine must load again when it changes: the plan without the parameter values,
 /// which the engine's parameter update sends in place, except a delay's mode and a modulation's
-/// type, which can change the number of channels they render, and a pitch block's window, which
+/// type, which can change the number of channels they render, and a pitch shifter's window, which
 /// sets its delay. Names do not count either.
 pub fn structure_json(chain: &Chain) -> String {
     plan(chain, false, &|_| None)
@@ -77,19 +78,11 @@ pub fn snapshot(chain: &Chain) -> PlanSnapshot {
 /// `nam.ir.enabled` follows it (the engine's default, 0, leaves it loaded but silent). A
 /// convolution block plays its own whenever it is active.
 fn node_parameters(node: &Node) -> Value {
-    // The compressor's and the delay's presets only set their other values, and the compressor's
-    // type chooses the processor: the engine has nothing to do with them. Only the type's own
-    // values are sent.
+    // A list of presets only sets the other values, and the compressor's type chooses the
+    // processor: the engine has nothing to do with them. Only the type's own values are sent.
     let mut values: serde_json::Map<String, Value> = parameters::for_node(node)
         .iter()
-        .filter(|d| {
-            ![
-                parameters::COMPRESSOR_PRESET,
-                parameters::COMPRESSOR_TYPE,
-                parameters::DELAY_PRESET,
-            ]
-            .contains(&d.id)
-        })
+        .filter(|d| d.id != parameters::COMPRESSOR_TYPE && !parameters::is_preset_list(d.id))
         .map(|d| (d.id.to_string(), json!(node.parameters.value(d))))
         .collect();
     if node.processor == Processor::Nam && node.impulse_response.is_some() {
@@ -196,6 +189,7 @@ fn plan(chain: &Chain, with_parameters: bool, measured: &Known) -> String {
             Processor::Equalizer => EngineProcessor::Equalizer,
             Processor::StereoWidener => EngineProcessor::StereoWidener,
             Processor::Pitch => EngineProcessor::Pitch,
+            Processor::Harmonizer => EngineProcessor::Harmonizer,
         };
         let silent =
             node.kind == NodeKind::Block && node.processor == Processor::Nam && model.is_none();

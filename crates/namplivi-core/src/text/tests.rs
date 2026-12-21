@@ -543,6 +543,17 @@ fn a_string_read_outside_with_locale_fails_at_once() {
     command_label(CommandId::Exit);
 }
 
+/// A language without names would show English ones: `scripts/sign_names.py` lists them too.
+#[test]
+fn every_language_of_the_application_has_the_signs_names() {
+    let spoken: std::collections::BTreeSet<String> = languages()
+        .into_iter()
+        .map(|language| language.code)
+        .collect();
+    let named = SIGN_NAMES.map(|(code, _)| code.to_string()).into();
+    assert_eq!(spoken, named);
+}
+
 #[test]
 fn a_language_command_names_its_language_in_itself() {
     let names = [
@@ -740,6 +751,8 @@ fn the_help_of_open_and_save_names_the_chain_and_not_the_audio_configuration() {
 fn the_folder_commands_name_the_finder_on_the_mac_and_the_explorer_under_windows() {
     use crate::platform::Platform;
     let opening = [
+        CommandId::OpenNampliviFolder,
+        CommandId::OpenChainsFolder,
         CommandId::OpenModelsFolder,
         CommandId::OpenImpulseResponsesFolder,
         CommandId::OpenLogFolder,
@@ -776,14 +789,58 @@ fn the_folder_commands_name_the_finder_on_the_mac_and_the_explorer_under_windows
 #[test]
 fn a_help_that_names_no_file_manager_is_the_same_on_both_systems() {
     use crate::platform::Platform;
-    for id in [
-        CommandId::SaveProject,
-        CommandId::OpenNamMeter,
-        CommandId::Folders,
-    ] {
+    for id in [CommandId::SaveProject, CommandId::OpenNamMeter] {
         assert_eq!(
             with_locale("fr", || command_help(id, Platform::Mac)),
             with_locale("fr", || command_help(id, Platform::Windows)),
         );
+    }
+}
+
+/// The help of the five commands of File, Open a folder, as F1 and the palette give it: the
+/// models and the impulse responses are not presented as TONE3000's.
+#[test]
+fn the_help_of_the_five_folder_commands_in_english_and_in_french() {
+    use crate::commands::Registry;
+    use crate::platform::Platform;
+    let ids = [
+        CommandId::OpenNampliviFolder,
+        CommandId::OpenChainsFolder,
+        CommandId::OpenModelsFolder,
+        CommandId::OpenImpulseResponsesFolder,
+        CommandId::OpenPresetsFolder,
+    ];
+    let help =
+        |locale: &str| with_locale(locale, || ids.map(|id| command_help(id, Platform::Windows)));
+    assert_eq!(
+        help("en"),
+        [
+            "Open the Namplivi folder of your documents in the Explorer: it holds the folders of the chains, the models, the impulse responses and the presets.",
+            "Open the chains folder in the Explorer: opening or saving a chain starts there when nothing closer is known.",
+            "Open the models folder in the Explorer: the model browser starts there when it has read no other folder, and the models downloaded from TONE3000 go there, one folder per tone.",
+            "Open the impulse responses folder in the Explorer: choosing an impulse response starts there when nothing closer is known, and the impulse responses downloaded from TONE3000 go there, one folder per tone.",
+            "Open the presets folder in the Explorer: one folder per type of block, where presets are renamed, deleted or copied.",
+        ]
+    );
+    assert_eq!(
+        help("fr"),
+        [
+            "Ouvrir le dossier Namplivi de vos documents dans l’Explorateur : il contient les dossiers des chaînes, des modèles, des réponses impulsionnelles et des préréglages.",
+            "Ouvrir le dossier des chaînes dans l’Explorateur : l’ouverture ou l’enregistrement d’une chaîne y commence quand rien de plus proche n’est connu.",
+            "Ouvrir le dossier des modèles dans l’Explorateur : le navigateur de modèles y commence quand il n’a lu aucun autre dossier, et les modèles téléchargés de TONE3000 y vont, un dossier par son.",
+            "Ouvrir le dossier des réponses impulsionnelles dans l’Explorateur : le choix d’une réponse impulsionnelle y commence quand rien de plus proche n’est connu, et les réponses impulsionnelles téléchargées de TONE3000 y vont, un dossier par son.",
+            "Ouvrir le dossier des préréglages dans l’Explorateur : un dossier par type de bloc, où les préréglages se renomment, se suppriment ou se copient.",
+        ]
+    );
+    let registry = Registry::standard(2, Platform::Windows);
+    let listed = with_locale("fr", || crate::help::help_text(&registry, "", |_| true));
+    for label in [
+        "Ouvrir le dossier Namplivi. Disponible.",
+        "Ouvrir le dossier des chaînes. Disponible.",
+        "Ouvrir le dossier des modèles. Disponible.",
+        "Ouvrir le dossier des réponses impulsionnelles. Disponible.",
+        "Ouvrir le dossier des préréglages. Disponible.",
+    ] {
+        assert!(listed.contains(label), "{label} in {listed}");
     }
 }

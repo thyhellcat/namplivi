@@ -7,7 +7,9 @@
 //
 // Differences from the plugin: a jump costs a little even to a perfect match; without transposition the reading stands at the declared delay, not where
 // the drift had left it, and the original sound of the mix comes at that delay too, so that what a
-// host or a parallel section compensates is what the block does.
+// host or a parallel section compensates is what the block does; and the attack of a note can be held
+// until the declared delay instead of coming at once, for a host that takes that delay back; and a
+// transposition raised, during a crossing or not, never makes the reading pass the sound written.
 //
 // MIT License
 // Copyright (c) 2026 TONE3000.
@@ -61,6 +63,16 @@ constexpr double LandShare=.5;
 constexpr double EveryJump=.002;
 // A change of speed under this leaves a search under way valid.
 constexpr double KeptSearch=.1;
+// Holding an attack until the declared delay. The detector tells it up to DetectorLagMs late, and the
+// reading must leave the sound before it within what it covers in HoldMs: it stays that far from the
+// sound written. The start of the attack is looked for in the StartMs before it is told, against the
+// BeforeMs before them.
+constexpr double DetectorLagMs=2,HoldMs=2.5,StartMs=6,BeforeMs=12;
+// An attack missed comes early and may be heard twice, one told by mistake only moves the reading: a
+// smaller rise than OverLeast and OverMost is enough.
+constexpr double HeldOverLeast=4,HeldOverMost=2;
+// What of an attack no later jump goes back to, and how far back the sound that waits for it is looked for.
+constexpr double AttackMs=4,WaitingMs=25,HoldSearchMs=1;
 
 size_t powerOfTwo(size_t least) noexcept {size_t size=1;while(size<least)size<<=1;return size;}
 // A ring read by absolute frame, between two frames by a four-point Hermite curve.
@@ -100,17 +112,23 @@ struct Held {
     double energy=0;
     int64_t written=0;
     double reading=0,other=0,fade=0,fadeStep=0,fadeLikeness=1;
-    bool fading=false;
+    bool fading=false,raised=false; // The transposition was raised since the last upward search.
     Search search;
     double highX=0,highY=0,attack=0,least=1e9,most=0;
     std::array<double,HistoryCells> leasts{},mosts{};
     int64_t lastOnset=-(int64_t{1}<<30);
+    Ring highs; // Tell where an attack to hold starts.
+    bool awaited=false; // An attack is written that the reading must not reach before its time.
+    int64_t attackAt=0,playedAttack=-(int64_t{1}<<30);
 };
 class Pitch final : public ProcessingNode {
     PrepareSpec spec;
     int nearest,window,latency,compared;
     int fade,fadeLongest,fadeShortest,onsetFade,onsetSpan,onsetRest,cell,coarse,lead;
     int fadeLow=0,fadeHigh=0,leadNow=1;
+    // With the attacks held until the declared delay, the delays the reading keeps to are all this much longer.
+    int further=0;
+    bool aligned;
     double highPass,smooth;
     double semitones=0,ratio=1;
     SmoothedGain mix;
@@ -136,16 +154,25 @@ class Pitch final : public ProcessingNode {
             if(cost>budget) {high*=budget/cost;ahead*=budget/cost;least=8;}
         }
         fadeHigh=std::max(least,static_cast<int>(high));fadeLow=std::min(fade,fadeHigh);leadNow=std::max(1,static_cast<int>(ahead));
+        further=std::max(0,frames(DetectorLagMs+HoldMs*ratio)-nearest);
     }
     void shift(double wanted) noexcept {
         if(wanted==semitones)return;
         semitones=wanted;const double next=std::pow(2.,semitones/12);
         const auto way=[](double r) {return r>1 ? 1 : r<1 ? -1 : 0;};
         if(way(next)!=way(ratio) || std::abs(next-ratio)>KeptSearch)held.search={};
-        ratio=next;fitFades();
+        held.raised=next>1 && next>ratio;ratio=next;fitFades();
+        if(held.fading && held.raised)crossInTime();
+    }
+    // A crossing under way was given its length for the drift of before: at the new one, a place it reads may
+    // reach the sound written. It ends while the place it lands on still has the next search and crossing ahead.
+    void crossInTime() noexcept {
+        const double drift=ratio-1,after=drift*(fadeHigh+leadNow+4)+4,left=(1-held.fade)/held.fadeStep,now=double(held.written);
+        const double room=std::min((now-held.reading-4)/drift,(now-held.other-after)/drift);
+        if(room<left)held.fadeStep=(1-held.fade)/std::max(8.,room);
     }
     // The closest to the sound written a reading may come: an upward shift gains on it while it crosses.
-    int guard() const noexcept {return std::max(nearest,static_cast<int>(std::max(0.,ratio-1)*fadeHigh)+4);}
+    int guard(int closest) const noexcept {return std::max(closest,static_cast<int>(std::max(0.,ratio-1)*fadeHigh)+4);}
     int fadeFor(double likeness,double room) const noexcept {
         const double t=std::clamp((AlikeEnough-likeness)/(AlikeEnough-TooDifferent),0.,1.);
         return std::max(8,static_cast<int>(std::min(fadeLow+t*(fadeHigh-fadeLow),room)));
@@ -159,12 +186,16 @@ class Pitch final : public ProcessingNode {
         double products=0,energy=0;for(int k=0;k<8;++k) {products+=xy[k];energy+=yy[k];}
         return products/(std::sqrt(held.energy*energy)+1e-9);
     }
-    // Looks for a delay between `low` and `high`, over `ahead` frames, 0: at once.
-    void seek(int low,int high,int ahead) noexcept {
-        auto& s=held.search;s={};s.active=true;s.now=held.written-1;s.from=static_cast<int64_t>(std::floor(held.reading));
-        s.low=s.next=s.best=low;s.high=std::max(low,high);
+    // Takes what is being read as what the places are compared with.
+    void refer() noexcept {
+        auto& s=held.search;s={};s.now=held.written-1;s.from=static_cast<int64_t>(std::floor(held.reading));
         const float* x=held.control.before(s.from,compared);std::copy_n(x,compared,held.reference.begin());
         held.energy=0;for(int i=0;i<compared;++i)held.energy+=double(x[i])*x[i];
+    }
+    // Looks for a delay between `low` and `high`, over `ahead` frames, 0: at once.
+    void seek(int low,int high,int ahead) noexcept {
+        refer();auto& s=held.search;s.active=true;
+        s.low=s.next=s.best=low;s.high=std::max(low,high);
         const int places=(s.high-s.low)/coarse+1;s.perFrame=ahead>0 ? (places+ahead-1)/ahead : places;
     }
     void consider(int delay) noexcept {
@@ -188,7 +219,7 @@ class Pitch final : public ProcessingNode {
     }
     bool attacks(double x) noexcept {
         const int64_t now=held.written-1;
-        const double high=x-held.highX+highPass*held.highY;held.highX=x;held.highY=high;
+        const double high=x-held.highX+highPass*held.highY;held.highX=x;held.highY=high;held.highs.write(now,std::abs(high));
         held.attack=smooth*held.attack+(1-smooth)*high*high;
         const int64_t here=now/cell;
         if(now%cell==0 && now>0) {
@@ -200,7 +231,57 @@ class Pitch final : public ProcessingNode {
         for(int back=SkippedCells;back<HistoryCells;++back) {
             const auto at=static_cast<size_t>((here-back+4*HistoryCells)%HistoryCells);least=std::min(least,held.leasts[at]);most=std::max(most,held.mosts[at]);
         }
-        return held.attack>1e-7 && held.attack>least*OverLeast && held.attack>most*OverMost;
+        return held.attack>1e-7 && held.attack>least*(aligned ? HeldOverLeast : OverLeast) && held.attack>most*(aligned ? HeldOverMost : OverMost);
+    }
+    // Where the attack just told starts: the first frame whose highs stand out of the sound before it.
+    int64_t attackStart(int64_t now) const noexcept {
+        const int64_t first=now-frames(StartMs);double peak=0,before=0;
+        for(int64_t k=first;k<=now;++k)peak=std::max(peak,held.highs.at(k));
+        for(int64_t k=first-frames(BeforeMs);k<first;++k)before=std::max(before,held.highs.at(k));
+        const double enough=std::clamp(1.2*before,.2*peak,.8*peak);
+        for(int64_t k=first;k<=now;++k)if(held.highs.at(k)>=enough)return k;
+        return now;
+    }
+    // This attack is the next one's reference.
+    void refersToThisAttack(int64_t now) noexcept {
+        held.lastOnset=now;held.leasts.fill(held.attack);held.mosts.fill(held.attack);held.least=held.most=held.attack;
+    }
+    // The frames still to play before the attack awaited is due.
+    int64_t untilDue(int64_t now) const noexcept {return held.attackAt+latency-now;}
+    // An attack was just told: until it is due, only the sound before it is played.
+    void await(int64_t now) noexcept {
+        held.attackAt=attackStart(now);held.awaited=true;held.search={};refersToThisAttack(now);
+        if(!held.fading)return;
+        // A crossing under way ends on the place that stays clear of the attack, before the other reaches it.
+        const double due=double(untilDue(now)),attack=double(held.attackAt);
+        if(held.other>held.reading && attack-held.other<ratio*due) {std::swap(held.reading,held.other);held.fade=1-held.fade;}
+        const double room=std::max(8.,std::min((attack-held.reading)/ratio,due-onsetFade));
+        held.fadeStep=std::max(held.fadeStep,(1-held.fade)/room);
+    }
+    // Crosses to the attack awaited, so that it starts when it is due.
+    void release(int64_t now) noexcept {
+        const auto left=static_cast<double>(untilDue(now));const double from=double(held.attackAt)-ratio*left;
+        refer();held.search.likeness=likenessAt(static_cast<int64_t>(std::floor(from)));
+        cross(from,std::max(8,static_cast<int>(left)));
+        held.awaited=false;held.playedAttack=held.attackAt;
+    }
+    // Plays the sound before the attack awaited, again where it runs short, until the attack is due.
+    void hold(int64_t now) noexcept {
+        auto& s=held.search;const auto due=static_cast<double>(untilDue(now));
+        if(held.fading)return;
+        if(due<=onsetFade) {release(now);return;}
+        const double attack=double(held.attackAt),left=(attack-held.reading)/ratio;
+        if(s.active)seekOn(s.perFrame);
+        if(s.active)return;
+        if(s.ready) {cross(held.reading+double(s.jump),fadeFor(s.likeness,std::min(left-4,due-onsetFade)));return;}
+        const int ahead=std::min(leadNow,std::max(1,frames(HoldSearchMs)));
+        if(left>=due || left>ahead+fadeHigh+4)return;
+        if(due<=onsetFade+ahead+8) {release(now);return;}
+        // The latest place that lasts until the attack is due, or the earliest after the attack before.
+        const double earliest=std::max(attack-window-further,double(held.playedAttack+frames(AttackMs)));
+        const double latest=std::max(attack-ratio*due-2,std::min(earliest+onsetSpan,held.reading-8));
+        const int low=static_cast<int>(double(now)-latest);
+        seek(low,std::max(low,static_cast<int>(double(now)-std::max(earliest,latest-frames(WaitingMs)))),ahead);
     }
     // Decides, for the frame just written, whether the reading jumps.
     void steer(double x) noexcept {
@@ -208,30 +289,42 @@ class Pitch final : public ProcessingNode {
         const bool onset=attacks(x);
         if(ratio==1) {
             // Nothing drifts: the reading goes to the declared delay, and stays.
+            held.awaited=false;
             if(!held.fading && delay!=latency) {seek(latency,latency,0);seekOn(held.search.perFrame);cross(double(now-latency),fadeFor(held.search.likeness,fadeHigh));}
             return;
         }
+        if(!aligned)held.awaited=false;
+        else if(onset && !held.awaited && now-held.lastOnset>onsetRest)await(now);
+        if(held.awaited) {hold(now);return;}
+        // No attack is told for a while after another: the reading may come closer.
+        const int closest=aligned && now-held.lastOnset>onsetRest ? nearest+further : nearest,farthest=aligned ? window+further : window;
         const double drift=std::abs(1-ratio),ahead=drift*(leadNow+4);
-        const int aheadFrames=static_cast<int>(std::ceil(ahead)),crossing=static_cast<int>(std::ceil(drift*(ratio>1 ? fadeHigh : fadeShortest))),floor=guard();
-        const int landLow=ratio>1 ? std::min(floor+crossing+aheadFrames+2,window) : nearest;
-        const int landHigh=ratio<1 ? std::max(nearest,window-crossing-aheadFrames-2) : window;
+        const int aheadFrames=static_cast<int>(std::ceil(ahead)),crossing=static_cast<int>(std::ceil(drift*(ratio>1 ? fadeHigh : fadeShortest))),floor=guard(closest);
+        const int landLow=ratio>1 ? std::min(floor+crossing+aheadFrames+2,farthest) : closest;
+        int landHigh=ratio<1 ? std::max(closest,farthest-crossing-aheadFrames-2) : farthest;
+        // An attack held is heard once: no jump goes back to it.
+        if(aligned && ratio>1)landHigh=static_cast<int>(std::clamp<int64_t>(now-held.playedAttack-frames(AttackMs)-aheadFrames,landLow,landHigh));
         auto& s=held.search;
         if(!held.fading) {
-            if(onset && now-held.lastOnset>onsetRest && delay>landLow+onsetSpan) {
-                held.lastOnset=now;
+            if(!aligned && onset && now-held.lastOnset>onsetRest && delay>landLow+onsetSpan) {
                 seek(landLow,std::min(landLow+onsetSpan,window),0);seekOn(s.perFrame);cross(held.reading+double(s.jump),onsetFade);
-                // This attack is the next one's reference.
-                held.leasts.fill(held.attack);held.mosts.fill(held.attack);held.least=held.most=held.attack;
+                refersToThisAttack(now);
             } else if(ratio<1) {
                 // The reading falls behind, toward the end of the window.
-                if(!s.active && !s.ready && delay>=window-ahead) {const int low=std::max(4,landLow-aheadFrames);seek(low,std::max(low,landHigh-aheadFrames),leadNow);}
-                if(s.ready && delay>=window) {
+                if(!s.active && !s.ready && delay>=farthest-ahead) {const int low=std::max(4,landLow-aheadFrames);seek(low,std::max(low,landHigh-aheadFrames),leadNow);}
+                if(s.ready && delay>=farthest) {
                     // It may cross over until the place it lands on reaches the end itself.
                     const double landed=delay-double(s.jump);
-                    cross(held.reading+double(s.jump),fadeFor(s.likeness,(window-landed-ahead-2)/drift));
+                    cross(held.reading+double(s.jump),fadeFor(s.likeness,(farthest-landed-ahead-2)/drift));
                 }
+            } else if(!s.active && !s.ready && held.raised && delay<guard(nearest)+ahead-drift-1) {
+                // Closer than this drift brings it: a search spread over time would let the reading pass the
+                // sound written.
+                held.raised=false;
+                seek(landLow,std::min(landLow+onsetSpan,window),0);seekOn(s.perFrame);
+                cross(held.reading+double(s.jump),fadeFor(s.likeness,std::min(double(fadeHigh),(delay-4)/drift)));
             } else {
-                if(!s.active && !s.ready && delay<=floor+ahead)seek(landLow+aheadFrames,landHigh+aheadFrames,leadNow);
+                if(!s.active && !s.ready && delay<=floor+ahead) {held.raised=false;seek(landLow+aheadFrames,landHigh+aheadFrames,leadNow);}
                 if(s.ready && delay<=floor)cross(held.reading+double(s.jump),fadeFor(s.likeness,fadeHigh));
             }
         }
@@ -245,13 +338,14 @@ public:
          onsetFade(std::max(8,frames(OnsetFadeMs))),onsetSpan(frames(OnsetSpanMs)),onsetRest(frames(OnsetRestMs)),cell(std::max(1,frames(1))),
          coarse(std::max(1,static_cast<int>(std::lround(spec.sampleRate/CoarseStepRate)))),lead(std::max(1,frames(SearchLeadMs))),
          highPass(std::exp(-2*Pi*DetectorHz/spec.sampleRate)),smooth(std::exp(-1000/(spec.sampleRate*DetectorSmoothMs))),
-         mix(initial[PitchMixPercent]/100,spec.sampleRate),formerLatency(latency) {
-        // The longest window, what is compared behind it, and what a reading falls further while it crosses.
+         aligned(initial[PitchAttackAligned]!=0),mix(initial[PitchMixPercent]/100,spec.sampleRate),formerLatency(latency) {
+        // The longest window, what is compared behind it, and what a reading falls further while it crosses,
+        // which is more than it does while an attack is held.
         const auto reach=static_cast<size_t>(frames(LongestWindowMs)+frames(CompareMs)+fadeLongest+2*lead+64);
         for(auto& ring:held.rings)ring.allocate(reach);
         held.control.allocate(reach);held.reference.assign(static_cast<size_t>(frames(CompareMs)),0);
-        held.leasts.fill(1e9);held.reading=held.other=-1.-latency;
-        fitFades();shift(initial[PitchSemitones]);
+        held.highs.allocate(static_cast<size_t>(frames(StartMs)+frames(BeforeMs)+2));held.leasts.fill(1e9);held.reading=held.other=-1.-latency;
+        fitFades();shift(initial[PitchSemitones]);held.raised=false;
     }
     uint32_t latencyFrames() const noexcept override {return static_cast<uint32_t>(latency);}
     Memory memory() const noexcept override {return Memory::Delays;}
@@ -259,8 +353,10 @@ public:
     Tail tail(const NodeParameters& v,const TailQuery&) const noexcept override {
         const double shifted=std::pow(2.,v[PitchSemitones]/12),m=v[PitchMixPercent]/100;
         const double fall=shifted<1 ? longestFadeMs(shifted)+SearchLeadMs : 0;
+        // The sound that waits for an attack is older by what the attack is held for.
+        const double waiting=shifted!=1 && v[PitchAttackAligned]!=0 ? DetectorLagMs+HoldMs*shifted+1000*pitchLatencyFrames(v[PitchWindowMs],spec.sampleRate)/spec.sampleRate : 0;
         // Two places that do not look alike cross at equal power, whatever they turn out to add up to.
-        return {(v[PitchWindowMs]+fall)/1000,tailDecibels(balancedMix(1,m==0 ? 1 : std::numbers::sqrt2,m))};
+        return {(v[PitchWindowMs]+fall+waiting)/1000,tailDecibels(balancedMix(1,m==0 ? 1 : std::numbers::sqrt2,m))};
     }
     // Another window goes on from the same sound: the reading jumps into it as at the end of a drift.
     bool takeOver(ProcessingNode& previous) noexcept override {
@@ -275,7 +371,7 @@ public:
         if(block.channels!=spec.channels || block.frames>spec.maxBlockFrames || !block.input || !block.output || !validPitchParameters(v)
             || frames(v[PitchWindowMs])!=window)return false;
         for(uint32_t c=0;c<spec.channels;++c)if(!block.input[c] || !block.output[c])return false;
-        shift(v[PitchSemitones]);mix.setTarget(v[PitchMixPercent]/100);
+        shift(v[PitchSemitones]);aligned=v[PitchAttackAligned]!=0;mix.setTarget(v[PitchMixPercent]/100);
         const double dryStep=1/(.005*spec.sampleRate);
         for(uint32_t i=0;i<block.frames;++i) {
             const int64_t now=held.written++;

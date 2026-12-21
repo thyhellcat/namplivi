@@ -181,8 +181,9 @@ pub fn command_line_built_in_microphone<S: AsRef<str>>(args: &[S]) -> bool {
     args.iter().any(|a| a.as_ref() == "--built-in-microphone")
 }
 
-/// Whether `--no-first-launch` is in `args`: "Audio configuration…" does not open by itself, and a
-/// start with no chain to reopen gives an empty one. The tests start the application this way, but
+/// Whether `--no-first-launch` is in `args`: "Audio configuration…" does not open by itself, a
+/// start with no chain to reopen gives an empty one, and nothing shown once (`shown_once`) is
+/// shown. The tests start the application this way, but
 /// those of the first launch. Absent from the menus and the help.
 pub fn command_line_no_first_launch<S: AsRef<str>>(args: &[S]) -> bool {
     args.iter().any(|a| a.as_ref() == "--no-first-launch")

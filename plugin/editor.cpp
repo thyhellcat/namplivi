@@ -93,7 +93,7 @@ juce::String Editor::stateText(const Status& status) {
 
 juce::String Editor::errorText(const Status& status) {
     juce::StringArray errors;
-    for(const auto* error:{&status.error,&status.linkError})if(error->isNotEmpty())errors.add(*error);
+    for(const auto* error:{&status.error,&status.overshoot,&status.linkError})if(error->isNotEmpty())errors.add(*error);
     return errors.joinIntoString(" ");
 }
 

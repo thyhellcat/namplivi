@@ -13,9 +13,9 @@ namespace namplivi::effects {
 // Width acts on the wet pair only, at constant power: with t=w*pi/4, L'=cos(t)(L+R)/sqrt2
 // +sin(t)(L-R)/sqrt2, R'=cos(t)(L+R)/sqrt2-sin(t)(L-R)/sqrt2. The dry is untouched, a mono dry
 // going to both sides.
-// ReverbTypeIndex: Digital 0 (the Freeverb below), Room 1, Plate 2, Spring 3 (reverb_types.h),
-// all four allocated at preparation. A change of type clears the new one and crosses the wet
-// outputs over ceil(.01*Fs); room, plate and spring take the mono mean of the input.
+// ReverbTypeIndex: Digital 0 (the Freeverb below), Room 1, Plate 2, Spring 3, Hall 4
+// (reverb_types.h), all five allocated at preparation. A change of type clears the new one and crosses the wet
+// outputs over ceil(.01*Fs); room, plate, spring and hall take the mono mean of the input.
 // Digital: eight parallel combs then four series diffusion cells per channel, two networks
 // whatever the input; a mono input excites both as it excited one, so its tail keeps its level.
 // Lengths are reverbLineLengths(spec). Stereo excitation .015*L+.015*R shared

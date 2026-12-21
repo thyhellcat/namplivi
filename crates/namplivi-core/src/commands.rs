@@ -19,7 +19,7 @@ pub enum CommandId {
     /// Ctrl+O: open a project, after protecting the changes; audio stops and stays stopped.
     OpenProject,
     /// Open the recent project at this place, from 1, after protecting the changes. Its label is the
-    /// project's name, which the registry holds ([`Registry::set_recent_projects`]).
+    /// project's name and folder, which the registry holds ([`Registry::set_recent_projects`]).
     RecentProject(u8),
     /// Open the next or previous project of the open one's folder, in alphabetical order, after
     /// protecting the changes; refused at the ends, and for a chain that comes from no file.
@@ -33,12 +33,14 @@ pub enum CommandId {
     BrowseTone3000,
     /// Forget the TONE3000 session kept on this computer.
     SignOutTone3000,
-    /// Open the models folder in the Explorer.
+    /// Open `Documents\Namplivi`, which holds the user's folders, in the Explorer or the Finder.
+    OpenNampliviFolder,
+    /// Open the chains folder in the Explorer or the Finder.
+    OpenChainsFolder,
+    /// Open the models folder in the Explorer or the Finder.
     OpenModelsFolder,
-    /// Open the impulse responses folder in the Explorer.
+    /// Open the impulse responses folder in the Explorer or the Finder.
     OpenImpulseResponsesFolder,
-    /// "Folders…": the models folder and the impulse responses folder, in a dialog.
-    Folders,
     Exit,
     /// Add a named block after the selection, at the end of a selected lane, or at the end of the
     /// chain when nothing is selected.
@@ -57,6 +59,7 @@ pub enum CommandId {
     AddEqualizer,
     AddStereoWidener,
     AddPitch,
+    AddHarmonizer,
     /// Add a named block in a new parallel lane: around a first-level block, or in the
     /// selection's section.
     AddParallel,
@@ -90,6 +93,13 @@ pub enum CommandId {
     /// Listens to the user playing hard, then says whether the input is too loud, right or too quiet
     /// (`listening`). Changes no setting.
     CheckInputLevel,
+    /// The key at the place of the apostrophe on an American layout, `ù` on a Belgian one: listens to
+    /// the user playing hard, then says how far the output is under clipping or over it
+    /// (`output_level`). Changes no setting.
+    CheckOutputLevel,
+    /// The key at the place of `[` on an American layout, `^` on a Belgian one: the general volume
+    /// lowered by as much as the output clips (`output_level`).
+    CorrectOutput,
     /// Ctrl+M, Control-M on a Mac: the model browser, for the selected block.
     LoadModel,
     /// Ctrl+R: choose the selected block's impulse response, checked before it is set; it
@@ -120,7 +130,7 @@ pub enum CommandId {
     PanLeft,
     PanRight,
     CentrePan,
-    /// Ctrl+Shift+E: listens to the user playing, then gives each lane of the section that holds the
+    /// Ctrl+Shift+L: listens to the user playing, then gives each lane of the section that holds the
     /// selection the volume that brings it to their mean level (`lane_levels`), in one undo step.
     MatchLanes,
     /// Ctrl+Shift+Space, in the window and from any application: cuts the local tab and every
@@ -150,7 +160,10 @@ pub enum CommandId {
     /// The manual of the interface's language, written to the data folder and opened in the
     /// browser (`manual`).
     Manual,
-    /// The two keys to the right of P: the volume of the whole chain, one large step down or up.
+    /// The welcome message, shown by itself at a first launch (`welcome`).
+    Welcome,
+    /// The keys at the places of `\` and `]` on an American layout, `µ` and `$` on a Belgian one:
+    /// the volume of the whole chain, one large step down or up.
     LowerVolume,
     RaiseVolume,
     /// Ctrl+Tab and Ctrl+Shift+Tab: the next or previous tab, round (`tabs`).
@@ -213,6 +226,15 @@ pub enum Scope {
     Chain,
 }
 
+/// What the key of a command that acts from any control does while it is held down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Held {
+    /// Nothing more: one press acts once.
+    Once,
+    /// The command again at each repeat, all of them one gesture.
+    Repeats,
+}
+
 /// What a command is to macOS, which puts it in the application menu, under the application's
 /// name, and gives it the system's own shortcut there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -242,6 +264,8 @@ pub enum Submenu {
     RecentProjects,
     Language,
     Verbosity,
+    /// File, Open a folder: the user's folders, each opened in the Explorer or the Finder.
+    UserFolders,
 }
 
 /// What a menu shows at its first level.
@@ -272,6 +296,9 @@ pub struct Command {
     /// leaving the window must not take the command out of reach.
     pub system: Option<Chord>,
     pub scope: Scope,
+    /// The chord acts whatever has the focus in the main window or in one beside it, a field with a
+    /// typed text included: every field of the main window holds a number, where it types nothing.
+    pub from_any_control: Option<Held>,
     pub role: Option<Role>,
     /// The chords on a Mac, where they differ: the registry puts them in place of the others.
     mac: Option<MacChords>,
@@ -299,6 +326,7 @@ impl Command {
             aliases: Vec::new(),
             system: None,
             scope,
+            from_any_control: None,
             role: None,
             mac: None,
         }
@@ -350,6 +378,12 @@ impl Command {
             aliases,
             system,
         })
+    }
+
+    /// The chord acts from any control, `held` saying what it does while it is held down.
+    pub fn from_any_control(mut self, held: Held) -> Self {
+        self.from_any_control = Some(held);
+        self
     }
 
     pub fn role(mut self, role: Role) -> Self {
@@ -528,6 +562,17 @@ impl Registry {
             Command::new(C::SaveAs, Menu::File, Everywhere)
                 .chord("Ctrl+Shift+S")
                 .after_separator(),
+            Command::new(C::OpenNampliviFolder, Menu::File, Everywhere)
+                .in_submenu(Submenu::UserFolders)
+                .after_separator(),
+            Command::new(C::OpenChainsFolder, Menu::File, Everywhere)
+                .in_submenu(Submenu::UserFolders),
+            Command::new(C::OpenModelsFolder, Menu::File, Everywhere)
+                .in_submenu(Submenu::UserFolders),
+            Command::new(C::OpenImpulseResponsesFolder, Menu::File, Everywhere)
+                .in_submenu(Submenu::UserFolders),
+            Command::new(C::OpenPresetsFolder, Menu::File, Everywhere)
+                .in_submenu(Submenu::UserFolders),
             Command::new(C::Exit, Menu::File, Everywhere)
                 .mac("Ctrl+Q", &[])
                 .role(Role::Quit)
@@ -555,7 +600,7 @@ impl Registry {
             // answer from there too.
             Command::new(C::Add, Menu::Chain, Everywhere).chord("Ctrl+B"),
             Command::new(C::AddParallel, Menu::Chain, Everywhere).chord("Ctrl+Shift+B"),
-            // A letter of the effect's name: D, R, M, C and G (gate) the first, O the boost's
+            // A letter of the effect's name: D, R, M, C, G (gate) and E the first, O the boost's
             // second, as B is the block's.
             Command::new(C::AddGain, Menu::Chain, Everywhere).chord("Ctrl+Shift+O"),
             Command::new(C::AddDelay, Menu::Chain, Everywhere).chord("Ctrl+Shift+D"),
@@ -564,9 +609,10 @@ impl Registry {
             Command::new(C::AddCompressor, Menu::Chain, Everywhere).chord("Ctrl+Shift+C"),
             Command::new(C::AddNoiseGate, Menu::Chain, Everywhere).chord("Ctrl+Shift+G"),
             Command::new(C::AddConvolution, Menu::Chain, Chain),
-            Command::new(C::AddEqualizer, Menu::Chain, Chain),
+            Command::new(C::AddEqualizer, Menu::Chain, Everywhere).chord("Ctrl+Shift+E"),
             Command::new(C::AddStereoWidener, Menu::Chain, Chain),
             Command::new(C::AddPitch, Menu::Chain, Chain),
+            Command::new(C::AddHarmonizer, Menu::Chain, Chain),
             Command::new(C::MoveUp, Menu::Block, Chain).chord("Alt+Up"),
             Command::new(C::MoveDown, Menu::Block, Chain).chord("Alt+Down"),
             Command::new(C::MoveLeft, Menu::Block, Chain).chord("Alt+Left"),
@@ -579,11 +625,10 @@ impl Registry {
             Command::new(C::ImpulseResponse, Menu::Block, Everywhere).chord("Ctrl+R"),
             Command::new(C::RemoveImpulseResponse, Menu::Block, Everywhere).chord("Ctrl+Shift+I"),
             Command::new(C::RemoveLoopModel, Menu::Block, Everywhere),
-            // No chord: the software studied gives presets none either.
             Command::new(C::SaveBlockPreset, Menu::Block, Everywhere).after_separator(),
-            Command::new(C::LoadBlockPreset, Menu::Block, Everywhere),
-            Command::new(C::AddFromPreset, Menu::Block, Everywhere),
-            Command::new(C::OpenPresetsFolder, Menu::Block, Everywhere),
+            // P as preset, A as add.
+            Command::new(C::LoadBlockPreset, Menu::Block, Everywhere).chord("Ctrl+P"),
+            Command::new(C::AddFromPreset, Menu::Block, Everywhere).chord("Ctrl+Shift+A"),
             Command::new(C::OpenNamMeter, Menu::Block, Everywhere)
                 .chord("Ctrl+L")
                 .after_separator(),
@@ -596,13 +641,21 @@ impl Registry {
             Command::new(C::CentrePan, Menu::Block, Chain)
                 .chord("Ctrl+Shift+Home")
                 .mac("Ctrl+Shift+Home", &["Ctrl+Shift+Down"]),
-            // E: level, whose L is the meter's.
-            Command::new(C::MatchLanes, Menu::Block, Everywhere).chord("Ctrl+Shift+E"),
+            // L: level.
+            Command::new(C::MatchLanes, Menu::Block, Everywhere).chord("Ctrl+Shift+L"),
             Command::new(C::AudioToggle, Menu::Audio, Everywhere).chord("F5"),
             Command::new(C::Tuner, Menu::Audio, Everywhere)
                 .chord("Ctrl+T")
                 .after_separator(),
             Command::new(C::CheckInputLevel, Menu::Audio, Everywhere),
+            // Held down, the check would ask to play again at each repeat, and the correction say each
+            // time that nothing clips any more.
+            Command::new(C::CheckOutputLevel, Menu::Audio, Everywhere)
+                .chord("ApostrophePlace")
+                .from_any_control(Held::Once),
+            Command::new(C::CorrectOutput, Menu::Audio, Everywhere)
+                .chord("LeftBracketPlace")
+                .from_any_control(Held::Once),
             // One chord, the same: the system's answers wherever the focus is; the window's, which
             // the menu and the palette show, answers when the system's could not be registered.
             // Shift-Command-Space calls Siri.
@@ -621,8 +674,6 @@ impl Registry {
             // T: the letter of TONE3000. Ctrl+T is kept for the tuner.
             Command::new(C::BrowseTone3000, Menu::Tone3000, Everywhere).chord("Ctrl+Shift+T"),
             Command::new(C::SignOutTone3000, Menu::Tone3000, Everywhere),
-            Command::new(C::OpenModelsFolder, Menu::Tone3000, Everywhere),
-            Command::new(C::OpenImpulseResponsesFolder, Menu::Tone3000, Everywhere),
             Command::new(C::Palette, Menu::View, Everywhere).chord("Ctrl+Shift+P"),
             Command::new(C::Journal, Menu::View, Everywhere).chord("Ctrl+J"),
         ]);
@@ -647,9 +698,11 @@ impl Registry {
             );
         }
         commands.push(Command::new(C::AnnounceClipping, Menu::Options, Everywhere).check());
-        commands.push(Command::new(C::Folders, Menu::Options, Everywhere));
         commands.push(Command::new(C::Help, Menu::Help, Everywhere).chord("F1"));
-        commands.push(Command::new(C::Manual, Menu::Help, Everywhere));
+        // Command-F1 on a Mac: Command-Question Mark is the system's help, which opens the Help
+        // menu's search.
+        commands.push(Command::new(C::Manual, Menu::Help, Everywhere).chord("Ctrl+F1"));
+        commands.push(Command::new(C::Welcome, Menu::Help, Everywhere));
         commands.push(
             Command::new(C::DetailedJournal, Menu::Help, Everywhere)
                 .check()
@@ -662,12 +715,14 @@ impl Registry {
         commands.push(Command::unlisted(C::Bypass, Chain).chord("Space"));
         commands.push(
             Command::unlisted(C::LowerVolume, Everywhere)
-                .chord("AfterP")
+                .chord("BackslashPlace")
+                .from_any_control(Held::Repeats)
                 .outside_palette(),
         );
         commands.push(
             Command::unlisted(C::RaiseVolume, Everywhere)
-                .chord("SecondAfterP")
+                .chord("RightBracketPlace")
+                .from_any_control(Held::Repeats)
                 .outside_palette(),
         );
         // Command-Tab switches applications.
@@ -712,12 +767,12 @@ impl Registry {
         }
     }
 
-    /// Names the recent projects, the latest first. The menu bar, already built, is to be told.
-    pub fn set_recent_projects(&self, names: Vec<String>) {
-        *self.recent.borrow_mut() = names;
+    /// Labels the recent projects, the latest first. The menu bar, already built, is to be told.
+    pub fn set_recent_projects(&self, labels: Vec<String>) {
+        *self.recent.borrow_mut() = labels;
     }
 
-    /// The name of the recent project at `place`, its `&` doubled as a label's.
+    /// The label of the recent project at `place`, its `&` doubled as a menu label's.
     fn recent_project(&self, place: u8) -> String {
         usize::from(place)
             .checked_sub(1)
@@ -1078,6 +1133,8 @@ mod tests {
                     "—",
                     "SaveAs Ctrl+Shift+S",
                     "—",
+                    "UserFolders: OpenNampliviFolder, OpenChainsFolder, OpenModelsFolder, OpenImpulseResponsesFolder, OpenPresetsFolder",
+                    "—",
                     "Exit",
                 ],
             ),
@@ -1107,9 +1164,10 @@ mod tests {
                     "AddCompressor Ctrl+Shift+C",
                     "AddNoiseGate Ctrl+Shift+G",
                     "AddConvolution",
-                    "AddEqualizer",
+                    "AddEqualizer Ctrl+Shift+E",
                     "AddStereoWidener",
                     "AddPitch",
+                    "AddHarmonizer",
                 ],
             ),
             (
@@ -1126,16 +1184,15 @@ mod tests {
                     "RemoveLoopModel",
                     "—",
                     "SaveBlockPreset",
-                    "LoadBlockPreset",
-                    "AddFromPreset",
-                    "OpenPresetsFolder",
+                    "LoadBlockPreset Ctrl+P",
+                    "AddFromPreset Ctrl+Shift+A",
                     "—",
                     "OpenNamMeter Ctrl+L",
                     "—",
                     "PanLeft Ctrl+Shift+Left",
                     "PanRight Ctrl+Shift+Right",
                     "CentrePan Ctrl+Shift+Home",
-                    "MatchLanes Ctrl+Shift+E",
+                    "MatchLanes Ctrl+Shift+L",
                 ],
             ),
             (
@@ -1145,6 +1202,8 @@ mod tests {
                     "—",
                     "Tuner Ctrl+T",
                     "CheckInputLevel",
+                    "CheckOutputLevel ApostrophePlace",
+                    "CorrectOutput LeftBracketPlace",
                     "—",
                     "EmergencyMute Ctrl+Shift+Space",
                     "—",
@@ -1154,12 +1213,7 @@ mod tests {
             ),
             (
                 Menu::Tone3000,
-                vec![
-                    "BrowseTone3000 Ctrl+Shift+T",
-                    "SignOutTone3000",
-                    "OpenModelsFolder",
-                    "OpenImpulseResponsesFolder",
-                ],
+                vec!["BrowseTone3000 Ctrl+Shift+T", "SignOutTone3000"],
             ),
             (Menu::View, vec!["Palette Ctrl+Shift+P", "Journal Ctrl+J"]),
             (
@@ -1169,14 +1223,14 @@ mod tests {
                     "Language: Language(0), Language(1)",
                     "Verbosity: Verbosity(Minimal), Verbosity(Normal)",
                     "AnnounceClipping",
-                    "Folders",
                 ],
             ),
             (
                 Menu::Help,
                 vec![
                     "Help F1",
-                    "Manual",
+                    "Manual Ctrl+F1",
+                    "Welcome",
                     "—",
                     "DetailedJournal",
                     "OpenLogFolder",
@@ -1203,6 +1257,7 @@ mod tests {
             CommandId::AddModulation,
             CommandId::AddCompressor,
             CommandId::AddNoiseGate,
+            CommandId::AddEqualizer,
         ];
         for menu in [Menu::Edit, Menu::Chain] {
             for command in registry.in_menu(menu) {
@@ -1218,6 +1273,40 @@ mod tests {
             // A text field does not keep them from the user.
             assert_eq!(command.scope, Scope::Everywhere, "{:?}", command.id);
         }
+    }
+
+    #[test]
+    fn on_a_mac_the_file_menu_has_the_same_folder_submenu_and_tone3000_and_block_open_no_folder() {
+        let registry = Registry::standard(2, Platform::Mac);
+        let file = menu_text(&registry, Menu::File);
+        assert!(
+            file.contains(
+                &"UserFolders: OpenNampliviFolder, OpenChainsFolder, OpenModelsFolder, OpenImpulseResponsesFolder, OpenPresetsFolder"
+                    .to_string()
+            ),
+            "{file:?}"
+        );
+        assert_eq!(
+            menu_text(&registry, Menu::Tone3000),
+            ["BrowseTone3000 Ctrl+Shift+T", "SignOutTone3000"]
+        );
+        let block = menu_text(&registry, Menu::Block);
+        assert!(
+            block.iter().all(|item| !item.contains("Folder")),
+            "{block:?}"
+        );
+        crate::text::with_locale("fr", || {
+            assert_eq!(
+                crate::text::submenu_title(Submenu::UserFolders),
+                "Ouvrir un &dossier"
+            );
+        });
+        crate::text::with_locale("en", || {
+            assert_eq!(
+                crate::text::submenu_title(Submenu::UserFolders),
+                "Open a &folder"
+            );
+        });
     }
 
     #[test]
@@ -1249,6 +1338,37 @@ mod tests {
     }
 
     #[test]
+    fn the_recent_projects_are_labelled_with_their_folder_in_the_menu_and_the_palette() {
+        let registry = Registry::standard(2, Platform::Windows);
+        let recent = crate::project_files::RecentProjects::read(&crate::settings::Settings::parse(
+            "recent_project_1=/Groupe A/Live.namplivi\n\
+             recent_project_2=/Rock & roll/Live.namplivi\n\
+             recent_project_3=/Live.namplivi\n",
+        ));
+        registry.set_recent_projects(recent.labels());
+        let menu: Vec<String> = (1..=3)
+            .map(|place| registry.menu_label(CommandId::RecentProject(place)))
+            .collect();
+        assert_eq!(
+            menu,
+            ["&1 Live (Groupe A)", "&2 Live (Rock && roll)", "&3 Live"]
+        );
+        crate::text::with_locale("fr", || {
+            let palette: Vec<String> = (1..=3)
+                .map(|place| crate::text::plain(&registry.label(CommandId::RecentProject(place))))
+                .collect();
+            assert_eq!(
+                palette,
+                [
+                    "Projet récent : Live (Groupe A)",
+                    "Projet récent : Live (Rock & roll)",
+                    "Projet récent : Live"
+                ]
+            );
+        });
+    }
+
+    #[test]
     fn every_effect_chord_answers_where_add_a_block_answers() {
         let registry = Registry::standard(2, Platform::Windows);
         let add = registry.get(CommandId::Add).scope;
@@ -1266,6 +1386,7 @@ mod tests {
                 CommandId::AddModulation,
                 CommandId::AddCompressor,
                 CommandId::AddNoiseGate,
+                CommandId::AddEqualizer,
             ]
         );
         for id in with_chord {
@@ -1309,16 +1430,15 @@ mod tests {
                     "RemoveLoopModel",
                     "—",
                     "SaveBlockPreset",
-                    "LoadBlockPreset",
-                    "AddFromPreset",
-                    "OpenPresetsFolder",
+                    "LoadBlockPreset Ctrl+P",
+                    "AddFromPreset Ctrl+Shift+A",
                     "—",
                     "OpenNamMeter Ctrl+L",
                     "—",
                     "PanLeft Ctrl+Shift+Left",
                     "PanRight Ctrl+Shift+Right",
                     "CentrePan Ctrl+Shift+Home",
-                    "MatchLanes Ctrl+Shift+E",
+                    "MatchLanes Ctrl+Shift+L",
                 ],
             ),
             (
@@ -1344,9 +1464,10 @@ mod tests {
                     "AddCompressor Ctrl+Shift+C",
                     "AddNoiseGate Ctrl+Shift+G",
                     "AddConvolution",
-                    "AddEqualizer",
+                    "AddEqualizer Ctrl+Shift+E",
                     "AddStereoWidener",
                     "AddPitch",
+                    "AddHarmonizer",
                 ],
             ),
         ];
@@ -1355,6 +1476,29 @@ mod tests {
             .map(|(menu, items)| (menu, items.into_iter().map(String::from).collect()))
             .collect();
         assert_eq!(menu, expected);
+    }
+
+    #[test]
+    fn the_first_key_after_p_corrects_the_output_and_the_volume_is_lowered_below_the_one_that_raises_it()
+     {
+        use crate::chord::{Key, PlacedKey};
+        for platform in [Platform::Windows, Platform::Mac] {
+            let registry = Registry::standard(2, platform);
+            let at = |key: PlacedKey| {
+                let chord = Chord {
+                    ctrl: false,
+                    mac_control: false,
+                    alt: false,
+                    shift: false,
+                    key: Key::Placed(key),
+                };
+                registry.find_chord(chord).map(|command| command.id)
+            };
+            assert_eq!(at(PlacedKey::Backslash), Some(CommandId::LowerVolume));
+            assert_eq!(at(PlacedKey::RightBracket), Some(CommandId::RaiseVolume));
+            assert_eq!(at(PlacedKey::LeftBracket), Some(CommandId::CorrectOutput));
+            assert_eq!(at(PlacedKey::Apostrophe), Some(CommandId::CheckOutputLevel));
+        }
     }
 
     #[test]
@@ -1370,12 +1514,12 @@ mod tests {
             (CommandId::Bypass, Some("Space".to_string()), Scope::Chain),
             (
                 CommandId::LowerVolume,
-                Some("AfterP".to_string()),
+                Some("BackslashPlace".to_string()),
                 Scope::Everywhere,
             ),
             (
                 CommandId::RaiseVolume,
-                Some("SecondAfterP".to_string()),
+                Some("RightBracketPlace".to_string()),
                 Scope::Everywhere,
             ),
             (
@@ -1549,6 +1693,7 @@ mod tests {
             "AddModulation: Shift-Command-M",
             "AddCompressor: Shift-Command-C",
             "AddNoiseGate: Shift-Command-G",
+            "AddEqualizer: Shift-Command-E",
             "MoveUp: Option-Up Arrow",
             "MoveDown: Option-Down Arrow",
             "MoveLeft: Option-Left Arrow",
@@ -1556,13 +1701,17 @@ mod tests {
             "LoadModel: Control-M",
             "ImpulseResponse: Command-R",
             "RemoveImpulseResponse: Shift-Command-I",
+            "LoadBlockPreset: Command-P",
+            "AddFromPreset: Shift-Command-A",
             "OpenNamMeter: Command-L",
             "PanLeft: Shift-Command-Left Arrow",
             "PanRight: Shift-Command-Right Arrow",
             "CentrePan: Shift-Command-Home / Shift-Command-Down Arrow",
-            "MatchLanes: Shift-Command-E",
+            "MatchLanes: Shift-Command-L",
             "AudioToggle: F5",
             "Tuner: Command-T",
+            "CheckOutputLevel: typewriter apostrophe",
+            "CorrectOutput: open square bracket",
             "EmergencyMute: Control-Shift-Space bar / system Control-Shift-Space bar",
             "AudioSettings: Command-Comma / F4",
             "AudioStatus: Command-I",
@@ -1571,9 +1720,10 @@ mod tests {
             "Journal: Command-J",
             "CompactSettings: Command-E",
             "Help: F1",
+            "Manual: Command-F1",
             "Bypass: Space bar",
-            "LowerVolume: the first key to the right of P",
-            "RaiseVolume: the key two places to the right of P",
+            "LowerVolume: backslash",
+            "RaiseVolume: close square bracket",
             "NextTab: Control-Tab / Shift-Command-Right Bracket",
             "PreviousTab: Control-Shift-Tab / Shift-Command-Left Bracket",
         ]
@@ -1610,6 +1760,103 @@ mod tests {
                 .map(|c| c.id)
                 .collect();
             assert_eq!(holders, [CommandId::AddModulation], "{platform:?}");
+        }
+    }
+
+    #[test]
+    fn ctrl_f1_opens_the_manual_on_windows_and_command_f1_on_a_mac() {
+        for (platform, written) in [
+            (Platform::Windows, "Ctrl+F1"),
+            (Platform::Mac, "Command-F1"),
+        ] {
+            let registry = Registry::standard(2, platform);
+            let manual = registry.get(CommandId::Manual);
+            let shortcut = manual.chord.expect("the manual has a shortcut");
+            assert_eq!(
+                crate::text::with_locale("en", || shortcut.written(platform)),
+                written,
+                "{platform:?}"
+            );
+            assert!(manual.aliases.is_empty(), "{platform:?}");
+            assert!(!is_reserved_on_mac(shortcut, None), "{platform:?}");
+            assert!(!shortcut.is_reserved_for_screen_reader(), "{platform:?}");
+            let holders: Vec<CommandId> = registry
+                .commands()
+                .iter()
+                .filter(|c| c.chords().any(|c| c == shortcut))
+                .map(|c| c.id)
+                .collect();
+            assert_eq!(holders, [CommandId::Manual], "{platform:?}");
+            assert_eq!(
+                registry.get(CommandId::Help).chord,
+                Some(chord("F1")),
+                "{platform:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ctrl_shift_e_adds_an_equalizer_and_ctrl_shift_l_matches_the_lanes_on_both_systems() {
+        for (platform, equalizer, lanes) in [
+            (Platform::Windows, "Ctrl+Shift+E", "Ctrl+Shift+L"),
+            (Platform::Mac, "Shift-Command-E", "Shift-Command-L"),
+        ] {
+            let registry = Registry::standard(2, platform);
+            for (id, written) in [
+                (CommandId::AddEqualizer, equalizer),
+                (CommandId::MatchLanes, lanes),
+            ] {
+                let command = registry.get(id);
+                let shortcut = command.chord.expect("a shortcut");
+                assert_eq!(
+                    crate::text::with_locale("en", || shortcut.written(platform)),
+                    written,
+                    "{platform:?}"
+                );
+                assert!(command.aliases.is_empty(), "{platform:?}");
+                assert_eq!(command.scope, Scope::Everywhere, "{id:?} {platform:?}");
+                assert!(!is_reserved_on_mac(shortcut, None), "{platform:?}");
+                let holders: Vec<CommandId> = registry
+                    .commands()
+                    .iter()
+                    .filter(|c| c.chords().any(|c| c == shortcut))
+                    .map(|c| c.id)
+                    .collect();
+                assert_eq!(holders, [id], "{platform:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn ctrl_p_loads_a_preset_and_ctrl_shift_a_adds_a_block_from_one_on_both_systems() {
+        for (platform, load, add) in [
+            (Platform::Windows, "Ctrl+P", "Ctrl+Shift+A"),
+            (Platform::Mac, "Command-P", "Shift-Command-A"),
+        ] {
+            let registry = Registry::standard(2, platform);
+            for (id, written) in [
+                (CommandId::LoadBlockPreset, load),
+                (CommandId::AddFromPreset, add),
+            ] {
+                let command = registry.get(id);
+                let shortcut = command.chord.expect("a shortcut");
+                assert_eq!(
+                    crate::text::with_locale("en", || shortcut.written(platform)),
+                    written,
+                    "{platform:?}"
+                );
+                assert!(command.aliases.is_empty(), "{platform:?}");
+                assert_eq!(command.scope, Scope::Everywhere, "{id:?} {platform:?}");
+                assert!(!is_reserved_on_mac(shortcut, None), "{platform:?}");
+                assert!(!shortcut.is_reserved_for_screen_reader(), "{platform:?}");
+                let holders: Vec<CommandId> = registry
+                    .commands()
+                    .iter()
+                    .filter(|c| c.chords().any(|c| c == shortcut))
+                    .map(|c| c.id)
+                    .collect();
+                assert_eq!(holders, [id], "{platform:?}");
+            }
         }
     }
 

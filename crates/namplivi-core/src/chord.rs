@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::platform::Platform;
-use crate::text::{fill, t};
+use crate::text::{fill, sign_name, t};
 
 /// A key that can end a chord.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -32,13 +32,125 @@ pub enum Key {
     PageDown,
     Insert,
     CapsLock,
-    /// The first key to the right of P, by its place whatever it types: `[` on an American layout,
-    /// `^` on a Belgian one, where it is a dead key.
-    AfterP,
-    /// The second key to the right of P: `]` on an American layout, `$` on a Belgian one.
-    SecondAfterP,
+    /// A key recognised by its place on the keyboard, whatever the layout makes it type.
+    Placed(PlacedKey),
     /// Any key of the numeric keypad, digits and operators alike.
     Numpad,
+}
+
+/// A key recognised by its place on the keyboard, so that it is the same key on every layout. Each
+/// is named after the sign an American layout gives it; the user is told the sign the layout in use
+/// gives it ([`placed_key_name`]).
+///
+/// A new one joins [`PlacedKey::ALL`] with its place on each system, in the match of each method.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PlacedKey {
+    /// The first key to the right of P: `^` on a Belgian or French layout, a dead key there.
+    LeftBracket,
+    /// The second key to the right of P: `$` on a Belgian or French layout.
+    RightBracket,
+    /// Below `]` on an ISO keyboard, at the end of the row of L, or above Enter on an American one:
+    /// `µ` on a Belgian layout, `*` on a French one.
+    Backslash,
+    /// To the left of the key below `]`, the first to the right of M on a Belgian or French layout:
+    /// `ù` there.
+    Apostrophe,
+}
+
+impl PlacedKey {
+    pub const ALL: [PlacedKey; 4] = [
+        PlacedKey::LeftBracket,
+        PlacedKey::RightBracket,
+        PlacedKey::Backslash,
+        PlacedKey::Apostrophe,
+    ];
+
+    /// The sign it types alone on an American layout: what names it when the layout in use cannot
+    /// be read.
+    pub fn american_sign(self) -> char {
+        match self {
+            PlacedKey::LeftBracket => '[',
+            PlacedKey::RightBracket => ']',
+            PlacedKey::Backslash => '\\',
+            PlacedKey::Apostrophe => '\'',
+        }
+    }
+
+    /// The scan code Windows gives its place.
+    pub fn windows_scan_code(self) -> u32 {
+        match self {
+            PlacedKey::LeftBracket => 0x1A,
+            PlacedKey::RightBracket => 0x1B,
+            PlacedKey::Backslash => 0x2B,
+            PlacedKey::Apostrophe => 0x28,
+        }
+    }
+
+    /// The virtual key code macOS gives its place (`kVK_ANSI_LeftBracket` and the others), the same
+    /// on an ISO keyboard, where the backslash's place is beside Return.
+    pub fn mac_key_code(self) -> u16 {
+        match self {
+            PlacedKey::LeftBracket => 33,
+            PlacedKey::RightBracket => 30,
+            PlacedKey::Backslash => 42,
+            PlacedKey::Apostrophe => 39,
+        }
+    }
+
+    /// Its written form in a chord, which no menu holds.
+    fn written(self) -> &'static str {
+        match self {
+            PlacedKey::LeftBracket => "LeftBracketPlace",
+            PlacedKey::RightBracket => "RightBracketPlace",
+            PlacedKey::Backslash => "BackslashPlace",
+            PlacedKey::Apostrophe => "ApostrophePlace",
+        }
+    }
+}
+
+/// What the keyboard layout in use says of a key, read from the system by the application.
+pub trait KeyboardLayout: Send + Sync {
+    /// The sign `key` types alone in the layout in use, a dead key's own; `None` when the layout
+    /// cannot be read.
+    fn sign(&self, key: PlacedKey) -> Option<char>;
+}
+
+static LAYOUT: std::sync::RwLock<Option<Box<dyn KeyboardLayout>>> = std::sync::RwLock::new(None);
+
+thread_local! {
+    static LAYOUT_HERE: std::cell::RefCell<Option<Box<dyn KeyboardLayout>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Reads the layout in use through `layout` from now on, each time a key's name is written: a
+/// layout changed while the application runs is followed by the next text written.
+pub fn use_layout(layout: Box<dyn KeyboardLayout>) {
+    *LAYOUT.write().unwrap_or_else(|p| p.into_inner()) = Some(layout);
+}
+
+/// Runs `f` with `layout` as the layout in use, on this thread only.
+pub fn with_layout<R>(layout: Box<dyn KeyboardLayout>, f: impl FnOnce() -> R) -> R {
+    struct Back(Option<Box<dyn KeyboardLayout>>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let before = self.0.take();
+            LAYOUT_HERE.with_borrow_mut(|here| *here = before);
+        }
+    }
+    let _back = Back(LAYOUT_HERE.with_borrow_mut(|here| here.replace(layout)));
+    f()
+}
+
+/// The name the user is told for `key`: that of the sign the layout in use gives it, or of the
+/// American layout's sign when the layout cannot be read.
+pub fn placed_key_name(key: PlacedKey) -> String {
+    let sign = LAYOUT_HERE
+        .with_borrow(|here| here.as_deref().map(|layout| layout.sign(key)))
+        .unwrap_or_else(|| {
+            let layout = LAYOUT.read().unwrap_or_else(|p| p.into_inner());
+            layout.as_deref().and_then(|layout| layout.sign(key))
+        });
+    sign_name(sign.unwrap_or(key.american_sign()))
 }
 
 /// One chord: modifiers plus a key. `Ctrl` alone is not a chord, so it cannot be written.
@@ -227,6 +339,12 @@ fn parse_key(text: &str) -> Option<Key> {
     {
         return Some(Key::F(n));
     }
+    if let Some(key) = PlacedKey::ALL
+        .into_iter()
+        .find(|key| key.written().eq_ignore_ascii_case(text))
+    {
+        return Some(Key::Placed(key));
+    }
     Some(match upper.as_str() {
         "UP" => Key::Up,
         "DOWN" => Key::Down,
@@ -244,8 +362,6 @@ fn parse_key(text: &str) -> Option<Key> {
         "PAGEDOWN" | "PGDN" => Key::PageDown,
         "INSERT" | "INS" => Key::Insert,
         "CAPSLOCK" | "CAPITAL" => Key::CapsLock,
-        "AFTERP" => Key::AfterP,
-        "SECONDAFTERP" => Key::SecondAfterP,
         _ if upper.starts_with("NUM") || upper.starts_with("KP_") => Key::Numpad,
         "MULTIPLY" | "DIVIDE" | "ADD" | "SUBTRACT" | "DECIMAL" | "SEPARATOR" => Key::Numpad,
         _ => return None,
@@ -286,8 +402,7 @@ fn english_name(part: Part) -> String {
         Part::Key(Key::CapsLock) => "CapsLock",
         Part::Key(Key::Numpad) => "Numpad",
         // No menu holds them: wxWidgets knows no key by its place.
-        Part::Key(Key::AfterP) => "AfterP",
-        Part::Key(Key::SecondAfterP) => "SecondAfterP",
+        Part::Key(Key::Placed(key)) => key.written(),
         Part::Key(Key::Char(_) | Key::F(_)) => unreachable!("written without a name"),
     }
     .to_string()
@@ -303,31 +418,14 @@ macro_rules! named_keys {
 
         const _: fn(Key) = |key| match key {
             $(Key::$key)|+ => {}
-            Key::Char(_) | Key::F(_) => {}
+            Key::Char(_) | Key::F(_) | Key::Placed(_) => {}
         };
     };
 }
 
 named_keys!(
-    Up,
-    Down,
-    Left,
-    Right,
-    Space,
-    Enter,
-    Escape,
-    Tab,
-    Delete,
-    Back,
-    Home,
-    End,
-    PageUp,
-    PageDown,
-    Insert,
-    CapsLock,
-    Numpad,
-    AfterP,
-    SecondAfterP,
+    Up, Down, Left, Right, Space, Enter, Escape, Tab, Delete, Back, Home, End, PageUp, PageDown,
+    Insert, CapsLock, Numpad,
 );
 
 /// Each name wxWidgets writes in a menu item's accelerator text, as the msgid it translates under
@@ -373,7 +471,7 @@ fn wx_name(part: Part) -> Option<&'static str> {
         Part::Key(Key::PageDown) => "Page Down",
         Part::Key(Key::Insert) => "Insert",
         Part::Key(Key::CapsLock) => "Capital",
-        Part::Key(Key::Numpad | Key::AfterP | Key::SecondAfterP | Key::Char(_) | Key::F(_)) => {
+        Part::Key(Key::Numpad | Key::Placed(_) | Key::Char(_) | Key::F(_)) => {
             return None;
         }
     })
@@ -401,11 +499,7 @@ fn spoken_name(part: Part) -> String {
         Part::Key(Key::Insert) => t("Insert"),
         Part::Key(Key::CapsLock) => t("Caps Lock"),
         Part::Key(Key::Numpad) => t("numeric keypad"),
-        // TRANSLATORS: A key named by its place: the key P's neighbour, whatever it types. The text
-        // may stand in a sentence: "the first key to the right of P lowers it".
-        Part::Key(Key::AfterP) => t("the first key to the right of P"),
-        // TRANSLATORS: A key named by its place: the second one after the key P.
-        Part::Key(Key::SecondAfterP) => t("the key two places to the right of P"),
+        Part::Key(Key::Placed(key)) => placed_key_name(key),
         Part::Key(Key::Char(_) | Key::F(_)) => unreachable!("written without a name"),
     }
 }
@@ -553,6 +647,113 @@ mod tests {
             crate::text::with_locale("fr", || {
                 assert_eq!(chord.written(Platform::Mac), french, "{text}")
             });
+        }
+    }
+
+    /// A layout as the system would give it: the sign of each placed key, `None` when unreadable.
+    struct Given(Option<[char; 4]>);
+
+    impl KeyboardLayout for Given {
+        fn sign(&self, key: PlacedKey) -> Option<char> {
+            let at = PlacedKey::ALL.iter().position(|k| *k == key)?;
+            Some(self.0?[at])
+        }
+    }
+
+    fn names_on(signs: Option<[char; 4]>, locale: &str) -> Vec<String> {
+        with_layout(Box::new(Given(signs)), || {
+            crate::text::with_locale(locale, || {
+                PlacedKey::ALL
+                    .into_iter()
+                    .map(|key| chord(key.written()).written(Platform::Windows))
+                    .collect()
+            })
+        })
+    }
+
+    #[test]
+    fn a_placed_key_is_named_after_the_sign_the_layout_in_use_gives_it() {
+        let cases = [
+            (
+                ['^', '$', 'µ', 'ù'],
+                ["accent circonflexe", "dollar", "symbole micro", "ù"],
+            ),
+            (
+                ['^', '$', '`', 'ù'],
+                ["accent circonflexe", "dollar", "accent grave", "ù"],
+            ),
+            (
+                ['^', '$', '*', 'ù'],
+                ["accent circonflexe", "dollar", "astérisque", "ù"],
+            ),
+            (
+                ['ü', '+', '#', 'ä'],
+                ["ü", "signe plus", "symbole dièse", "ä"],
+            ),
+            (
+                ['[', ']', '\\', '\''],
+                [
+                    "crochet ouvrant",
+                    "crochet fermant",
+                    "antislash",
+                    "apostrophe dactylographique",
+                ],
+            ),
+        ];
+        for (signs, names) in cases {
+            assert_eq!(names_on(Some(signs), "fr"), names, "{signs:?}");
+        }
+        // On a Mac too, inside Apple's form of a chord.
+        let on_a_mac = with_layout(Box::new(Given(Some(['^', '$', 'µ', 'ù']))), || {
+            crate::text::with_locale("fr", || chord("BackslashPlace").written(Platform::Mac))
+        });
+        assert_eq!(on_a_mac, "symbole micro");
+    }
+
+    #[test]
+    fn an_unreadable_layout_names_the_american_signs_and_a_sign_without_a_name_is_itself() {
+        assert_eq!(
+            names_on(None, "en"),
+            [
+                "open square bracket",
+                "close square bracket",
+                "backslash",
+                "typewriter apostrophe"
+            ]
+        );
+        assert_eq!(
+            names_on(Some(['º', '"', '(', 'ç']), "en"),
+            ["º", "\"", "(", "ç"]
+        );
+    }
+
+    #[test]
+    fn a_placed_keys_name_follows_the_language_of_the_interface() {
+        for (locale, names) in [
+            ("de", ["Zirkumflex", "Dollar", "Mikro-Zeichen", "ù"]),
+            ("en", ["circumflex accent", "dollar", "micro sign", "ù"]),
+            (
+                "es",
+                ["acento circunflejo", "dólar", "símbolo de micro", "ù"],
+            ),
+            ("fr", ["accent circonflexe", "dollar", "symbole micro", "ù"]),
+            (
+                "it",
+                [
+                    "accento circonflesso",
+                    "simbolo del dollaro",
+                    "simbolo del micron",
+                    "ù",
+                ],
+            ),
+            ("ja", ["サーカムフレックス", "ドル", "マイクロ記号", "ù"]),
+            ("pt_BR", ["acento circunflexo", "dólar", "sinal micro", "ù"]),
+        ] {
+            assert_eq!(
+                names_on(Some(['^', '$', 'µ', 'ù']), locale),
+                names,
+                "{locale}"
+            );
         }
     }
 

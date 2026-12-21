@@ -403,6 +403,40 @@ impl Choices {
         }
     }
 
+    /// The filters of gear, creator and calibration that a page's request carries, and whether
+    /// choices in force are left out of it, to be applied here page after page. The search takes
+    /// several categories, joined by `_`; the other lists take a single one, and are filtered here
+    /// when more are checked or only verified creators are wanted.
+    fn filters(&self) -> (Vec<(&'static str, String)>, bool) {
+        let asked = self.as_asked();
+        let gears = asked.gears;
+        if asked.list == List::Search {
+            let mut pairs = Vec::new();
+            if !gears.lets_all() {
+                let several = gears.iter().map(Gear::key).collect::<Vec<_>>().join("_");
+                pairs.push(("gears", several));
+            }
+            if asked.verified {
+                pairs.push(("verified", "true".to_string()));
+            }
+            if asked.calibrated {
+                pairs.push(("calibrated", "true".to_string()));
+            }
+            (pairs, false)
+        } else {
+            let single = gears.single();
+            let pairs = single.map(|gear| ("gear", gear.key().to_string()));
+            let left = asked.verified || (!gears.lets_all() && single.is_none());
+            (pairs.into_iter().collect(), left)
+        }
+    }
+
+    /// Whether choices in force are applied here, page after page: the service's count of a list
+    /// then holds tones that this side leaves out.
+    pub fn filtered_here(&self) -> bool {
+        self.filters().1
+    }
+
     /// The place of `field`'s value among its values.
     pub fn index(&self, field: Field) -> usize {
         match field {
@@ -593,9 +627,7 @@ impl Query {
             kind,
             architecture,
             sort,
-            gears,
-            verified,
-            calibrated,
+            ..
         } = self.choices.as_asked();
         let page = page.to_string();
         let page_size = PAGE_SIZE.to_string();
@@ -618,22 +650,8 @@ impl Query {
         if list.sorts() {
             pairs.push(("sort", sort.key()));
         }
-        // The search takes several categories, joined by `_`; the other lists take a single one,
-        // and are filtered here when more are checked.
-        let several = gears.iter().map(Gear::key).collect::<Vec<_>>().join("_");
-        if list == List::Search {
-            if !gears.lets_all() {
-                pairs.push(("gears", &several));
-            }
-            if verified {
-                pairs.push(("verified", "true"));
-            }
-            if calibrated {
-                pairs.push(("calibrated", "true"));
-            }
-        } else if let Some(gear) = gears.single() {
-            pairs.push(("gear", gear.key()));
-        }
+        let (filters, _) = self.choices.filters();
+        pairs.extend(filters.iter().map(|(key, value)| (*key, value.as_str())));
         format!("{}?{}", list.endpoint(), super::form_encode(&pairs))
     }
 }
@@ -1028,22 +1046,40 @@ impl Listing {
     }
 
     /// How many tones the list holds: those shown, and those of the pages not yet received as
-    /// the service counts them.
-    pub fn count(&self) -> u64 {
+    /// the service counts them. While pages are to come of a list filtered here, the service's
+    /// count holds tones this side will leave out: only those shown are known to be there.
+    pub fn count(&self) -> Count {
         let shown = self.tones.len() as u64;
-        match self.total {
+        if self.next_page().is_some() && self.query.choices.filtered_here() {
+            return Count::AtLeast(shown);
+        }
+        Count::Exact(match self.total {
             Some(total) => shown + total.saturating_sub(self.received),
             None => shown,
-        }
+        })
     }
 }
 
+/// How many tones a list holds, as far as is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Count {
+    Exact(u64),
+    /// No fewer: the list is filtered here and pages are still to come.
+    AtLeast(u64),
+}
+
 /// What the end of a list's load says.
-pub fn count_text(count: u64) -> String {
+pub fn count_text(count: Count) -> String {
     match count {
-        0 => t("No tones."),
-        1 => t("1 tone."),
-        n => fill(&t("{0} tones."), &[&n.to_string()]),
+        Count::Exact(0) => t("No tones."),
+        Count::Exact(1) => t("1 tone."),
+        Count::Exact(n) => fill(&t("{0} tones."), &[&n.to_string()]),
+        // TRANSLATORS: The end of a list's load on TONE3000, when more pages are to come and
+        // TONE3000's own count holds tones the application leaves out.
+        Count::AtLeast(1) => t("At least 1 tone."),
+        // TRANSLATORS: The end of a list's load on TONE3000, when more pages are to come and
+        // TONE3000's own count holds tones the application leaves out: {0} is the number shown.
+        Count::AtLeast(n) => fill(&t("At least {0} tones."), &[&n.to_string()]),
     }
 }
 

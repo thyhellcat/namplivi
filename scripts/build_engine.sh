@@ -18,6 +18,11 @@ command -v ninja >/dev/null || { echo "Ninja not found: brew install ninja" >&2;
 command -v cmake >/dev/null || { echo "CMake not found: brew install cmake" >&2; exit 1; }
 arch_flags=()
 if [ -n "${NAMPLIVI_ARCHITECTURES:-}" ]; then arch_flags=("-DCMAKE_OSX_ARCHITECTURES=$NAMPLIVI_ARCHITECTURES"); fi
+# Prism, which the plugin links: where scripts/build_prism.sh built it, or the folder PRISM_LIB_DIR
+# hands to prism-sys.
+NAMPLIVI_PRISM_ROOT="$PWD/build/prism"
+if [ -f scripts/build_folders.sh ]; then . scripts/build_folders.sh; fi
+flags+=("-DNAMPLIVI_PRISM_ROOT:PATH=$NAMPLIVI_PRISM_ROOT" "-DNAMPLIVI_PRISM_LIB_DIR:PATH=${PRISM_LIB_DIR:-}")
 cmake -G Ninja -S . -B "build/cmake/$config" -DCMAKE_BUILD_TYPE="$type" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
   "${flags[@]}" ${arch_flags[@]+"${arch_flags[@]}"}
 targets=()

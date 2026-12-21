@@ -688,7 +688,7 @@ mod tests {
             json!({
                 "type": "tuner", "on": true, "under": 1, "wave": 1,
                 "referenceHz": 440.0, "thresholdCents": 3.0, "holdMs": 100.0,
-                "toneDb": -6.0, "baseDb": -12.0, "octaveOneDb": -8.0, "octaveTwoDb": -6.0,
+                "toneDb": -18.0, "baseDb": -12.0, "octaveOneDb": -8.0, "octaveTwoDb": -6.0,
             })
         );
         assert_eq!(tuner_request(false, &settings)["on"], json!(false));

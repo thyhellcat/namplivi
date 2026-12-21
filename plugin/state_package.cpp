@@ -32,15 +32,20 @@ constexpr struct { const char* id; double value; } DelayDefaults[]{
     {"delay.low.hz",200},{"delay.low.db",0},{"delay.mid.hz",1000},{"delay.mid.db",0},{"delay.mid.q",0.7},
     {"delay.high.hz",4000},{"delay.high.db",0},{"delay.model.input.db",0},{"delay.model.output.db",0},
 };
-constexpr int DelayProcessor=2;
-void completeDelays(Json& nodes) {
+// A pitch block whose user never said whether its attacks are held until the delay it declares holds
+// them here, where the host takes that delay back. The core starts it alike (crates/namplivi-core/src/parameters.rs).
+constexpr struct { const char* id; double value; } PitchDefaults[]{{"pitch.attack.aligned",1}};
+constexpr int DelayProcessor=2,PitchProcessor=11;
+void completeSettings(Json& nodes) {
     if(!nodes.is_array())return;
     for(auto& node:nodes) {
         if(!node.is_object())continue;
         const auto processor=node.find("processor"),parameters=node.find("parameters");
-        if(processor!=node.end() && *processor==DelayProcessor && parameters!=node.end() && parameters->is_object())
-            for(const auto& setting:DelayDefaults)parameters->emplace(setting.id,setting.value);
-        if(node.contains("children"))completeDelays(node["children"]);
+        if(processor!=node.end() && parameters!=node.end() && parameters->is_object()) {
+            if(*processor==DelayProcessor)for(const auto& setting:DelayDefaults)parameters->emplace(setting.id,setting.value);
+            if(*processor==PitchProcessor)for(const auto& setting:PitchDefaults)parameters->emplace(setting.id,setting.value);
+        }
+        if(node.contains("children"))completeSettings(node["children"]);
     }
 }
 // Before version 8 of the project, a section aligned none of what its models do to the sound: one
@@ -103,7 +108,7 @@ State readState(const void* data,size_t size) {
     else if(mode=="dualMono")state.inputMode=InputMode::DualMono;
     else damaged(tr("unknown input mode"));
     if(!manifest.contains("plan") || !manifest["plan"].is_array())damaged(tr("manifest without a plan"));
-    state.plan=manifest["plan"];completeDelays(state.plan);
+    state.plan=manifest["plan"];completeSettings(state.plan);
     // A session saved before the chain had a volume says nothing of it.
     if(const auto volume=manifest.find("volumeDb");volume!=manifest.end()) {
         if(!volume->is_number() || !namplivi::OutputVolume::valid(volume->get<double>()))damaged(tr("Invalid chain volume."));

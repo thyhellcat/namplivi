@@ -17,6 +17,7 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use crate::chain::{Chain, Node, NodeId, NodeKind, Processor};
+use crate::examples;
 use crate::flush;
 use crate::impulse::ImpulseResponseAsset;
 use crate::kept_files::{KeptFiles, read_unchanged};
@@ -227,16 +228,6 @@ impl Document {
         }
     }
 
-    /// A chain Namplivi gives with no file of its own: nothing to protect until it changes, and the
-    /// first save asks where.
-    pub fn supplied(project: Project) -> Document {
-        Document {
-            path: None,
-            saved: project,
-            restored: false,
-        }
-    }
-
     /// Unsaved changes restored from before an update, attached to the project they came from,
     /// if any. Its file, read again, is what was saved last; one that cannot be read leaves nothing
     /// to compare with.
@@ -254,6 +245,17 @@ impl Document {
         self.path.as_deref()
     }
 
+    /// The file a save rewrites without asking where. None before the first save; none either for a
+    /// name without an extension, whose save goes elsewhere, for another chain made in place of the
+    /// one saved, nor for an example of `chains`, the user's folder for chains.
+    pub fn to_rewrite(&self, current: &Project, chains: &Path) -> Option<&Path> {
+        self.path().filter(|path| {
+            !needs_new_name(path)
+                && !self.is_another_chain(current)
+                && !examples::is_among(chains, path)
+        })
+    }
+
     /// Whether `current` differs from the last save or opening. A change undone is no change.
     pub fn is_modified(&self, current: &Project) -> bool {
         self.restored || *current != self.saved
@@ -269,6 +271,13 @@ impl Document {
                 .nodes()
                 .iter()
                 .all(|node| current.chain.node(node.id).is_none())
+    }
+
+    /// Whether losing `current` asks first: it is modified and holds a block, section or lane. An
+    /// empty chain has nothing to lose, whatever its general volume; its file, if it has one, keeps
+    /// what was saved.
+    pub fn has_changes_to_protect(&self, current: &Project) -> bool {
+        !current.chain.is_empty() && self.is_modified(current)
     }
 
     pub fn saved(&mut self, path: PathBuf, project: Project) {
@@ -629,7 +638,7 @@ pub fn save(
 }
 
 /// Whether the file at `path` holds exactly `bytes`: not when it is missing or cannot be read.
-fn holds(path: &Path, bytes: &[u8]) -> bool {
+pub(crate) fn holds(path: &Path, bytes: &[u8]) -> bool {
     std::fs::metadata(path).is_ok_and(|found| found.len() == bytes.len() as u64)
         && std::fs::read(path).is_ok_and(|found| found == bytes)
 }
@@ -956,6 +965,7 @@ pub(crate) fn read_block(
             .ok_or_else(|| damaged(format!("parameter {key:?} = {value}")))?;
         node.parameters.set(descriptor, value);
     }
+    parameters::settle(node);
     Ok(())
 }
 
@@ -1628,7 +1638,8 @@ mod tests {
 
         for block in &project.chain.roots()[0].children[0].children {
             let preset = Preset::of(block).unwrap();
-            let path = presets::save(&dir, &block.name, &preset).unwrap();
+            let path = dir.join(presets::proposed_file(&block.name));
+            presets::save(&path, &preset).unwrap();
             assert_eq!(presets::load(&path), Ok(preset), "{}", block.name);
         }
 
@@ -1853,6 +1864,74 @@ mod tests {
         assert_eq!(opened.path(), Some(Path::new("C:\\b.namplivi")));
     }
 
+    #[test]
+    fn an_empty_chain_has_no_changes_to_protect_and_a_retouched_setting_has() {
+        use crate::session::ParameterAddress;
+        // A chain made anew and a chain opened from its file.
+        let documents = [
+            (Session::new(Chain::empty()), Document::default()),
+            saved_chain(),
+        ];
+        for (mut session, document) in documents {
+            assert!(!document.has_changes_to_protect(&held(&session)), "intact");
+            let made_anew = session.chain().is_empty();
+            if made_anew {
+                session.add("amp").unwrap();
+                assert!(
+                    document.has_changes_to_protect(&held(&session)),
+                    "a block added"
+                );
+            }
+            session
+                .set_parameter(ParameterAddress::VOLUME, -3.0)
+                .unwrap();
+            assert!(
+                document.has_changes_to_protect(&held(&session)),
+                "a retouched setting"
+            );
+            let mut deleted = 0;
+            while session.delete() {
+                deleted += 1;
+            }
+            let emptied = held(&session);
+            assert!(emptied.chain.is_empty());
+            assert!(
+                !document.has_changes_to_protect(&emptied),
+                "emptied, its general volume retouched"
+            );
+            assert!(document.is_modified(&emptied), "still a change to back up");
+            for _ in 0..deleted {
+                session.undo();
+            }
+            assert!(
+                document.has_changes_to_protect(&held(&session)),
+                "the blocks back, the setting still retouched"
+            );
+            session.undo();
+            assert_eq!(
+                document.has_changes_to_protect(&held(&session)),
+                made_anew,
+                "as it was opened, or with the block added"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chain_emptied_is_saved_empty() {
+        let dir = scratch("emptied");
+        let file = dir.join("a.namplivi");
+        let (mut session, mut document) = saved_chain();
+        save(&file, &held(&session), &|_| None).unwrap();
+        while session.delete() {}
+        let emptied = held(&session);
+        save(&file, &emptied, &|_| None).unwrap();
+        document.saved(file.clone(), emptied.clone());
+        let read = load(&file).unwrap();
+        assert!(read.chain.is_empty(), "{read:?}");
+        assert!(!document.is_modified(&emptied));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The session's chain, as a save would write it.
     fn held(session: &Session) -> Project {
         Project {
@@ -2035,6 +2114,52 @@ mod tests {
             .value(parameters::find(node, id).unwrap_or_else(|| panic!("{id} on {}", node.name)))
     }
 
+    /// A saved reverb names its type and its preset by their places: each keeps the one it had.
+    #[test]
+    fn a_saved_reverb_keeps_its_type_and_its_preset() {
+        let text = String::from_utf8(EFFECTS.to_vec()).unwrap();
+        let saved = |settings: &str| {
+            let file = text.replacen("\"reverb.type\": 2", settings, 1);
+            assert_ne!(file, text);
+            let project = parse(file.as_bytes(), &folder()).unwrap();
+            let reverb = &project.chain.roots()[2];
+            [parameters::REVERB_TYPE, parameters::REVERB_PRESET]
+                .map(|id| parameters::find(reverb, id).unwrap())
+                .map(|d| {
+                    crate::text::with_locale("en", || d.choice_label(reverb.parameters.value(d)))
+                })
+        };
+        for (settings, expected) in [
+            ("\"reverb.type\": 0", ["Digital", "Custom settings"]),
+            (
+                "\"reverb.type\": 1, \"reverb.preset\": 1",
+                ["Room", "Small room"],
+            ),
+            (
+                "\"reverb.type\": 3, \"reverb.preset\": 2",
+                ["Spring", "Surf spring"],
+            ),
+            (
+                "\"reverb.type\": 2, \"reverb.preset\": 3",
+                ["Plate", "Large plate"],
+            ),
+            (
+                "\"reverb.type\": 3, \"reverb.preset\": 4",
+                ["Spring", "Amp spring"],
+            ),
+            (
+                "\"reverb.type\": 2, \"reverb.preset\": 5",
+                ["Plate", "Short plate"],
+            ),
+            (
+                "\"reverb.type\": 0, \"reverb.preset\": 6",
+                ["Digital", "Ambient wash"],
+            ),
+        ] {
+            assert_eq!(saved(settings), expected);
+        }
+    }
+
     #[test]
     fn a_gain_block_saved_before_the_boost_opens_as_a_clean_boost_and_a_type_is_kept() {
         let project = parse(EFFECTS, &folder()).expect("the project opens");
@@ -2058,6 +2183,198 @@ mod tests {
             setting(&reread.chain.roots()[0], parameters::BOOST_TYPE),
             parameters::TREBLE
         );
+    }
+
+    /// A delay on Tape echo and a studio compressor on Sustain, as a chain records them.
+    const PRESETS: &[u8] = include_bytes!("../tests/fixtures/presets.json");
+
+    #[test]
+    fn a_chain_saved_with_a_delay_or_compressor_preset_reopens_on_it_with_its_values() {
+        let project = parse(PRESETS, &folder()).expect("the project opens");
+        let roots = project.chain.roots();
+        let delay = &roots[0];
+        assert_eq!(
+            setting(delay, parameters::DELAY_PRESET),
+            parameters::TAPE_ECHO
+        );
+        assert_eq!(setting(delay, parameters::DELAY_TIME), 330.0);
+        assert_eq!(setting(delay, parameters::DELAY_MID_GAIN), 3.0);
+        let compressor = &roots[1];
+        assert_eq!(
+            setting(compressor, parameters::COMPRESSOR_PRESET),
+            parameters::SUSTAIN
+        );
+        assert_eq!(setting(compressor, parameters::COMPRESSOR_THRESHOLD), -30.0);
+        assert_eq!(setting(compressor, parameters::COMPRESSOR_RELEASE), 500.0);
+        let names = crate::text::with_locale("en", || {
+            [
+                (delay, parameters::DELAY_PRESET),
+                (compressor, parameters::COMPRESSOR_PRESET),
+            ]
+            .map(|(node, id)| {
+                parameters::find(node, id)
+                    .unwrap()
+                    .choice_label(setting(node, id))
+            })
+        });
+        assert_eq!(names, ["Tape echo", "Sustain"]);
+    }
+
+    /// A compressor put on Studio, on Sustain, then back on Pedal by Namplivi 0.2.0, whose list
+    /// concerned the studio's settings alone: the list opens on Custom settings, every value kept, and
+    /// choosing Sustain then gives Sustain.
+    #[test]
+    fn a_compressor_whose_preset_is_of_the_other_type_opens_on_custom_settings_with_its_values() {
+        let file = include_bytes!("../tests/fixtures/compressor-0.2.0.json");
+        let project = parse(file, &folder()).expect("the project opens");
+        let mut compressor = project.chain.roots()[0].clone();
+        for (id, value) in [
+            (parameters::COMPRESSOR_PRESET, parameters::CUSTOM),
+            (parameters::COMPRESSOR_TYPE, parameters::PEDAL),
+            (parameters::PEDAL_SUSTAIN, 6.0),
+            (parameters::COMPRESSOR_THRESHOLD, -30.0),
+            (parameters::COMPRESSOR_RELEASE, 500.0),
+        ] {
+            assert_eq!(setting(&compressor, id), value, "{id}");
+        }
+        let list = parameters::preset_list(Processor::Compressor).unwrap();
+        list.apply(&mut compressor, parameters::SUSTAIN);
+        assert_eq!(
+            setting(&compressor, parameters::COMPRESSOR_TYPE),
+            parameters::STUDIO
+        );
+    }
+
+    /// A chain saved before the boost, the noise gate and the others had a list opens them on
+    /// Custom settings, with their values.
+    #[test]
+    fn a_chain_saved_before_a_types_list_existed_opens_it_on_custom_settings_with_its_values() {
+        let project = parse(EFFECTS, &folder()).expect("the project opens");
+        let roots = project.chain.roots();
+        let boost = &roots[0];
+        assert_eq!(setting(boost, parameters::BOOST_PRESET), parameters::CUSTOM);
+        assert_eq!(setting(boost, parameters::GAIN), 3.5);
+        let lane_boost = &roots[4].children[0].children[0];
+        assert_eq!(
+            setting(lane_boost, parameters::BOOST_PRESET),
+            parameters::CUSTOM
+        );
+        assert_eq!(setting(lane_boost, parameters::GAIN), -2.0);
+        let gate = &roots[5];
+        assert_eq!(setting(gate, parameters::GATE_PRESET), parameters::CUSTOM);
+        assert_eq!(setting(gate, parameters::GATE_THRESHOLD), -62.5);
+        let pedal = &roots[6];
+        assert_eq!(
+            setting(pedal, parameters::COMPRESSOR_PRESET),
+            parameters::CUSTOM
+        );
+        assert_eq!(setting(pedal, parameters::PEDAL_SUSTAIN), 7.5);
+        // Written back, the lists say nothing they did not.
+        let written: Value = serde_json::from_slice(&to_json(&project, &folder())).unwrap();
+        assert_eq!(
+            written["board"]["roots"][0]["parameters"],
+            serde_json::json!({ "gain.db": 3.5 })
+        );
+    }
+
+    /// The reverb of a chain saved before the reverb had its list of presets.
+    #[test]
+    fn a_reverb_saved_before_its_list_of_presets_reopens_on_custom_settings_with_its_values() {
+        let project = parse(EFFECTS, &folder()).expect("the project opens");
+        let reverb = &project.chain.roots()[2];
+        assert_eq!(
+            setting(reverb, parameters::REVERB_PRESET),
+            parameters::CUSTOM
+        );
+        assert_eq!(setting(reverb, parameters::REVERB_TYPE), parameters::PLATE);
+        assert_eq!(setting(reverb, parameters::REVERB_DECAY), 72.5);
+        assert_eq!(setting(reverb, parameters::REVERB_DAMPING), 30.0);
+        assert_eq!(setting(reverb, parameters::REVERB_MIX), 20.0);
+        assert_eq!(setting(reverb, parameters::REVERB_WIDTH), 35.0);
+        let name = crate::text::with_locale("en", || {
+            parameters::find(reverb, parameters::REVERB_PRESET)
+                .unwrap()
+                .choice_label(setting(reverb, parameters::REVERB_PRESET))
+        });
+        assert_eq!(name, "Custom settings");
+    }
+
+    /// A chain saved before the pitch shifter had its list: a block named by the type's former
+    /// name, on the values of the former "Octave below" preset.
+    const PITCH: &[u8] = include_bytes!("../tests/fixtures/pitch.json");
+
+    #[test]
+    fn a_pitch_block_saved_before_its_preset_list_reopens_on_custom_settings_with_its_values() {
+        let project = parse(PITCH, &folder()).expect("the project opens");
+        let pitch = &project.chain.roots()[0];
+        assert_eq!(pitch.processor, crate::chain::Processor::Pitch);
+        assert_eq!(pitch.name, "Hauteur");
+        assert_eq!(setting(pitch, parameters::PITCH_PRESET), 0.0);
+        assert_eq!(setting(pitch, parameters::PITCH_SHIFT), -12.0);
+        assert_eq!(setting(pitch, parameters::PITCH_WINDOW), 40.0);
+        assert_eq!(setting(pitch, parameters::PITCH_MIX), 40.0);
+    }
+
+    #[test]
+    fn a_harmonizer_saved_before_its_preset_list_reopens_on_custom_settings_with_its_values() {
+        use crate::chain::{Chain, Node, Processor};
+        let mut block = Node::block_of(Processor::Harmonizer, "Sixte");
+        let values = [
+            (parameters::HARMONIZER_TONIC, 9.0),
+            (parameters::HARMONIZER_INTERVAL, 6.0),
+            (parameters::HARMONIZER_MIX, 35.5),
+        ];
+        for (id, value) in values {
+            block
+                .parameters
+                .set(parameters::find(&block, id).unwrap(), value);
+        }
+        let project = Project {
+            chain: Chain::new(vec![block]).unwrap(),
+        };
+        let mut document: Value = serde_json::from_slice(&to_json(&project, &folder())).unwrap();
+        let written = &mut document["board"]["roots"][0]["parameters"];
+        assert_eq!(written[parameters::HARMONIZER_INTERVAL], 6);
+        written
+            .as_object_mut()
+            .unwrap()
+            .remove(parameters::HARMONIZER_PRESET);
+        let reopened = parse(document.to_string().as_bytes(), &folder()).expect("it reopens");
+        let block = &reopened.chain.roots()[0];
+        assert_eq!(
+            setting(block, parameters::HARMONIZER_PRESET),
+            parameters::CUSTOM
+        );
+        for (id, value) in values {
+            assert_eq!(setting(block, id), value, "{id}");
+        }
+    }
+
+    #[test]
+    fn a_chain_with_a_harmonizer_is_saved_and_reopens_with_its_settings() {
+        use crate::chain::{Chain, Node, Processor};
+        let settings = [
+            (parameters::HARMONIZER_TONIC, 9.0),
+            (parameters::HARMONIZER_SCALE, parameters::MAJOR),
+            (parameters::HARMONIZER_INTERVAL, 6.0),
+            (parameters::HARMONIZER_DIRECTION, parameters::BELOW),
+            (parameters::HARMONIZER_MIX, 35.5),
+        ];
+        let mut block = Node::block_of(Processor::Harmonizer, "Tierce");
+        for (id, value) in settings {
+            let descriptor = parameters::find(&block, id).unwrap();
+            block.parameters.set(descriptor, value);
+        }
+        let project = Project {
+            chain: Chain::new(vec![block]).unwrap(),
+        };
+        let reopened = parse(&to_json(&project, &folder()), &folder()).expect("it reopens");
+        let block = &reopened.chain.roots()[0];
+        assert_eq!(block.processor, Processor::Harmonizer);
+        assert_eq!(block.name, "Tierce");
+        for (id, value) in settings {
+            assert_eq!(setting(block, id), value, "{id}");
+        }
     }
 
     #[test]

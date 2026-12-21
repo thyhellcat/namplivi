@@ -1,0 +1,29 @@
+{
+  "board": {
+    "roots": [
+      {
+        "bypassed": false,
+        "children": [],
+        "id": "fce8d1af-86ad-477d-90c9-45177de5c32d",
+        "impulseResponse": null,
+        "kind": "block",
+        "model": {
+          "assumedSampleRate": null,
+          "path": "../../Models/examples/RiffSmith Bass Clean.nam",
+          "sha256": "af11453ec552c93acc9cf2de76de56b730a3cad4c18bffba9a71b9b84ca7eff6",
+          "submodel": 1
+        },
+        "name": "NAM",
+        "outputModeChosen": false,
+        "parameters": {
+          "gain.db": -12,
+          "nam.output.mode": 1,
+          "nam.tone.middle": 6.6,
+          "nam.tone.treble": 7
+        },
+        "processor": "nam"
+      }
+    ]
+  },
+  "version": 7
+}

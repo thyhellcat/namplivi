@@ -16,6 +16,16 @@ pub struct Levels {
     pub load_peak: f64,
     pub busy_seconds: f64,
     pub played_seconds: f64,
+    /// The gains the host of an instance puts around the chain; `None` for the local sound, and for
+    /// an instance that does not tell them.
+    pub host: Option<HostGains>,
+}
+
+/// An instance's own "Input gain" and "Output volume", in decibels, moved from the DAW.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HostGains {
+    pub input: f64,
+    pub output: f64,
 }
 
 impl Levels {
@@ -29,6 +39,19 @@ impl Levels {
         }
     }
 
+    /// [`Levels::then`] for an instance, whose output peak is the one its host receives: both peaks are
+    /// taken at the lower of the two output volumes. Lowered, the volume lowers what was heard;
+    /// automated, it would otherwise give a loud passage the volume of a quiet one.
+    pub fn then_from_the_host(&self, newer: &Levels) -> Levels {
+        let volume = |levels: &Levels| levels.host.map_or(0.0, |host| host.output);
+        let lower = volume(self).min(volume(newer));
+        let at_the_lower = |levels: &Levels| Levels {
+            output_peak: levels.output_peak * gain(lower - volume(levels)),
+            ..*levels
+        };
+        at_the_lower(self).then(&at_the_lower(newer))
+    }
+
     /// Reads the peaks: they start again from nothing, the counts stay.
     pub fn take(&mut self) -> Levels {
         let read = *self;
@@ -37,6 +60,11 @@ impl Levels {
         self.load_peak = 0.0;
         read
     }
+}
+
+/// What `decibels` multiply a sample by.
+pub fn gain(decibels: f64) -> f64 {
+    10f64.powf(decibels / 20.0)
 }
 
 /// What the blocks of a lane gave since its plan plays, before the lane's own volume: both only grow,
@@ -315,6 +343,24 @@ mod tests {
         log.read(0, at(0, quiet()));
         log.read(1000, at(1, quiet()));
         assert!(log.end().unwrap().starts_with("load 10.0 %"));
+    }
+
+    #[test]
+    fn an_output_volume_moved_between_two_readings_gives_no_peak_louder_than_what_was_heard() {
+        let at = |peak: f64, volume: f64| Levels {
+            output_peak: peak * gain(volume),
+            host: Some(HostGains {
+                input: 0.0,
+                output: volume,
+            }),
+            ..Levels::default()
+        };
+        let peak = |held: Levels, newer: Levels| held.then_from_the_host(&newer).output_peak;
+        // The volume goes down: what was heard goes down with it.
+        assert!((peak(at(1.0, 0.0), at(0.5, -20.0)) - 0.1).abs() < 1e-9);
+        // It goes up under a passage that ends: the passage was heard at the volume before.
+        assert!((peak(at(0.0, -20.0), at(1.0, 0.0)) - 0.1).abs() < 1e-9);
+        assert_eq!(peak(at(0.5, 6.0), at(0.4, 6.0)), 0.5 * gain(6.0));
     }
 
     #[test]

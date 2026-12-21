@@ -2,10 +2,12 @@
 // The VST3 plugin: the engine, hosted, playing the state package the application made. The plugin
 // knows neither the chain nor the project format: it validates the package and gives the engine its
 // plan and its files, from memory.
+#include "announcer.h"
 #include "api.h"
 #include "instance_state.h"
 #include "levels.h"
 #include "link.h"
+#include "overshoot.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <mutex>
@@ -20,9 +22,10 @@ struct Status {
     juce::String error;   // empty: no error
     juce::String link; // the link being made or made; empty: none
     juce::String linkError; // why the link failed or was refused; empty: nothing to say
+    juce::String overshoot; // how far the output goes over the ceiling; empty: it does not
 };
 
-class Processor final : public juce::AudioProcessor, public juce::ChangeBroadcaster, private LinkInstance {
+class Processor final : public juce::AudioProcessor, public juce::ChangeBroadcaster, private LinkInstance, private Announcing {
 public:
     // The chain's block, in chain frames: the engine's adapter delays the chain by this much,
     // whatever block the host sends.
@@ -37,9 +40,12 @@ public:
     // The language of the instances made from now on, instead of the application's: the tests'
     // own. Empty: the application's again.
     static void setLanguageForTests(const std::string& language);
-    // Where the instances made from now on read the machine's sound settings. None: nowhere, so that
+    // Where the instances made from now on read the application's settings, its language apart. None: nowhere, so that
     // the tests never depend on the user's.
     static void setSettingsFolderForTests(const juce::File& folder);
+    // What says the announcements, instead of the screen reader: the tests never speak to the user's.
+    // None: nothing, and no announcement is said.
+    static void setVoiceForTests(const Voice& voice);
 #endif
 
     // Takes the state of a host's session (instance_state.h): its chain, or none, and its two host
@@ -135,6 +141,11 @@ private:
     static std::string languageForTests();
     // The application's data folder; in the tests, the one setSettingsFolderForTests gives.
     static juce::File settingsFolder();
+    // The screen reader's; in the tests, the one setVoiceForTests gives.
+    static Voice voice();
+    // Reads the output's level for the announcement and the window. Called on the announcer's thread.
+    std::optional<std::string> sentence() override;
+    void unsaid() override { overshoot.notAnnounced(); }
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
 
     // Control side: everything below up to `audio` is touched under `control` only.
@@ -160,6 +171,7 @@ private:
     std::optional<Refused> refused;
     nlohmann::json plan;
     double planVolumeDb=0; // The volume of the plan's chain.
+    const juce::File settingsFrom; // The folder of the application's settings.
     // The machine's sound settings, the object namplivi_sound_settings takes: the application's
     // settings file holds it when the instance is made, then the application gives it at each change.
     std::string sound="{}";
@@ -202,6 +214,18 @@ private:
     // The host's signal as it comes, before the instance's gain and its input mode: its maximum is
     // the interface's, which the engine, after them, cannot tell. Read as the link's telemetry.
     namplivi::Level hostInput;
+    // The frames over the ceiling in what the host receives, the output volume and the mute included.
+    namplivi::Total<uint64_t> received;
+
+    // How many times the chain was given or its values changed, for the announcer's thread, which alone touches
+    // the lines below it.
+    std::atomic<uint64_t> chainChanges{0};
+    uint64_t chainRead=0;
+    float gainRead=0;
+    Overshoot overshoot;
+    bool silenced=false; // The option to announce clipping was off when last read.
+    std::shared_ptr<Announcer> announcer;
+    uint64_t announced=0; // Its number there.
 
     // Last: its thread calls the members above, and stops before they go.
     Link link{*this};

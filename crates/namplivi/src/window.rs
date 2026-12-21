@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use namplivi_core::about;
 use namplivi_core::announcements::{
     Announcement, AnnouncementPolicy, CheckToggle, DropReason, Event, EventKey, Front, Priority,
-    QuietKey, SpeechGate, Utterance, Verbosity, check_state_said, due,
+    QuietKey, SpeechGate, Trace, Utterance, Verbosity, check_state_said, due,
 };
 use namplivi_core::audio::first;
 use namplivi_core::audio::history::History;
@@ -48,7 +48,7 @@ use namplivi_core::model::{
 use namplivi_core::palette::{self, Target};
 use namplivi_core::parameters;
 use namplivi_core::platform::Platform;
-use namplivi_core::preview::{Choices, Trial};
+use namplivi_core::preview::Choices;
 use namplivi_core::session::{ParameterAddress, Session};
 use namplivi_core::settings::{NotSaved, Settings};
 use namplivi_core::sound_settings::SoundSettings;
@@ -63,7 +63,7 @@ use namplivi_core::voiceover::Unsaid;
 use wxdragon::prelude::*;
 use wxdragon::timer::Timer;
 
-use crate::add_dialog;
+use crate::add_dialog::{self, NewBlock};
 use crate::app_log;
 use crate::audio_dialog;
 #[cfg(target_os = "macos")]
@@ -107,9 +107,10 @@ pub mod tone3000;
 mod tuner;
 mod updates;
 mod volume;
+mod welcome;
 
 use focus_return::Origin;
-use global_settings::{Global, GlobalSettings};
+use global_settings::{Global, GlobalSettings, input_mode_label_text};
 pub(crate) use help::TextHelp;
 use preview::BrowsedBlock;
 use tabs::TabbedSession;
@@ -159,6 +160,8 @@ pub struct MainWindow {
     /// `--fake-voice`: announcements go to the fake voice, and the interface sound stays off.
     fake_voice: bool,
     no_system_shortcut: bool,
+    /// `--no-first-launch`: nothing is shown by itself for the first time either (`shown_once`).
+    no_first_launch: bool,
     clock: Instant,
     active: Cell<bool>,
     menu_open: Cell<bool>,
@@ -170,6 +173,8 @@ pub struct MainWindow {
     modal_depth: Cell<u32>,
     /// A start of the sound waits for the user's answer to macOS about the audio input.
     start_awaits_access: Cell<bool>,
+    /// When an announcement was last handed to the voice.
+    last_said: Cell<u64>,
     /// The window closes once its last questions are answered.
     closing: Cell<bool>,
     /// While a file browser's command runs, from its opening to its file applied: the browser's
@@ -180,6 +185,8 @@ pub struct MainWindow {
     held_fronts: RefCell<Vec<InstanceId>>,
     /// The general volume moves while one of its keys is held: its release ends the gesture.
     volume_key_held: Cell<Option<CommandId>>,
+    /// The command of the output's level whose key is still down since the press it answered.
+    output_key_held: Cell<Option<CommandId>>,
     pulse_timer: Timer<Frame>,
     /// Namplivi's own update: the question of the start, and the flow while it runs.
     updates: RefCell<namplivi_core::updates::Updates>,
@@ -234,7 +241,7 @@ pub struct MainWindow {
     loudness: Loudness,
     /// The blocks the user knows Normalized cannot correct, for each tab, the local one `None`.
     told_uncorrected: RefCell<HashMap<Option<InstanceId>, namplivi_core::loudness::Told>>,
-    /// The user's documents, where the user's folders are by default (`folders`).
+    /// The user's documents, where the user's folders are (`folders`).
     documents: PathBuf,
     /// The chords registered with the system; dropping them gives them back.
     system_chords: RefCell<Option<platform::SystemChords>>,
@@ -269,15 +276,11 @@ pub struct MainWindow {
 }
 
 /// One tab's page: its chain and the selected node's settings, between the chain and the journal.
-/// The global settings are above the chain, and above them, in a remote tab's page, its instance's
-/// input mode. The settings show in the
-/// parameters pane, or in the compact row when the compact settings are on: the other is hidden,
+/// The global settings are above the chain, with a remote tab's input mode. The settings show in
+/// the parameters pane, or in the compact row when the compact settings are on: the other is hidden,
 /// and both follow the selection.
 struct Page {
     panel: Panel,
-    input_mode: Option<Choice>,
-    /// The labels that name the input mode and the chain.
-    input_mode_label: Option<StaticText>,
     global: GlobalSettings,
     chain_label: StaticText,
     chain: ChainTree,
@@ -413,35 +416,18 @@ impl SettingsView for CompactRow {
 
 impl Page {
     /// A page added to `notebook` under `name`, not shown yet; `remote`: with the input mode.
-    fn add(notebook: &Notebook, name: &str, remote: bool, compact: bool) -> Rc<Page> {
+    fn add(
+        notebook: &Notebook,
+        name: &str,
+        registry: &Registry,
+        remote: bool,
+        compact: bool,
+    ) -> Rc<Page> {
         let panel = Panel::builder(notebook).build();
         panel.set_label("");
         let sizer = BoxSizer::builder(Orientation::Vertical).build();
-        // Creation order is tab order, and a label created just before its control names it.
-        let input_mode_label = remote.then(|| {
-            StaticText::builder(&panel)
-                .with_label(&input_mode_label_text())
-                .build()
-        });
-        let input_mode = input_mode_label.map(|label| {
-            let choice = Choice::builder(&panel).build();
-            crate::platform::keep_drop_down_from_a_still_pointer(choice.get_handle());
-            for mode in InputMode::ALL {
-                choice.append(&mode.label());
-            }
-            choice.set_selection(0);
-            let row = BoxSizer::builder(Orientation::Horizontal).build();
-            row.add(
-                &label,
-                0,
-                SizerFlag::AlignCenterVertical | SizerFlag::All,
-                8,
-            );
-            row.add(&choice, 0, SizerFlag::All, 8);
-            sizer.add_sizer(&row, 0, SizerFlag::Expand, 0);
-            choice
-        });
-        let global = GlobalSettings::new(&panel, &sizer);
+        // Creation order is tab order.
+        let global = GlobalSettings::new(&panel, &sizer, registry, remote);
         let chain_label = StaticText::builder(&panel)
             .with_label(&chain_label_text())
             .build();
@@ -478,8 +464,6 @@ impl Page {
         notebook.add_page(&panel, name, false, None);
         let page = Rc::new(Page {
             panel,
-            input_mode,
-            input_mode_label,
             global,
             chain_label,
             chain,
@@ -531,32 +515,13 @@ impl Page {
         self.match_lanes.show(shown);
         self.panel.layout();
     }
-
-    fn input_mode_has_focus(&self) -> bool {
-        self.input_mode.as_ref().is_some_and(|c| c.has_focus())
-    }
-
-    /// The input mode shown as `mode`, without the event of a choice by the user.
-    fn show_input_mode(&self, mode: InputMode) {
-        let at = InputMode::ALL.iter().position(|m| *m == mode).unwrap_or(0) as u32;
-        if let Some(choice) = &self.input_mode
-            && choice.get_selection() != Some(at)
-        {
-            choice.set_selection(at);
-        }
-    }
 }
 
 impl crate::relabel::Relabel for Page {
     fn relabel(&self) {
-        use crate::relabel::{relabel_choice, relabel_control};
+        use crate::relabel::relabel_control;
         relabel_control(&self.chain_label, &chain_label_text());
         self.chain.set_label(&plain(&chain_label_text()));
-        if let (Some(label), Some(choice)) = (&self.input_mode_label, &self.input_mode) {
-            relabel_control(label, &input_mode_label_text());
-            let modes: Vec<String> = InputMode::ALL.iter().map(|mode| mode.label()).collect();
-            relabel_choice(choice, &modes);
-        }
         self.global.relabel();
         relabel_control(&self.match_lanes, &lane_levels::button_text());
         self.pane.relabel();
@@ -603,7 +568,8 @@ pub struct Startup {
     pub fake_voice: bool,
     /// `--no-system-shortcut`: nothing is registered with the system.
     pub no_system_shortcut: bool,
-    /// `--no-first-launch`: nothing of a first launch is done.
+    /// `--no-first-launch`: nothing of a first launch is done, and nothing is shown by itself for
+    /// the first time (`shown_once`).
     pub no_first_launch: bool,
     /// The channel's discovery file, where the plugin finds this application; `None`: no channel.
     pub channel: Option<PathBuf>,
@@ -624,7 +590,7 @@ impl MainWindow {
         let languages = languages();
         let registry = Registry::standard(languages.len(), platform::current());
         registry.set_recent_projects(
-            namplivi_core::project_files::RecentProjects::read(&startup.settings).names(),
+            namplivi_core::project_files::RecentProjects::read(&startup.settings).labels(),
         );
         let frame = Frame::builder()
             .with_title(&window_title(&project_name(None)))
@@ -656,7 +622,7 @@ impl MainWindow {
         notebook.set_label(&tabs_label_text());
         platform::name_by_its_label(&notebook, &tabs_label_text());
         let local_name = session.tabs().borrow().current().name().to_string();
-        let page = Page::add(&notebook, &local_name, false, compact);
+        let page = Page::add(&notebook, &local_name, &registry, false, compact);
         notebook.change_selection(0);
         let help_button = Button::builder(&panel)
             .with_label(&command_label(CommandId::Help))
@@ -746,6 +712,7 @@ impl MainWindow {
             voice: RefCell::new(voice),
             fake_voice: startup.fake_voice,
             no_system_shortcut: startup.no_system_shortcut,
+            no_first_launch: startup.no_first_launch,
             tone3000: startup.tone3000,
             clock: Instant::now(),
             active: Cell::new(false),
@@ -754,10 +721,12 @@ impl MainWindow {
             menus_open: Cell::new(0),
             modal_depth: Cell::new(0),
             start_awaits_access: Cell::new(false),
+            last_said: Cell::new(0),
             closing: Cell::new(false),
             browsing: Cell::new(0),
             held_fronts: RefCell::new(Vec::new()),
             volume_key_held: Cell::new(None),
+            output_key_held: Cell::new(None),
             pulse_timer: Timer::new(&frame),
             updates: RefCell::new(namplivi_core::updates::Updates::new(startup.updates)),
             plugins: RefCell::new(startup.plugins),
@@ -885,12 +854,20 @@ impl MainWindow {
             w.refresh_menu();
         });
         let w = window.clone();
+        platform::keep_focus_through_minimizing(frame.get_handle());
         // Not consumed: wxWidgets puts the focus back on the control the user left. Gone, it would
         // give it to the window's first one.
         frame.on_activate(move |event| {
             if let WindowEventData::Activate(data) = &event {
                 w.active.set(data.is_active());
                 w.gate.borrow_mut().focus_changed(w.now());
+                // Coming back from minimized, Windows can deactivate the window a second time, when
+                // none of its controls has the focus: wxWidgets would then forget the one it saved.
+                if cfg!(windows) && !data.is_active() && !platform::focus_within(frame.get_handle())
+                {
+                    event.skip(false);
+                    return;
+                }
                 if !data.is_active() {
                     w.page().settings().window_left();
                 } else if w.page().settings().left_setting_gone() {
@@ -985,23 +962,26 @@ impl MainWindow {
     /// Binds the handlers of a tab's page: its input mode, its global settings, its chain and its
     /// settings pane.
     fn bind_page(window: &Rc<MainWindow>, page: &Rc<Page>) {
-        if let Some(choice) = &page.input_mode {
-            let (w, handle) = (Rc::downgrade(window), *choice);
-            choice.on_selection_changed(move |_| {
-                let mode = handle
-                    .get_selection()
-                    .and_then(|at| InputMode::ALL.get(at as usize));
-                if let (Some(w), Some(mode)) = (w.upgrade(), mode) {
-                    w.choose_input_mode(*mode);
-                }
-            });
-        }
         let w = Rc::downgrade(window);
-        page.global.on_press(move |id| {
+        page.global.on_input_mode(move |mode| {
             if let Some(w) = w.upgrade() {
-                w.run(id);
+                w.choose_input_mode(mode);
             }
         });
+        let w = Rc::downgrade(window);
+        let entered = w.clone();
+        page.global.on_press(
+            move |id| {
+                if let Some(w) = w.upgrade() {
+                    w.run(id);
+                }
+            },
+            move || {
+                if let Some(w) = entered.upgrade() {
+                    w.show_global_commands();
+                }
+            },
+        );
         let w = Rc::downgrade(window);
         page.global.on_volume_event(move |event| {
             if let Some(w) = w.upgrade() {
@@ -1210,6 +1190,9 @@ impl MainWindow {
     }
 
     fn run(&self, id: CommandId) {
+        if self.output_key_repeated(id) {
+            return;
+        }
         app_log::write(LogKind::Command, &format!("{id:?}"));
         if let Some(hindrance) = self.hindrance(id)
             && let Some(refusal) = hindrance.refusal()
@@ -1235,11 +1218,12 @@ impl MainWindow {
             }
             CommandId::BrowseTone3000 => self.browse_tone3000(),
             CommandId::SignOutTone3000 => self.sign_out_of_tone3000(),
+            CommandId::OpenNampliviFolder => self.open_namplivi_folder(),
+            CommandId::OpenChainsFolder => self.open_user_folder(folders::Kind::Project),
             CommandId::OpenModelsFolder => self.open_user_folder(folders::Kind::Model),
             CommandId::OpenImpulseResponsesFolder => {
                 self.open_user_folder(folders::Kind::ImpulseResponse)
             }
-            CommandId::Folders => self.choose_folders(),
             CommandId::Exit => {
                 self.frame.close(false);
             }
@@ -1251,6 +1235,7 @@ impl MainWindow {
             CommandId::CheckForUpdate => self.check_for_update(),
             CommandId::About => self.show_about(),
             CommandId::Manual => self.open_manual(),
+            CommandId::Welcome => self.show_welcome(),
             CommandId::NextTab
             | CommandId::PreviousTab
             | CommandId::GoToTab(_)
@@ -1290,6 +1275,8 @@ impl MainWindow {
             CommandId::AnnounceClipping => self.switch_clipping_announcements(),
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => self.pan(id),
             CommandId::LowerVolume | CommandId::RaiseVolume => self.move_volume(id),
+            CommandId::CheckOutputLevel => self.check_output_level(),
+            CommandId::CorrectOutput => self.correct_output(),
             CommandId::AudioStatus => self.show_audio_status(),
             CommandId::EmergencyMute => self.emergency_key(),
             CommandId::Add
@@ -1303,6 +1290,7 @@ impl MainWindow {
             | CommandId::AddEqualizer
             | CommandId::AddStereoWidener
             | CommandId::AddPitch
+            | CommandId::AddHarmonizer
             | CommandId::AddParallel
             | CommandId::Rename
             | CommandId::MoveUp
@@ -1643,7 +1631,6 @@ impl MainWindow {
     /// What decides whether a command can act, read now, handed to `read`.
     fn with_situation<R>(&self, read: impl FnOnce(&Situation<'_, Origin>) -> R) -> R {
         let features = self.features();
-        let presets = self.preset_kinds();
         let tabs = self.session.tabs().borrow();
         read(&Situation {
             tabs: &tabs,
@@ -1652,7 +1639,6 @@ impl MainWindow {
             features,
             update: self.update_state(),
             engine_missing: self.engine_missing.get(),
-            presets: &presets,
             sound: self.meter_sound(self.current_instance().as_ref()),
             neighbours: &|| self.neighbours_of(tabs.current()),
         })
@@ -1739,6 +1725,10 @@ impl MainWindow {
         }
         for worker in self.remotes.borrow().values() {
             worker.remote().set_sound_settings(sound);
+        }
+        if sound != current.sound {
+            self.session.tabs().borrow_mut().outputs_changed();
+            self.refresh_menu();
         }
         if sound_alone {
             // The device goes on as it is.
@@ -1969,9 +1959,7 @@ impl MainWindow {
         // Ctrl+Z and Ctrl+Y from a setting stay on it, as long as it is still there.
         let in_setting = || {
             let page = self.page();
-            page.settings().setting_has_focus()
-                || page.input_mode_has_focus()
-                || page.global.focused().is_some()
+            page.settings().setting_has_focus() || page.global.focused().is_some()
         };
         let origin = self.origin();
         let from_pane = in_setting() && matches!(id, CommandId::Undo | CommandId::Redo);
@@ -1980,10 +1968,10 @@ impl MainWindow {
             CommandId::AddConvolution => self.add_convolution(None, add_in_series),
             id if let Some(processor) = added_processor(id) => self
                 .ask_new_block(&t("Add a block"), processor)
-                .is_some_and(|(processor, name)| self.add_chosen(processor, name, add_in_series)),
+                .is_some_and(|block| self.add_chosen(block, add_in_series)),
             CommandId::AddParallel => self
                 .ask_new_block(&t("Add a block in parallel"), Processor::Nam)
-                .is_some_and(|(processor, name)| self.add_chosen(processor, name, add_in_parallel)),
+                .is_some_and(|block| self.add_chosen(block, add_in_parallel)),
             CommandId::MoveLeft => self.session.borrow_mut().move_left(),
             CommandId::MoveRight => self.session.borrow_mut().move_right(),
             CommandId::Rename => {
@@ -2002,7 +1990,10 @@ impl MainWindow {
             CommandId::Bypass => self.session.borrow_mut().toggle_bypass(),
             CommandId::MoveUp => self.session.borrow_mut().move_up(),
             CommandId::MoveDown => self.session.borrow_mut().move_down(),
-            CommandId::Duplicate => self.session.borrow_mut().duplicate(),
+            CommandId::Duplicate => self
+                .session
+                .borrow_mut()
+                .duplicate(&t("Parallel"), &t("Lane")),
             CommandId::Delete => self.session.borrow_mut().delete(),
             CommandId::Undo => self.session.borrow_mut().undo(),
             CommandId::Redo => self.session.borrow_mut().redo(),
@@ -2099,14 +2090,16 @@ impl MainWindow {
         plan: &engine::PlanSnapshot,
         chain_changed: impl FnOnce(&mut Transport) -> Outcome,
     ) {
+        let tabs = self.session.tabs();
+        tabs.borrow_mut().current_mut().follow_output();
         let now = engine::snapshot(&self.session.borrow().heard());
         if let Some(instance) = self.current_instance() {
             // A remote tab's instance hears every change at once: the host holds the sound.
             let chain = self.session.borrow().heard().into_owned();
             let own = self.session.borrow().chain().clone();
             let mode = self.session.borrow().input_mode();
-            let listened = (self.session.borrow().preview())
-                .is_some_and(|preview| matches!(preview.trial(), Trial::Chain { .. }));
+            // Whatever is tried, a file alone or a whole chain, the host saves the tab's own.
+            let listened = chain != own;
             if let Some(worker) = self.remotes.borrow().get(&instance) {
                 // Another input mode is another plan for the instance's engine.
                 let another_mode = worker.remote().input_mode() != mode;
@@ -2184,8 +2177,8 @@ impl MainWindow {
                 .impulse_response
                 .as_ref()
                 .map(|r| PathBuf::from(&r.path)),
-            // No block plays a chain.
-            FileKind::Chain => None,
+            // No block plays a chain, or remembers its preset.
+            FileKind::Chain | FileKind::Preset => None,
         });
         let tab = self.current_instance();
         let previewer = Rc::new(preview::WindowPreview {
@@ -2208,13 +2201,18 @@ impl MainWindow {
         if let Some(folder) = &chosen.folder_read {
             self.remember_folder(folder_kind, folder);
         }
-        if chosen.choices != choices {
-            chosen.choices.write_to(&mut self.settings.borrow_mut());
+        self.keep_choices(choices, chosen.choices);
+        (chosen.file, tab)
+    }
+
+    /// Remembers the boxes of a browser, opened on `before` and left as `chosen`.
+    fn keep_choices(&self, before: Choices, chosen: Choices) {
+        if chosen != before {
+            chosen.write_to(&mut self.settings.borrow_mut());
             if let Err(error) = self.save_settings() {
                 self.settings_not_saved(&error);
             }
         }
-        (chosen.file, tab)
     }
 
     /// Whether the block `id` a dialog was opened for went from the chain meanwhile, which is said:
@@ -2401,15 +2399,12 @@ impl MainWindow {
         true
     }
 
-    /// The file and the name of a new convolution block: `name`, or the file's when `None` or
-    /// when it is still the name the add dialog proposed. `None` when the picker or the check is
-    /// cancelled, or the file refused, which is said.
-    /// Adds the block chosen in the add dialog, `processor` named `name`, by `add`. A convolution
-    /// first asks for its impulse response, and is not added without one.
-    fn add_chosen(&self, processor: Processor, name: String, add: AddBlock) -> bool {
-        match processor {
-            Processor::Convolution => self.add_convolution(Some(name), add),
-            _ => add(&mut self.session.borrow_mut(), processor, &name, None),
+    /// Adds the block chosen in the add dialog, `block`, by `add`. A convolution first asks for
+    /// its impulse response, and is not added without one.
+    fn add_chosen(&self, block: NewBlock, add: AddBlock) -> bool {
+        match block.processor {
+            Processor::Convolution => self.add_convolution(Some(block.name), add),
+            _ => add(&mut self.session.borrow_mut(), &block, None),
         }
     }
 
@@ -2437,12 +2432,12 @@ impl MainWindow {
                 let name = name
                     .filter(|n| *n != proposed)
                     .unwrap_or_else(|| impulse::block_name(&asset.path));
-                add(
-                    &mut self.session.borrow_mut(),
-                    Processor::Convolution,
-                    &name,
-                    Some(asset),
-                )
+                let block = NewBlock {
+                    processor: Processor::Convolution,
+                    preset: parameters::CUSTOM,
+                    name,
+                };
+                add(&mut self.session.borrow_mut(), &block, Some(asset))
             }
             _ => false,
         };
@@ -2505,10 +2500,21 @@ impl MainWindow {
         {
             let session = self.session.borrow();
             self.page().chain.sync(session.chain(), session.selection());
-            self.page().show_input_mode(session.input_mode());
+            self.page().global.show_input_mode(session.input_mode());
         }
         self.sync_pane();
         self.refresh_menu();
+        self.show_global_commands();
+    }
+
+    /// Whether each command of the global settings can act, as the screen readers read it on its
+    /// button.
+    fn show_global_commands(&self) {
+        self.with_situation(|situation| {
+            self.page()
+                .global
+                .show_available(&|id| situation.available(id));
+        });
     }
 
     /// The parameters pane brought up to the selection. A focus left on a row that went goes to
@@ -2815,6 +2821,9 @@ impl MainWindow {
             return;
         }
         self.greyed.set(open);
+        if open {
+            language::name_placed_keys(&bar, &self.registry);
+        }
         self.with_situation(|situation| {
             for command in self.registry.listed().filter(|c| c.menu.is_some()) {
                 bar.enable_item(
@@ -2825,9 +2834,9 @@ impl MainWindow {
         });
     }
 
-    /// Asks for the type and the name of a new block, `initial` the type selected: every type the
-    /// engine plays is offered.
-    fn ask_new_block(&self, title: &str, initial: Processor) -> Option<(Processor, String)> {
+    /// Asks for the type, the preset and the name of a new block, `initial` the type selected:
+    /// every type the engine plays is offered.
+    fn ask_new_block(&self, title: &str, initial: Processor) -> Option<NewBlock> {
         let types = addable(self.features());
         self.modal(|| add_dialog::ask(&self.frame, title, &types, initial))
     }
@@ -3326,6 +3335,38 @@ impl MainWindow {
         self.write_traces();
     }
 
+    /// Says `said` as [`MainWindow::announce`] does, the journal recording `journaled`, which is read
+    /// out of its context.
+    pub(crate) fn announce_journaled(
+        &self,
+        announcement: Announcement,
+        said: &str,
+        journaled: &str,
+        priority: Priority,
+    ) {
+        self.take_written();
+        app_log::event(journaled);
+        self.policy.borrow_mut().announce_journaled(
+            announcement,
+            said,
+            journaled,
+            priority,
+            self.now(),
+            app_log::local_now(),
+        );
+        self.write_traces();
+    }
+
+    /// Says `event`, the answer to a command, as [`AnnouncementPolicy::answer_event`] does.
+    fn answer_event(&self, event: Event) {
+        self.take_written();
+        app_log::event(&event.text);
+        self.policy
+            .borrow_mut()
+            .answer_event(event, self.now(), app_log::local_now());
+        self.write_traces();
+    }
+
     fn publish(&self, event: Event) {
         self.take_written();
         app_log::event(&event.text);
@@ -3348,6 +3389,16 @@ impl MainWindow {
     fn write_traces(&self) {
         let traces = self.policy.borrow_mut().take_traces();
         for trace in traces {
+            // One no voice took is not among them: it would be tried again at every reading.
+            if let Trace::Dropped {
+                key: EventKey::CLIPPING,
+                about,
+                reason: DropReason::Expired | DropReason::Withdrawn,
+                ..
+            } = &trace
+            {
+                self.clipping_unsaid(about);
+            }
             let (kind, text) = trace.log_entry();
             app_log::write(kind, &text);
         }
@@ -3387,6 +3438,7 @@ impl MainWindow {
         self.pulse_meter(self.now());
         self.pulse_updates();
         self.pulse_after_the_questions();
+        self.pulse_welcome();
         self.pulse_backup(self.now());
         self.pulse_plugins();
         // Read after the meter, which may announce: an announcement published later than the
@@ -3426,12 +3478,17 @@ impl MainWindow {
     /// Hands the next utterance of priority `lowest` or above to the voice, and writes its
     /// delivery, or why no voice said it, to the log.
     fn hand_over(&self, lowest: Priority, now: u64) {
-        let message = self.policy.borrow_mut().take_at_least(lowest, now);
+        let advice = self.correction_within_reach();
+        let message = self
+            .policy
+            .borrow_mut()
+            .take_advising(lowest, now, advice.as_deref());
         // What expired on the way is written before what is said.
         self.write_traces();
         let Some(message) = message else {
             return;
         };
+        self.last_said.set(now);
         if message.is_of_the_emergency_mute() {
             // What is still to be said from behind is of the state before.
             platform::withdraw_what_is_behind();
@@ -3523,36 +3580,36 @@ fn command_for_menu_id(registry: &Registry, menu_id: i32) -> Option<CommandId> {
 }
 
 /// How a chosen block is added: in series or in parallel.
-type AddBlock = fn(&mut Session, Processor, &str, Option<ImpulseResponseAsset>) -> bool;
+type AddBlock = fn(&mut Session, &NewBlock, Option<ImpulseResponseAsset>) -> bool;
 
-/// Adds `processor` named `name` as [`Session::add_block`] does; a convolution plays `response`.
+/// Adds `block` as [`Session::add_block_on_preset`] does; a convolution plays `response`.
 fn add_in_series(
     session: &mut Session,
-    processor: Processor,
-    name: &str,
+    block: &NewBlock,
     response: Option<ImpulseResponseAsset>,
 ) -> bool {
     match response {
-        Some(response) => session.add_convolution(name, response).is_ok(),
-        None => session.add_block(processor, name).is_ok(),
+        Some(response) => session.add_convolution(&block.name, response).is_ok(),
+        None => session
+            .add_block_on_preset(block.processor, block.preset, &block.name)
+            .is_ok(),
     }
 }
 
-/// Adds `processor` named `name` in a new lane, as [`Session::add_parallel`] does; a convolution
-/// plays `response`.
+/// Adds `block` in a new lane, as [`Session::add_parallel_on_preset`] does; a convolution plays
+/// `response`.
 fn add_in_parallel(
     session: &mut Session,
-    processor: Processor,
-    name: &str,
+    block: &NewBlock,
     response: Option<ImpulseResponseAsset>,
 ) -> bool {
     let (parallel, lane) = (t("Parallel"), t("Lane"));
     match response {
         Some(response) => session
-            .add_parallel_convolution(name, response, &parallel, &lane)
+            .add_parallel_convolution(&block.name, response, &parallel, &lane)
             .is_some(),
         None => session
-            .add_parallel(processor, name, &parallel, &lane)
+            .add_parallel_on_preset(block.processor, block.preset, &block.name, &parallel, &lane)
             .is_some(),
     }
 }
@@ -3651,8 +3708,26 @@ fn append_command(
 /// accelerator.
 fn menu_text(label: &str, command: &Command) -> String {
     match command.chord {
+        Some(chord) if is_placed(chord) => placed_menu_text(label, chord),
         Some(chord) => format!("{label}\t{}", chord.accelerator()),
         None => label.to_string(),
+    }
+}
+
+/// Whether `chord` is a key known by its place.
+fn is_placed(chord: Chord) -> bool {
+    matches!(chord.key, Key::Placed(_))
+}
+
+/// [`menu_text`] for a key known by its place, which the window answers itself: its name alone, in the
+/// layout in use. A name of one sign is left out, as wxWidgets would make an accelerator of it, which a
+/// Mac answers in every window, in a text field too.
+fn placed_menu_text(label: &str, chord: Chord) -> String {
+    let name = chord.written(platform::current());
+    if name.chars().count() > 1 {
+        format!("{label}\t{name}")
+    } else {
+        label.to_string()
     }
 }
 
@@ -3664,17 +3739,8 @@ fn chain_label_text() -> String {
     t("&Chain")
 }
 
-fn input_mode_label_text() -> String {
-    t("Input mode")
-}
-
 pub fn name_label_text() -> String {
     t("Block &name (1 to 120 characters)")
-}
-
-/// The label of the field that names a preset.
-pub fn preset_name_label_text() -> String {
-    t("Preset &name (1 to 120 characters)")
 }
 
 fn lock_sound(sound: &Mutex<SoundSettings>) -> std::sync::MutexGuard<'_, SoundSettings> {
@@ -3748,7 +3814,7 @@ pub(crate) fn chord_of(key: &KeyEventData) -> Option<Chord> {
 
 /// A dialog showing `body` in a read-only, multi-line field the reading keys work in, so the
 /// text can be read line by line, selected and copied. Escape and the Close button close it; F1
-/// does what `help` says.
+/// does what `help` says, which may add Enter to what closes it.
 pub(crate) fn show_text(
     parent: &dyn WxWidget,
     title: &str,
@@ -3761,6 +3827,9 @@ pub(crate) fn show_text(
     answer_emergency_mute(&dialog);
     let _help = match help {
         TextHelp::Opens => crate::help_keys::register(dialog, help::text_window_help),
+        TextHelp::OpensAndEnterCloses => {
+            crate::help_keys::register(dialog, help::text_window_that_enter_closes_help)
+        }
         TextHelp::SaidOnly => crate::help_keys::register_said_only(dialog, || {
             t("The help just heard, followed by every command, to read again. Escape closes it.")
         }),
@@ -3791,6 +3860,22 @@ pub(crate) fn show_text(
     let dialog_sizer = BoxSizer::builder(Orientation::Vertical).build();
     dialog_sizer.add(&panel, 1, SizerFlag::Expand, 0);
     dialog.set_sizer(dialog_sizer, true);
+
+    if help == TextHelp::OpensAndEnterCloses {
+        // The field keeps Enter from the dialog's default button.
+        field.on_key_down(move |event| {
+            if let WindowEventData::Keyboard(key) = &event
+                && matches!(
+                    key.event.get_key_code(),
+                    Some(WXK_RETURN | WXK_NUMPAD_ENTER)
+                )
+            {
+                dialog.end_modal(ID_CANCEL);
+                return;
+            }
+            event.skip(true);
+        });
+    }
 
     dialog.centre();
     field.set_insertion_point(0);
@@ -3825,29 +3910,12 @@ mod tests {
             with_locale(&language.code, || {
                 let labels = [
                     crate::add_dialog::type_label_text(),
+                    crate::add_dialog::preset_label_text(),
                     name_label_text(),
                     t("&OK"),
                     t("&Cancel"),
                 ];
                 crate::mnemonics::assert_unique(&language.code, &labels, true);
-            });
-        }
-    }
-
-    #[test]
-    fn the_folders_and_preset_dialog_letters_are_unique_in_every_language() {
-        for language in languages() {
-            with_locale(&language.code, || {
-                let folders = [
-                    crate::folders_dialog::models_label(),
-                    crate::folders_dialog::impulse_responses_label(),
-                    crate::folders_dialog::presets_label(),
-                    t("&OK"),
-                    t("&Cancel"),
-                ];
-                crate::mnemonics::assert_unique(&language.code, &folders, true);
-                let preset = [crate::preset_dialog::list_label(), t("&OK"), t("&Cancel")];
-                crate::mnemonics::assert_unique(&language.code, &preset, true);
             });
         }
     }

@@ -7,8 +7,7 @@
 //! The presets folder holds one subfolder per type of block, named in English whatever the
 //! language: a change of language would otherwise leave the presets in the old one's folders.
 //!
-//! The lists also give the presets Namplivi comes with ([`supplied`]), after the user's. They are in
-//! no folder, so saving under the name of one replaces nothing.
+//! A preset is a file like a model or a chain: it may be saved in any folder, and loads from any.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -16,17 +15,13 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use crate::block_types::type_label;
-use crate::chain::{Chain, Node, NodeKind, Processor, checked_name};
+use crate::chain::{Chain, Node, NodeKind, Processor};
 use crate::impulse::ImpulseResponseAsset;
-use crate::kept_files::{KeptFiles, read_unchanged};
+use crate::kept_files::{read_unchanged, safe_name};
 use crate::model::{Admission, CHAIN_SAMPLE_RATE, Consents, ModelAsset, ModelInfo, decimal};
 use crate::parameters::Parameters;
-use crate::project::{self, ProjectError};
+use crate::project::{self, ProjectError, file_name};
 use crate::text::{fill, system_words, t};
-
-pub mod supplied;
-
-use supplied::Supplied;
 
 /// The extension of a preset file.
 pub const EXTENSION: &str = "namplivi-preset";
@@ -36,9 +31,6 @@ pub const VERSION: i64 = 2;
 const PREVIOUS: i64 = 1;
 /// A larger file is refused before it is parsed: a preset holds one block.
 pub const MAX_BYTES: usize = 1024 * 1024;
-/// Characters a file name cannot hold on one system or the other.
-const FORBIDDEN: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
-
 /// The sound of a block: its type, its settings, its model and its impulse response.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preset {
@@ -178,20 +170,51 @@ pub fn load(path: &Path) -> Result<Preset, PresetError> {
     parse(&bytes, path.parent().unwrap_or(Path::new("")))
 }
 
-/// Writes `preset` as `name` in its type's folder of `root`, made if missing, in place of a preset
-/// of that name if there is one: the caller asked first. Through a temporary file, so that no
-/// preset is ever seen half written. The file written.
-pub fn save(root: &Path, name: &str, preset: &Preset) -> Result<PathBuf, PresetError> {
+/// Writes `preset` at `path`, in a folder made if missing, in place of the file there if there is
+/// one: the caller asked first. Through a temporary file, so that no preset is ever seen half
+/// written.
+pub fn save(path: &Path, preset: &Preset) -> Result<(), PresetError> {
     let write = |e: std::io::Error| PresetError::Write(e.to_string());
-    let path = std::path::absolute(path_of(root, preset.processor, name)).map_err(write)?;
-    let folder = path.parent().expect("a preset is in its type's folder");
+    let path = std::path::absolute(path).map_err(write)?;
+    let folder = path.parent().unwrap_or(Path::new(""));
     std::fs::create_dir_all(folder).map_err(write)?;
-    let temporary = folder.join(format!(".{name}.{}.tmp", crate::chain::NodeId::new()));
+    let temporary = folder.join(format!(".{}.tmp", crate::chain::NodeId::new()));
     project::write_through(&temporary, &to_json(preset, folder), |temporary| {
         std::fs::rename(temporary, &path)
     })
-    .map_err(write)?;
-    Ok(path)
+    .map_err(write)
+}
+
+/// What the file dialogs show: the presets, or every file.
+pub fn filter() -> String {
+    t("Namplivi preset (*.namplivi-preset)|*.namplivi-preset|All files (*.*)|*.*")
+}
+
+/// The file name proposed for the preset of the block `name`.
+pub fn proposed_file(name: &str) -> String {
+    safe_name(&name.replace(['/', '\\'], "_"), EXTENSION)
+}
+
+/// Where a save under the name `path` writes: with the presets' extension, added after any other,
+/// since the browser lists no file without it and a name may hold a point.
+pub fn save_path(path: &Path) -> PathBuf {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+    {
+        return path.to_path_buf();
+    }
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".");
+    name.push(EXTENSION);
+    PathBuf::from(name)
+}
+
+/// The name of the preset at `path`: its file's, without the extension.
+pub fn name_of(path: &Path) -> String {
+    path.file_stem()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// The subfolder of the presets folder that holds the presets of `processor`.
@@ -208,139 +231,44 @@ pub fn folder_of(root: &Path, processor: Processor) -> PathBuf {
         Processor::Equalizer => "Equalizer",
         Processor::StereoWidener => "Stereo widener",
         Processor::Pitch => "Pitch",
+        Processor::Harmonizer => "Harmonizer",
     })
 }
 
-/// Where the preset `name` of `processor` is, or would be written.
-pub fn path_of(root: &Path, processor: Processor, name: &str) -> PathBuf {
-    folder_of(root, processor).join(format!("{name}.{EXTENSION}"))
+/// A preset file the browser listed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresetInfo {
+    pub path: String,
+    pub preset: Preset,
 }
 
-/// The name the user typed, trimmed, if it may name a preset: a block's name that a file name can
-/// hold. The refusal says what a name must be.
-pub fn checked_preset_name(name: &str) -> Result<String, String> {
-    checked_name(name)
-        .ok()
-        .filter(|n| !n.contains(FORBIDDEN) && !n.ends_with('.'))
-        .ok_or_else(|| {
-            fill(
-                &t(
-                    "Enter a name with 1 to 120 characters, without line breaks, without these characters: {0}, and not ending with a full stop.",
-                ),
-                &[&FORBIDDEN.iter().collect::<String>()],
-            )
+impl PresetInfo {
+    /// What the preset at `path` says, read and validated in full. The model and the impulse
+    /// response it names are not read: listing a folder of presets would be slow.
+    pub fn read(path: &Path) -> Result<PresetInfo, PresetError> {
+        Ok(PresetInfo {
+            path: path.display().to_string(),
+            preset: load(path)?,
         })
-}
-
-/// A preset of the lists: its type, its name and where it is.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
-    pub processor: Processor,
-    pub name: String,
-    pub source: Source,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Source {
-    /// The user's, in this file of the presets folder, whose subfolder says its type.
-    File(PathBuf),
-    /// One Namplivi comes with.
-    Supplied(&'static Supplied),
-}
-
-impl Entry {
-    /// The preset, read and validated in full. The model of a supplied one is copied among `kept`.
-    pub fn read(&self, kept: &KeptFiles) -> Result<Preset, PresetError> {
-        match &self.source {
-            Source::File(path) => load(path),
-            Source::Supplied(supplied) => supplied.preset(kept),
-        }
     }
 
-    /// Which preset this is, for the log.
-    pub fn described(&self) -> String {
-        match &self.source {
-            Source::File(path) => path.display().to_string(),
-            Source::Supplied(supplied) => format!("{supplied:?}"),
-        }
-    }
-
-    /// Its name as a list says it: a supplied one is marked.
-    fn marked(&self, text: String) -> String {
-        match self.source {
-            Source::File(_) => text,
-            // TRANSLATORS: A preset that comes with Namplivi, in the list of presets: {0} is its
-            // name, with its type of block when the list has every type.
-            Source::Supplied(_) => fill(&t("{0}, supplied"), &[&text]),
-        }
-    }
-}
-
-/// Every preset of `root`, then every supplied one, each by type in the order of the add dialog's
-/// list, then by name, case ignored. A folder that cannot be read has none.
-pub fn list(root: &Path) -> Vec<Entry> {
-    let each = |of: &dyn Fn(Processor) -> Vec<Entry>| -> Vec<Entry> {
-        Processor::ALL.into_iter().flat_map(of).collect()
-    };
-    let mut entries = each(&|processor| saved_of(root, processor));
-    entries.extend(each(&supplied_of));
-    entries
-}
-
-/// The presets of `processor` in `root`, then the supplied ones, each by name, case ignored.
-pub fn of_type(root: &Path, processor: Processor) -> Vec<Entry> {
-    let mut entries = saved_of(root, processor);
-    entries.extend(supplied_of(processor));
-    entries
-}
-
-fn by_name(mut entries: Vec<Entry>) -> Vec<Entry> {
-    entries.sort_by_key(|e| e.name.to_lowercase());
-    entries
-}
-
-fn supplied_of(processor: Processor) -> Vec<Entry> {
-    by_name(
-        supplied::all()
-            .filter(|supplied| supplied.processor == processor)
-            .map(|supplied| Entry {
-                processor,
-                name: supplied.name(),
-                source: Source::Supplied(supplied),
-            })
-            .collect(),
-    )
-}
-
-fn saved_of(root: &Path, processor: Processor) -> Vec<Entry> {
-    let Ok(read) = std::fs::read_dir(folder_of(root, processor)) else {
-        return Vec::new();
-    };
-    by_name(
-        read.flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == EXTENSION))
-            .filter_map(|path| {
-                let name = path.file_stem()?.to_string_lossy().into_owned();
-                Some(Entry {
-                    processor,
-                    name,
-                    source: Source::File(path),
-                })
-            })
-            .collect(),
-    )
-}
-
-/// The types of block there is a preset of, supplied or in `root`, in the add dialog's order.
-pub fn kinds(root: &Path) -> Vec<Processor> {
-    Processor::ALL
+    /// The details, one fact a line: the type of block, then the files the preset loads.
+    pub fn details(&self) -> String {
+        let model = self.preset.model.as_ref().map(|m| &m.path);
+        let response = self.preset.impulse_response.as_ref().map(|r| &r.path);
+        [
+            Some(fill(
+                &t("Block type: {0}"),
+                &[&type_label(self.preset.processor)],
+            )),
+            model.map(|path| fill(&t("Model: {0}"), &[file_name(path)])),
+            response.map(|path| fill(&t("Impulse response: {0}"), &[file_name(path)])),
+        ]
         .into_iter()
-        .filter(|p| {
-            supplied::all().any(|supplied| supplied.processor == *p)
-                || !saved_of(root, *p).is_empty()
-        })
-        .collect()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n")
+    }
 }
 
 /// A file a preset names, the model or the impulse response.
@@ -549,26 +477,18 @@ pub fn loaded_text(name: &str) -> String {
     fill(&t("Preset loaded: {0}."), &[name])
 }
 
-/// Asked before saving over the preset `name`.
-pub fn replace_question(name: &str) -> String {
-    fill(
-        &t("A preset named {0} already exists for this type of block. Replace it?"),
-        &[name],
-    )
-}
-
-/// Why a preset was neither loaded nor added, and that nothing changed.
-pub fn refused_text(error: &PresetError) -> String {
-    fill(
-        &t("Preset not used: {0} The chain is unchanged."),
-        &[&error.text()],
-    )
-}
-
-/// A preset of another type than the selected block's, found in its folder.
+/// A preset of the type `processor`, another than the selected block's.
 pub fn other_type_text(processor: Processor) -> String {
     fill(
         &t("This preset is for a block of the type {0}: the chain is unchanged."),
+        &[&type_label(processor)],
+    )
+}
+
+/// A preset of a type of block the engine does not play adds nothing.
+pub fn unplayable_text(processor: Processor) -> String {
+    fill(
+        &t("The audio engine cannot play a block of the type {0}: the chain is unchanged."),
         &[&type_label(processor)],
     )
 }
@@ -578,38 +498,6 @@ pub fn no_convolution_text() -> String {
     t(
         "The preset's impulse response is missing or has changed: a convolution block cannot play without one, and none was added.",
     )
-}
-
-/// An entry of a list of presets of every type: its name, its type, then its mark.
-pub fn entry_text(entry: &Entry) -> String {
-    entry.marked(fill(
-        &t("{0}, {1}"),
-        &[&entry.name, &type_label(entry.processor)],
-    ))
-}
-
-/// The "Type" list of "Add from preset…": "All" (`None`), then each of `playable` by its name in
-/// the menu, whether there is a preset of it or not.
-pub fn type_choices(playable: &[Processor]) -> Vec<(Option<Processor>, String)> {
-    std::iter::once((None, t("All")))
-        .chain(playable.iter().map(|p| (Some(*p), type_label(*p))))
-        .collect()
-}
-
-/// The presets of `entries` that the type `choice` shows, in their order, each with its entry in
-/// the list: its name under one type, its name then its type under "All" (`None`), a supplied one marked.
-pub fn shown(entries: &[Entry], choice: Option<Processor>) -> Vec<(Entry, String)> {
-    entries
-        .iter()
-        .filter(|e| choice.is_none_or(|p| e.processor == p))
-        .map(|e| {
-            let text = match choice {
-                Some(_) => e.marked(e.name.clone()),
-                None => entry_text(e),
-            };
-            (e.clone(), text)
-        })
-        .collect()
 }
 
 #[cfg(test)]

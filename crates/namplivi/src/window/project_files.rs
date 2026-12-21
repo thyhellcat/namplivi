@@ -52,8 +52,8 @@ impl MainWindow {
 
     /// Shows the recent projects the settings hold in the File menu.
     fn list_recent_projects(&self) {
-        let names = RecentProjects::read(&self.settings.borrow()).names();
-        self.registry.set_recent_projects(names);
+        let labels = RecentProjects::read(&self.settings.borrow()).labels();
+        self.registry.set_recent_projects(labels);
         if let Some(bar) = self.frame.get_menu_bar() {
             show_recent_projects(&bar, &self.registry);
         }
