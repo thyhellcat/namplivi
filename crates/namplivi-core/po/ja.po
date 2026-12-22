@@ -1263,9 +1263,10 @@ msgstr "ホール"
 msgid "Sets the type, the decay, the damping, the mix and the width at once, for a known sound: touching one of them makes it Custom settings again."
 msgstr "種類、ディケイ、ダンピング、ミックス、幅をまとめて設定し、定番のサウンドにします。いずれかを変えるとカスタムに戻ります。"
 
-#. TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar; Octave
-#. below plays it with its lower octave, like an octave pedal. A doubling adds the
-#. interval it names above every note, more quietly than the guitar.
+#. TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar, which
+#. is no longer heard. A doubling keeps the guitar and adds the interval it names to
+#. every note, more quietly: above it, except the low octave doubling, an octave under it,
+#. like an octave pedal.
 msgid "Half step down"
 msgstr "半音下げ"
 
@@ -1280,6 +1281,9 @@ msgstr "1オクターブ上"
 
 msgid "Octave doubling"
 msgstr "オクターブのダブリング"
+
+msgid "Low octave doubling"
+msgstr "低いオクターブのダブリング"
 
 msgid "Fifth doubling"
 msgstr "5度のダブリング"
@@ -1545,11 +1549,17 @@ msgstr "インパルスレスポンスだけのレベルを上げ下げします
 msgid "Sets the balance between the original sound and the impulse response: at the minimum the original alone, at the maximum the response alone."
 msgstr "元の音とインパルスレスポンスのバランスを設定します。最小では元の音だけ、最大ではレスポンスだけになります。"
 
-msgid "Sets the frequency of the first band, which raises or lowers everything under it."
-msgstr "最初のバンドの周波数を設定します。このバンドは、その下のすべてを上げ下げします。"
+msgid "Sets the frequency under which this shelf raises or lowers all the sound."
+msgstr "このシェルフがその下の音全体を上げ下げする周波数を設定します。"
 
-msgid "Sets the frequency of the last band, which raises or lowers everything above it."
-msgstr "最後のバンドの周波数を設定します。このバンドは、その上のすべてを上げ下げします。"
+msgid "Sets the frequency above which this shelf raises or lowers all the sound."
+msgstr "このシェルフがその上の音全体を上げ下げする周波数を設定します。"
+
+msgid "Raises or lowers all the sound under this shelf's frequency; at 0 dB it is off."
+msgstr "このシェルフの周波数より下の音全体を上げ下げします。0 dB では効果がありません。"
+
+msgid "Raises or lowers all the sound above this shelf's frequency; at 0 dB it is off."
+msgstr "このシェルフの周波数より上の音全体を上げ下げします。0 dB では効果がありません。"
 
 msgid "Sets the frequency this band raises or lowers the sound around."
 msgstr "このバンドが音を上げ下げする中心の周波数を設定します。"
@@ -1638,6 +1648,14 @@ msgstr "音の 1 オクターブ上のレベルを設定します。ギターが
 msgid "Sets the level of the note two octaves above, which comes in once the guitar is nearly in tune."
 msgstr "音の 2 オクターブ上のレベルを設定します。ギターがほぼ合ったときに聞こえてきます。"
 
+#. TRANSLATORS: The gain of an equalizer's low shelf, {0} its frequency, as in "120 Hz".
+msgid "Gain, low shelf {0}"
+msgstr "ゲイン、ローシェルフ {0}"
+
+#. TRANSLATORS: The gain of an equalizer's high shelf, {0} its frequency, as in "8000 Hz".
+msgid "Gain, high shelf {0}"
+msgstr "ゲイン、ハイシェルフ {0}"
+
 #. TRANSLATORS: The gain of an equalizer's band, {0} its frequency, as in "850 Hz".
 msgid "Gain, band {0}"
 msgstr "ゲイン、バンド {0}"
@@ -1646,7 +1664,15 @@ msgstr "ゲイン、バンド {0}"
 msgid "Width, band {0}"
 msgstr "幅、バンド {0}"
 
-#. TRANSLATORS: The frequency of an equalizer's band, {0} its number, from 1 to 6.
+#. TRANSLATORS: The frequency of an equalizer's first band, which raises or lowers everything under it.
+msgid "Frequency, low shelf"
+msgstr "周波数、ローシェルフ"
+
+#. TRANSLATORS: The frequency of an equalizer's last band, which raises or lowers everything above it.
+msgid "Frequency, high shelf"
+msgstr "周波数、ハイシェルフ"
+
+#. TRANSLATORS: The frequency of an equalizer's middle band, {0} its number, from 2 to 5.
 msgid "Frequency, band {0}"
 msgstr "周波数、バンド {0}"
 
@@ -2145,6 +2171,9 @@ msgstr "変更はすべて元に戻せます。入力中のテキストがない
 msgid "{0}, from {1} to {2}. Up and Down change it by {3}, Page Up and Page Down by {4}; Home and End go to its limits."
 msgstr "{0}、{1} から {2} まで。上方向キーと下方向キーで {3}、Page Up キーと Page Down キーで {4} ずつ変更し、Home キーと End キーで限界値にします。"
 
+msgid "Typing a number, or Enter, opens a field for its value."
+msgstr "数値を入力するか Enter キーを押すと、値を入力するフィールドが開きます。"
+
 msgid "{0}. Up ticks it, Down clears it."
 msgstr "{0}。上方向キーでオン、下方向キーでオフにします。"
 
@@ -2642,9 +2671,6 @@ msgstr "オーディオ(&A)"
 
 msgid "&TONE3000"
 msgstr "TONE3000(&T)"
-
-msgid "&View"
-msgstr "表示(&V)"
 
 msgid "&Options"
 msgstr "オプション(&O)"
@@ -3620,8 +3646,8 @@ msgstr "新しいブロックの種類、プリセット、次にその名前（
 msgid "The type of the new block: Up and Down choose it. The presets after it are those of the type, and the name follows the type until it is changed."
 msgstr "新しいブロックの種類です。上方向キーと下方向キーで選びます。後に続くプリセットはその種類のもので、名前は、変更するまで種類に合わせて変わります。"
 
-msgid "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings."
-msgstr "新しいブロックに最初に設定される付属のプリセットです。上方向キーと下方向キーで選びます。「カスタム」では既定の設定のままブロックを追加します。種類を変えると、リストは「カスタム」に戻ります。"
+msgid "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings. The name follows the preset until it is changed."
+msgstr "新しいブロックに最初に設定される付属のプリセットです。上方向キーと下方向キーで選びます。「カスタム」では既定の設定のままブロックを追加します。種類を変えると、リストは「カスタム」に戻ります。名前は、変更するまでプリセットに合わせて変わります。"
 
 msgid "The new block's name, from 1 to {0} characters, different from the other names at its level of the chain. Enter adds the block."
 msgstr "新しいブロックの名前です。1～{0} 文字で、チェーンの同じレベルにあるほかの名前と異なるものにします。Enter キーでブロックを追加します。"

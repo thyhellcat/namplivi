@@ -314,7 +314,6 @@ pub fn menu_title(menu: Menu) -> String {
         Menu::Block => t("&Block"),
         Menu::Audio => t("&Audio"),
         Menu::Tone3000 => t("&TONE3000"),
-        Menu::View => t("&View"),
         Menu::Options => t("&Options"),
         Menu::Help => t("&Help"),
     }

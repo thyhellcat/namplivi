@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use namplivi_core::block_types::{proposed_name, type_label};
+use namplivi_core::block_types::{Proposal, type_label};
 use namplivi_core::chain::{MAX_NAME, Processor, checked_name};
 use namplivi_core::parameters::{CUSTOM, preset_choices};
 use namplivi_core::text::{fill, t};
@@ -48,7 +48,7 @@ fn type_help() -> String {
 
 fn preset_help() -> String {
     t(
-        "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings.",
+        "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings. The name follows the preset until it is changed.",
     )
 }
 
@@ -63,8 +63,8 @@ fn name_help() -> String {
 
 /// Asks for the type, the preset and the name of a new block, `types` offered in that order,
 /// `initial` selected. The list of types has the focus. The list of presets shows those of the
-/// selected type, on Custom settings each time the type changes. While the name is the one proposed for the selected type, it
-/// follows the type; a name the user changed stays. A refused name is said in a message over the
+/// selected type, on Custom settings each time the type changes. While the name is the one proposed for the selected type and
+/// preset, it follows them; a name the user changed stays. A refused name is said in a message over the
 /// dialog, which stays open. `None` when the user cancels.
 pub fn ask(
     parent: &Frame,
@@ -104,7 +104,7 @@ pub fn ask(
         .with_label(&crate::window::name_label_text())
         .build();
     let field = TextCtrl::builder(&panel)
-        .with_value(&proposed_name(types[at]))
+        .with_value(&Proposal::new(types[at]).name())
         .build();
     field.set_max_length(MAX_NAME);
     let ok = Button::builder(&panel)
@@ -136,24 +136,34 @@ pub fn ask(
     dialog.set_sizer_and_fit(dialog_sizer, true);
     dialog.centre();
 
-    // The type the presets listed and the proposed name in the field belong to.
-    let shown = Rc::new(RefCell::new(types[at]));
+    // The type the presets list, and the name proposed for it and its preset.
+    let proposal = Rc::new(RefCell::new(Proposal::new(types[at])));
     {
-        let (types, shown) = (types.clone(), shown.clone());
+        let (types, proposal) = (types.clone(), proposal.clone());
         list.on_selection_changed(move |_| {
             let Some(chosen) = list.get_selection().and_then(|i| types.get(i as usize)) else {
                 return;
             };
-            let previous = shown.replace(*chosen);
-            if previous == *chosen {
+            if proposal.borrow().processor() == *chosen {
                 return;
             }
             show_presets(*chosen);
-            if field.get_value() == proposed_name(previous) {
-                field.set_value(&proposed_name(*chosen));
+            let followed = proposal
+                .borrow_mut()
+                .follow(*chosen, CUSTOM, &field.get_value());
+            if let Some(name) = followed {
+                field.set_value(&name);
             }
         });
     }
+    presets.on_selection_changed(move |_| {
+        let preset = presets.get_selection().map_or(CUSTOM, f64::from);
+        let mut proposal = proposal.borrow_mut();
+        let processor = proposal.processor();
+        if let Some(name) = proposal.follow(processor, preset, &field.get_value()) {
+            field.set_value(&name);
+        }
+    });
 
     let accepted = Rc::new(RefCell::new(None));
     let chosen = accepted.clone();

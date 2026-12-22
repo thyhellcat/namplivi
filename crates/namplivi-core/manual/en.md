@@ -64,7 +64,7 @@ Ctrl+F1 opens this manual in your web browser, from the main window and from eve
 
 ### The search palette
 
-Ctrl+Shift+P opens the search palette. Type a few words: it finds the commands whose name or help contains them. All the words must be found; capital letters and accents do not matter. Down or Tab goes to the results, Enter runs the chosen command, F1 speaks its help, Escape closes the palette.
+Ctrl+Shift+P, or Help, Search palette, opens the search palette. Type a few words: it finds the commands whose name or help contains them. All the words must be found; capital letters and accents do not matter. Down or Tab goes to the results, Enter runs the chosen command, F1 speaks its help, Escape closes the palette.
 
 A first character changes what it searches for:
 
@@ -77,13 +77,13 @@ A first character changes what it searches for:
 
 At the Minimal level, the starting one, Namplivi announces failures, audio incidents, the emergency mute and the reason a command refuses to act. The Normal level also announces the chosen model or impulse response, opening and saving a chain, undo and redo, and starting and stopping the audio. The Options, Announcement level submenu chooses the level. At both levels, Namplivi says when the input or the output of the local tab or of a linked instance clips, with the tab's name. For the input, it says it at most once every five seconds. For the output, it says by how much and, when the key that corrects it works at that moment, names it, then says it again only when the overshoot is at least 1 dB worse than what it last said, or for the first one after a correction or a change to the chain. Options, Announce clipping silences it; the Journal still keeps it. It also silences the plugin linked to no application.
 
-Ctrl+J opens the Journal: the list of the last 500 events since Namplivi started. Enter opens the text of an event. Escape takes you back to where you were.
+Ctrl+J, or Help, Journal, opens the Journal: the list of the last 500 events since Namplivi started. Enter opens the text of an event. Escape takes you back to where you were.
 
 ## Building a chain
 
 ### Add a block
 
-Ctrl+B opens the “Add a block” dialog. Choose the type, one of that type's supplied presets in the “Preset” list if you want one, then the name, which follows the type as long as you do not change it. The block goes after the selected element, at the end of the selected lane, or at the end of the chain if nothing is selected.
+Ctrl+B opens the “Add a block” dialog. Choose the type, one of that type's supplied presets in the “Preset” list if you want one, then the name, which follows the type, then the preset chosen, as long as you do not change it. The block goes after the selected element, at the end of the selected lane, or at the end of the chain if nothing is selected.
 
 Each effect also has its own direct shortcut, which opens the same dialog with the type already chosen: Ctrl+Shift+O for a boost, Ctrl+Shift+D for a delay, Ctrl+Shift+R for a reverb, Ctrl+Shift+M for a modulation, Ctrl+Shift+C for a compressor, Ctrl+Shift+G for a noise gate, Ctrl+Shift+E for an equalizer. “Add a convolution…”, in the Chain menu, opens the impulse response browser directly. “Add a stereo widener…”, “Add a pitch shifter…” and “Add a harmonizer…”, in the same menu, have no shortcut.
 
@@ -176,7 +176,7 @@ A setting that has no effect in the chosen mode is grayed out and keeps its valu
 
 Compact settings show the block's settings on a single row, in place of the pane. Ctrl+E, or the “Compact settings” check box in the Options menu, switches between the two views for the whole application.
 
-Tab, from the chain, goes to the row. Left and Right choose the setting. Up and Down change the value by a small step, Page Up and Page Down by a large step, Home and End set it to its limits. On a number, Enter opens a field to type the value. Escape takes you back to the block.
+Tab, from the chain, goes to the row. Left and Right choose the setting. Up and Down change the value by a small step, Page Up and Page Down by a large step, Home and End set it to its limits. On a number, Enter opens a field to type the value. Typing a digit, a minus sign or the decimal separator opens it too, with that character already written. Escape takes you back to the block.
 
 ### The NAM block
 
@@ -275,11 +275,11 @@ In Studio:
 
 ### Equalizer
 
-Six bands, all flat at first: an equalizer left flat does not change the sound. The first band raises or lowers everything under its frequency, the last one everything above it, and the four others what is around theirs. A band's settings are named after its current frequency: “Gain, band 850 Hz”.
+Six bands, all flat at first: an equalizer left flat does not change the sound. The first is the low shelf, which raises or lowers everything under its frequency; the last is the high shelf, everything above its own; the four bands between them, what is around theirs. The settings of a band or a shelf are named after its current frequency: “Gain, band 850 Hz”, “Gain, low shelf 120 Hz”.
 
 - Preset: More presence, Tighter bass or Solo middles set all the bands at once; changing one of them makes it Custom settings again.
-- Frequency, band 1 to 6: from 20 to 20000 Hz.
-- Gain: from -15 to +15 dB; at 0 dB, the band is off.
+- Frequency, low shelf, band 2 to 5 and high shelf: from 20 to 20000 Hz.
+- Gain: from -15 to +15 dB; at 0 dB, the band or the shelf is off.
 - Width, for the four middle bands: low, the band is wide and gentle; high, narrow.
 
 ### Stereo widener
@@ -294,7 +294,7 @@ It makes a mono sound wide: what is above its split frequency comes a little lat
 
 It transposes the sound by up to two octaves, down or up. It is usually the first block of the chain. It delays the sound, as does a harmonizer, and a NAM block, much less, when the NAM model oversampling is on: your music software is told its delay and makes up for it, and a parallel section waits for it.
 
-- Preset: sets the transposition, the analysis window and the mix at once for a known interval, such as Octave below or Fifth doubling; changing one of them makes it Custom settings again. A doubling adds its interval above every note: a fixed interval that follows no key, so a third is right on only some notes of a scale.
+- Preset: sets the transposition, the analysis window and the mix at once for a known interval, such as Octave below or Fifth doubling; changing one of them makes it Custom settings again. A transposition plays alone; a doubling keeps the guitar and adds its interval to every note, above it except the Low octave doubling, which adds the octave under it like an octave pedal: a fixed interval that follows no key, so a third is right on only some notes of a scale.
 - Transposition: from -24 to 24 semitones; Up and Down change a semitone, Page Up and Page Down an octave, and a decimal value can be typed.
 - Analysis window: 20, 30, 40 or 60 ms; longer, it follows low notes better and delays the sound more.
 - Mix: the balance between the original sound and the transposed one.

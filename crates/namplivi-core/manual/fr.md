@@ -64,7 +64,7 @@ Ctrl+F1 ouvre ce manuel dans votre navigateur web, depuis la fenêtre principale
 
 ### La palette de recherche
 
-Ctrl+Maj+P ouvre la palette de recherche. Tapez quelques mots : elle trouve les commandes dont le nom ou l'aide les contient. Tous les mots doivent être trouvés ; les majuscules et les accents ne comptent pas. Flèche bas ou Tab mène aux résultats, Entrée lance la commande choisie, F1 dit son aide, Échap ferme la palette.
+Ctrl+Maj+P, ou Aide, Palette de recherche, ouvre la palette de recherche. Tapez quelques mots : elle trouve les commandes dont le nom ou l'aide les contient. Tous les mots doivent être trouvés ; les majuscules et les accents ne comptent pas. Flèche bas ou Tab mène aux résultats, Entrée lance la commande choisie, F1 dit son aide, Échap ferme la palette.
 
 Un premier caractère change ce qu'elle cherche :
 
@@ -77,13 +77,13 @@ Un premier caractère change ce qu'elle cherche :
 
 Au niveau Minimal, celui de départ, Namplivi annonce les échecs, les incidents audio, la coupure d'urgence et la raison pour laquelle une commande refuse d'agir. Le niveau Normal annonce aussi le modèle ou la réponse impulsionnelle choisis, l'ouverture et l'enregistrement d'une chaîne, l'annulation et le rétablissement, le démarrage et l'arrêt de l'audio. Le sous-menu Options, Niveau d'annonces choisit le niveau. Aux deux niveaux, Namplivi dit quand l'entrée ou la sortie de l'onglet local ou d'une instance reliée sature, avec le nom de l'onglet. Pour l'entrée, il le dit au plus une fois toutes les cinq secondes. Pour la sortie, il dit de combien, et nomme la touche qui corrige quand elle marche à cet instant, puis ne le redit que si le dépassement s'aggrave d'au moins 1 dB par rapport au dernier nombre dit, ou au premier dépassement qui suit une correction ou un changement de la chaîne. Options, Annoncer les saturations fait taire cette annonce ; le Journal la garde. Elle fait taire aussi le plugin qui n'est relié à aucune application.
 
-Ctrl+J ouvre le Journal : la liste des 500 derniers événements depuis le lancement de Namplivi. Entrée ouvre le texte d'un événement. Échap ramène là où vous étiez.
+Ctrl+J, ou Aide, Journal, ouvre le Journal : la liste des 500 derniers événements depuis le lancement de Namplivi. Entrée ouvre le texte d'un événement. Échap ramène là où vous étiez.
 
 ## Construire une chaîne
 
 ### Ajouter un bloc
 
-Ctrl+B ouvre le dialogue « Ajouter un bloc ». Choisissez le type, au besoin l'un des préréglages fournis de ce type dans la liste « Préréglage », puis le nom, qui suit le type tant que vous ne le changez pas. Le bloc arrive après l'élément sélectionné, à la fin de la voie sélectionnée, ou à la fin de la chaîne si rien n'est sélectionné.
+Ctrl+B ouvre le dialogue « Ajouter un bloc ». Choisissez le type, au besoin l'un des préréglages fournis de ce type dans la liste « Préréglage », puis le nom, qui suit le type, puis le préréglage choisi, tant que vous ne le changez pas. Le bloc arrive après l'élément sélectionné, à la fin de la voie sélectionnée, ou à la fin de la chaîne si rien n'est sélectionné.
 
 Chaque effet a aussi son raccourci direct, qui ouvre le même dialogue avec le type déjà choisi : Ctrl+Maj+O pour un boost, Ctrl+Maj+D pour un delay, Ctrl+Maj+R pour une réverbération, Ctrl+Maj+M pour une modulation, Ctrl+Maj+C pour un compresseur, Ctrl+Maj+G pour un noise gate, Ctrl+Maj+E pour un égaliseur. « Ajouter une convolution… », dans le menu Chaîne, ouvre directement le navigateur de réponses impulsionnelles. « Ajouter un élargisseur stéréo… », « Ajouter un pitch shifter… » et « Ajouter un harmoniseur… », dans le même menu, n'ont pas de raccourci.
 
@@ -176,7 +176,7 @@ Un réglage qui n'agit pas dans le mode choisi est grisé et garde sa valeur.
 
 Les réglages compacts montrent les réglages du bloc sur une seule rangée, à la place du panneau. Ctrl+E, ou la case « Réglages compacts » du menu Options, passe d'une vue à l'autre pour toute l'application.
 
-Tab, depuis la chaîne, mène à la rangée. Gauche et Droite choisissent le réglage. Haut et Bas changent la valeur d'un petit pas, Page précédente et Page suivante d'un grand pas, Origine et Fin la mettent à ses bornes. Sur un nombre, Entrée ouvre un champ pour taper la valeur. Échap ramène au bloc.
+Tab, depuis la chaîne, mène à la rangée. Gauche et Droite choisissent le réglage. Haut et Bas changent la valeur d'un petit pas, Page précédente et Page suivante d'un grand pas, Origine et Fin la mettent à ses bornes. Sur un nombre, Entrée ouvre un champ pour taper la valeur. Taper un chiffre, le signe moins ou le séparateur décimal l'ouvre aussi, avec ce caractère déjà écrit. Échap ramène au bloc.
 
 ### Le bloc NAM
 
@@ -275,11 +275,11 @@ En Studio :
 
 ### Égaliseur
 
-Six bandes, toutes à plat au départ : un égaliseur laissé à plat ne change pas le son. La première bande renforce ou atténue tout ce qui est sous sa fréquence, la dernière tout ce qui est au-dessus de la sienne, et les quatre autres ce qui est autour de la leur. Les réglages d'une bande portent sa fréquence actuelle : « Gain, bande 850 Hz ».
+Six bandes, toutes à plat au départ : un égaliseur laissé à plat ne change pas le son. La première est le plateau grave, qui monte ou baisse tout ce qui est sous sa fréquence ; la dernière est le plateau aigu, tout ce qui est au-dessus de la sienne ; les quatre bandes entre eux, ce qui est autour de la leur. Les réglages d'une bande ou d'un plateau portent sa fréquence actuelle : « Gain, bande 850 Hz », « Gain, plateau grave 120 Hz ».
 
 - Préréglage : Plus de présence, Basses plus serrées ou Médiums pour solo règlent d'un coup toutes les bandes ; en changer une le remet en Personnalisé.
-- Fréquence, bande 1 à 6 : de 20 à 20000 Hz.
-- Gain : de -15 à +15 dB ; à 0 dB, la bande est sans effet.
+- Fréquence, plateau grave, bande 2 à 5 et plateau aigu : de 20 à 20000 Hz.
+- Gain : de -15 à +15 dB ; à 0 dB, la bande ou le plateau est sans effet.
 - Largeur, pour les quatre bandes du milieu : bas, la bande est large et douce ; haut, étroite.
 
 ### Élargisseur stéréo
@@ -294,7 +294,7 @@ Il élargit un son mono : ce qui est au-dessus de sa fréquence de séparation a
 
 Il transpose le son de deux octaves au plus, vers le grave ou l'aigu. Il se place en général au début de la chaîne. Il retarde le son, comme un harmoniseur et, bien moins, un bloc NAM quand le suréchantillonnage des modèles NAM est en marche : votre logiciel de MAO est prévenu de son retard et le rattrape, et une section parallèle l'attend.
 
-- Préréglage : règle d'un coup la transposition, la fenêtre d'analyse et le mélange pour un intervalle connu, comme Octave en dessous ou Doublure à la quinte ; changer l'un d'eux le remet en Personnalisé. Une doublure ajoute son intervalle au-dessus de chaque note : un écart fixe qui ne suit pas la tonalité, si bien qu'une tierce ne tombe juste que sur certaines notes d'une gamme.
+- Préréglage : règle d'un coup la transposition, la fenêtre d'analyse et le mélange pour un intervalle connu, comme Octave en dessous ou Doublure à la quinte ; changer l'un d'eux le remet en Personnalisé. Une transposition joue seule ; une doublure garde la guitare et ajoute son intervalle à chaque note, au-dessus d'elle sauf la Doublure à l’octave grave, qui ajoute l'octave en dessous comme une pédale d'octave : un écart fixe qui ne suit pas la tonalité, si bien qu'une tierce ne tombe juste que sur certaines notes d'une gamme.
 - Transposition : de -24 à 24 demi-tons ; Haut et Bas changent d'un demi-ton, Page haut et Page bas d'une octave, et une valeur décimale se tape.
 - Fenêtre d'analyse : 20, 30, 40 ou 60 ms ; plus longue, elle suit mieux les notes graves et retarde plus le son.
 - Mélange : l'équilibre entre le son d'origine et le son transposé.

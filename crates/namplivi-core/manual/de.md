@@ -64,7 +64,7 @@ Strg+F1 öffnet dieses Handbuch in Ihrem Webbrowser, aus dem Hauptfenster und au
 
 ### Die Suchpalette
 
-Strg+Umschalt+P öffnet die Suchpalette. Tippen Sie einige Wörter: Sie findet die Befehle, deren Name oder Hilfe sie enthält. Alle Wörter müssen gefunden werden; Groß- und Kleinschreibung und Akzente spielen keine Rolle. Nach-unten oder Tab führt zu den Ergebnissen, Eingabe führt den gewählten Befehl aus, F1 spricht seine Hilfe, Esc schließt die Palette.
+Strg+Umschalt+P oder Hilfe, Suchpalette öffnet die Suchpalette. Tippen Sie einige Wörter: Sie findet die Befehle, deren Name oder Hilfe sie enthält. Alle Wörter müssen gefunden werden; Groß- und Kleinschreibung und Akzente spielen keine Rolle. Nach-unten oder Tab führt zu den Ergebnissen, Eingabe führt den gewählten Befehl aus, F1 spricht seine Hilfe, Esc schließt die Palette.
 
 Ein erstes Zeichen ändert, wonach sie sucht:
 
@@ -77,13 +77,13 @@ Ein erstes Zeichen ändert, wonach sie sucht:
 
 Auf der Ebene Minimal, der anfänglichen, sagt Namplivi Fehlschläge, Audiostörungen, die Not-Stummschaltung und den Grund an, aus dem ein Befehl nicht ausgeführt wird. Die Ebene Normal sagt außerdem das gewählte Modell oder die gewählte Impulsantwort an, das Öffnen und Speichern einer Kette, Rückgängig und Wiederherstellen, das Starten und Stoppen des Audios. Das Untermenü Optionen, Ebene der Ansagen wählt die Ebene. Auf beiden Ebenen sagt Namplivi mit dem Namen des Tabs, wenn der Eingang oder der Ausgang des lokalen Tabs oder einer verbundenen Instanz übersteuert. Beim Eingang sagt es das höchstens einmal alle fünf Sekunden. Beim Ausgang sagt es, um wie viel, und nennt die Taste, die es korrigiert, wenn sie in diesem Moment wirkt; danach sagt es das nur erneut, wenn die Überschreitung mindestens 1 dB über der zuletzt angesagten Zahl liegt oder wenn sie die erste nach einer Korrektur oder einer Änderung der Kette ist. Optionen, Übersteuerungen ansagen schaltet diese Ansage ab; das Protokoll behält sie. Sie schaltet auch das Plugin stumm, das mit keiner Anwendung verbunden ist.
 
-Strg+J öffnet das Protokoll: die Liste der letzten 500 Ereignisse seit dem Start von Namplivi. Eingabe öffnet den Text eines Ereignisses. Esc führt dorthin zurück, wo Sie waren.
+Strg+J oder Hilfe, Protokoll öffnet das Protokoll: die Liste der letzten 500 Ereignisse seit dem Start von Namplivi. Eingabe öffnet den Text eines Ereignisses. Esc führt dorthin zurück, wo Sie waren.
 
 ## Eine Kette aufbauen
 
 ### Einen Block hinzufügen
 
-Strg+B öffnet das Dialogfeld „Block hinzufügen“. Wählen Sie den Typ, bei Bedarf eine der mitgelieferten Voreinstellungen dieses Typs in der Liste „Voreinstellung“, dann den Namen, der dem Typ folgt, solange Sie ihn nicht ändern. Der Block kommt nach dem ausgewählten Element, an das Ende des ausgewählten Pfads oder an das Ende der Kette, wenn nichts ausgewählt ist.
+Strg+B öffnet das Dialogfeld „Block hinzufügen“. Wählen Sie den Typ, bei Bedarf eine der mitgelieferten Voreinstellungen dieses Typs in der Liste „Voreinstellung“, dann den Namen, der dem Typ und dann der gewählten Voreinstellung folgt, solange Sie ihn nicht ändern. Der Block kommt nach dem ausgewählten Element, an das Ende des ausgewählten Pfads oder an das Ende der Kette, wenn nichts ausgewählt ist.
 
 Jeder Effekt hat auch eine eigene direkte Tastenkombination, die dasselbe Dialogfeld mit bereits gewähltem Typ öffnet: Strg+Umschalt+O für einen Boost, Strg+Umschalt+D für ein Delay, Strg+Umschalt+R für einen Hall, Strg+Umschalt+M für eine Modulation, Strg+Umschalt+C für einen Kompressor, Strg+Umschalt+G für ein Noise-Gate, Strg+Umschalt+E für einen Equalizer. „Faltung hinzufügen…“ im Menü Kette öffnet direkt den Impulsantwort-Browser. „Stereo-Verbreiterer hinzufügen…“, „Pitch-Shifter hinzufügen…“ und „Harmonizer hinzufügen…“ im selben Menü haben keine Tastenkombination.
 
@@ -176,7 +176,7 @@ Eine Einstellung, die im gewählten Modus nicht wirkt, ist ausgegraut und behäl
 
 Die kompakten Einstellungen zeigen die Einstellungen des Blocks in einer einzigen Reihe, anstelle des Einstellungsbereichs. Strg+E oder das Kontrollkästchen „Kompakte Einstellungen“ im Menü Optionen wechselt für die ganze Anwendung zwischen beiden Ansichten.
 
-Tab führt von der Kette zur Reihe. Nach-links und Nach-rechts wählen die Einstellung. Nach-oben und Nach-unten ändern den Wert um einen kleinen Schritt, Bild-auf und Bild-ab um einen großen Schritt, Pos1 und Ende setzen ihn auf seine Grenzen. Auf einer Zahl öffnet Eingabe ein Feld, um den Wert einzutippen. Esc führt zum Block zurück.
+Tab führt von der Kette zur Reihe. Nach-links und Nach-rechts wählen die Einstellung. Nach-oben und Nach-unten ändern den Wert um einen kleinen Schritt, Bild-auf und Bild-ab um einen großen Schritt, Pos1 und Ende setzen ihn auf seine Grenzen. Auf einer Zahl öffnet Eingabe ein Feld, um den Wert einzutippen. Eine Ziffer, ein Minuszeichen oder das Dezimaltrennzeichen öffnet es ebenfalls, mit diesem Zeichen bereits geschrieben. Esc führt zum Block zurück.
 
 ### Der NAM-Block
 
@@ -275,11 +275,11 @@ In Studio:
 
 ### Equalizer
 
-Sechs Bänder, anfangs alle neutral: Ein neutraler Equalizer verändert den Klang nicht. Das erste Band hebt alles unter seiner Frequenz an oder senkt es ab, das letzte alles darüber, und die vier anderen das, was um ihre Frequenz liegt. Die Einstellungen eines Bands tragen seine aktuelle Frequenz im Namen: „Gain, Band 850 Hz“.
+Sechs Bänder, anfangs alle neutral: Ein neutraler Equalizer verändert den Klang nicht. Das erste ist das Bass-Kuhfilter, das alles unter seiner Frequenz anhebt oder absenkt, das letzte das Höhen-Kuhfilter, alles darüber; die vier Bänder dazwischen das, was um ihre Frequenz liegt. Die Einstellungen eines Bands oder eines Kuhfilters tragen seine aktuelle Frequenz im Namen: „Gain, Band 850 Hz“, „Gain, Bass-Kuhfilter 120 Hz“.
 
 - Voreinstellung: Mehr Präsenz, Straffere Bässe oder Solo-Mitten setzen alle Bänder auf einmal; wird eines davon geändert, wird es wieder zu Eigene Werte.
-- Frequenz, Band 1 bis 6: von 20 bis 20000 Hz.
-- Gain: von -15 bis +15 dB; bei 0 dB ist das Band aus.
+- Frequenz, Bass-Kuhfilter, Band 2 bis 5 und Höhen-Kuhfilter: von 20 bis 20000 Hz.
+- Gain: von -15 bis +15 dB; bei 0 dB ist das Band oder das Kuhfilter aus.
 - Breite, für die vier mittleren Bänder: niedrig ist das Band breit und sanft, hoch schmal.
 
 ### Stereo-Verbreiterer
@@ -294,7 +294,7 @@ Er macht einen Monoklang breit: Was über seiner Trennfrequenz liegt, kommt rech
 
 Er transponiert den Klang um bis zu zwei Oktaven nach unten oder oben. Meist steht er am Anfang der Kette. Er verzögert den Klang, wie ein Harmonizer und, viel weniger, ein NAM-Block bei eingeschaltetem Oversampling der NAM-Modelle: Ihre Musiksoftware erfährt seine Verzögerung und gleicht sie aus, und ein paralleler Abschnitt wartet auf ihn.
 
-- Voreinstellung: setzt Transposition, Analysefenster und Mix auf einmal für ein bekanntes Intervall, etwa Oktave darunter oder Dopplung mit Quinte; wird einer davon geändert, wird es wieder zu Eigene Werte. Eine Dopplung fügt jeder Note ihr Intervall darüber hinzu: ein festes Intervall, das keiner Tonart folgt, sodass eine Terz nur auf einigen Noten einer Tonleiter stimmt.
+- Voreinstellung: setzt Transposition, Analysefenster und Mix auf einmal für ein bekanntes Intervall, etwa Oktave darunter oder Dopplung mit Quinte; wird einer davon geändert, wird es wieder zu Eigene Werte. Eine Transposition spielt allein; eine Dopplung behält die Gitarre und fügt jeder Note ihr Intervall hinzu, darüber, außer der Dopplung mit tiefer Oktave, die wie ein Oktavpedal die Oktave darunter hinzufügt: ein festes Intervall, das keiner Tonart folgt, sodass eine Terz nur auf einigen Noten einer Tonleiter stimmt.
 - Transposition: von -24 bis 24 Halbtöne; Auf und Ab ändern um einen Halbton, Bild auf und Bild ab um eine Oktave, und ein Dezimalwert kann eingetippt werden.
 - Analysefenster: 20, 30, 40 oder 60 ms; länger folgt es tiefen Noten besser und verzögert den Klang mehr.
 - Mix: das Verhältnis zwischen dem Originalklang und dem transponierten.

@@ -6,6 +6,7 @@
 use crate::chain::{MAX_NAME, Processor, checked_name};
 use crate::commands::CommandId;
 use crate::features::Features;
+use crate::parameters::{CUSTOM, preset_list};
 use crate::text::t;
 
 /// The command that adds a block of the kind `processor`, its type already chosen in the dialog.
@@ -57,6 +58,53 @@ pub fn type_label(processor: Processor) -> String {
 /// The name the add dialog proposes for a new block of the kind `processor`: its type's.
 pub fn proposed_name(processor: Processor) -> String {
     type_label(processor)
+}
+
+/// The name the add dialog proposes for a new block of the kind `processor` on the preset
+/// `preset` of its list: the preset's, or the type's on Custom settings.
+fn proposed_name_on(processor: Processor, preset: f64) -> String {
+    preset_list(processor)
+        .and_then(|list| list.preset(preset))
+        .map_or_else(
+            || proposed_name(processor),
+            |chosen| (chosen.name)().chars().take(MAX_NAME).collect(),
+        )
+}
+
+/// The name the add dialog proposes, which follows the type and the preset chosen while the
+/// field still holds it; a name the user typed stays.
+pub struct Proposal {
+    processor: Processor,
+    preset: f64,
+}
+
+impl Proposal {
+    /// The proposal of a new block of the kind `processor`, on Custom settings.
+    pub fn new(processor: Processor) -> Proposal {
+        Proposal {
+            processor,
+            preset: CUSTOM,
+        }
+    }
+
+    /// The type last chosen.
+    pub fn processor(&self) -> Processor {
+        self.processor
+    }
+
+    /// The name proposed for the type and the preset last chosen.
+    pub fn name(&self) -> String {
+        proposed_name_on(self.processor, self.preset)
+    }
+
+    /// Records the choice of `processor` on `preset`, the field holding `field`: the name to put
+    /// in the field, when it still holds the name proposed before.
+    pub fn follow(&mut self, processor: Processor, preset: f64, field: &str) -> Option<String> {
+        let before = self.name();
+        (self.processor, self.preset) = (processor, preset);
+        let after = self.name();
+        (field == before && after != before).then_some(after)
+    }
 }
 
 /// The name a block of the kind `processor` takes from the file `path` it is added with: the file's
@@ -151,6 +199,52 @@ mod tests {
                 entries,
                 expected.map(|(a, b)| (a.to_string(), b.to_string()))
             );
+        });
+    }
+
+    #[test]
+    fn the_proposed_name_follows_the_preset_until_the_user_types_one() {
+        with_locale("fr", || {
+            let mut proposal = Proposal::new(Processor::Reverb);
+            assert_eq!(proposal.name(), "Réverbération");
+            // The reverb's first preset, then back on Custom settings.
+            assert_eq!(
+                proposal.follow(Processor::Reverb, 1.0, "Réverbération"),
+                Some("Petite pièce".to_string())
+            );
+            assert_eq!(
+                proposal.follow(Processor::Reverb, CUSTOM, "Petite pièce"),
+                Some("Réverbération".to_string())
+            );
+            // Another type puts its list on Custom settings: the type's name.
+            proposal.follow(Processor::Reverb, 1.0, "Réverbération");
+            assert_eq!(
+                proposal.follow(Processor::Delay, CUSTOM, "Petite pièce"),
+                Some("Delay".to_string())
+            );
+            // A name the user typed stays, through presets and types.
+            assert_eq!(proposal.follow(Processor::Delay, 2.0, "fuzz"), None);
+            assert_eq!(proposal.follow(Processor::Gain, CUSTOM, "fuzz"), None);
+            assert_eq!(proposal.follow(Processor::Gain, 1.0, "fuzz"), None);
+        });
+    }
+
+    #[test]
+    fn a_preset_name_already_in_the_chain_is_numbered() {
+        use crate::chain::Chain;
+        use crate::session::Session;
+        with_locale("fr", || {
+            let mut session = Session::new(Chain::empty());
+            let mut proposal = Proposal::new(Processor::Reverb);
+            let name = proposal
+                .follow(Processor::Reverb, 1.0, &proposal.name())
+                .unwrap();
+            let first = session.add_block_on_preset(Processor::Reverb, 1.0, &name);
+            let second = session.add_block_on_preset(Processor::Reverb, 1.0, &name);
+            let names: Vec<String> = [first, second]
+                .map(|id| session.chain().node(id.unwrap()).unwrap().name.clone())
+                .into();
+            assert_eq!(names, ["Petite pièce", "Petite pièce (2)"]);
         });
     }
 

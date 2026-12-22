@@ -5,8 +5,8 @@
 //! setting. The screen reader reads the control itself; Namplivi speaks none of it.
 //!
 //! A text field cannot take its place: JAWS keeps Left and Right in a field for the caret. Enter
-//! on a slider gives the focus to a field below the row, for a value typed; Enter or Escape gives
-//! it back to the row.
+//! on a slider gives the focus to a field below the row, for a value typed, and so does the first
+//! character of a number typed on it; Enter or Escape gives it back to the row.
 //!
 //! Like the pane, the row follows the tree's selection without taking the focus: the reader hears
 //! the tree's focus change only while the row's own window has the system focus.
@@ -29,6 +29,10 @@ use crate::value_field::{FieldKey, Then, ValueField};
 
 /// wxWidgets' `wxWANTS_CHARS`: without it, the panel's parent takes the arrows and Tab first.
 const WANTS_CHARS: i64 = 0x0004_0000;
+/// wxWidgets' `wxTAB_TRAVERSAL`: a panel that has it is a dialog of its own to Windows's dialog
+/// manager, and measured, a character typed while the panel itself has the focus never reached
+/// it. The row has no child to go to by Tab.
+const TAB_TRAVERSAL: i64 = 0x0008_0000;
 const ROOT: NodeId = NodeId(0);
 /// The side of the square each setting takes on the screen for VoiceOver, in pixels, from the row's
 /// left: the row paints nothing, and its settings side by side stay within it at its least width.
@@ -221,7 +225,7 @@ impl CompactRow {
             .with_label(&crate::parameter_pane::heading(None))
             .build();
         let row = Panel::builder(&panel).with_size(Size::new(-1, 40)).build();
-        row.set_style_raw(row.get_style_raw() | WANTS_CHARS);
+        row.set_style_raw((row.get_style_raw() | WANTS_CHARS) & !TAB_TRAVERSAL);
         // The tree names the settings; the panel's own name, "panel", would be said before them.
         row.set_label("");
         // AccessKit takes a window that was never shown: the row shows once it has settings.
@@ -473,16 +477,25 @@ impl CompactRow {
     }
 
     /// Names the field as the current setting's field in the pane and fills it with its value and unit,
-    /// selected so that typing replaces it.
-    fn open_field(&self, row: &CompactSettings) {
+    /// selected so that typing replaces it; or, when a character was `typed` on the setting, with that
+    /// character alone, as typed in the field, the caret after it.
+    fn open_field(&self, row: &CompactSettings, typed: Option<char>) {
         self.field_open.set(true);
         self.field_label.set_label(&row.current_label());
         self.field.show(&row.current_setting().value_text());
+        if let Some(typed) = typed {
+            // Written before the focus comes: the reader reads the field with it.
+            self.field.control.set_value(&typed.to_string());
+        }
         set_open(&self.field, true);
         self.field.control.show(true);
         self.lay_out();
         self.field.control.set_focus();
-        self.field.control.select_all();
+        if typed.is_some() {
+            self.field.control.set_insertion_point_end();
+        } else {
+            self.field.control.select_all();
+        }
     }
 
     /// Closes the field, its text given up; `focus`: gives the focus back to the row, on the
@@ -643,7 +656,7 @@ impl CompactRow {
                 if let Some(state) = state
                     && state.current_setting().presentation() == Presentation::Slider
                 {
-                    row.open_field(&state);
+                    row.open_field(&state, None);
                 }
                 return;
             }
@@ -669,6 +682,31 @@ impl CompactRow {
                 // nothing raised; the focus sent to the settings' container and back changes
                 // neither.
                 Some(Outcome::AtAnEnd | Outcome::Unchanged) | None => {}
+            }
+        });
+        // The character, not the key: which key types a digit depends on the layout. A key known
+        // by its place is taken as it goes down, and makes no character here.
+        let me = self.me.clone();
+        self.row.on_char(move |event| {
+            let WindowEventData::Keyboard(key) = &event else {
+                return;
+            };
+            let typed = key
+                .get_unicode_key()
+                .and_then(|code| char::from_u32(u32::try_from(code).ok()?));
+            let Some(row) = me.upgrade() else { return };
+            let chord = shortcut_held(
+                key.event.control_down(),
+                key.event.alt_down(),
+                platform::current(),
+            );
+            let state = row.state.borrow().clone();
+            match (typed, state) {
+                (Some(typed), Some(state)) if !chord && state.opens_field(typed) => {
+                    event.skip(false);
+                    row.open_field(&state, Some(typed));
+                }
+                _ => event.skip(true),
             }
         });
         let me = self.me.clone();
@@ -761,10 +799,32 @@ impl crate::relabel::Relabel for CompactRow {
     }
 }
 
+/// Whether a character comes with a shortcut's modifiers rather than typed. On Windows, Ctrl alone
+/// or Alt alone makes a shortcut, and both together are AltGr, which types the character. On the
+/// Mac, Command, which wxWidgets reports as Ctrl, makes a shortcut, and Option types the character.
+fn shortcut_held(ctrl: bool, alt: bool, platform: Platform) -> bool {
+    match platform {
+        Platform::Windows => ctrl != alt,
+        Platform::Mac => ctrl,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use accesskit::Toggled;
+
+    /// Alt alone or Ctrl alone makes a shortcut on Windows, AltGr types; on the Mac, Command makes
+    /// one and Option types.
+    #[test]
+    fn a_character_is_typed_with_altgr_on_windows_and_option_on_the_mac() {
+        let held = |platform| {
+            [(false, false), (true, false), (false, true), (true, true)]
+                .map(|(ctrl, alt)| shortcut_held(ctrl, alt, platform))
+        };
+        assert_eq!(held(Platform::Windows), [false, true, true, false]);
+        assert_eq!(held(Platform::Mac), [false, true, false, true]);
+    }
     use namplivi_core::chain::Processor;
     use namplivi_core::text::with_locale;
 

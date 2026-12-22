@@ -64,7 +64,7 @@ Ctrl+F1 apre questo manuale nel tuo browser web, dalla finestra principale e da 
 
 ### La palette di ricerca
 
-Ctrl+Maiusc+P apre la palette di ricerca. Digita qualche parola: trova i comandi il cui nome o la cui guida la contiene. Tutte le parole devono essere trovate; maiuscole e accenti non contano. Freccia giù o Tab porta ai risultati, Invio esegue il comando scelto, F1 legge la sua guida, Esc chiude la palette.
+Ctrl+Maiusc+P, o Guida, Palette di ricerca, apre la palette di ricerca. Digita qualche parola: trova i comandi il cui nome o la cui guida la contiene. Tutte le parole devono essere trovate; maiuscole e accenti non contano. Freccia giù o Tab porta ai risultati, Invio esegue il comando scelto, F1 legge la sua guida, Esc chiude la palette.
 
 Un primo carattere cambia ciò che cerca:
 
@@ -77,13 +77,13 @@ Un primo carattere cambia ciò che cerca:
 
 Al livello Minimo, quello iniziale, Namplivi annuncia gli errori, gli incidenti audio, il silenziamento di emergenza e il motivo per cui un comando rifiuta di agire. Il livello Normale annuncia anche il modello o la risposta all'impulso scelti, l'apertura e il salvataggio di una catena, l'annullamento e il ripristino, l'avvio e l'arresto dell'audio. Il sottomenu Opzioni, Livello degli annunci sceglie il livello. A entrambi i livelli, Namplivi dice quando l'ingresso o l'uscita della scheda locale o di un'istanza collegata satura, con il nome della scheda. Per l'ingresso, lo dice al massimo una volta ogni cinque secondi. Per l'uscita, dice di quanto e nomina il tasto che corregge quando funziona in quel momento, poi lo ripete solo se l'eccesso supera di almeno 1 dB l'ultimo numero detto, o se è il primo dopo una correzione o una modifica della catena. Opzioni, Annuncia le saturazioni fa tacere questo annuncio; il Registro lo conserva. Fa tacere anche il plugin non collegato a nessuna applicazione.
 
-Ctrl+J apre il Registro: l'elenco degli ultimi 500 eventi dall'avvio di Namplivi. Invio apre il testo di un evento. Esc riporta dove eri.
+Ctrl+J, o Guida, Registro, apre il Registro: l'elenco degli ultimi 500 eventi dall'avvio di Namplivi. Invio apre il testo di un evento. Esc riporta dove eri.
 
 ## Costruire una catena
 
 ### Aggiungere un blocco
 
-Ctrl+B apre la finestra di dialogo «Aggiungi un blocco». Scegli il tipo, se vuoi uno dei preset forniti di quel tipo nell'elenco «Preset», poi il nome, che segue il tipo finché non lo cambi. Il blocco arriva dopo l'elemento selezionato, alla fine del percorso selezionato, o alla fine della catena se non è selezionato nulla.
+Ctrl+B apre la finestra di dialogo «Aggiungi un blocco». Scegli il tipo, se vuoi uno dei preset forniti di quel tipo nell'elenco «Preset», poi il nome, che segue il tipo, poi il preset scelto, finché non lo cambi. Il blocco arriva dopo l'elemento selezionato, alla fine del percorso selezionato, o alla fine della catena se non è selezionato nulla.
 
 Ogni effetto ha anche la sua scorciatoia diretta, che apre la stessa finestra di dialogo con il tipo già scelto: Ctrl+Maiusc+O per un boost, Ctrl+Maiusc+D per un delay, Ctrl+Maiusc+R per un riverbero, Ctrl+Maiusc+M per una modulazione, Ctrl+Maiusc+C per un compressore, Ctrl+Maiusc+G per un noise gate, Ctrl+Maiusc+E per un equalizzatore. «Aggiungi una convoluzione…», nel menu Catena, apre direttamente la finestra Esplora risposte all'impulso. «Aggiungi un allargatore stereo…», «Aggiungi un pitch shifter…» e «Aggiungi un armonizzatore…», nello stesso menu, non hanno scorciatoia.
 
@@ -176,7 +176,7 @@ Un'impostazione che non agisce nella modalità scelta è disattivata e mantiene 
 
 Le impostazioni compatte mostrano le impostazioni del blocco su una sola riga, al posto del riquadro. Ctrl+E, o la casella «Impostazioni compatte» del menu Opzioni, passa da una vista all'altra per tutta l'applicazione.
 
-Tab, dalla catena, porta alla riga. Freccia sinistra e Freccia destra scelgono l'impostazione. Freccia su e Freccia giù cambiano il valore di un passo piccolo, PagSu e PagGiù di un passo grande, Home e Fine lo portano ai suoi limiti. Su un numero, Invio apre un campo per digitare il valore. Esc riporta al blocco.
+Tab, dalla catena, porta alla riga. Freccia sinistra e Freccia destra scelgono l'impostazione. Freccia su e Freccia giù cambiano il valore di un passo piccolo, PagSu e PagGiù di un passo grande, Home e Fine lo portano ai suoi limiti. Su un numero, Invio apre un campo per digitare il valore. Digitare una cifra, il segno meno o il separatore decimale lo apre anche, con quel carattere già scritto. Esc riporta al blocco.
 
 ### Il blocco NAM
 
@@ -275,11 +275,11 @@ In Studio:
 
 ### Equalizzatore
 
-Sei bande, tutte piatte all'inizio: un equalizzatore lasciato piatto non cambia il suono. La prima banda alza o abbassa tutto ciò che sta sotto la sua frequenza, l'ultima tutto ciò che sta sopra la sua, e le altre quattro ciò che sta intorno alla loro. Le impostazioni di una banda portano la sua frequenza attuale: «Guadagno, banda 850 Hz».
+Sei bande, tutte piatte all'inizio: un equalizzatore lasciato piatto non cambia il suono. La prima è lo shelf basso, che alza o abbassa tutto ciò che sta sotto la sua frequenza; l'ultima è lo shelf alto, tutto ciò che sta sopra la sua; le quattro bande tra di loro, ciò che sta intorno alla loro. Le impostazioni di una banda o di uno shelf portano la sua frequenza attuale: «Guadagno, banda 850 Hz», «Guadagno, shelf basso 120 Hz».
 
 - Preset: Più presenza, Bassi più serrati o Medi per assolo impostano in una volta tutte le bande; cambiarne una lo riporta a Personalizzato.
-- Frequenza, banda da 1 a 6: da 20 a 20000 Hz.
-- Guadagno: da -15 a +15 dB; a 0 dB la banda è disattivata.
+- Frequenza, shelf basso, banda da 2 a 5 e shelf alto: da 20 a 20000 Hz.
+- Guadagno: da -15 a +15 dB; a 0 dB la banda o lo shelf non ha effetto.
 - Larghezza, per le quattro bande centrali: basso, la banda è larga e dolce; alto, stretta.
 
 ### Allargatore stereo
@@ -294,7 +294,7 @@ Allarga un suono mono: ciò che sta sopra la sua frequenza di separazione arriva
 
 Traspone il suono fino a due ottave, verso il basso o verso l'alto. Di solito sta all'inizio della catena. Ritarda il suono, come un armonizzatore e, molto meno, un blocco NAM quando il sovracampionamento dei modelli NAM è attivo: il suo software musicale ne conosce il ritardo e lo compensa, e una sezione parallela lo aspetta.
 
-- Preset: imposta in una volta trasposizione, finestra di analisi e mix per un intervallo noto, come Ottava sotto o Raddoppio alla quinta; cambiarne uno lo riporta a Personalizzato. Un raddoppio aggiunge il suo intervallo sopra ogni nota: un intervallo fisso che non segue la tonalità, quindi una terza è giusta solo su alcune note di una scala.
+- Preset: imposta in una volta trasposizione, finestra di analisi e mix per un intervallo noto, come Ottava sotto o Raddoppio alla quinta; cambiarne uno lo riporta a Personalizzato. Una trasposizione suona da sola; un raddoppio mantiene la chitarra e aggiunge il suo intervallo a ogni nota, sopra di essa tranne il Raddoppio all’ottava bassa, che aggiunge l'ottava sotto come un pedale d'ottava: un intervallo fisso che non segue la tonalità, quindi una terza è giusta solo su alcune note di una scala.
 - Trasposizione: da -24 a 24 semitoni; Su e Giù cambiano di un semitono, Pag su e Pag giù di un'ottava, e si può digitare un valore decimale.
 - Finestra di analisi: 20, 30, 40 o 60 ms; più lunga, segue meglio le note gravi e ritarda di più il suono.
 - Mix: l'equilibrio tra il suono originale e quello trasposto.

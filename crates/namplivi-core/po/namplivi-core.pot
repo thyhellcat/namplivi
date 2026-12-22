@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: namplivi-core 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 22:07+0100\n"
+"POT-Creation-Date: 2026-12-22 06:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1297,9 +1297,10 @@ msgstr ""
 msgid "Sets the type, the decay, the damping, the mix and the width at once, for a known sound: touching one of them makes it Custom settings again."
 msgstr ""
 
-#. TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar; Octave
-#. below plays it with its lower octave, like an octave pedal. A doubling adds the
-#. interval it names above every note, more quietly than the guitar.
+#. TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar, which
+#. is no longer heard. A doubling keeps the guitar and adds the interval it names to
+#. every note, more quietly: above it, except the low octave doubling, an octave under it,
+#. like an octave pedal.
 msgid "Half step down"
 msgstr ""
 
@@ -1313,6 +1314,9 @@ msgid "Octave above"
 msgstr ""
 
 msgid "Octave doubling"
+msgstr ""
+
+msgid "Low octave doubling"
 msgstr ""
 
 msgid "Fifth doubling"
@@ -1378,6 +1382,18 @@ msgid "cents"
 msgstr ""
 
 msgid "semitones"
+msgstr ""
+
+msgid "Sets the frequency under which this shelf raises or lowers all the sound."
+msgstr ""
+
+msgid "Sets the frequency above which this shelf raises or lowers all the sound."
+msgstr ""
+
+msgid "Raises or lowers all the sound under this shelf's frequency; at 0 dB it is off."
+msgstr ""
+
+msgid "Raises or lowers all the sound above this shelf's frequency; at 0 dB it is off."
 msgstr ""
 
 #. TRANSLATORS: {0} and {1} are the keys that lower and raise it, {2} the change one press makes, as in "1 dB".
@@ -1579,12 +1595,6 @@ msgstr ""
 msgid "Sets the balance between the original sound and the impulse response: at the minimum the original alone, at the maximum the response alone."
 msgstr ""
 
-msgid "Sets the frequency of the first band, which raises or lowers everything under it."
-msgstr ""
-
-msgid "Sets the frequency of the last band, which raises or lowers everything above it."
-msgstr ""
-
 msgid "Sets the frequency this band raises or lowers the sound around."
 msgstr ""
 
@@ -1672,6 +1682,14 @@ msgstr ""
 msgid "Sets the level of the note two octaves above, which comes in once the guitar is nearly in tune."
 msgstr ""
 
+#. TRANSLATORS: The gain of an equalizer's low shelf, {0} its frequency, as in "120 Hz".
+msgid "Gain, low shelf {0}"
+msgstr ""
+
+#. TRANSLATORS: The gain of an equalizer's high shelf, {0} its frequency, as in "8000 Hz".
+msgid "Gain, high shelf {0}"
+msgstr ""
+
 #. TRANSLATORS: The gain of an equalizer's band, {0} its frequency, as in "850 Hz".
 msgid "Gain, band {0}"
 msgstr ""
@@ -1680,7 +1698,15 @@ msgstr ""
 msgid "Width, band {0}"
 msgstr ""
 
-#. TRANSLATORS: The frequency of an equalizer's band, {0} its number, from 1 to 6.
+#. TRANSLATORS: The frequency of an equalizer's first band, which raises or lowers everything under it.
+msgid "Frequency, low shelf"
+msgstr ""
+
+#. TRANSLATORS: The frequency of an equalizer's last band, which raises or lowers everything above it.
+msgid "Frequency, high shelf"
+msgstr ""
+
+#. TRANSLATORS: The frequency of an equalizer's middle band, {0} its number, from 2 to 5.
 msgid "Frequency, band {0}"
 msgstr ""
 
@@ -2179,6 +2205,9 @@ msgstr ""
 msgid "{0}, from {1} to {2}. Up and Down change it by {3}, Page Up and Page Down by {4}; Home and End go to its limits."
 msgstr ""
 
+msgid "Typing a number, or Enter, opens a field for its value."
+msgstr ""
+
 msgid "{0}. Up ticks it, Down clears it."
 msgstr ""
 
@@ -2675,9 +2704,6 @@ msgid "&Audio"
 msgstr ""
 
 msgid "&TONE3000"
-msgstr ""
-
-msgid "&View"
 msgstr ""
 
 msgid "&Options"
@@ -3654,7 +3680,7 @@ msgstr ""
 msgid "The type of the new block: Up and Down choose it. The presets after it are those of the type, and the name follows the type until it is changed."
 msgstr ""
 
-msgid "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings."
+msgid "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings. The name follows the preset until it is changed."
 msgstr ""
 
 msgid "The new block's name, from 1 to {0} characters, different from the other names at its level of the chain. Enter adds the block."

@@ -1,0 +1,38 @@
+{
+  "version": 8,
+  "volumeDb": 0,
+  "board": {
+    "roots": [
+      {
+        "id": "c625f8da-e709-4bab-96cd-ef012345678c",
+        "kind": "block",
+        "name": "Égaliseur",
+        "bypassed": false,
+        "outputModeChosen": false,
+        "children": [],
+        "processor": "equalizer",
+        "parameters": {
+          "equalizer.preset": 0,
+          "equalizer.band1.hz": 120,
+          "equalizer.band1.db": 2,
+          "equalizer.band2.hz": 300,
+          "equalizer.band2.db": -3,
+          "equalizer.band2.q": 0.7,
+          "equalizer.band3.hz": 700,
+          "equalizer.band3.db": 1.5,
+          "equalizer.band3.q": 2,
+          "equalizer.band4.hz": 1800,
+          "equalizer.band4.db": -1,
+          "equalizer.band4.q": 1.5,
+          "equalizer.band5.hz": 4000,
+          "equalizer.band5.db": 4,
+          "equalizer.band5.q": 3,
+          "equalizer.band6.hz": 9000,
+          "equalizer.band6.db": -2.5
+        },
+        "model": null,
+        "impulseResponse": null
+      }
+    ]
+  }
+}

@@ -64,7 +64,7 @@ Ctrl+F1 abre este manual en su navegador web, desde la ventana principal y desde
 
 ### La paleta de búsqueda
 
-Ctrl+Mayús+P abre la paleta de búsqueda. Escriba algunas palabras: encuentra los comandos cuyo nombre o ayuda las contiene. Deben encontrarse todas las palabras; las mayúsculas y los acentos no cuentan. Abajo o Tab lleva a los resultados, Entrar ejecuta el comando elegido, F1 dice su ayuda, Esc cierra la paleta.
+Ctrl+Mayús+P, o Ayuda, Paleta de búsqueda, abre la paleta de búsqueda. Escriba algunas palabras: encuentra los comandos cuyo nombre o ayuda las contiene. Deben encontrarse todas las palabras; las mayúsculas y los acentos no cuentan. Abajo o Tab lleva a los resultados, Entrar ejecuta el comando elegido, F1 dice su ayuda, Esc cierra la paleta.
 
 Un primer carácter cambia lo que busca:
 
@@ -77,13 +77,13 @@ Un primer carácter cambia lo que busca:
 
 En el nivel Mínimo, el inicial, Namplivi anuncia los fallos, los incidentes de audio, el silencio de emergencia y el motivo por el que un comando se niega a actuar. El nivel Normal anuncia también el modelo o la respuesta al impulso elegidos, la apertura y el guardado de una cadena, el deshacer y el rehacer, el inicio y la parada del audio. El submenú Opciones, Nivel de anuncios elige el nivel. En los dos niveles, Namplivi dice cuándo se satura la entrada o la salida de la pestaña local o de una instancia vinculada, con el nombre de la pestaña. Para la entrada, lo dice como mucho una vez cada cinco segundos. Para la salida, dice de cuánto es el exceso y nombra la tecla que lo corrige cuando funciona en ese momento, y solo lo repite si el exceso supera en al menos 1 dB el último número dicho, o si es el primero tras una corrección o un cambio de la cadena. Opciones, Anunciar las saturaciones silencia este anuncio; el Registro lo conserva. También silencia el plugin no vinculado a ninguna aplicación.
 
-Ctrl+J abre el Registro: la lista de los 500 últimos eventos desde el inicio de Namplivi. Entrar abre el texto de un evento. Esc vuelve a donde usted estaba.
+Ctrl+J, o Ayuda, Registro, abre el Registro: la lista de los 500 últimos eventos desde el inicio de Namplivi. Entrar abre el texto de un evento. Esc vuelve a donde usted estaba.
 
 ## Construir una cadena
 
 ### Agregar un bloque
 
-Ctrl+B abre el diálogo «Agregar un bloque». Elija el tipo, si lo desea uno de los preajustes incluidos de ese tipo en la lista «Preajuste», y luego el nombre, que sigue al tipo mientras usted no lo cambie. El bloque llega después del elemento seleccionado, al final de la vía seleccionada, o al final de la cadena si no hay nada seleccionado.
+Ctrl+B abre el diálogo «Agregar un bloque». Elija el tipo, si lo desea uno de los preajustes incluidos de ese tipo en la lista «Preajuste», y luego el nombre, que sigue al tipo, y luego al preajuste elegido, mientras usted no lo cambie. El bloque llega después del elemento seleccionado, al final de la vía seleccionada, o al final de la cadena si no hay nada seleccionado.
 
 Cada efecto tiene también su atajo directo, que abre el mismo diálogo con el tipo ya elegido: Ctrl+Mayús+O para un boost, Ctrl+Mayús+D para un delay, Ctrl+Mayús+R para una reverberación, Ctrl+Mayús+M para una modulación, Ctrl+Mayús+C para un compresor, Ctrl+Mayús+G para una puerta de ruido, Ctrl+Mayús+E para un ecualizador. «Agregar una convolución…», en el menú Cadena, abre directamente el Explorador de respuestas al impulso. «Agregar un ensanchador estéreo…», «Agregar un pitch shifter…» y «Agregar un armonizador…», en el mismo menú, no tienen atajo.
 
@@ -176,7 +176,7 @@ Un ajuste que no actúa en el modo elegido aparece atenuado y conserva su valor.
 
 Los ajustes compactos muestran los ajustes del bloque en una sola fila, en lugar del panel. Ctrl+E, o la casilla «Ajustes compactos» del menú Opciones, pasa de una vista a otra en toda la aplicación.
 
-Tab, desde la cadena, lleva a la fila. Izquierda y Derecha eligen el ajuste. Arriba y Abajo cambian el valor un paso pequeño, Re Pág y Av Pág un paso grande, Inicio y Fin lo llevan a sus límites. Sobre un número, Entrar abre un campo para escribir el valor. Esc vuelve al bloque.
+Tab, desde la cadena, lleva a la fila. Izquierda y Derecha eligen el ajuste. Arriba y Abajo cambian el valor un paso pequeño, Re Pág y Av Pág un paso grande, Inicio y Fin lo llevan a sus límites. Sobre un número, Entrar abre un campo para escribir el valor. Escribir una cifra, el signo menos o el separador decimal también lo abre, con ese carácter ya escrito. Esc vuelve al bloque.
 
 ### El bloque NAM
 
@@ -275,11 +275,11 @@ En Estudio:
 
 ### Ecualizador
 
-Seis bandas, todas planas al principio: un ecualizador plano no cambia el sonido. La primera banda realza o atenúa todo lo que está por debajo de su frecuencia, la última todo lo que está por encima de la suya, y las otras cuatro lo que está alrededor de la suya. Los ajustes de una banda llevan su frecuencia actual: «Ganancia, banda 850 Hz».
+Seis bandas, todas planas al principio: un ecualizador plano no cambia el sonido. La primera es el estante grave, que realza o atenúa todo lo que está por debajo de su frecuencia; la última es el estante agudo, todo lo que está por encima de la suya; las cuatro bandas entre ellos, lo que está alrededor de la suya. Los ajustes de una banda o de un estante llevan su frecuencia actual: «Ganancia, banda 850 Hz», «Ganancia, estante grave 120 Hz».
 
 - Preajuste: Más presencia, Graves más firmes o Medios para solo ajustan a la vez todas las bandas; cambiar una de ellas lo vuelve Personalizado.
-- Frecuencia, banda 1 a 6: de 20 a 20000 Hz.
-- Ganancia: de -15 a +15 dB; a 0 dB, la banda no actúa.
+- Frecuencia, estante grave, banda 2 a 5 y estante agudo: de 20 a 20000 Hz.
+- Ganancia: de -15 a +15 dB; a 0 dB, la banda o el estante no actúa.
 - Anchura, para las cuatro bandas centrales: bajo, la banda es ancha y suave; alto, estrecha.
 
 ### Ensanchador estéreo
@@ -294,7 +294,7 @@ Ensancha un sonido mono: lo que está por encima de su frecuencia de separación
 
 Transpone el sonido hasta dos octavas, hacia abajo o hacia arriba. Suele ir al principio de la cadena. Retrasa el sonido, como un armonizador y, mucho menos, un bloque NAM con el sobremuestreo de los modelos NAM activado: su software de música conoce su retardo y lo compensa, y una sección paralela lo espera.
 
-- Preajuste: ajusta a la vez la transposición, la ventana de análisis y la mezcla para un intervalo conocido, como Octava abajo o Duplicación a la quinta; cambiar uno de ellos lo vuelve Personalizado. Una duplicación añade su intervalo por encima de cada nota: un intervalo fijo que no sigue la tonalidad, de modo que una tercera solo es correcta en algunas notas de una escala.
+- Preajuste: ajusta a la vez la transposición, la ventana de análisis y la mezcla para un intervalo conocido, como Octava abajo o Duplicación a la quinta; cambiar uno de ellos lo vuelve Personalizado. Una transposición suena sola; una duplicación conserva la guitarra y añade su intervalo a cada nota, por encima de ella salvo la Duplicación a la octava grave, que añade la octava por debajo como un pedal de octava: un intervalo fijo que no sigue la tonalidad, de modo que una tercera solo es correcta en algunas notas de una escala.
 - Transposición: de -24 a 24 semitonos; Arriba y Abajo cambian un semitono, Re Pág y Av Pág una octava, y se puede escribir un valor decimal.
 - Ventana de análisis: 20, 30, 40 o 60 ms; más larga, sigue mejor las notas graves y retrasa más el sonido.
 - Mezcla: el equilibrio entre el sonido original y el transpuesto.

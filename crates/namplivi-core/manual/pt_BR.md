@@ -64,7 +64,7 @@ Ctrl+F1 abre este manual no seu navegador web, a partir da janela principal e de
 
 ### A paleta de pesquisa
 
-Ctrl+Shift+P abre a paleta de pesquisa. Digite algumas palavras: ela encontra os comandos cujo nome ou ajuda as contém. Todas as palavras precisam ser encontradas; maiúsculas e acentos não contam. Seta para baixo ou Tab leva aos resultados, Enter executa o comando escolhido, F1 diz sua ajuda, Esc fecha a paleta.
+Ctrl+Shift+P, ou Ajuda, Paleta de pesquisa, abre a paleta de pesquisa. Digite algumas palavras: ela encontra os comandos cujo nome ou ajuda as contém. Todas as palavras precisam ser encontradas; maiúsculas e acentos não contam. Seta para baixo ou Tab leva aos resultados, Enter executa o comando escolhido, F1 diz sua ajuda, Esc fecha a paleta.
 
 Um primeiro caractere muda o que ela procura:
 
@@ -77,13 +77,13 @@ Um primeiro caractere muda o que ela procura:
 
 No nível Mínimo, o inicial, o Namplivi anuncia as falhas, os incidentes de áudio, o silenciamento de emergência e o motivo pelo qual um comando se recusa a agir. O nível Normal anuncia também o modelo ou a resposta ao impulso escolhidos, a abertura e o salvamento de uma cadeia, o desfazer e o refazer, o início e a parada do áudio. O submenu Opções, Nível de anúncios escolhe o nível. Nos dois níveis, o Namplivi diz quando a entrada ou a saída da aba local ou de uma instância vinculada satura, com o nome da aba. Para a entrada, ele o diz no máximo uma vez a cada cinco segundos. Para a saída, diz de quanto é o excesso e nomeia a tecla que o corrige quando ela funciona naquele momento, e só repete se o excesso superar em pelo menos 1 dB o último número dito, ou se for o primeiro depois de uma correção ou de uma mudança na cadeia. Opções, Anunciar as saturações silencia esse anúncio; o Diário o conserva. Também silencia o plugin não vinculado a nenhum aplicativo.
 
-Ctrl+J abre o Diário: a lista dos últimos 500 eventos desde que o Namplivi foi iniciado. Enter abre o texto de um evento. Esc volta para onde você estava.
+Ctrl+J, ou Ajuda, Diário, abre o Diário: a lista dos últimos 500 eventos desde que o Namplivi foi iniciado. Enter abre o texto de um evento. Esc volta para onde você estava.
 
 ## Montar uma cadeia
 
 ### Adicionar um bloco
 
-Ctrl+B abre a caixa de diálogo “Adicionar um bloco”. Escolha o tipo, se quiser uma das predefinições incluídas desse tipo na lista “Predefinição”, depois o nome, que acompanha o tipo enquanto você não o alterar. O bloco entra após o elemento selecionado, no fim da via selecionada, ou no fim da cadeia se nada estiver selecionado.
+Ctrl+B abre a caixa de diálogo “Adicionar um bloco”. Escolha o tipo, se quiser uma das predefinições incluídas desse tipo na lista “Predefinição”, depois o nome, que acompanha o tipo, e depois a predefinição escolhida, enquanto você não o alterar. O bloco entra após o elemento selecionado, no fim da via selecionada, ou no fim da cadeia se nada estiver selecionado.
 
 Cada efeito também tem seu atalho direto, que abre a mesma caixa de diálogo com o tipo já escolhido: Ctrl+Shift+O para um boost, Ctrl+Shift+D para um delay, Ctrl+Shift+R para um reverb, Ctrl+Shift+M para uma modulação, Ctrl+Shift+C para um compressor, Ctrl+Shift+G para um noise gate, Ctrl+Shift+E para um equalizador. “Adicionar uma convolução…”, no menu Cadeia, abre diretamente o navegador de respostas ao impulso. “Adicionar um alargador estéreo…”, “Adicionar um pitch shifter…” e “Adicionar um harmonizador…”, no mesmo menu, não têm atalho.
 
@@ -176,7 +176,7 @@ Um ajuste que não age no modo escolhido fica esmaecido e mantém seu valor.
 
 Os ajustes compactos mostram os ajustes do bloco em uma única linha, no lugar do painel. Ctrl+E, ou a caixa “Ajustes compactos” do menu Opções, passa de uma visualização para a outra em todo o aplicativo.
 
-Tab, a partir da cadeia, leva à linha. Seta para a esquerda e Seta para a direita escolhem o ajuste. Seta para cima e Seta para baixo alteram o valor em um passo pequeno, Page Up e Page Down em um passo grande, Home e End o levam aos seus limites. Em um número, Enter abre um campo para digitar o valor. Esc volta ao bloco.
+Tab, a partir da cadeia, leva à linha. Seta para a esquerda e Seta para a direita escolhem o ajuste. Seta para cima e Seta para baixo alteram o valor em um passo pequeno, Page Up e Page Down em um passo grande, Home e End o levam aos seus limites. Em um número, Enter abre um campo para digitar o valor. Digitar um algarismo, o sinal de menos ou o separador decimal também o abre, com esse caractere já escrito. Esc volta ao bloco.
 
 ### O bloco NAM
 
@@ -275,11 +275,11 @@ Em Estúdio:
 
 ### Equalizador
 
-Seis bandas, todas planas no início: um equalizador deixado plano não muda o som. A primeira banda aumenta ou reduz tudo o que está abaixo da sua frequência, a última tudo o que está acima da sua, e as outras quatro o que está em torno da sua. Os ajustes de uma banda trazem a sua frequência atual: “Ganho, banda 850 Hz”.
+Seis bandas, todas planas no início: um equalizador deixado plano não muda o som. A primeira é a prateleira grave, que aumenta ou reduz tudo o que está abaixo da sua frequência; a última é a prateleira aguda, tudo o que está acima da sua; as quatro bandas entre elas, o que está em torno da sua. Os ajustes de uma banda ou de uma prateleira trazem a sua frequência atual: “Ganho, banda 850 Hz”, “Ganho, prateleira grave 120 Hz”.
 
 - Predefinição: Mais presença, Graves mais firmes ou Médios para solo ajustam de uma vez todas as bandas; mudar uma delas volta para Personalizado.
-- Frequência, banda 1 a 6: de 20 a 20000 Hz.
-- Ganho: de -15 a +15 dB; em 0 dB a banda fica desligada.
+- Frequência, prateleira grave, banda 2 a 5 e prateleira aguda: de 20 a 20000 Hz.
+- Ganho: de -15 a +15 dB; em 0 dB a banda ou a prateleira fica desligada.
 - Largura, para as quatro bandas do meio: baixo, a banda é larga e suave; alto, estreita.
 
 ### Alargador estéreo
@@ -294,7 +294,7 @@ Ele alarga um som mono: o que está acima da sua frequência de separação cheg
 
 Ele transpõe o som em até duas oitavas, para baixo ou para cima. Costuma ficar no início da cadeia. Ele atrasa o som, assim como um harmonizador e, muito menos, um bloco NAM quando a sobreamostragem dos modelos NAM está ligada: seu software de música é informado do atraso e o compensa, e uma seção paralela espera por ele.
 
-- Predefinição: ajusta de uma vez a transposição, a janela de análise e o mix para um intervalo conhecido, como Oitava abaixo ou Dobra na quinta; mudar um deles volta para Personalizado. Uma dobra acrescenta o seu intervalo acima de cada nota: um intervalo fixo que não segue a tonalidade, então uma terça só fica certa em algumas notas de uma escala.
+- Predefinição: ajusta de uma vez a transposição, a janela de análise e o mix para um intervalo conhecido, como Oitava abaixo ou Dobra na quinta; mudar um deles volta para Personalizado. Uma transposição toca sozinha; uma dobra mantém a guitarra e acrescenta o seu intervalo a cada nota, acima dela, exceto a Dobra na oitava grave, que acrescenta a oitava abaixo como um pedal de oitava: um intervalo fixo que não segue a tonalidade, então uma terça só fica certa em algumas notas de uma escala.
 - Transposição: de -24 a 24 semitons; Para cima e Para baixo mudam um semitom, Page Up e Page Down uma oitava, e um valor decimal pode ser digitado.
 - Janela de análise: 20, 30, 40 ou 60 ms; mais longa, ela acompanha melhor as notas graves e atrasa mais o som.
 - Mix: o equilíbrio entre o som original e o transposto.

@@ -1263,9 +1263,10 @@ msgstr "Sala de conciertos"
 msgid "Sets the type, the decay, the damping, the mix and the width at once, for a known sound: touching one of them makes it Custom settings again."
 msgstr "Ajusta a la vez el tipo, el decaimiento, la amortiguación, la mezcla y la anchura, para un sonido conocido: tocar uno de ellos lo vuelve Personalizado."
 
-#. TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar; Octave
-#. below plays it with its lower octave, like an octave pedal. A doubling adds the
-#. interval it names above every note, more quietly than the guitar.
+#. TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar, which
+#. is no longer heard. A doubling keeps the guitar and adds the interval it names to
+#. every note, more quietly: above it, except the low octave doubling, an octave under it,
+#. like an octave pedal.
 msgid "Half step down"
 msgstr "Un semitono más bajo"
 
@@ -1280,6 +1281,9 @@ msgstr "Octava arriba"
 
 msgid "Octave doubling"
 msgstr "Duplicación a la octava"
+
+msgid "Low octave doubling"
+msgstr "Duplicación a la octava grave"
 
 msgid "Fifth doubling"
 msgstr "Duplicación a la quinta"
@@ -1545,11 +1549,17 @@ msgstr "Sube o baja solo el nivel de la respuesta al impulso; el sonido original
 msgid "Sets the balance between the original sound and the impulse response: at the minimum the original alone, at the maximum the response alone."
 msgstr "Ajusta el equilibrio entre el sonido original y la respuesta al impulso: en el mínimo solo el original, en el máximo solo la respuesta."
 
-msgid "Sets the frequency of the first band, which raises or lowers everything under it."
-msgstr "Ajusta la frecuencia de la primera banda, que realza o atenúa todo lo que está por debajo."
+msgid "Sets the frequency under which this shelf raises or lowers all the sound."
+msgstr "Ajusta la frecuencia por debajo de la cual este estante realza o atenúa todo el sonido."
 
-msgid "Sets the frequency of the last band, which raises or lowers everything above it."
-msgstr "Ajusta la frecuencia de la última banda, que realza o atenúa todo lo que está por encima."
+msgid "Sets the frequency above which this shelf raises or lowers all the sound."
+msgstr "Ajusta la frecuencia por encima de la cual este estante realza o atenúa todo el sonido."
+
+msgid "Raises or lowers all the sound under this shelf's frequency; at 0 dB it is off."
+msgstr "Realza o atenúa todo el sonido por debajo de la frecuencia de este estante; a 0 dB no actúa."
+
+msgid "Raises or lowers all the sound above this shelf's frequency; at 0 dB it is off."
+msgstr "Realza o atenúa todo el sonido por encima de la frecuencia de este estante; a 0 dB no actúa."
 
 msgid "Sets the frequency this band raises or lowers the sound around."
 msgstr "Ajusta la frecuencia alrededor de la cual esta banda realza o atenúa el sonido."
@@ -1638,6 +1648,14 @@ msgstr "Ajusta el nivel de la octava por encima de la nota, que entra a medida q
 msgid "Sets the level of the note two octaves above, which comes in once the guitar is nearly in tune."
 msgstr "Ajusta el nivel de la segunda octava por encima de la nota, que entra cuando la guitarra está casi afinada."
 
+#. TRANSLATORS: The gain of an equalizer's low shelf, {0} its frequency, as in "120 Hz".
+msgid "Gain, low shelf {0}"
+msgstr "Ganancia, estante grave {0}"
+
+#. TRANSLATORS: The gain of an equalizer's high shelf, {0} its frequency, as in "8000 Hz".
+msgid "Gain, high shelf {0}"
+msgstr "Ganancia, estante agudo {0}"
+
 #. TRANSLATORS: The gain of an equalizer's band, {0} its frequency, as in "850 Hz".
 msgid "Gain, band {0}"
 msgstr "Ganancia, banda {0}"
@@ -1646,7 +1664,15 @@ msgstr "Ganancia, banda {0}"
 msgid "Width, band {0}"
 msgstr "Anchura, banda {0}"
 
-#. TRANSLATORS: The frequency of an equalizer's band, {0} its number, from 1 to 6.
+#. TRANSLATORS: The frequency of an equalizer's first band, which raises or lowers everything under it.
+msgid "Frequency, low shelf"
+msgstr "Frecuencia, estante grave"
+
+#. TRANSLATORS: The frequency of an equalizer's last band, which raises or lowers everything above it.
+msgid "Frequency, high shelf"
+msgstr "Frecuencia, estante agudo"
+
+#. TRANSLATORS: The frequency of an equalizer's middle band, {0} its number, from 2 to 5.
 msgid "Frequency, band {0}"
 msgstr "Frecuencia, banda {0}"
 
@@ -2145,6 +2171,9 @@ msgstr "Cada cambio se puede deshacer: {0} y {1} lo deshacen y lo rehacen cuando
 msgid "{0}, from {1} to {2}. Up and Down change it by {3}, Page Up and Page Down by {4}; Home and End go to its limits."
 msgstr "{0}, de {1} a {2}. Arriba y Abajo lo cambian en {3}, Re Pág y Av Pág en {4}; Inicio y Fin lo llevan a sus límites."
 
+msgid "Typing a number, or Enter, opens a field for its value."
+msgstr "Escribir un número, o Intro, abre un campo para su valor."
+
 msgid "{0}. Up ticks it, Down clears it."
 msgstr "{0}. Arriba lo marca, Abajo lo desmarca."
 
@@ -2642,9 +2671,6 @@ msgstr "Aud&io"
 
 msgid "&TONE3000"
 msgstr "TO&NE3000"
-
-msgid "&View"
-msgstr "&Ver"
 
 msgid "&Options"
 msgstr "&Opciones"
@@ -3620,8 +3646,8 @@ msgstr "El tipo del nuevo bloque, su preajuste y luego su nombre, de 1 a {0} car
 msgid "The type of the new block: Up and Down choose it. The presets after it are those of the type, and the name follows the type until it is changed."
 msgstr "El tipo del nuevo bloque: Arriba y Abajo lo eligen. Los preajustes que siguen son los del tipo, y el nombre acompaña al tipo hasta que se cambia."
 
-msgid "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings."
-msgstr "El preajuste incluido con el que empieza el nuevo bloque: Arriba y Abajo lo eligen. «Personalizado» añade el bloque con sus ajustes predeterminados. Otro tipo devuelve la lista a «Personalizado»."
+msgid "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings. The name follows the preset until it is changed."
+msgstr "El preajuste incluido con el que empieza el nuevo bloque: Arriba y Abajo lo eligen. «Personalizado» añade el bloque con sus ajustes predeterminados. Otro tipo devuelve la lista a «Personalizado». El nombre acompaña al preajuste hasta que se cambia."
 
 msgid "The new block's name, from 1 to {0} characters, different from the other names at its level of the chain. Enter adds the block."
 msgstr "El nombre del nuevo bloque, de 1 a {0} caracteres, distinto de los demás nombres en su nivel de la cadena. Entrar añade el bloque."

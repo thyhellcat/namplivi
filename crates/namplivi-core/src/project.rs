@@ -2300,7 +2300,7 @@ mod tests {
     }
 
     /// A chain saved before the pitch shifter had its list: a block named by the type's former
-    /// name, on the values of the former "Octave below" preset.
+    /// name, on the values of the "Low octave doubling" preset.
     const PITCH: &[u8] = include_bytes!("../tests/fixtures/pitch.json");
 
     #[test]
@@ -2313,6 +2313,54 @@ mod tests {
         assert_eq!(setting(pitch, parameters::PITCH_SHIFT), -12.0);
         assert_eq!(setting(pitch, parameters::PITCH_WINDOW), 40.0);
         assert_eq!(setting(pitch, parameters::PITCH_MIX), 40.0);
+    }
+
+    /// A chain holding an equalizer on Custom settings, each of its six bands away from its default.
+    const EQUALIZER: &[u8] = include_bytes!("../tests/fixtures/equalizer.json");
+
+    /// A chain's equalizer reopens with the values of all its bands, its low and high shelves
+    /// included: the shelves' names are not saved, the bands' identifiers are.
+    #[test]
+    fn a_chains_equalizer_reopens_with_its_values_under_its_shelves_names() {
+        let project = parse(EQUALIZER, &folder()).expect("the project opens");
+        let equalizer = &project.chain.roots()[0];
+        assert_eq!(equalizer.processor, crate::chain::Processor::Equalizer);
+        assert_eq!(
+            setting(equalizer, parameters::EQUALIZER_PRESET),
+            parameters::CUSTOM
+        );
+        let saved = [
+            ("equalizer.band1.hz", 120.0),
+            ("equalizer.band1.db", 2.0),
+            ("equalizer.band2.hz", 300.0),
+            ("equalizer.band2.db", -3.0),
+            ("equalizer.band2.q", 0.7),
+            ("equalizer.band3.hz", 700.0),
+            ("equalizer.band3.db", 1.5),
+            ("equalizer.band3.q", 2.0),
+            ("equalizer.band4.hz", 1800.0),
+            ("equalizer.band4.db", -1.0),
+            ("equalizer.band4.q", 1.5),
+            ("equalizer.band5.hz", 4000.0),
+            ("equalizer.band5.db", 4.0),
+            ("equalizer.band5.q", 3.0),
+            ("equalizer.band6.hz", 9000.0),
+            ("equalizer.band6.db", -2.5),
+        ];
+        for (id, value) in saved {
+            assert_eq!(setting(equalizer, id), value, "{id}");
+        }
+        let names = crate::text::with_locale("en", || {
+            ["equalizer.band1.db", "equalizer.band6.db"].map(|id| {
+                parameters::find(equalizer, id)
+                    .unwrap()
+                    .name_on(&equalizer.parameters)
+            })
+        });
+        assert_eq!(
+            names,
+            ["Gain, low shelf 120 Hz", "Gain, high shelf 9000 Hz"]
+        );
     }
 
     #[test]

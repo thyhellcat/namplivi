@@ -1019,14 +1019,53 @@ static HARMONIZER: [Descriptor; 6] = [
     ),
 ];
 
+/// Each band's width, from the low shelf to the high shelf: a shelf has none.
+const EQUALIZER_BAND_WIDTH: [Option<&str>; 6] = [
+    None,
+    Some(EQUALIZER_WIDTH[0]),
+    Some(EQUALIZER_WIDTH[1]),
+    Some(EQUALIZER_WIDTH[2]),
+    Some(EQUALIZER_WIDTH[3]),
+    None,
+];
+
 /// The descriptor of the frequency of the band `id`, a band's gain or width, belongs to; none for any
 /// other setting.
 fn band_of(id: &str) -> Option<&'static Descriptor> {
     let band = EQUALIZER_GAIN
         .iter()
         .position(|gain| *gain == id)
-        .or_else(|| Some(EQUALIZER_WIDTH.iter().position(|width| *width == id)? + 1))?;
+        .or_else(|| {
+            EQUALIZER_BAND_WIDTH
+                .iter()
+                .position(|width| *width == Some(id))
+        })?;
     described(&EQUALIZER, EQUALIZER_FREQUENCY[band])
+}
+
+/// An equalizer's band without a width, which raises or lowers all the sound on one side of its
+/// frequency.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Shelf {
+    Low,
+    High,
+}
+
+/// The shelf whose frequency or gain `id` is; none for a bell's setting or any other setting.
+fn shelf_of(id: &str) -> Option<Shelf> {
+    let band = EQUALIZER_FREQUENCY
+        .iter()
+        .position(|frequency| *frequency == id)
+        .or_else(|| EQUALIZER_GAIN.iter().position(|gain| *gain == id))?;
+    if EQUALIZER_BAND_WIDTH[band].is_some() {
+        return None;
+    }
+    // The shelf under every band with a width is the low one.
+    if EQUALIZER_BAND_WIDTH[..band].iter().all(Option::is_none) {
+        Some(Shelf::Low)
+    } else {
+        Some(Shelf::High)
+    }
 }
 
 /// A NAM block's settings, in the order they are read and tabbed through.
@@ -1323,6 +1362,22 @@ impl Descriptor {
         if let Some(list) = preset_lists::list_of_setting(self.id) {
             return (list.purpose)();
         }
+        if let Some(shelf) = shelf_of(self.id) {
+            return match (shelf, EQUALIZER_FREQUENCY.contains(&self.id)) {
+                (Shelf::Low, true) => {
+                    t("Sets the frequency under which this shelf raises or lowers all the sound.")
+                }
+                (Shelf::High, true) => {
+                    t("Sets the frequency above which this shelf raises or lowers all the sound.")
+                }
+                (Shelf::Low, false) => t(
+                    "Raises or lowers all the sound under this shelf's frequency; at 0 dB it is off.",
+                ),
+                (Shelf::High, false) => t(
+                    "Raises or lowers all the sound above this shelf's frequency; at 0 dB it is off.",
+                ),
+            };
+        }
         match (self.id, self.holder) {
             (CHAIN_VOLUME, _) => {
                 let key = |id| {
@@ -1516,12 +1571,6 @@ impl Descriptor {
             (CONVOLUTION_MIX, _) => t(
                 "Sets the balance between the original sound and the impulse response: at the minimum the original alone, at the maximum the response alone.",
             ),
-            (id, _) if EQUALIZER_FREQUENCY[0] == id => t(
-                "Sets the frequency of the first band, which raises or lowers everything under it.",
-            ),
-            (id, _) if EQUALIZER_FREQUENCY[5] == id => t(
-                "Sets the frequency of the last band, which raises or lowers everything above it.",
-            ),
             (id, _) if EQUALIZER_FREQUENCY.contains(&id) => {
                 t("Sets the frequency this band raises or lowers the sound around.")
             }
@@ -1638,8 +1687,15 @@ impl Descriptor {
     /// The setting's name alone, for a node that holds `values`: the gain and the width of an
     /// equalizer's band are named after the frequency it has.
     pub fn name_on(&self, values: &Parameters) -> String {
+        let shelf = shelf_of(self.id);
         if let Some(frequency) = band_of(self.id) {
-            let name = if EQUALIZER_GAIN.contains(&self.id) {
+            let name = if shelf == Some(Shelf::Low) {
+                // TRANSLATORS: The gain of an equalizer's low shelf, {0} its frequency, as in "120 Hz".
+                t("Gain, low shelf {0}")
+            } else if shelf == Some(Shelf::High) {
+                // TRANSLATORS: The gain of an equalizer's high shelf, {0} its frequency, as in "8000 Hz".
+                t("Gain, high shelf {0}")
+            } else if EQUALIZER_GAIN.contains(&self.id) {
                 // TRANSLATORS: The gain of an equalizer's band, {0} its frequency, as in "850 Hz".
                 t("Gain, band {0}")
             } else {
@@ -1648,8 +1704,16 @@ impl Descriptor {
             };
             return fill(&name, &[&frequency.format(values.value(frequency))]);
         }
+        if shelf == Some(Shelf::Low) {
+            // TRANSLATORS: The frequency of an equalizer's first band, which raises or lowers everything under it.
+            return t("Frequency, low shelf");
+        }
+        if shelf == Some(Shelf::High) {
+            // TRANSLATORS: The frequency of an equalizer's last band, which raises or lowers everything above it.
+            return t("Frequency, high shelf");
+        }
         if let Some(band) = EQUALIZER_FREQUENCY.iter().position(|id| *id == self.id) {
-            // TRANSLATORS: The frequency of an equalizer's band, {0} its number, from 1 to 6.
+            // TRANSLATORS: The frequency of an equalizer's middle band, {0} its number, from 2 to 5.
             return fill(&t("Frequency, band {0}"), &[&(band + 1).to_string()]);
         }
         match self.id {
@@ -1898,7 +1962,7 @@ impl Descriptor {
                 text = text[..text.len() - unit.len()].trim_end();
             }
         }
-        let value: f64 = text.replace(',', ".").parse().map_err(|_| Refused)?;
+        let value = typed_number(text).ok_or(Refused)?;
         if self.is_valid(value) {
             Ok(value)
         } else {
@@ -2020,6 +2084,14 @@ fn side_text(value: f64) -> String {
     fill(&template, &[&decimal(percent(value))])
 }
 
+/// The decimal separators a typed value takes, in every language.
+pub const DECIMAL_SEPARATORS: [char; 2] = [',', '.'];
+
+/// `text` read as a number written with either of the [`DECIMAL_SEPARATORS`].
+fn typed_number(text: &str) -> Option<f64> {
+    text.replace(DECIMAL_SEPARATORS, ".").parse().ok()
+}
+
 /// `text` lowered, without its spaces: what is compared when a side is typed.
 fn squeezed(text: &str) -> String {
     text.chars()
@@ -2067,7 +2139,7 @@ fn parse_side(text: &str) -> Option<f64> {
     if side.is_some() && signed {
         return None;
     }
-    let value: f64 = number.replace(',', ".").parse().ok()?;
+    let value = typed_number(number)?;
     if !value.is_finite() {
         return None;
     }
@@ -2185,18 +2257,21 @@ pub fn help_text(descriptor: &Descriptor, platform: Platform) -> String {
 pub fn compact_help(descriptor: &Descriptor, values: &Parameters, platform: Platform) -> String {
     let name = descriptor.name_on(values);
     let keys = match descriptor.kind {
-        Kind::Continuous | Kind::Whole => fill(
-            &t(
-                "{0}, from {1} to {2}. Up and Down change it by {3}, Page Up and Page Down by {4}; Home and End go to its limits.",
-            ),
-            &[
-                &name,
-                &descriptor.format(descriptor.minimum),
-                &descriptor.format(descriptor.maximum),
-                &step_text(descriptor, descriptor.fine),
-                &step_text(descriptor, descriptor.coarse),
-            ],
-        ),
+        Kind::Continuous | Kind::Whole => {
+            fill(
+                &t(
+                    "{0}, from {1} to {2}. Up and Down change it by {3}, Page Up and Page Down by {4}; Home and End go to its limits.",
+                ),
+                &[
+                    &name,
+                    &descriptor.format(descriptor.minimum),
+                    &descriptor.format(descriptor.maximum),
+                    &step_text(descriptor, descriptor.fine),
+                    &step_text(descriptor, descriptor.coarse),
+                ],
+            ) + " "
+                + &t("Typing a number, or Enter, opens a field for its value.")
+        }
         Kind::Boolean => fill(&t("{0}. Up ticks it, Down clears it."), &[&name]),
         Kind::Choice(_) | Kind::FolderModel => fill(
             &t(
@@ -2706,7 +2781,7 @@ mod tests {
     /// A pitch shifter's first setting is its list of presets: Custom settings, then nine presets
     /// in their order, named in English and in French.
     #[test]
-    fn a_pitch_shifters_first_setting_is_its_preset_list_of_ten_choices() {
+    fn a_pitch_shifters_first_setting_is_its_preset_list_of_eleven_choices() {
         let node = Node::block_of(Processor::Pitch, "fx");
         let list = for_node(&node)[0];
         assert_eq!(list.id, PITCH_PRESET);
@@ -2718,7 +2793,7 @@ mod tests {
         let names = |locale| {
             with_locale(locale, || {
                 let mut all = vec![list.label()];
-                all.extend((0..10).map(|v| list.choice_label(f64::from(v))));
+                all.extend((0..11).map(|v| list.choice_label(f64::from(v))));
                 all
             })
         };
@@ -2732,6 +2807,7 @@ mod tests {
                 "Octave below",
                 "Octave above",
                 "Octave doubling",
+                "Low octave doubling",
                 "Fifth doubling",
                 "Fourth doubling",
                 "Major third doubling",
@@ -2748,13 +2824,14 @@ mod tests {
                 "Octave en dessous",
                 "Octave au-dessus",
                 "Doublure à l’octave",
+                "Doublure à l’octave grave",
                 "Doublure à la quinte",
                 "Doublure à la quarte",
                 "Doublure à la tierce majeure",
                 "Doublure à la tierce mineure",
             ]
         );
-        assert!(!list.is_valid(10.0));
+        assert!(!list.is_valid(11.0));
     }
 
     /// Each pitch preset sets the transposition, the window and the mix, within their limits, from
@@ -2771,9 +2848,10 @@ mod tests {
         let expected = [
             (-1.0, 30.0, 100.0),
             (-2.0, 30.0, 100.0),
-            (-12.0, 40.0, 40.0),
+            (-12.0, 30.0, 100.0),
             (12.0, 30.0, 100.0),
             (12.0, 30.0, 30.0),
+            (-12.0, 40.0, 40.0),
             (7.0, 30.0, 30.0),
             (5.0, 30.0, 30.0),
             (4.0, 30.0, 30.0),
@@ -2817,8 +2895,8 @@ mod tests {
                 names(&node)[..9],
                 [
                     "Préréglage",
-                    "Fréquence, bande 1",
-                    "Gain, bande 100 Hz",
+                    "Fréquence, plateau grave",
+                    "Gain, plateau grave 100 Hz",
                     "Fréquence, bande 2",
                     "Gain, bande 250 Hz",
                     "Largeur, bande 250 Hz",
@@ -2831,8 +2909,8 @@ mod tests {
                 names(&node)[14..],
                 [
                     "Largeur, bande 3500 Hz",
-                    "Fréquence, bande 6",
-                    "Gain, bande 8000 Hz",
+                    "Fréquence, plateau aigu",
+                    "Gain, plateau aigu 8000 Hz",
                 ]
             );
             let before = names(&node);
@@ -2858,6 +2936,110 @@ mod tests {
             let help = compact_help(gain, &node.parameters, Platform::Windows);
             assert!(help.contains("Gain, bande 850,5 Hz, de -15 dB"), "{help}");
         });
+    }
+
+    /// The first and the last band are shelves, named and explained as such; the four bells between
+    /// them keep their name and help.
+    #[test]
+    fn an_equalizers_first_and_last_bands_are_named_and_explained_as_shelves() {
+        let node = Node::block_of(Processor::Equalizer, "fx");
+        let read = |id: &str| {
+            let descriptor = find(&node, id).unwrap();
+            (
+                descriptor.name_on(&node.parameters),
+                descriptor.purpose(Platform::Windows),
+            )
+        };
+        let bands = |language: &str| -> Vec<[(String, String); 2]> {
+            with_locale(language, || {
+                (0..6)
+                    .map(|band| [read(EQUALIZER_FREQUENCY[band]), read(EQUALIZER_GAIN[band])])
+                    .collect()
+            })
+        };
+        let owned = |rows: [[(&str, &str); 2]; 6]| -> Vec<[(String, String); 2]> {
+            let own = |(name, help): (&str, &str)| (name.to_string(), help.to_string());
+            rows.into_iter().map(|[f, g]| [own(f), own(g)]).collect()
+        };
+        let bell = |n: &'static str, hz: &'static str| {
+            [
+                (
+                    n,
+                    "Sets the frequency this band raises or lowers the sound around.",
+                ),
+                (hz, "Raises or lowers the band; at 0 dB it is off."),
+            ]
+        };
+        assert_eq!(
+            bands("en"),
+            owned([
+                [
+                    (
+                        "Frequency, low shelf",
+                        "Sets the frequency under which this shelf raises or lowers all the sound.",
+                    ),
+                    (
+                        "Gain, low shelf 100 Hz",
+                        "Raises or lowers all the sound under this shelf's frequency; at 0 dB it is off.",
+                    ),
+                ],
+                bell("Frequency, band 2", "Gain, band 250 Hz"),
+                bell("Frequency, band 3", "Gain, band 650 Hz"),
+                bell("Frequency, band 4", "Gain, band 1600 Hz"),
+                bell("Frequency, band 5", "Gain, band 3500 Hz"),
+                [
+                    (
+                        "Frequency, high shelf",
+                        "Sets the frequency above which this shelf raises or lowers all the sound.",
+                    ),
+                    (
+                        "Gain, high shelf 8000 Hz",
+                        "Raises or lowers all the sound above this shelf's frequency; at 0 dB it is off.",
+                    ),
+                ],
+            ])
+        );
+        let cloche = |n: &'static str, hz: &'static str| {
+            [
+                (
+                    n,
+                    "Règle la fréquence autour de laquelle cette bande renforce ou atténue le son.",
+                ),
+                (
+                    hz,
+                    "Renforce ou atténue la bande ; à 0 dB, elle est sans effet.",
+                ),
+            ]
+        };
+        assert_eq!(
+            bands("fr"),
+            owned([
+                [
+                    (
+                        "Fréquence, plateau grave",
+                        "Règle la fréquence sous laquelle ce plateau monte ou baisse tout le son.",
+                    ),
+                    (
+                        "Gain, plateau grave 100 Hz",
+                        "Monte ou baisse tout le son sous la fréquence de ce plateau ; à 0 dB, il est sans effet.",
+                    ),
+                ],
+                cloche("Fréquence, bande 2", "Gain, bande 250 Hz"),
+                cloche("Fréquence, bande 3", "Gain, bande 650 Hz"),
+                cloche("Fréquence, bande 4", "Gain, bande 1600 Hz"),
+                cloche("Fréquence, bande 5", "Gain, bande 3500 Hz"),
+                [
+                    (
+                        "Fréquence, plateau aigu",
+                        "Règle la fréquence au-dessus de laquelle ce plateau monte ou baisse tout le son.",
+                    ),
+                    (
+                        "Gain, plateau aigu 8000 Hz",
+                        "Monte ou baisse tout le son au-dessus de la fréquence de ce plateau ; à 0 dB, il est sans effet.",
+                    ),
+                ],
+            ])
+        );
     }
 
     /// A new compressor of the type Studio.
@@ -3898,7 +4080,8 @@ mod tests {
                 compact_help(nam(OUTPUT_GAIN), &Parameters::default(), Platform::Windows),
                 "Règle le niveau du bloc après le modèle et sa réponse impulsionnelle, pour l’accorder aux autres blocs. \
                  Volume de sortie, de -40 dB à 40 dB. Haut et Bas le changent de 0,1 dB, Page précédente et Page suivante de 1 dB ; \
-                 Origine et Fin le mettent à ses limites. Gauche et Droite : les autres réglages. Échap ramène au bloc."
+                 Origine et Fin le mettent à ses limites. Taper un nombre, ou Entrée, ouvre un champ pour sa valeur. \
+                 Gauche et Droite : les autres réglages. Échap ramène au bloc."
             );
             let mute = LANE.iter().find(|d| d.id == MUTE).unwrap();
             assert!(

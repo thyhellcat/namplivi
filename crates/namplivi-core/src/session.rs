@@ -1995,9 +1995,9 @@ mod tests {
             .unwrap();
         let before = session.chain().clone();
         let address = |id| ParameterAddress { node: pitch, id };
-        // Octave below: the transposition, the window and the mix all leave their defaults.
+        // Low octave doubling: the transposition, the window and the mix all leave their defaults.
         assert_eq!(
-            session.set_parameter(address(parameters::PITCH_PRESET), 3.0),
+            session.set_parameter(address(parameters::PITCH_PRESET), 6.0),
             Ok(true)
         );
         let value = |session: &Session, id| {
@@ -2017,7 +2017,7 @@ mod tests {
         assert_eq!(session.chain(), &before, "one undo gives back every value");
         assert_eq!(session.selection(), Some(pitch));
         assert!(session.redo());
-        assert_eq!(value(&session, parameters::PITCH_PRESET), 3.0);
+        assert_eq!(value(&session, parameters::PITCH_PRESET), 6.0);
         assert_eq!(three(&session), [-12.0, 40.0, 40.0]);
     }
 

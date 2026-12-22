@@ -192,6 +192,15 @@ impl CompactSettings {
         }
     }
 
+    /// Whether `typed`, a character typed on the current setting, opens its field and starts the
+    /// value: on a slider, a digit, a minus sign or a decimal separator the field takes.
+    pub fn opens_field(&self, typed: char) -> bool {
+        self.current_setting().presentation() == Presentation::Slider
+            && (typed.is_ascii_digit()
+                || typed == '-'
+                || parameters::DECIMAL_SEPARATORS.contains(&typed))
+    }
+
     pub fn press(&mut self, key: Key) -> Outcome {
         let next = match key {
             Key::Left => self.current.checked_sub(1),
@@ -552,6 +561,35 @@ mod tests {
             assert_eq!(names(&row)[4], "Gain, bande 260 Hz");
             row.press(Key::Right);
             assert_eq!(row.current_label(), "Gain, bande 260 Hz, décibels");
+        });
+    }
+
+    /// On a slider, a digit, a minus sign or a decimal separator the field takes, a comma or a
+    /// point in every language, opens the field; a letter or another sign does not; on a list or a
+    /// box, none does.
+    #[test]
+    fn a_digit_a_minus_or_a_decimal_separator_opens_the_field_on_a_slider_alone() {
+        let opening = |row: &CompactSettings| -> String {
+            "0123456789-,.\"'&é^$µùa+ "
+                .chars()
+                .filter(|&c| row.opens_field(c))
+                .collect()
+        };
+        with_locale("fr", || {
+            let mut row = CompactSettings::of(&Node::block("amp"), None).unwrap();
+            assert_eq!(opening(&row), "0123456789-,.");
+            assert!(row.select(parameters::OUTPUT_MODE));
+            assert_eq!(opening(&row), "");
+            let lane = Node::lane("A", vec![]);
+            let mut row = CompactSettings::of(&lane, None).unwrap();
+            row.press(Key::Right);
+            row.press(Key::Right);
+            assert_eq!(row.current_setting().presentation(), Presentation::CheckBox);
+            assert_eq!(opening(&row), "");
+        });
+        with_locale("en", || {
+            let row = CompactSettings::of(&Node::block("amp"), None).unwrap();
+            assert_eq!(opening(&row), "0123456789-,.");
         });
     }
 

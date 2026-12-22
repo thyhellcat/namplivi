@@ -706,18 +706,19 @@ pub(super) const REVERB_LIST: PresetList = PresetList {
     },
 };
 
-/// A pitch shifter's presets: a transposition plays alone, except Octave below, which keeps the
-/// guitar with it; a doubling adds a fixed interval above the guitar, more quietly, and follows no
-/// key.
+/// A pitch shifter's presets: a transposition plays alone; a doubling keeps the guitar and adds a
+/// fixed interval, more quietly, following no key. The low octave doubling, like an octave pedal,
+/// takes a longer window, which follows low notes better.
 pub(super) const PITCH_LIST: PresetList = PresetList {
     id: PITCH_PRESET,
     processor: Processor::Pitch,
     concerns: &[PITCH_SHIFT, PITCH_WINDOW, PITCH_MIX],
     presets: &[
         ListedPreset {
-            // TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar; Octave
-            // below plays it with its lower octave, like an octave pedal. A doubling adds the
-            // interval it names above every note, more quietly than the guitar.
+            // TRANSLATORS: The pitch shifter's presets. The first four transpose the guitar, which
+            // is no longer heard. A doubling keeps the guitar and adds the interval it names to
+            // every note, more quietly: above it, except the low octave doubling, an octave under it,
+            // like an octave pedal.
             name: || t("Half step down"),
             values: &[(PITCH_SHIFT, -1.0)],
         },
@@ -727,11 +728,7 @@ pub(super) const PITCH_LIST: PresetList = PresetList {
         },
         ListedPreset {
             name: || t("Octave below"),
-            values: &[
-                (PITCH_SHIFT, -12.0),
-                (PITCH_WINDOW, 40.0),
-                (PITCH_MIX, 40.0),
-            ],
+            values: &[(PITCH_SHIFT, -12.0)],
         },
         ListedPreset {
             name: || t("Octave above"),
@@ -740,6 +737,14 @@ pub(super) const PITCH_LIST: PresetList = PresetList {
         ListedPreset {
             name: || t("Octave doubling"),
             values: &[(PITCH_SHIFT, 12.0), (PITCH_MIX, 30.0)],
+        },
+        ListedPreset {
+            name: || t("Low octave doubling"),
+            values: &[
+                (PITCH_SHIFT, -12.0),
+                (PITCH_WINDOW, 40.0),
+                (PITCH_MIX, 40.0),
+            ],
         },
         ListedPreset {
             name: || t("Fifth doubling"),

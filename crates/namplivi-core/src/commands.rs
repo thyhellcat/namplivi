@@ -194,7 +194,6 @@ pub enum Menu {
     Block,
     Audio,
     Tone3000,
-    View,
     Options,
     Help,
 }
@@ -204,14 +203,13 @@ impl Menu {
     /// on the item first.
     pub const CONTEXT: [Menu; 3] = [Menu::Block, Menu::Edit, Menu::Chain];
 
-    pub const ALL: [Menu; 9] = [
+    pub const ALL: [Menu; 8] = [
         Menu::File,
         Menu::Edit,
         Menu::Chain,
         Menu::Block,
         Menu::Audio,
         Menu::Tone3000,
-        Menu::View,
         Menu::Options,
         Menu::Help,
     ];
@@ -674,8 +672,6 @@ impl Registry {
             // T: the letter of TONE3000. Ctrl+T is kept for the tuner.
             Command::new(C::BrowseTone3000, Menu::Tone3000, Everywhere).chord("Ctrl+Shift+T"),
             Command::new(C::SignOutTone3000, Menu::Tone3000, Everywhere),
-            Command::new(C::Palette, Menu::View, Everywhere).chord("Ctrl+Shift+P"),
-            Command::new(C::Journal, Menu::View, Everywhere).chord("Ctrl+J"),
         ]);
         commands.push(
             Command::new(C::CompactSettings, Menu::Options, Everywhere)
@@ -704,10 +700,12 @@ impl Registry {
         commands.push(Command::new(C::Manual, Menu::Help, Everywhere).chord("Ctrl+F1"));
         commands.push(Command::new(C::Welcome, Menu::Help, Everywhere));
         commands.push(
-            Command::new(C::DetailedJournal, Menu::Help, Everywhere)
-                .check()
+            Command::new(C::Palette, Menu::Help, Everywhere)
+                .chord("Ctrl+Shift+P")
                 .after_separator(),
         );
+        commands.push(Command::new(C::Journal, Menu::Help, Everywhere).chord("Ctrl+J"));
+        commands.push(Command::new(C::DetailedJournal, Menu::Help, Everywhere).check());
         commands.push(Command::new(C::OpenLogFolder, Menu::Help, Everywhere));
         commands.push(Command::new(C::CheckForUpdate, Menu::Help, Everywhere).after_separator());
         commands.push(Command::new(C::About, Menu::Help, Everywhere).role(Role::About));
@@ -1215,7 +1213,6 @@ mod tests {
                 Menu::Tone3000,
                 vec!["BrowseTone3000 Ctrl+Shift+T", "SignOutTone3000"],
             ),
-            (Menu::View, vec!["Palette Ctrl+Shift+P", "Journal Ctrl+J"]),
             (
                 Menu::Options,
                 vec![
@@ -1232,6 +1229,8 @@ mod tests {
                     "Manual Ctrl+F1",
                     "Welcome",
                     "—",
+                    "Palette Ctrl+Shift+P",
+                    "Journal Ctrl+J",
                     "DetailedJournal",
                     "OpenLogFolder",
                     "—",
@@ -1273,6 +1272,36 @@ mod tests {
             // A text field does not keep them from the user.
             assert_eq!(command.scope, Scope::Everywhere, "{:?}", command.id);
         }
+    }
+
+    #[test]
+    fn on_a_mac_the_help_menu_holds_the_palette_then_the_journal_with_their_shortcuts() {
+        let registry = Registry::standard(2, Platform::Mac);
+        assert_eq!(
+            Menu::ALL,
+            [
+                Menu::File,
+                Menu::Edit,
+                Menu::Chain,
+                Menu::Block,
+                Menu::Audio,
+                Menu::Tone3000,
+                Menu::Options,
+                Menu::Help,
+            ]
+        );
+        let help = menu_text(&registry, Menu::Help);
+        assert_eq!(
+            help[..6],
+            [
+                "Help F1",
+                "Manual Ctrl+F1",
+                "Welcome",
+                "—",
+                "Palette Ctrl+Shift+P",
+                "Journal Ctrl+J",
+            ]
+        );
     }
 
     #[test]
@@ -1635,7 +1664,7 @@ mod tests {
         let journal = registry.find_chord(chord("Ctrl+J")).unwrap();
         assert_eq!(
             (journal.id, journal.menu),
-            (CommandId::Journal, Some(Menu::View))
+            (CommandId::Journal, Some(Menu::Help))
         );
         for level in [Verbosity::Minimal, Verbosity::Normal] {
             let command = registry.get(CommandId::Verbosity(level));
@@ -1716,11 +1745,11 @@ mod tests {
             "AudioSettings: Command-Comma / F4",
             "AudioStatus: Command-I",
             "BrowseTone3000: Shift-Command-T",
-            "Palette: Shift-Command-P",
-            "Journal: Command-J",
             "CompactSettings: Command-E",
             "Help: F1",
             "Manual: Command-F1",
+            "Palette: Shift-Command-P",
+            "Journal: Command-J",
             "Bypass: Space bar",
             "LowerVolume: backslash",
             "RaiseVolume: close square bracket",
