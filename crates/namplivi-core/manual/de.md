@@ -45,7 +45,7 @@ Für einen Mac lesen Sie [Namplivi auf dem Mac installieren](#installer-namplivi
 
 Eine Beispielkette, Queen of Clean, ist bereits geöffnet. Sie enthält einen Verstärker mit cleanem Klang und einen Hall.
 
-**F5** stoppt den Ton und startet ihn wieder. Im Menü __Audio__ heißt dieser Befehl __Audio starten oder beenden__. Wenn Sie die Audiokonfiguration geschlossen haben, ohne sie zu übernehmen, öffnet **F5** sie wieder.
+**F5** stoppt den Ton und startet ihn wieder. Im Menü __Audio__ heißt dieser Befehl __Audio starten oder beenden__. Wenn Sie die Audiokonfiguration geschlossen haben, ohne sie zu übernehmen, öffnet **F4** sie wieder.
 
 Wenn Sie nichts hören, lesen Sie [Sie hören nichts](#vous-n-entendez-rien).
 

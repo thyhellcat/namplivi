@@ -45,7 +45,7 @@ Para un Mac, consulte [Instalar Namplivi en Mac](#installer-namplivi-sur-mac).
 
 Ya está abierta una cadena de ejemplo, Queen of Clean. Contiene un amplificador de sonido limpio y una reverberación.
 
-**F5** detiene el sonido y lo vuelve a iniciar. En el menú __Audio__, este comando se llama __Iniciar o detener el audio__. Si ha cerrado la configuración de audio sin aplicarla, **F5** la abre de nuevo.
+**F5** detiene el sonido y lo vuelve a iniciar. En el menú __Audio__, este comando se llama __Iniciar o detener el audio__. Si ha cerrado la configuración de audio sin aplicarla, **F4** la abre de nuevo.
 
 Si no oye nada, consulte [No oye nada](#vous-n-entendez-rien).
 

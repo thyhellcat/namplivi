@@ -45,7 +45,7 @@ Para um Mac, consulte [Instalar o Namplivi no Mac](#installer-namplivi-sur-mac).
 
 Uma cadeia de exemplo, Queen of Clean, já está aberta. Ela contém um amplificador de som limpo e um reverb.
 
-**F5** para o som e o inicia de novo. No menu __Áudio__, esse comando se chama __Iniciar ou parar o áudio__. Se você fechou a configuração de áudio sem aplicá-la, **F5** a abre de novo.
+**F5** para o som e o inicia de novo. No menu __Áudio__, esse comando se chama __Iniciar ou parar o áudio__. Se você fechou a configuração de áudio sem aplicá-la, **F4** a abre de novo.
 
 Se você não ouve nada, consulte [Você não ouve nada](#vous-n-entendez-rien).
 

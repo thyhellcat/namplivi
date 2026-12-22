@@ -45,7 +45,7 @@ Pour un Mac, consultez [Installer Namplivi sur Mac](#installer-namplivi-sur-mac)
 
 Une chaîne d’exemple, Queen of Clean, est déjà ouverte. Elle contient un ampli au son clair et une réverbération.
 
-**F5** arrête le son, et le redémarre. Dans le menu __Audio__, cette commande s’appelle __Démarrer ou arrêter l’audio__. Si vous avez fermé la configuration audio sans l’appliquer, **F5** la rouvre.
+**F5** arrête le son, et le redémarre. Dans le menu __Audio__, cette commande s’appelle __Démarrer ou arrêter l’audio__. Si vous avez fermé la configuration audio sans l’appliquer, **F4** la rouvre.
 
 Si vous n’entendez rien, consultez [Vous n’entendez rien](#vous-n-entendez-rien).
 

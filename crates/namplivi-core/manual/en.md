@@ -45,7 +45,7 @@ For a Mac, see [Install Namplivi on a Mac](#installer-namplivi-sur-mac).
 
 An example chain, Queen of Clean, is already open. It has an amp with a clean sound and a reverb.
 
-**F5** stops the sound, and starts it again. In the __Audio__ menu, this command is called __Start or stop audio__. If you closed the audio configuration without applying it, **F5** opens it again.
+**F5** stops the sound, and starts it again. In the __Audio__ menu, this command is called __Start or stop audio__. If you closed the audio configuration without applying it, **F4** opens it again.
 
 If you hear nothing, see [You hear nothing](#vous-n-entendez-rien).
 

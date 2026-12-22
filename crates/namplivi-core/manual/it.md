@@ -45,7 +45,7 @@ Per un Mac, vedi [Installare Namplivi su Mac](#installer-namplivi-sur-mac).
 
 È già aperta una catena di esempio, Queen of Clean. Contiene un amplificatore dal suono pulito e un riverbero.
 
-**F5** arresta l’audio e lo riavvia. Nel menu __Audio__, questo comando si chiama __Avvia o arresta l’audio__. Se hai chiuso la configurazione audio senza applicarla, **F5** la riapre.
+**F5** arresta l’audio e lo riavvia. Nel menu __Audio__, questo comando si chiama __Avvia o arresta l’audio__. Se hai chiuso la configurazione audio senza applicarla, **F4** la riapre.
 
 Se non senti nulla, vedi [Non senti nulla](#vous-n-entendez-rien).
 
