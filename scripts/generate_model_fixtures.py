@@ -161,7 +161,8 @@ models = {"linear": json.loads((OUTPUT / "half-scale.nam").read_bytes()),
 for architecture, source in models.items():
     changed = copy.deepcopy(source)
     changed["weights"].pop()
-    invalid("truncated-" + architecture, changed, "Number of NAM weights incompatible")
+    invalid("truncated-" + architecture, changed,
+            "NAM model refused: its number of weights does not match its configuration")
 
 for architecture, field in (("linear", "receptive_field"), ("linear", "in_channels"),
                             ("lstm", "hidden_size"), ("lstm", "num_layers"),
@@ -169,28 +170,34 @@ for architecture, field in (("linear", "receptive_field"), ("linear", "in_channe
     for value in (0, -1):
         changed = copy.deepcopy(models[architecture])
         changed["config"][field] = value
-        invalid(f"invalid-{architecture}-{field}-{value}", changed, "NAM dimension out of range")
+        invalid(f"invalid-{architecture}-{field}-{value}", changed,
+                "NAM model refused: one of its dimensions is out of range")
 
 for architecture in ("convnet", "wavenet"):
     changed = copy.deepcopy(models[architecture])
     config = changed["config"] if architecture == "convnet" else changed["config"]["layers"][0]
     config["dilations"] = []
-    invalid("empty-dilations-" + architecture, changed, "NAM configuration array empty")
+    invalid("empty-dilations-" + architecture, changed,
+            "NAM model refused: a list in its configuration is empty")
     changed = copy.deepcopy(models[architecture])
     config = changed["config"] if architecture == "convnet" else changed["config"]["layers"][0]
     config["activation"] = {"type": "PReLU", "negative_slopes": []}
-    invalid("empty-prelu-" + architecture, changed, "NAM configuration array empty")
+    invalid("empty-prelu-" + architecture, changed,
+            "NAM model refused: a list in its configuration is empty")
 
 changed = copy.deepcopy(allocating)
 changed["config"]["groups"] = 0
-invalid("invalid-convnet-groups-zero", changed, "NAM dimension out of range")
+invalid("invalid-convnet-groups-zero", changed,
+        "NAM model refused: one of its dimensions is out of range")
 changed = copy.deepcopy(models["wavenet"])
 changed["config"]["layers"][0]["groups_input"] = 0
-invalid("invalid-wavenet-groups-zero", changed, "Invalid NAM dimensions or groups")
+invalid("invalid-wavenet-groups-zero", changed,
+        "NAM model refused: its dimensions or its groups are out of range")
 for value in (0, -1):
     changed = copy.deepcopy(models["wavenet"])
     changed["config"]["layers"][0]["channels"] = value
-    invalid(f"invalid-wavenet-channels-{value}", changed, "WaveNet channels out of range")
+    invalid(f"invalid-wavenet-channels-{value}", changed,
+            "NAM model refused: its number of WaveNet channels is out of range")
 notice = [f"These fixtures derive from the example models of NAM Core {NAM_CORE_VERSION}, found in",
           f"{EXAMPLES}/, each changed so that the engine refuses it.",
           "NAM Core is published under the MIT licence, whose text is in THIRD-PARTY-LICENSES.txt",

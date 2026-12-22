@@ -316,10 +316,7 @@ pub fn a_loading_error_is_reported_in_the_engines_words(bench: &dyn Bench) {
         panic!("a model refused for live play")
     };
     let reason = with_locale(bench.language(), || {
-        native(
-            "Allocations or releases observed in process: model refused for live use.",
-            &[],
-        )
+        native("NAM model refused: it could make the sound crackle.", &[])
     });
     assert!(error.contains(&reason), "{error}");
 }

@@ -17,7 +17,7 @@ inline NoiseGateParameterSlot noiseGateParameterSlot(std::string_view id) {
     if(id=="gate.release.ms")return NoiseGateReleaseMs;
     if(id=="gate.hold.ms")return NoiseGateHoldMs;
     if(id=="gate.range.db")return NoiseGateRangeDb;
-    throw std::invalid_argument(npl::tr("Unknown noise gate parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown noise gate setting."));
 }
 inline bool validNoiseGateParameters(const NodeParameters& values) noexcept {
     constexpr double minimum[]{-100,5,0,20},maximum[]{0,500,200,80};

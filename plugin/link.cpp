@@ -195,8 +195,8 @@ void Link::edit() {
 
 void Link::changed(State next,const juce::String& error) {
     state=next;
-    const auto text=next==State::Linked ? utf8(tr("Application linked."))
-        : next==State::Connecting ? utf8(tr("Connecting to the application…")) : juce::String();
+    const auto text=next==State::Linked ? utf8(tr("Linked to Namplivi."))
+        : next==State::Connecting ? utf8(tr("Connecting to Namplivi…")) : juce::String();
     instance.linkChanged(text,error);
 }
 
@@ -213,7 +213,7 @@ bool Link::connect(juce::StreamingSocket& socket,std::string& token,juce::String
         return socket.connect("127.0.0.1",found["port"].get<int>(),1000);
     };
     if(attempt())return true;
-    if(!launch) {failure=utf8(tr("The Namplivi application does not answer."));return false;}
+    if(!launch) {failure=utf8(tr("The Namplivi application does not answer. Open it, then try again."));return false;}
 #if JUCE_MAC
     // Opened as a document, as JUCE's startAsProcess does, the bundle reaches the application
     // from the Audio Unit's sandbox as a file it cannot open, and macOS says so in a dialog.
@@ -232,7 +232,7 @@ bool Link::connect(juce::StreamingSocket& socket,std::string& token,juce::String
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
         if(attempt())return true;
     }
-    failure=utf8(tr("The Namplivi application does not answer."));
+    failure=utf8(tr("The Namplivi application does not answer. Open it, then try again."));
     return false;
 }
 
@@ -261,7 +261,7 @@ void Link::run() {
         converse(socket);
         changed(State::Unlinked);
     } catch(const std::exception&) {
-        changed(State::Unlinked,state==State::Linked ? juce::String() : utf8(tr("The Namplivi application does not answer.")));
+        changed(State::Unlinked,state==State::Linked ? juce::String() : utf8(tr("The Namplivi application does not answer. Open it, then try again.")));
     }
 }
 

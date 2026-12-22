@@ -12,7 +12,7 @@ class GainNode final : public ProcessingNode {
     static PrepareSpec checked(PrepareSpec prepared,double initialDb) {
         if(!std::isfinite(prepared.sampleRate) || prepared.sampleRate<8000 || prepared.sampleRate>192000
            || prepared.maxBlockFrames<32 || prepared.maxBlockFrames>MaxBlockFrames || prepared.channels<1 || prepared.channels>2
-           || !std::isfinite(initialDb) || initialDb< -60 || initialDb>24)throw std::invalid_argument(npl::tr("Invalid gain preparation."));
+           || !std::isfinite(initialDb) || initialDb< -60 || initialDb>24)throw std::invalid_argument(npl::tr("The gain or the boost could not be prepared."));
         return prepared;
     }
     PrepareSpec spec;

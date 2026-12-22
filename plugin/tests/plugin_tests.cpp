@@ -704,7 +704,7 @@ void aPackageRestoredBeforePreparationIsCheckedInFull() {
         check(plugin.restore(good),"the good package restored before preparation");
         check(!plugin.restore(bad),"refused before preparation");
         std::cout<<"REFUSED before preparation: "<<npl::Editor::errorText(plugin.processor.status())<<"\n";
-        if(model==&otherRate)check(plugin.processor.status().error==juce::String::fromUTF8("Fréquence NAM incompatible : la chaîne tourne à 48 kHz."),
+        if(model==&otherRate)check(plugin.processor.status().error==juce::String::fromUTF8("Ce modèle NAM n’est pas fait pour 48 kHz, la seule fréquence à laquelle Namplivi joue les modèles."),
             "the engine's reason in the plugin's language");
         check(heldPackage(plugin)==good,"the saved state is still the good one");
         plugin.prepare(48000);
@@ -964,9 +964,9 @@ void theWindowIsReadWithTheKeyboard() {
     named(calm);
     // A hidden component is left out of the window's accessibility tree as well as of Tab.
     check(!editor.errors.isVisible(),"no errors field");
-    check(editor.state.getText()==juce::String::fromUTF8("Aucun projet chargé."),"nothing loaded yet, and nothing about the link");
+    check(editor.state.getText()==juce::String::fromUTF8("Aucune chaîne chargée."),"nothing loaded yet, and nothing about the link");
     plugin.restore(fixturePackage());pump();
-    check(editor.state.getText()==juce::String::fromUTF8("Projet : chaîne d'essai."),"the project");
+    check(editor.state.getText()==juce::String::fromUTF8("Chaîne : chaîne d'essai."),"the project");
     check(tabOrder()==calm,"a loaded project is no error");
     // No application answers, and none is launched: the window says so.
     plugin.processor.setDiscoveryFile(scratch("window-channel").getChildFile("channel.json"));
@@ -976,13 +976,13 @@ void theWindowIsReadWithTheKeyboard() {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     pump();
     std::cout<<"WINDOW after the button, no application: "<<editor.state.getText()<<" | "<<editor.errors.getTitle()<<": "<<editor.errors.getText()<<"\n";
-    check(editor.state.getText()==juce::String::fromUTF8("Projet : chaîne d'essai."),"a failed link leaves the state as it was");
+    check(editor.state.getText()==juce::String::fromUTF8("Chaîne : chaîne d'essai."),"a failed link leaves the state as it was");
     check(tabOrder()==troubled,"an error: Tab goes button, state, errors");
     named(troubled);
-    check(editor.errors.getText()==juce::String::fromUTF8("L’application Namplivi ne répond pas."),"why, in plain words");
+    check(editor.errors.getText()==juce::String::fromUTF8("L’application Namplivi ne répond pas. Ouvrez-la, puis recommencez."),"why, in plain words");
     auto bad=fixturePackage();bad[bad.size()/2]^=0x10;plugin.restore(bad);pump();
     std::cout<<"WINDOW after a damaged package: "<<editor.errors.getText()<<"\n";
-    check(editor.errors.getText().startsWith(juce::String::fromUTF8("Paquet d’état abîmé")),"the error in plain words");
+    check(editor.errors.getText().startsWith(juce::String::fromUTF8("Cette chaîne est illisible")),"the error in plain words");
     check(tabOrder()==troubled,"the errors field still there");
 }
 
@@ -1006,16 +1006,16 @@ void theFieldsGiveTheirTextAsAReadOnlyValue() {
         check(handler->getTextInterface()!=nullptr && handler->getTextInterface()->getText({0,text.length()})==text,
             when+": "+name+" still read word by word");
     };
-    exposed(editor.state,"État",juce::String::fromUTF8("Aucun projet chargé."),"inserted");
+    exposed(editor.state,"État",juce::String::fromUTF8("Aucune chaîne chargée."),"inserted");
     plugin.restore(fixturePackage());pump();
-    exposed(editor.state,"État",juce::String::fromUTF8("Projet : chaîne d'essai."),"loaded");
+    exposed(editor.state,"État",juce::String::fromUTF8("Chaîne : chaîne d'essai."),"loaded");
     plugin.processor.setDiscoveryFile(scratch("window-value-channel").getChildFile("channel.json"));
     plugin.processor.setApplication({});
     editor.edit.onClick();
     for(int i=0;i<200 && npl::Editor::errorText(plugin.processor.status()).isEmpty();++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     pump();
-    exposed(editor.errors,"Erreurs",juce::String::fromUTF8("L’application Namplivi ne répond pas."),"no application");
+    exposed(editor.errors,"Erreurs",juce::String::fromUTF8("L’application Namplivi ne répond pas. Ouvrez-la, puis recommencez."),"no application");
     editor.removeFromDesktop();
 }
 
@@ -1067,11 +1067,11 @@ void theWindowSaysWhenTheApplicationIsLinked() {
     FakeApplication application(scratch("linked-channel"));
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
     plugin.processor.editRequested();
-    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Connexion à l’application…");});
-    check(npl::Editor::stateText(plugin.processor.status())==juce::String::fromUTF8("Projet : chaîne d'essai. Connexion à l’application…"),
+    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Connexion à Namplivi…");});
+    check(npl::Editor::stateText(plugin.processor.status())==juce::String::fromUTF8("Chaîne : chaîne d'essai. Connexion à Namplivi…"),
         "the state line while linking");
     application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
-    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
+    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Relié à Namplivi.");});
     const auto& hello=application.hello;
     std::cout<<"HELLO "<<hello.body.dump()<<" package "<<hello.attachment.size()<<" bytes\n";
     check(hello.body["type"]=="hello" && hello.body["protocol"]==npl::Protocol && hello.body["token"]=="jeton","the first message, with the token");
@@ -1081,10 +1081,10 @@ void theWindowSaysWhenTheApplicationIsLinked() {
     // own and does not say it has one.
     check((hello.body["features"].get<uint32_t>() & (NAMPLIVI_FEATURE_ASIO|NAMPLIVI_FEATURE_COREAUDIO))==0,"the plugin says it has no device of its own");
     check(std::unique_ptr<juce::AudioIODeviceType>(juce::AudioIODeviceType::createAudioIODeviceType_ASIO())==nullptr,"the plugin compiles no ASIO");
-    check(npl::Editor::stateText(plugin.processor.status())==juce::String::fromUTF8("Projet : chaîne d'essai. Application reliée."),"the state line");
+    check(npl::Editor::stateText(plugin.processor.status())==juce::String::fromUTF8("Chaîne : chaîne d'essai. Relié à Namplivi."),"the state line");
     application.connection.reset();
     waitWindow(plugin,[](const npl::Status& s) {return s.link.isEmpty();});
-    check(npl::Editor::stateText(plugin.processor.status())==juce::String::fromUTF8("Projet : chaîne d'essai."),
+    check(npl::Editor::stateText(plugin.processor.status())==juce::String::fromUTF8("Chaîne : chaîne d'essai."),
         "the application closed, the state says nothing more of the link");
     check(npl::Editor::errorText(plugin.processor.status()).isEmpty(),"a closed application is no error");
 }
@@ -1133,7 +1133,7 @@ void aFoundApplicationBundleIsLaunchedAndLinked() {
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication(bundle);
     plugin.processor.editRequested();
     application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
-    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
+    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Relié à Namplivi.");});
     check(application.hello.body["token"]=="jeton","the launched application's discovery file read");
 }
 
@@ -1282,12 +1282,12 @@ void thePluginAloneAnnouncesItsOvershoot() {
     // Levels are a twentieth of a decibel under a tenth: rounded up, whatever the filters add.
     // The chain is 6 dB under the ceiling: the output volume alone takes it over.
     setGains(plugin,0,12.8f);playSecond(plugin,over(-6.05));playSecond(plugin,over(-6.05));
-    expect({"Namplivi, Guitare : la sortie dépasse de 6,8 dB."},"said once, with the instance's name");
-    check(errors(plugin)==juce::String::fromUTF8("La sortie dépasse de 6,8 dB."),"the window keeps it: "+errors(plugin).toStdString());
+    expect({"Namplivi, Guitare : la sortie sature de 6,8 dB."},"said once, with the instance's name");
+    check(errors(plugin)==juce::String::fromUTF8("La sortie sature de 6,8 dB."),"the window keeps it: "+errors(plugin).toStdString());
     playSecond(plugin,over(-5.55));
-    expect({"Namplivi, Guitare : la sortie dépasse de 6,8 dB."},"half a decibel worse says nothing");
+    expect({"Namplivi, Guitare : la sortie sature de 6,8 dB."},"half a decibel worse says nothing");
     playSecond(plugin,over(-4.05));
-    expect({"Namplivi, Guitare : la sortie dépasse de 6,8 dB.","Namplivi, Guitare : la sortie dépasse de 8,8 dB."},"two decibels worse is said");
+    expect({"Namplivi, Guitare : la sortie sature de 6,8 dB.","Namplivi, Guitare : la sortie sature de 8,8 dB."},"two decibels worse is said");
     setGains(plugin,0,0);playSecond(plugin,over(-4.05));
     check(errors(plugin).isEmpty(),"turned down, the window says nothing more");
     // A track without a name.
@@ -1295,7 +1295,7 @@ void thePluginAloneAnnouncesItsOvershoot() {
     heard.setDeaf(true);playSecond(unnamed,over(1.95));playSecond(unnamed,over(1.95));
     check(heard.all().size()==2,"no screen reader: nothing said");
     heard.setDeaf(false);playSecond(unnamed,over(1.95));
-    check(heard.all().size()==3 && heard.all().back()=="Namplivi : la sortie dépasse de 2,0 dB.","said once a reader is there, without a name: "+heard.all().back());
+    check(heard.all().size()==3 && heard.all().back()=="Namplivi : la sortie sature de 2,0 dB.","said once a reader is there, without a name: "+heard.all().back());
 }
 
 void theApplicationsOptionSilencesThePluginAlone() {
@@ -1304,7 +1304,7 @@ void theApplicationsOptionSilencesThePluginAlone() {
     const auto folder=scratch("announce-clipping");
     const auto settings=[&](const char* text) {check(folder.getChildFile("settings.txt").replaceWithText(text),"settings written");};
     const auto errors=[](Plugin& plugin) {return npl::Editor::errorText(plugin.processor.status());};
-    const std::string said="Namplivi, Guitare : la sortie dépasse de 3,0 dB.";
+    const std::string said="Namplivi, Guitare : la sortie sature de 3,0 dB.";
     settings("language=fr\nannounce_clipping=off\n");
     npl::Processor::setSettingsFolderForTests(folder);
     Plugin plugin;npl::Processor::setSettingsFolderForTests({});
@@ -1312,14 +1312,14 @@ void theApplicationsOptionSilencesThePluginAlone() {
     check(plugin.restore(makePackage(gainAlone(),{})),"restored");
     playSecond(plugin,over(2.95));playSecond(plugin,over(2.95));
     check(heard.all().empty(),"off, nothing said");
-    check(errors(plugin)==juce::String::fromUTF8("La sortie dépasse de 3,0 dB."),"off, the window says it: "+errors(plugin).toStdString());
+    check(errors(plugin)==juce::String::fromUTF8("La sortie sature de 3,0 dB."),"off, the window says it: "+errors(plugin).toStdString());
     settings("language=fr\nannounce_clipping=on\n");playSecond(plugin,over(2.95));playSecond(plugin,over(2.95));
     check(heard.all()==std::vector<std::string>{said},"back on, the overshoot that lasts is said, once");
     settings("language=fr\nannounce_clipping=off\n");playSecond(plugin,over(2.95));playSecond(plugin,over(4.95));
     check(heard.all().size()==1,"off again, not even a worse one is said");
     // Without the file, the option is on, as in the application.
     check(folder.getChildFile("settings.txt").deleteFile(),"settings deleted");playSecond(plugin,over(4.95));
-    check(heard.all()==std::vector<std::string>{said,"Namplivi, Guitare : la sortie dépasse de 5,0 dB."},"without settings, said");
+    check(heard.all()==std::vector<std::string>{said,"Namplivi, Guitare : la sortie sature de 5,0 dB."},"without settings, said");
 }
 
 void linkedThePluginLeavesTheAnnouncementToTheApplication() {
@@ -1330,16 +1330,16 @@ void linkedThePluginLeavesTheAnnouncementToTheApplication() {
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
     plugin.processor.editRequested();
     application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
-    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
+    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Relié à Namplivi.");});
     playSecond(plugin,over(2.95));playSecond(plugin,over(2.95));
     check(heard.all().empty(),"linked, nothing said");
-    check(npl::Editor::errorText(plugin.processor.status())==juce::String::fromUTF8("La sortie dépasse de 3,0 dB."),"the window says it");
+    check(npl::Editor::errorText(plugin.processor.status())==juce::String::fromUTF8("La sortie sature de 3,0 dB."),"the window says it");
     application.connection.reset();
     waitWindow(plugin,[](const npl::Status& s) {return s.link.isEmpty();});
     playSecond(plugin,over(2.95));
     check(heard.all().empty(),"the application closed, what it announced is not announced again");
     playSecond(plugin,over(4.95));
-    check(heard.all()==std::vector<std::string>{"Namplivi, Guitare : la sortie dépasse de 5,0 dB."},"a worse one is the plugin's to say");
+    check(heard.all()==std::vector<std::string>{"Namplivi, Guitare : la sortie sature de 5,0 dB."},"a worse one is the plugin's to say");
 }
 
 void anApplicationOfAnotherProtocolIsRefusedAndTheSoundGoesOn() {
@@ -1359,12 +1359,12 @@ void anApplicationOfAnotherProtocolIsRefusedAndTheSoundGoesOn() {
     check(npl::Editor::errorText(status)==juce::String::fromUTF8(
         "Cette application Namplivi est plus ancienne que le plugin. Mettez Namplivi à jour."),
         "an older application: what to do");
-    check(npl::Editor::stateText(status)==juce::String::fromUTF8("Projet : chaîne d'essai."),"the state says nothing of the refused link");
+    check(npl::Editor::stateText(status)==juce::String::fromUTF8("Chaîne : chaîne d'essai."),"the state says nothing of the refused link");
     check(same(plugin.render(tail),expected),"the sound goes on, unchanged");
     plugin.processor.editRequested();
     application.admit({{"type","refused"},{"protocol",npl::Protocol+1}});
     const auto older=juce::String::fromUTF8(
-        "Votre logiciel de MAO utilise une ancienne version du plugin Namplivi. Fermez-le pour que le plugin soit mis à jour, puis rouvrez-le. Si ce message revient, gardez votre logiciel de MAO fermé et réinstallez Namplivi.");
+        "Votre logiciel de musique utilise une ancienne version du plugin Namplivi. Fermez-le pour que le plugin soit mis à jour, puis rouvrez-le. Si ce message revient, gardez votre logiciel de musique fermé et réinstallez Namplivi.");
     waitWindow(plugin,[&](const npl::Status& s) {return npl::Editor::errorText(s)==older;});
     status=plugin.processor.status();
     check(npl::Editor::errorText(status)==older,"an older plugin: what to do");
@@ -1432,7 +1432,7 @@ void everyChangeReceivedIsSignalledToTheHost() {
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
     plugin.processor.editRequested();
     application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
-    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
+    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Relié à Namplivi.");});
     int next=0;
     auto ask=[&](Json body,const std::string& attachment) {
         body["id"]=++next;
@@ -1608,7 +1608,7 @@ void linkAndPublish(Plugin& plugin,FakeApplication& application,const std::strin
     plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
     plugin.processor.editRequested();
     application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
-    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
+    waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Relié à Namplivi.");});
     npl::writeFrame(*application.connection,{{{"type","publish"},{"id",1}},package});
     npl::Message reply;
     for(int i=0;i<100;++i) {
@@ -2008,7 +2008,7 @@ struct Linked {
         plugin.processor.setDiscoveryFile(application.discovery);plugin.processor.setApplication({});
         plugin.processor.editRequested();
         application.admit({{"type","welcome"},{"protocol",npl::Protocol}});
-        waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Application reliée.");});
+        waitWindow(plugin,[](const npl::Status& s) {return s.link==juce::String::fromUTF8("Relié à Namplivi.");});
     }
     // A request of the application and the plugin's reply, the telemetry in between skipped.
     Json ask(Json body) {
@@ -2360,8 +2360,8 @@ void theTextsFollowTheLanguage() {
     std::cout<<"TEST the host parameters, the buses, the values and the window are in the instance's language, the identifiers the same\n";
     struct Expected { const char *language,*inputGain,*outputVolume,*input,*output,*value,*button,*state,*fresh,*damaged; };
     const Expected languages[]{
-        {"en","Input gain","Output volume","Input","Output","-6.0 dB","Edit in Namplivi","State","No project loaded.","Damaged state package: "},
-        {"fr","Gain d’entrée","Volume de sortie","Entrée","Sortie","-6,0 dB","Éditer dans Namplivi","État","Aucun projet chargé.","Paquet d’état abîmé : "}};
+        {"en","Input gain","Output volume","Input","Output","-6.0 dB","Edit in Namplivi","State","No chain loaded.","This chain cannot be read: "},
+        {"fr","Gain d’entrée","Volume de sortie","Entrée","Sortie","-6,0 dB","Éditer dans Namplivi","État","Aucune chaîne chargée.","Cette chaîne est illisible : "}};
     std::vector<juce::String> identifiers;
     juce::MemoryBlock saved;
     for(const auto& expected:languages) {

@@ -238,6 +238,8 @@ pub enum Error {
     Cancelled,
     /// The default browser could not be opened.
     NoBrowser,
+    /// The same, for the page where the code shown is typed.
+    NoBrowserForCode,
     /// An answer without what it should hold: which field, or what was wrong.
     Unreadable(String),
     /// The folder a tone is downloaded into, or its tone folder, could not be written: what the
@@ -268,7 +270,9 @@ impl fmt::Display for Error {
             Error::Authorization(code) => write!(f, "authorization refused: {code}"),
             Error::Expired => f.write_str("sign-in code expired"),
             Error::Cancelled => f.write_str("sign-in cancelled"),
-            Error::NoBrowser => f.write_str("the default browser could not be opened"),
+            Error::NoBrowser | Error::NoBrowserForCode => {
+                f.write_str("the default browser could not be opened")
+            }
             Error::Unreadable(what) => write!(f, "TONE3000 answer unreadable: {what}"),
             Error::Folder(detail) => write!(f, "download folder not written: {detail}"),
             Error::Internal(what) => write!(f, "internal error: {what}"),
@@ -282,26 +286,35 @@ impl Error {
         match self {
             Error::Network(_) => t("TONE3000 could not be reached. Check the Internet connection."),
             Error::SecureConnection(_) => t(
-                "The secure connection to TONE3000 could not be established. The computer's clock may be wrong, or a program such as an antivirus may be intercepting connections.",
+                "The secure connection to TONE3000 failed. Check the date and time of your computer. If they are right, your antivirus may be blocking the connection.",
             ),
             Error::Refused { status: 429, .. } => t(
                 "TONE3000 is receiving too many requests from Namplivi. Wait a minute, then try again.",
             ),
             Error::Refused { status, .. } => fill(
-                &t("TONE3000 refused the request (HTTP {0})."),
+                &t("TONE3000 answered with error {0}."),
                 &[&status.to_string()],
             ),
             Error::SessionEnded => t("The TONE3000 session has ended. Sign in again."),
-            Error::StateMismatch => t(
-                "The browser's answer does not match this sign-in. It was refused; sign in again.",
-            ),
+            Error::StateMismatch => {
+                t("The browser did not send back the answer Namplivi expected. Sign in again.")
+            }
             Error::Denied => t("Access to the TONE3000 account was refused in the browser."),
             Error::Authorization(_) => t("TONE3000 refused the sign-in."),
             Error::Expired => t("The sign-in code has expired. Ask for a new one."),
-            Error::Cancelled => t("Sign-in cancelled."),
+            Error::Cancelled => t("Sign-in canceled."),
             Error::NoBrowser => t("The browser could not be opened. Sign in with a code instead."),
+            Error::NoBrowserForCode => fill(
+                // TRANSLATORS: {0} is the address of the page.
+                &t(
+                    "The browser could not be opened. Open {0} yourself, on this computer or on a phone, then type the code there.",
+                ),
+                &[ACTIVATE],
+            ),
             Error::Unreadable(_) => t("TONE3000 gave an answer Namplivi cannot read."),
-            Error::Folder(_) => t("Namplivi could not write the downloaded files."),
+            Error::Folder(_) => t(
+                "Namplivi could not save the downloaded files. The disk may be full, or the folder may be protected.",
+            ),
             Error::Internal(_) => t("The download stopped on an error in Namplivi."),
         }
     }
@@ -375,7 +388,7 @@ impl Pages {
             language: language.to_string(),
             title: t("Namplivi and TONE3000"),
             signed_in: t("Signed in to TONE3000. You can return to Namplivi."),
-            failed: t("Sign-in to TONE3000 failed. Return to Namplivi to know why."),
+            failed: t("Sign-in to TONE3000 failed. Go back to Namplivi to find out why."),
         }
     }
 }

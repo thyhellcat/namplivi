@@ -101,7 +101,7 @@ public:
     StereoWidener(const PrepareSpec& prepared,const NodeParameters& initial):spec(prepared),diffuser(prepared.sampleRate),wander(prepared.sampleRate) {
         if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000 || spec.maxBlockFrames<32
             || spec.maxBlockFrames>MaxBlockFrames || spec.channels!=2 || !validStereoWidenerParameters(initial))
-            throw std::invalid_argument(npl::tr("Invalid stereo widener preparation."));
+            throw std::invalid_argument(npl::tr("The stereo widener could not be prepared."));
         glide=1-std::exp(-1/(GlideSeconds*spec.sampleRate));fade=1/(FadeSeconds*spec.sampleRate);late=std::pow(10.,LateGainDb/20);
         line.allocate(static_cast<size_t>(lineFrames(spec.sampleRate)));
         if(initial[StereoWidenerWidthPercent]>0) {start(initial);wet=1;}

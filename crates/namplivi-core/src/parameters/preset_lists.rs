@@ -323,7 +323,7 @@ pub(super) const DELAY_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the delay's mode, time and EQ at once, for a known sound: touching one of them makes it Custom settings again.",
+            "Gives the delay a ready-made sound, without changing your tempo. If you then adjust it, the list shows Custom settings.",
         )
     },
 };
@@ -425,7 +425,7 @@ pub(super) const COMPRESSOR_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the compressor's type and its settings at once, for a known sound: touching one of them makes it Custom settings again.",
+            "Gives the compressor a ready-made sound, with the type that suits it. If you then adjust it, the list shows Custom settings.",
         )
     },
 };
@@ -451,7 +451,7 @@ pub(super) const BOOST_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the boost's type and gain at once, for a known sound: touching one of them makes it Custom settings again.",
+            "Boosts the whole sound, the highs or the mids, with the gain already set. If you then change a setting, the list shows Custom settings.",
         )
     },
 };
@@ -507,7 +507,7 @@ pub(super) const MODULATION_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the modulation's type and every setting but the width at once, for a known sound: touching one of them makes it Custom settings again.",
+            "Gives the modulation a ready-made sound: a chorus, a phaser or a tremolo. If you then adjust it, the list shows Custom settings.",
         )
     },
 };
@@ -539,7 +539,7 @@ pub(super) const GATE_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the threshold, the release, the hold and the range at once, from a gentle gate to a tight one: touching one of them makes it Custom settings again.",
+            "Chooses how the noise gate closes: gently, for a clean sound, or fast and almost completely, for a distorted one. If you then change a setting, the list shows Custom settings.",
         )
     },
 };
@@ -595,7 +595,7 @@ pub(super) const EQUALIZER_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets every band of the equalizer at once, for a known correction: touching one of them makes it Custom settings again.",
+            "Gives the equalizer a ready-made correction, for example to stand out in a solo. If you then adjust it, the list shows Custom settings.",
         )
     },
 };
@@ -617,7 +617,7 @@ pub(super) const WIDENER_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the width and the split frequency at once: touching one of them makes it Custom settings again.",
+            "Widens the sound a little, or more for playing with headphones. If you then change a setting, the list shows Custom settings.",
         )
     },
 };
@@ -701,7 +701,7 @@ pub(super) const REVERB_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the type, the decay, the damping, the mix and the width at once, for a known sound: touching one of them makes it Custom settings again.",
+            "Gives the reverb a ready-made sound, such as a small room, the spring of an amp or a concert hall. If you then adjust it, the list shows Custom settings.",
         )
     },
 };
@@ -765,7 +765,7 @@ pub(super) const PITCH_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the transposition, the analysis window and the mix at once, for a known interval: touching one of them makes it Custom settings again.",
+            "Transposes your guitar, or doubles each of your notes at a fixed interval. If you then change a setting, the list shows Custom settings.",
         )
     },
 };
@@ -815,7 +815,7 @@ pub(super) const HARMONIZER_LIST: PresetList = PresetList {
     ],
     purpose: || {
         t(
-            "Sets the interval, the direction and the mix at once, and leaves the tonic and the scale of the song: touching one of the three makes it Custom settings again.",
+            "Chooses the interval added to your notes, above or below them. If you then change it, the list shows Custom settings. Set the tonic and the scale of your song separately.",
         )
     },
 };
@@ -1135,9 +1135,9 @@ mod tests {
         assert_eq!(value(&compressor, COMPRESSOR_PRESET), CUSTOM);
     }
 
-    /// Each list's help says what its presets set.
+    /// Each list's help says what its presets do to the sound.
     #[test]
-    fn each_list_says_in_its_help_what_its_presets_set() {
+    fn each_list_says_in_its_help_what_its_presets_do() {
         crate::text::with_locale("en", || {
             let helps: Vec<(Processor, String)> = LISTED
                 .map(|p| {
@@ -1147,27 +1147,24 @@ mod tests {
                 })
                 .to_vec();
             let said = [
-                (Processor::Gain, "type and gain"),
-                (Processor::Delay, "mode, time and EQ"),
-                (
-                    Processor::Modulation,
-                    "type and every setting but the width",
-                ),
-                (Processor::Compressor, "type and its settings"),
+                (Processor::Gain, "the whole sound, the highs or the mids"),
+                (Processor::Delay, "without changing your tempo"),
+                (Processor::Modulation, "a chorus, a phaser or a tremolo"),
+                (Processor::Compressor, "with the type that suits it"),
                 (
                     Processor::NoiseGate,
-                    "the threshold, the release, the hold and the range",
+                    "how the noise gate closes: gently, for a clean sound, or fast",
                 ),
-                (Processor::Equalizer, "every band"),
+                (Processor::Equalizer, "a ready-made correction"),
                 (
                     Processor::StereoWidener,
-                    "the width and the split frequency",
+                    "Widens the sound a little, or more",
                 ),
             ];
             for ((processor, help), (named, words)) in helps.iter().zip(said) {
                 assert_eq!(*processor, named);
                 assert!(help.contains(words), "{processor:?}: {help}");
-                assert!(help.ends_with("makes it Custom settings again."), "{help}");
+                assert!(help.ends_with("the list shows Custom settings."), "{help}");
             }
         });
     }

@@ -169,7 +169,7 @@ fn the_button_says_what_the_boxes_take_in_each_case() {
         three[..3].fill(true);
         assert_eq!(
             button_text(title, Files::Models, &three, &none),
-            "Download 3 models out of 12 of Peavey 5150"
+            "Download 3 of the 12 models of Peavey 5150"
         );
         // Ten already there: the two others checked are exactly what is missing.
         let mut present = [true; 12];
@@ -178,7 +178,7 @@ fn the_button_says_what_the_boxes_take_in_each_case() {
         new[10..].fill(true);
         assert_eq!(
             button_text(title, Files::Models, &new, &present),
-            "Download the 2 new models of Peavey 5150"
+            "Download the 2 missing models of Peavey 5150"
         );
         assert_eq!(
             button_text(title, Files::Models, &none, &present),
@@ -188,7 +188,7 @@ fn the_button_says_what_the_boxes_take_in_each_case() {
         new[11] = false;
         assert_eq!(
             button_text(title, Files::Models, &new, &present),
-            "Download 1 model out of 12 of Peavey 5150"
+            "Download 1 of the 12 models of Peavey 5150"
         );
     });
 }
@@ -214,24 +214,24 @@ fn the_button_counts_impulse_responses_for_a_tone_of_impulse_responses() {
         new[10..].fill(true);
         assert_eq!(
             button_text(title, irs, &new, &present),
-            "Télécharger les 2 nouvelles réponses impulsionnelles de 4x12 V30"
+            "Télécharger les 2 réponses impulsionnelles manquantes de 4x12 V30"
         );
         present[10] = true;
         new[10] = false;
         assert_eq!(
             button_text(title, irs, &new, &present),
-            "Télécharger la nouvelle réponse impulsionnelle de 4x12 V30"
+            "Télécharger la réponse impulsionnelle manquante de 4x12 V30"
         );
         let mut three = [false; 12];
         three[..3].fill(true);
         assert_eq!(
             button_text(title, irs, &three, &none),
-            "Télécharger 3 réponses impulsionnelles sur 12 de 4x12 V30"
+            "Télécharger 3 des 12 réponses impulsionnelles de 4x12 V30"
         );
         three[1..].fill(false);
         assert_eq!(
             button_text(title, irs, &three, &none),
-            "Télécharger 1 réponse impulsionnelle sur 12 de 4x12 V30"
+            "Télécharger 1 des 12 réponses impulsionnelles de 4x12 V30"
         );
         assert_eq!(
             button_text(title, irs, &none, &none),
@@ -346,15 +346,15 @@ fn the_end_of_a_download_of_impulse_responses_counts_impulse_responses() {
         );
         assert_eq!(
             said(irs, 0, 2, false),
-            "Aucune réponse impulsionnelle téléchargée, 2 en échec."
+            "Aucune réponse impulsionnelle téléchargée, 2 en échec. Le Journal dit pourquoi."
         );
         assert_eq!(
             said(irs, 1, 2, false),
-            "1 réponse impulsionnelle téléchargée, 2 en échec."
+            "1 réponse impulsionnelle téléchargée, 2 en échec. Le Journal dit pourquoi."
         );
         assert_eq!(
             said(irs, 10, 2, false),
-            "10 réponses impulsionnelles téléchargées, 2 en échec."
+            "10 réponses impulsionnelles téléchargées, 2 en échec. Le Journal dit pourquoi."
         );
         // A NAM tone keeps its models.
         assert_eq!(
@@ -363,7 +363,7 @@ fn the_end_of_a_download_of_impulse_responses_counts_impulse_responses() {
         );
         assert_eq!(
             said(Files::Models, 10, 2, false),
-            "10 modèles téléchargés, 2 en échec."
+            "10 modèles téléchargés, 2 en échec. Le Journal dit pourquoi."
         );
     });
 }
@@ -616,7 +616,7 @@ fn a_cancel_leaves_no_partial_file_and_keeps_the_files_finished() {
     with_locale("en", || {
         assert_eq!(
             summary.text(),
-            "Download cancelled. 1 model downloaded into Amp Lab - JCM800 Crunch."
+            "Download canceled. 1 model downloaded into Amp Lab - JCM800 Crunch."
         );
     });
 }
@@ -703,7 +703,10 @@ fn a_file_failing_in_the_middle_is_counted_and_the_others_are_downloaded() {
     let dir = root.join("Amp Lab - JCM800 Crunch");
     assert_eq!(files(&dir), ["Gain 3.nam", "Gain 8.nam", RECORD]);
     with_locale("en", || {
-        assert_eq!(summary.text(), "2 models downloaded, 1 failed.");
+        assert_eq!(
+            summary.text(),
+            "2 models downloaded, 1 failed. The journal says why."
+        );
     });
 }
 
@@ -913,7 +916,7 @@ fn the_button_of_the_list_says_what_is_missing_on_the_disk() {
         );
         assert_eq!(
             replace_question(Files::Models),
-            "These models are already on your disk. Replace them?"
+            "Replace the models of this tone that you already have?"
         );
     });
     with_locale("fr", || {
@@ -932,11 +935,11 @@ fn the_button_of_the_list_says_what_is_missing_on_the_disk() {
         );
         assert_eq!(
             replace_question(Files::Models),
-            "Ces modèles sont déjà sur votre disque. Les remplacer ?"
+            "Remplacer les modèles de ce son que vous avez déjà ?"
         );
         assert_eq!(
             replace_question(Files::ImpulseResponses),
-            "Ces réponses impulsionnelles sont déjà sur votre disque. Les remplacer ?"
+            "Remplacer les réponses impulsionnelles de ce son que vous avez déjà ?"
         );
     });
 }

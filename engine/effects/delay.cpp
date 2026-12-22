@@ -328,7 +328,7 @@ private:
 std::unique_ptr<ProcessingNode> createDelay(const PrepareSpec& spec,const NodeParameters& initial,std::unique_ptr<ProcessingNode> loop) {
     const uint64_t bytes=delayLineBytes(spec); // Validate spec before any DSP allocation.
     if(!validDelayParameters(initial) || bytes/spec.channels*2+sizeof(Delay)>DelayInstanceMemoryBytes-65536)
-        throw std::invalid_argument(npl::tr("Invalid delay parameters or memory requirement."));
+        throw std::invalid_argument(npl::tr("The delay could not be prepared: a setting is out of range, or it needs too much memory."));
     const auto frames=static_cast<uint32_t>(bytes/(spec.channels*sizeof(double)));
     return std::make_unique<Delay>(spec,initial,frames,std::move(loop));
 }

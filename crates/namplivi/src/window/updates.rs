@@ -184,7 +184,7 @@ impl MainWindow {
                 Step::NotInstalled { version, .. } => {
                     let text = fill(
                         &t(
-                            "The update was not installed: Namplivi is still version {0}. The installer's log is in the log folder.",
+                            "The update was not installed: you still have version {0}. To report the problem, look for the installer's log in the log folder.",
                         ),
                         &[&version],
                     );

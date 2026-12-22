@@ -133,7 +133,7 @@ pub fn reason_to_control() -> String {
 
 /// Why Namplivi asks for the microphone, which macOS shows in its own question.
 pub fn reason_to_listen() -> String {
-    crate::text::t("Namplivi plays your guitar through its chain: it needs the audio input.")
+    crate::text::t("Namplivi needs this access to hear your guitar.")
 }
 
 /// The `InfoPlist.strings` of the application's bundle, in the language of the interface: every text
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(
             with_locale("fr", bundle_texts),
             "\"NSAppleEventsUsageDescription\" = \"Namplivi utilise VoiceOver pour vous dire ses annonces, même quand une autre application est au premier plan.\";\n\
-             \"NSMicrophoneUsageDescription\" = \"Namplivi fait passer votre guitare dans sa chaîne : il a besoin de l’entrée audio.\";\n"
+             \"NSMicrophoneUsageDescription\" = \"Namplivi a besoin de cet accès pour entendre votre guitare.\";\n"
         );
     }
 }

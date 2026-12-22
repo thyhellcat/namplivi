@@ -858,7 +858,7 @@ impl Controls {
     /// The code to type, in its read-only field, which takes the focus: the user hears it at once.
     pub(super) fn show_code(&self, code: &DeviceCode) {
         self.status.set_label(&fill(
-            &t("Type the code at {0}. Namplivi waits for it, and stops when it expires."),
+            &t("Type the code at {0}. Namplivi will then sign in by itself."),
             &[ACTIVATE],
         ));
         self.sign_in.code.set_value(&code.user_code);

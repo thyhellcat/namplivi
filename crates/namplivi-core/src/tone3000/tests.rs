@@ -604,7 +604,7 @@ fn a_failed_secure_connection_has_its_own_message() {
     crate::text::with_locale("en", || {
         assert_eq!(
             error.text(),
-            "The secure connection to TONE3000 could not be established. The computer's clock may be wrong, or a program such as an antivirus may be intercepting connections."
+            "The secure connection to TONE3000 failed. Check the date and time of your computer. If they are right, your antivirus may be blocking the connection."
         );
     });
 
@@ -844,4 +844,13 @@ fn the_server_the_machine_reaches_resets_a_connection_that_sends_nothing() {
         Ok(read) => panic!("an answer to nothing: {:?}", &buffer[..read]),
         Err(e) => assert_eq!(e.kind(), ErrorKind::ConnectionReset, "{e}"),
     }
+}
+
+#[test]
+fn a_browser_that_does_not_open_beside_the_code_gives_the_address_and_no_other_way_in() {
+    crate::text::with_locale("en", || {
+        let text = Error::NoBrowserForCode.text();
+        assert!(text.contains(ACTIVATE), "{text}");
+        assert!(!text.contains("Sign in with a code"), "{text}");
+    });
 }

@@ -81,6 +81,8 @@ pub enum ProjectError {
     /// The file could not be read: the system's error in full, for the log.
     Read(String),
     TooLarge,
+    /// The chain to write exceeds what a file may hold.
+    TooLargeToSave,
     /// A version before [`READ`]'s.
     TooOld,
     /// A version after [`VERSION`].
@@ -104,21 +106,26 @@ impl ProjectError {
                 &t("The file could not be read: {0}"),
                 &[&system_words(error)],
             ),
-            ProjectError::TooLarge => t("The project's settings exceed the size limit of 8 MB."),
-            ProjectError::TooOld => t(
-                "This project is in a format too old for this version of Namplivi, which no longer reads it.",
+            ProjectError::TooLarge => t("The chain's settings exceed the size limit of 8 MB."),
+            ProjectError::TooLargeToSave => t(
+                "The chain was not saved: its settings exceed the size limit of 8 MB. Remove some blocks, then try again.",
             ),
-            ProjectError::LaterVersion => t(
-                "This project comes from a later version of Namplivi, whose format this one does not know.",
-            ),
-            ProjectError::Damaged(_) => t("this file is damaged or is not a Namplivi project."),
+            ProjectError::TooOld => {
+                t("This chain is too old: this version of Namplivi can no longer read it.")
+            }
+            ProjectError::LaterVersion => {
+                t("This chain comes from a later version of Namplivi. Update Namplivi to open it.")
+            }
+            ProjectError::Damaged(_) => t("This file is damaged or is not a Namplivi chain."),
             ProjectError::DamagedFile(name) => fill(
                 // TRANSLATORS: {0} is the file name of a model or of an impulse response.
-                &t("this file is damaged: its copy of {0} is not the one that was saved."),
+                &t("This file is damaged: its copy of {0} has changed since it was saved."),
                 &[name],
             ),
             ProjectError::Copy(error) => fill(
-                &t("its models and impulse responses could not be copied to this computer: {0}"),
+                &t(
+                    "The models and impulse responses of this chain could not be copied to this computer: {0}",
+                ),
                 &[&system_words(error)],
             ),
             ProjectError::Write(error) => {
@@ -130,10 +137,7 @@ impl ProjectError {
 
 /// Why a project did not open, and that nothing changed.
 pub fn refused_text(error: &ProjectError) -> String {
-    fill(
-        &t("Project not opened: {0} The open chain is unchanged."),
-        &[&error.text()],
-    )
+    fill(&t("Chain not opened. {0}"), &[&error.text()])
 }
 
 /// `reloading`: the sound plays, and the opened chain is being published in its place; the start
@@ -142,7 +146,7 @@ pub fn opened_text(reloading: bool) -> String {
     if reloading {
         t("Chain opened.")
     } else {
-        t("Chain opened. Models will be checked again when starting.")
+        t("Chain opened, without sound for now.")
     }
 }
 
@@ -161,7 +165,9 @@ pub fn saved_without_text(path: &Path, missing: &[String]) -> String {
     let names: Vec<&str> = missing.iter().map(|path| file_name(path)).collect();
     fill(
         // TRANSLATORS: {1} is the file names of models and impulse responses, separated by commas.
-        &t("Chain saved: {0}. Not found or changed, so not saved with it: {1}."),
+        &t(
+            "Chain saved: {0}. These files are missing or have changed, so they were not saved with it: {1}.",
+        ),
         &[&path.display().to_string(), &names.join(", ")],
     )
 }
@@ -595,7 +601,7 @@ pub fn save(
     };
     let document = to_json(project, folder);
     if document.len() > MAX_BYTES {
-        return Err(ProjectError::TooLarge);
+        return Err(ProjectError::TooLargeToSave);
     }
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     let mut missing: Vec<(&str, &str)> = Vec::new();
@@ -1416,8 +1422,8 @@ mod tests {
             let error = parse(&file, &folder()).expect_err("refused");
             crate::text::with_locale("en", || refused_text(&error))
         };
-        let old = "Project not opened: This project is in a format too old for this version of Namplivi, which no longer reads it. The open chain is unchanged.";
-        let later = "Project not opened: This project comes from a later version of Namplivi, whose format this one does not know. The open chain is unchanged.";
+        let old = "Chain not opened. This chain is too old: this version of Namplivi can no longer read it.";
+        let later = "Chain not opened. This chain comes from a later version of Namplivi. Update Namplivi to open it.";
         for (version, text) in [(0, old), (1, old), (4, old), (9, later)] {
             assert_eq!(said(version, ""), text, "version {version}");
             // Formats differ by their sections too: versions 1 to 4 hold the audio devices.
@@ -1524,6 +1530,39 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_chain_too_large_to_save_says_it_was_not_saved_and_writes_nothing() {
+        let dir = std::env::temp_dir().join(format!("namplivi-{}", NodeId::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Each block refers to its model by a long path.
+        let blocks = (0..300)
+            .map(|index| {
+                let mut block = Node::block(&format!("amp {index}"));
+                block.model = Some(ModelAsset {
+                    path: format!("/{}/{index}.nam", "a".repeat(32_000)),
+                    sha256: "ab".repeat(32),
+                    assumed_sample_rate: None,
+                    submodel: None,
+                });
+                block
+            })
+            .collect();
+        let project = Project {
+            chain: Chain::new(blocks).unwrap(),
+        };
+        let path = dir.join("large.namplivi");
+        let error = save(&path, &project, &|_| None).unwrap_err();
+        assert_eq!(error, ProjectError::TooLargeToSave);
+        assert!(!path.exists());
+        crate::text::with_locale("fr", || {
+            assert_eq!(
+                error.text(),
+                "La chaîne n’a pas été enregistrée : ses réglages dépassent la taille limite de 8 Mo. Supprimez des blocs, puis recommencez."
+            );
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -2036,7 +2075,7 @@ mod tests {
         crate::text::with_locale("fr", || {
             assert_eq!(
                 refused_text(&ProjectError::Damaged("missing property".into())),
-                "Projet non ouvert : ce fichier est abîmé ou n’est pas un projet Namplivi. La chaîne ouverte n’a pas changé."
+                "Chaîne non ouverte. Ce fichier est endommagé ou n’est pas une chaîne Namplivi."
             );
             assert_eq!(
                 saved_text(Path::new("C:\\Chaînes\\a.namplivi")),
@@ -2050,25 +2089,22 @@ mod tests {
         crate::text::with_locale("fr", || {
             assert_eq!(
                 refused_text(&ProjectError::Read("Accès refusé. (os error 5)".into())),
-                "Projet non ouvert : Le fichier n’a pas pu être lu : Accès refusé. La chaîne ouverte n’a pas changé."
+                "Chaîne non ouverte. Le fichier n’a pas pu être lu : Accès refusé."
             );
             assert_eq!(
                 refused_text(&ProjectError::Read("Accès refusé (os error 5)".into())),
-                "Projet non ouvert : Le fichier n’a pas pu être lu : Accès refusé. La chaîne ouverte n’a pas changé."
+                "Chaîne non ouverte. Le fichier n’a pas pu être lu : Accès refusé."
             );
             let system = ProjectError::Read(std::io::Error::from_raw_os_error(32).to_string());
             let text = refused_text(&system);
             assert!(!text.contains("(os error"), "{text}");
-            assert!(text.starts_with("Projet non ouvert : Le fichier n’a pas pu être lu : "));
-            let words = text
-                .strip_suffix(" La chaîne ouverte n’a pas changé.")
-                .unwrap_or_else(|| panic!("{text}"));
-            assert!(words.ends_with('.') && !words.ends_with(".."), "{text}");
+            assert!(text.starts_with("Chaîne non ouverte. Le fichier n’a pas pu être lu : "));
+            assert!(text.ends_with('.') && !text.ends_with(".."), "{text}");
         });
         crate::text::with_locale("en", || {
             assert_eq!(
                 refused_text(&ProjectError::Read("Access is denied. (os error 5)".into())),
-                "Project not opened: The file could not be read: Access is denied. The open chain is unchanged."
+                "Chain not opened. The file could not be read: Access is denied."
             );
         });
     }

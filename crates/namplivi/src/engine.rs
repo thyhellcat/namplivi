@@ -31,6 +31,7 @@ use namplivi_core::meter::{
 pub use namplivi_core::plan::{PlanSnapshot, parameters_json, plan_json, snapshot};
 use namplivi_core::plan::{measured_plan_json, with_volume};
 use namplivi_core::sound_settings::SoundSettings;
+use namplivi_core::text::t;
 use namplivi_core::tuner::{Heard, Reading};
 use serde_json::Value;
 
@@ -886,7 +887,7 @@ impl Contract for Engine {
                     break;
                 }
                 if telemetry.running == 0 {
-                    return Err("audio stopped before the chain was applied".into());
+                    return Err(t("Audio stopped before the chain was loaded.").into());
                 }
             }
             if self.revision.load(Ordering::Acquire) != revision {
@@ -895,7 +896,7 @@ impl Contract for Engine {
             std::thread::sleep(Duration::from_millis(20));
         }
         if !applied {
-            return Err("the audio callback did not apply the chain".into());
+            return Err(t("The audio device did not switch to the new chain in time.").into());
         }
         let parameters = with_volume(chain, &parameters_json(chain));
         // SAFETY: a buffer of that length.
@@ -2191,11 +2192,11 @@ mod tests {
         let path = path.display().to_string();
         assert_eq!(
             announced("fr"),
-            format!("Audio coupé. Erreur : Modèle NAM introuvable : {path}")
+            format!("Erreur audio : Modèle NAM introuvable : {path}")
         );
         assert_eq!(
             announced("en"),
-            format!("Audio muted. Error: NAM model not found: {path}")
+            format!("Audio error: NAM model not found: {path}")
         );
     }
 
@@ -3292,7 +3293,10 @@ mod tests {
         let Err(Failure::Error(error)) = render(&engine, &Chain::new(vec![cab]).unwrap()) else {
             panic!("a file changed since it was chosen")
         };
-        assert!(error.contains("The IR file has changed"), "{error}");
+        assert!(
+            error.contains("The impulse response file has changed"),
+            "{error}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3467,7 +3471,10 @@ mod tests {
         let Err(Failure::Error(error)) = render(&engine, &chain) else {
             panic!("a 44.1 kHz model at 48 kHz")
         };
-        assert!(error.contains("Incompatible NAM sample rate"), "{error}");
+        assert!(
+            error.contains("This NAM model is not made for 48 kHz"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -3477,7 +3484,10 @@ mod tests {
         let Err(Failure::Error(error)) = render(&engine, &refused) else {
             panic!("no consent")
         };
-        assert!(error.contains("Unknown NAM sample rate"), "{error}");
+        assert!(
+            error.contains("This NAM model does not say its sample rate"),
+            "{error}"
+        );
         let other = Chain::new(vec![block(&fixture("unknown-rate.nam"), Some(44_100))]).unwrap();
         assert!(render(&engine, &other).is_err());
         let agreed = Chain::new(vec![block(&fixture("unknown-rate.nam"), Some(48_000))]).unwrap();

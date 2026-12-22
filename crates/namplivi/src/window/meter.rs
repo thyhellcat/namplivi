@@ -38,14 +38,9 @@ impl MainWindow {
         }
         let meter = Meter::new(self.meter_sound(self.current_instance().as_ref()).notice());
         let back = self.registry.get(CommandId::OpenNamMeter).chord;
-        let window = MeterWindow::open(
-            &self.frame,
-            &meter.text(self.registry.platform()),
-            back,
-            |action| {
-                crate::with_window(|w| w.meter_action(action));
-            },
-        );
+        let window = MeterWindow::open(&self.frame, &meter.text(), back, |action| {
+            crate::with_window(|w| w.meter_action(action));
+        });
         window.dialog.on_activate(|event| {
             if let WindowEventData::Activate(data) = &event {
                 let active = data.is_active();
@@ -242,11 +237,22 @@ impl MainWindow {
             {
                 view.last_poll = now;
                 match engine.meter_poll() {
-                    Ok(report) => match view.meter.accept(report) {
-                        Accepted::Completed(text) => completed = Some(text),
-                        Accepted::Stale(id) => cancel = id,
-                        Accepted::Ignored | Accepted::Updated => {}
-                    },
+                    Ok(report) => {
+                        let terminal = report.state.terminal();
+                        let line = format!("meter report {report:?}");
+                        let accepted = view.meter.accept(report);
+                        // What the window leaves out, once per measurement.
+                        if terminal
+                            && matches!(accepted, Accepted::Completed(_) | Accepted::Updated)
+                        {
+                            app_log::write(LogKind::Event, &line);
+                        }
+                        match accepted {
+                            Accepted::Completed(text) => completed = Some(text),
+                            Accepted::Stale(id) => cancel = id,
+                            Accepted::Ignored | Accepted::Updated => {}
+                        }
+                    }
                     Err(error) => {
                         app_log::write(LogKind::Error, &format!("meter: {error}"));
                         cancel = view.meter.fail(error);
@@ -264,11 +270,8 @@ impl MainWindow {
     fn render_meter(&self) {
         if let Some(view) = self.meter.borrow().as_ref() {
             let measuring = view.meter.measuring().is_some();
-            view.window.present(
-                &view.meter.text(crate::platform::current()),
-                !measuring,
-                measuring,
-            );
+            view.window
+                .present(&view.meter.text(), !measuring, measuring);
         }
     }
 
@@ -276,30 +279,41 @@ impl MainWindow {
     /// remote tab, what its instance reported last, and the host's names.
     pub(super) fn show_audio_status(&self) {
         let origin = self.origin();
-        let status = self
+        let model = self
+            .session
+            .borrow()
+            .selected()
+            .and_then(|n| n.model.clone());
+        let read = self
             .connection()
-            .and_then(|c| Some((c.poll()?, c.rate()?, c.block_costs())))
-            .map(|(t, rate, costs)| AudioStatus {
-                sounding: t.running != 0 && t.muted == 0,
-                device_rate: rate.device_rate,
-                chain_rate: rate.chain_rate,
-                boundary_active: rate.boundary_active != 0,
-                boundary_latency: rate.boundary_latency,
-                total_latency: rate.total_latency,
-                effective_frames: t.effective_frames,
-                block_frames: t.block_frames,
-                input_latency: t.input_latency,
-                output_latency: t.output_latency,
-                input_peak: t.input_peak,
-                output_over: self.session.tabs().borrow().current().output_over(),
-                cpu_last: t.cpu_last,
-                cpu_max: t.cpu_max,
-                blocks: meter::named_costs(&costs, self.session.borrow().chain()),
-                overloads: t.overloads,
-                faults: t.faults,
-                rt_allocations: t.rt_allocations,
-                applied_revision: t.applied_revision,
-            });
+            .and_then(|c| Some((c.poll()?, c.rate()?, c.block_costs())));
+        if let Some((telemetry, rate, _)) = &read {
+            // The only trace of a plugin's counters, and of what the window leaves out.
+            let tab = self.session.tabs().borrow().current().name().to_string();
+            let mut line = format!("audio status of {tab}: {telemetry:?} {rate:?}");
+            if let Some(model) = &model {
+                line.push_str(&format!(" model {} sha256 {}", model.path, model.sha256));
+            }
+            app_log::write(LogKind::Event, &line);
+        }
+        let status = read.map(|(t, rate, costs)| AudioStatus {
+            sounding: t.running != 0 && t.muted == 0,
+            device_rate: rate.device_rate,
+            chain_rate: rate.chain_rate,
+            boundary_active: rate.boundary_active != 0,
+            boundary_latency: rate.boundary_latency,
+            total_latency: rate.total_latency,
+            effective_frames: t.effective_frames,
+            input_latency: t.input_latency,
+            output_latency: t.output_latency,
+            input_peak: t.input_peak,
+            output_over: self.session.tabs().borrow().current().output_over(),
+            cpu_last: t.cpu_last,
+            cpu_max: t.cpu_max,
+            blocks: meter::named_costs(&costs, self.session.borrow().chain()),
+            overloads: t.overloads,
+            faults: t.fault_count(),
+        });
         let names = self.current_instance().map(|instance| {
             self.remotes
                 .borrow()
@@ -307,11 +321,6 @@ impl MainWindow {
                 .map(|worker| worker.remote().names())
                 .unwrap_or_default()
         });
-        let model = self
-            .session
-            .borrow()
-            .selected()
-            .and_then(|n| n.model.clone());
         let body = match names {
             Some(names) => meter::instance_status_text(status.as_ref(), &names, model.as_ref()),
             None => {

@@ -734,9 +734,9 @@ impl ParameterPane {
 pub(crate) fn heading(node: Option<&Node>) -> String {
     match node {
         Some(node) if !parameters::for_node(node).is_empty() => {
-            fill(&t("Parameters for {0}"), &[&node.name])
+            fill(&t("Settings for {0}"), &[&node.name])
         }
-        _ => t("Parameters: no setting available for the selection"),
+        _ => t("No settings for the selection"),
     }
 }
 

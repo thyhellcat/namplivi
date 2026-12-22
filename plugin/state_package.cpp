@@ -69,19 +69,19 @@ void keepInversions(Json& plan) {
 }
 }
 
-void damaged(const std::string& reason) { throw PackageError(fill(tr("Damaged state package: {0}."),{reason})); }
+void damaged(const std::string& reason) { throw PackageError(fill(tr("This chain cannot be read: {0}."),{reason})); }
 
-void unknownFormat(uint32_t format,uint32_t read) {
-    throw PackageError(fill(tr("Namplivi state in format {0}: this plugin reads format {1}."),{std::to_string(format),std::to_string(read)}));
+void unknownFormat() {
+    throw PackageError(tr("This chain comes from a later version of Namplivi. Update Namplivi."));
 }
 
 State readState(const void* data,size_t size) {
     const auto* bytes=static_cast<const unsigned char*>(data);
-    if(!bytes || size<20 || std::memcmp(bytes,"NPLVSTAT",8)!=0)damaged(tr("this is not a Namplivi state"));
+    if(!bytes || size<20 || std::memcmp(bytes,"NPLVSTAT",8)!=0)damaged(tr("this data does not come from Namplivi"));
     const auto format=u32(bytes+8);
-    if(format!=StateFormat)unknownFormat(format,StateFormat);
+    if(format!=StateFormat)unknownFormat();
     const auto length=u64(bytes+12);
-    if(length>MaximumBodyBytes)damaged(tr("announced size out of bounds"));
+    if(length>MaximumBodyBytes)damaged(tr("declared size too large"));
     juce::MemoryInputStream source(bytes+20,size-20,false);
     juce::GZIPDecompressorInputStream decompressor(&source,false,juce::GZIPDecompressorInputStream::zlibFormat,static_cast<juce::int64>(length));
     const auto held=std::make_shared<std::string>(static_cast<size_t>(length),'\0');auto& body=*held;
@@ -95,7 +95,7 @@ State readState(const void* data,size_t size) {
     if(read!=body.size() || decompressor.read(&extra,1)!=0)damaged(tr("content truncated or altered"));
     if(body.size()<4)damaged(tr("manifest missing"));
     const auto manifestLength=u32(reinterpret_cast<const unsigned char*>(body.data()));
-    if(manifestLength>MaximumManifestBytes || manifestLength>body.size()-4)damaged(tr("manifest size"));
+    if(manifestLength>MaximumManifestBytes || manifestLength>body.size()-4)damaged(tr("wrong manifest size"));
     Json manifest;
     try {manifest=Json::parse(body.begin()+4,body.begin()+4+manifestLength);}
     catch(const std::exception&) {damaged(tr("manifest unreadable"));}
@@ -116,7 +116,7 @@ State readState(const void* data,size_t size) {
     state.plan=manifest["plan"];completeSettings(state.plan);
     // A session saved before the chain had a volume says nothing of it.
     if(const auto volume=manifest.find("volumeDb");volume!=manifest.end()) {
-        if(!volume->is_number() || !namplivi::OutputVolume::valid(volume->get<double>()))damaged(tr("Invalid chain volume."));
+        if(!volume->is_number() || !namplivi::OutputVolume::valid(volume->get<double>()))damaged(tr("The volume of the chain is out of range"));
         state.volumeDb=volume->get<double>();
     }
     if(const auto project=manifest.find("project");project!=manifest.end() && project->is_object())
@@ -136,7 +136,7 @@ State readState(const void* data,size_t size) {
         if(lower(sha256(entry.bytes))!=declared)damaged(tr("a file does not match its fingerprint"));
         state.files.push_back(std::move(entry));
     }
-    if(offset!=body.size())damaged(tr("length of the files"));
+    if(offset!=body.size())damaged(tr("wrong total length of the files"));
     eachAsset(state.plan,[&](Json& asset) {
         if(!asset.contains("sha256") || !asset["sha256"].is_string())damaged(tr("file of the plan without a fingerprint"));
         const auto wanted=lower(asset["sha256"].get<std::string>());

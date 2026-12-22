@@ -26,7 +26,7 @@ inline uint32_t equalizerParameterSlot(std::string_view id) {
             if(setting==".q" && equalizerBell(band))return equalizerQ(band);
         }
     }
-    throw std::invalid_argument(npl::tr("Unknown equaliser parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown equalizer setting."));
 }
 inline bool validEqualizerParameters(const NodeParameters& values) noexcept {
     const auto within=[&](uint32_t slot,double low,double high) {return std::isfinite(values[slot]) && values[slot]>=low && values[slot]<=high;};

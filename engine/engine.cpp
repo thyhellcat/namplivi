@@ -133,18 +133,18 @@ template<class F> int guard(F&& f) noexcept {
     catch(const namplivi::Reason& e) { setError(e); return NAMPLIVI_ERROR; }
     catch(const std::exception& e) { setError(e.what()); return NAMPLIVI_ERROR; }
     catch(...) {
-        try { setError(npl::tr("Unknown native error.").c_str()); } catch(...) { setError("Unknown native error."); }
+        try { setError(npl::tr("Unknown engine error.").c_str()); } catch(...) { setError("Unknown engine error."); }
         return NAMPLIVI_ERROR;
     }
 }
 Json parse(const char* data, uint32_t length) {
-    require(data && length && length <= 1024*1024, npl::tr("Engine document invalid or too large."));
+    require(data && length && length <= 1024*1024, npl::tr("The data sent to the engine is empty or too large."));
     std::array<std::unordered_set<std::string>,65> keys;
     return Json::parse(data,data+length,[&](int depth, Json::parse_event_t event, Json& parsed) {
-        if (depth > 64) throw Failure(npl::tr("Document nested too deeply."));
+        if (depth > 64) throw Failure(npl::tr("The data sent to the engine is nested too deeply."));
         if(event==Json::parse_event_t::object_start)keys[depth].clear();
         if(event==Json::parse_event_t::key && (depth==0 || !keys[depth-1].insert(parsed.get<std::string>()).second))
-            throw Failure(npl::tr("Duplicate JSON property."));
+            throw Failure(npl::tr("The data sent to the engine says the same thing twice."));
         return true;
     });
 }
@@ -156,7 +156,7 @@ int textResult(std::string_view value, char* out, uint32_t capacity, uint32_t* n
     std::memcpy(out,value.data(),value.size());out[value.size()]=0;return NAMPLIVI_OK;
 }
 namplivi::NodeParameters parameterValues(const Json& parameters,int processor,int kind=0) {
-    require(parameters.is_object() && parameters.size()<=(kind==2 ? 6u : kind==1 ? 1u : processor==BoostBlock ? 2u : processor==DelayBlock ? namplivi::DelayParameterCount : processor==ReverbBlock ? 5u : processor==CompressorBlock ? 6u : processor==NoiseGateBlock ? 4u : processor==PedalCompressorBlock ? 4u : processor==ConvolutionBlock ? 2u : processor==ModulationBlock ? namplivi::ModulationParameterCount : processor==EqualizerBlock ? namplivi::EqualizerParameterCount : processor==StereoWidenerBlock ? namplivi::StereoWidenerParameterCount : processor==PitchBlock ? namplivi::PitchParameterCount : processor==HarmonizerBlock ? namplivi::HarmonizerParameterCount : 10u),npl::tr("Invalid parameters."));
+    require(parameters.is_object() && parameters.size()<=(kind==2 ? 6u : kind==1 ? 1u : processor==BoostBlock ? 2u : processor==DelayBlock ? namplivi::DelayParameterCount : processor==ReverbBlock ? 5u : processor==CompressorBlock ? 6u : processor==NoiseGateBlock ? 4u : processor==PedalCompressorBlock ? 4u : processor==ConvolutionBlock ? 2u : processor==ModulationBlock ? namplivi::ModulationParameterCount : processor==EqualizerBlock ? namplivi::EqualizerParameterCount : processor==StereoWidenerBlock ? namplivi::StereoWidenerParameterCount : processor==PitchBlock ? namplivi::PitchParameterCount : processor==HarmonizerBlock ? namplivi::HarmonizerParameterCount : 10u),npl::tr("A block or a lane has too many settings, or its settings cannot be read."));
     namplivi::NodeParameters result{};
     if(kind==0 && processor==NamBlock) {result[namplivi::ToneBass]=result[namplivi::ToneMiddle]=result[namplivi::ToneTreble]=5;}
     if(kind==0 && processor==ReverbBlock)result=namplivi::reverbDefaults();
@@ -172,17 +172,17 @@ namplivi::NodeParameters parameterValues(const Json& parameters,int processor,in
     // to the last bit of a float sample.
     if(kind==0 && processor==NamBlock)result[namplivi::ToneEnabled]=1;
     for(auto i=parameters.begin();i!=parameters.end();++i) {
-        require(i.value().is_number(),npl::tr("Parameter value not numeric."));
-        const double value=i.value().get<double>();require(std::isfinite(value),npl::tr("Parameter not finite."));
-        if(kind==1 && i.key()=="parallel.compensate") {require(value==0 || value==1,npl::tr("Invalid compensation."));result[namplivi::ParallelCompensate]=value;}
-        else if(kind==2 && i.key()=="lane.pan") {require(value>=-1 && value<=1,npl::tr("Pan out of range."));result[namplivi::LanePan]=value;}
-        else if(kind==2 && i.key()=="lane.delay.ms") {require(value>=0 && value<=250,npl::tr("Lane delay out of range."));result[namplivi::LaneDelayMs]=value;}
+        require(i.value().is_number(),npl::tr("A setting is not a number."));
+        const double value=i.value().get<double>();require(std::isfinite(value),npl::tr("A setting is a number that cannot be used."));
+        if(kind==1 && i.key()=="parallel.compensate") {require(value==0 || value==1,npl::tr("The compensation of a parallel section is neither on nor off."));result[namplivi::ParallelCompensate]=value;}
+        else if(kind==2 && i.key()=="lane.pan") {require(value>=-1 && value<=1,npl::tr("The pan of a lane is out of range."));result[namplivi::LanePan]=value;}
+        else if(kind==2 && i.key()=="lane.delay.ms") {require(value>=0 && value<=250,npl::tr("The delay of a lane is out of range."));result[namplivi::LaneDelayMs]=value;}
         else if(kind==2 && (i.key()=="lane.invert" || i.key()=="lane.mute" || i.key()=="lane.solo")) {
-            require(value==0 || value==1,npl::tr("Invalid lane state."));
+            require(value==0 || value==1,npl::tr("The mute, the solo or the polarity of a lane is neither on nor off."));
             result[i.key()=="lane.invert" ? namplivi::LaneInvert : i.key()=="lane.mute" ? namplivi::LaneMute : namplivi::LaneSolo]=value;
         }
-        else if((kind==2 || (kind==0 && (processor==NamBlock || processor==BoostBlock))) && i.key()=="gain.db") { require(value>=-60 && value<=24,npl::tr("Gain out of range (-60 to +24 dB)."));result[namplivi::GainDb]=value; }
-        else if(kind==0 && processor==BoostBlock && i.key()=="boost.type") {require(namplivi::validBoostType(value),npl::tr("Invalid boost type."));result[namplivi::BoostTypeIndex]=value;}
+        else if((kind==2 || (kind==0 && (processor==NamBlock || processor==BoostBlock))) && i.key()=="gain.db") { require(value>=-60 && value<=24,npl::tr("The gain must be between -60 and +24 dB."));result[namplivi::GainDb]=value; }
+        else if(kind==0 && processor==BoostBlock && i.key()=="boost.type") {require(namplivi::validBoostType(value),npl::tr("Unknown type of boost."));result[namplivi::BoostTypeIndex]=value;}
         else if(kind==0 && processor==DelayBlock)result[namplivi::delayParameterSlot(i.key())]=value;
         else if(kind==0 && processor==ReverbBlock)result[namplivi::reverbParameterSlot(i.key())]=value;
         else if(kind==0 && processor==CompressorBlock)result[namplivi::compressorParameterSlot(i.key())]=value;
@@ -195,36 +195,36 @@ namplivi::NodeParameters parameterValues(const Json& parameters,int processor,in
         else if(kind==0 && processor==HarmonizerBlock)result[namplivi::harmonizerParameterSlot(i.key())]=value;
         else if(kind==0 && processor==ConvolutionBlock && i.key()=="convolution.level.db")result[namplivi::ConvolutionLevelDb]=value;
         else if(kind==0 && processor==ConvolutionBlock && i.key()=="convolution.mix.percent")result[namplivi::ConvolutionMixPercent]=value;
-        else if(kind==0 && processor==NamBlock && i.key()=="nam.ir.enabled") {require(value==0 || value==1,npl::tr("Invalid IR state."));result[namplivi::IrEnabled]=value;}
-        else if(kind==0 && processor==NamBlock && i.key()=="nam.output.mode") {require(value==0 || value==1,npl::tr("Invalid NAM output mode."));result[namplivi::OutputMode]=value;}
-        else if(kind==0 && processor==NamBlock && i.key()=="nam.output.gain.db") {require(value>=-40 && value<=40,npl::tr("NAM output gain out of range (-40 to +40 dB)."));result[namplivi::OutputGainDb]=value;}
-        else if(kind==0 && processor==NamBlock && i.key()=="nam.mix.percent") {require(value>=0 && value<=100,npl::tr("NAM mix out of range (0 to 100 %)."));result[namplivi::NamMixPercent]=value;}
+        else if(kind==0 && processor==NamBlock && i.key()=="nam.ir.enabled") {require(value==0 || value==1,npl::tr("The impulse response of a NAM block is neither on nor off."));result[namplivi::IrEnabled]=value;}
+        else if(kind==0 && processor==NamBlock && i.key()=="nam.output.mode") {require(value==0 || value==1,npl::tr("Unknown NAM output mode."));result[namplivi::OutputMode]=value;}
+        else if(kind==0 && processor==NamBlock && i.key()=="nam.output.gain.db") {require(value>=-40 && value<=40,npl::tr("The output gain of a NAM block must be between -40 and +40 dB."));result[namplivi::OutputGainDb]=value;}
+        else if(kind==0 && processor==NamBlock && i.key()=="nam.mix.percent") {require(value>=0 && value<=100,npl::tr("The mix of a NAM block must be between 0 and 100%."));result[namplivi::NamMixPercent]=value;}
         else if(kind==0 && processor==NamBlock && (i.key()=="nam.tone.bass" || i.key()=="nam.tone.middle" || i.key()=="nam.tone.treble")) {
-            require(value>=0 && value<=10,npl::tr("Tone stack setting out of range (0 to 10)."));
+            require(value>=0 && value<=10,npl::tr("The bass, middle and treble of a NAM block must be between 0 and 10."));
             result[i.key()=="nam.tone.bass" ? namplivi::ToneBass : i.key()=="nam.tone.middle" ? namplivi::ToneMiddle : namplivi::ToneTreble]=value;
         }
-        else throw Failure(npl::tr("Unknown parameter identifier."));
+        else throw Failure(npl::tr("Unknown setting."));
     }
     // The engine holds no delay default: the application sends every setting.
     if(kind==0 && processor==DelayBlock)require(parameters.size()==namplivi::DelayParameterCount && namplivi::validDelayParameters(result),
-        npl::tr("Delay parameters missing or invalid."));
-    if(kind==0 && processor==ReverbBlock)require(namplivi::validReverbParameters(result),npl::tr("Reverb parameters out of range."));
-    if(kind==0 && processor==CompressorBlock)require(namplivi::validCompressorParameters(result),npl::tr("Compressor parameters out of range."));
-    if(kind==0 && processor==NoiseGateBlock)require(namplivi::validNoiseGateParameters(result),npl::tr("Noise gate parameters out of range."));
-    if(kind==0 && processor==PedalCompressorBlock)require(namplivi::validPedalCompressorParameters(result),npl::tr("Pedal compressor parameters out of range."));
-    if(kind==0 && processor==ConvolutionBlock)require(namplivi::validConvolutionParameters(result),npl::tr("Convolution parameters out of range."));
+        npl::tr("A setting of the delay is missing or out of range."));
+    if(kind==0 && processor==ReverbBlock)require(namplivi::validReverbParameters(result),npl::tr("A setting of the reverb is out of range."));
+    if(kind==0 && processor==CompressorBlock)require(namplivi::validCompressorParameters(result),npl::tr("A setting of the compressor is out of range."));
+    if(kind==0 && processor==NoiseGateBlock)require(namplivi::validNoiseGateParameters(result),npl::tr("A setting of the noise gate is out of range."));
+    if(kind==0 && processor==PedalCompressorBlock)require(namplivi::validPedalCompressorParameters(result),npl::tr("A setting of the pedal compressor is out of range."));
+    if(kind==0 && processor==ConvolutionBlock)require(namplivi::validConvolutionParameters(result),npl::tr("A setting of the convolution is out of range."));
     // The engine holds no modulation default: the application sends every setting.
     if(kind==0 && processor==ModulationBlock)require(parameters.size()==namplivi::ModulationParameterCount && namplivi::validModulationParameters(result),
-        npl::tr("Modulation parameters missing or invalid."));
+        npl::tr("A setting of the modulation is missing or out of range."));
     // Nor an equaliser's, a stereo widener's, a pitch block's or a harmonizer's.
     if(kind==0 && processor==EqualizerBlock)require(parameters.size()==namplivi::EqualizerParameterCount && namplivi::validEqualizerParameters(result),
-        npl::tr("Equaliser parameters missing or out of range."));
+        npl::tr("A setting of the equalizer is missing or out of range."));
     if(kind==0 && processor==StereoWidenerBlock)require(parameters.size()==namplivi::StereoWidenerParameterCount && namplivi::validStereoWidenerParameters(result),
-        npl::tr("Stereo widener parameters missing or out of range."));
+        npl::tr("A setting of the stereo widener is missing or out of range."));
     if(kind==0 && processor==PitchBlock)require(parameters.size()==namplivi::PitchParameterCount && namplivi::validPitchParameters(result),
-        npl::tr("Pitch parameters missing or out of range."));
+        npl::tr("A setting of the pitch shifter is missing or out of range."));
     if(kind==0 && processor==HarmonizerBlock)require(parameters.size()==namplivi::HarmonizerParameterCount && namplivi::validHarmonizerParameters(result),
-        npl::tr("Harmonizer parameters missing or out of range."));
+        npl::tr("A setting of the harmonizer is missing or out of range."));
     return result;
 }
 using namplivi::ParameterFrame;
@@ -353,8 +353,8 @@ public:
     NamNode(namplivi::PrepareSpec prepared,std::array<namplivi::OversampledModel,2> models,const namplivi::NodeParameters& initial,namplivi::Tail modelTail)
         :spec(prepared),dsps(std::move(models)),factor(dsps[0].factor()),passages{namplivi::OversampledPassage(factor),namplivi::OversampledPassage(factor)},gain(prepared,initial[namplivi::GainDb]),model(modelTail) {
         toneStack=namplivi::effects::createNamToneStack(prepared,initial);
-        require(bool(toneStack),npl::tr("NAM tone stack factory missing."));
-        require(toneStack->latencyFrames()==0,npl::tr("The NAM tone stack must keep zero latency."));
+        require(bool(toneStack),npl::tr("The tone controls of the NAM block could not be created."));
+        require(toneStack->latencyFrames()==0,npl::tr("The tone controls of the NAM block add latency."));
     }
     // Before it plays: its input's gain starts from `values`, with no ramp.
     void startFrom(const namplivi::NodeParameters& values) {gain=namplivi::GainNode(spec,values[namplivi::GainDb],values[namplivi::InputCalibrationDb]);}
@@ -1025,15 +1025,15 @@ std::mutex asioDrivers;
 // Windows, an audio device on macOS.
 #if defined(NAMPLIVI_COREAUDIO) && NAMPLIVI_COREAUDIO
 std::string deviceMissing() { return npl::tr("Audio device missing."); }
-std::string deviceNotLoaded() { return npl::tr("Audio device not loaded."); }
+std::string deviceNotLoaded() { return npl::tr("The audio device could not be loaded."); }
 std::string deviceWithoutOutput() { return npl::tr("The device has no output."); }
-std::string deviceErrorUnsaid() { return npl::tr("Device error, without a message."); }
+std::string deviceErrorUnsaid() { return npl::tr("The device failed without saying why."); }
 std::string deviceNotReopened() { return npl::tr("The device did not reopen."); }
 #else
 std::string deviceMissing() { return npl::tr("ASIO driver missing."); }
-std::string deviceNotLoaded() { return npl::tr("ASIO driver not loaded."); }
+std::string deviceNotLoaded() { return npl::tr("The ASIO driver could not be loaded."); }
 std::string deviceWithoutOutput() { return npl::tr("The driver has no output."); }
-std::string deviceErrorUnsaid() { return npl::tr("Driver error, without a message."); }
+std::string deviceErrorUnsaid() { return npl::tr("The driver failed without saying why."); }
 std::string deviceNotReopened() { return npl::tr("The driver did not reopen."); }
 #endif
 struct Engine : juce::AudioIODeviceCallback {
@@ -1219,7 +1219,7 @@ struct Engine : juce::AudioIODeviceCallback {
             if(meter.read(copy) && copy.id==meterControl.command.id)meterControl.last=copy;
             status=meter.status();
             if(namplivi::NamMeter::state(status)==namplivi::MeterState::Completed && meterControl.last.frames!=meterControl.command.target)
-                throw Failure(npl::tr("Measurement being published."),NAMPLIVI_BUSY);
+                throw Failure(npl::tr("The measurement is not ready yet."),NAMPLIVI_BUSY);
             if(namplivi::NamMeter::id(status) && !namplivi::NamMeter::active(status))meterControl.frozen=true;
         }
         return status;
@@ -1239,8 +1239,8 @@ struct Engine : juce::AudioIODeviceCallback {
         deviceLost=false;settle=false;inputName={};
     }
     void configure(double r, int b, int actual) {
-        require(std::isfinite(r) && r>=8000 && r<=192000 && b>=32 && b<=256,npl::tr("Sample rate or block size out of range."));
-        require(configurationRevision!=UINT64_MAX,npl::tr("Configuration revisions exhausted."));
+        require(std::isfinite(r) && r>=8000 && r<=192000 && b>=32 && b<=256,npl::tr("The sample rate must be between 8 and 192 kHz, and the sound processed 32 to 256 samples at a time."));
+        require(configurationRevision!=UINT64_MAX,npl::tr("The engine has no configuration number left."));
         boundary.prepare(r,static_cast<uint32_t>(b));
         tuner.prepare(r);testSound.prepare(r);
         ++configurationRevision;planFrames=0;meterFramesExhausted=false;
@@ -1488,7 +1488,7 @@ struct Engine : juce::AudioIODeviceCallback {
         if(asio && d->isOpen()) {settle=true;running=false;return;}
         try { follow(*d); }
         catch(const std::exception& failure) { running=false;lose(failure.what()); }
-        catch(...) { running=false;lose(npl::tr("Unknown native error.")); }
+        catch(...) { running=false;lose(npl::tr("Unknown engine error.")); }
     }
     void audioDeviceStopped() override {
         if(separate)separate->fifo.pause();
@@ -1538,7 +1538,7 @@ std::unordered_map<uint64_t,std::shared_ptr<Engine>> engines;
 uint64_t nextHandle=1;
 std::shared_ptr<Engine> get(uint64_t h) {
     std::lock_guard lock(enginesMutex);auto it=engines.find(h);
-    require(it!=engines.end(),npl::tr("Engine handle invalid or stale."));return it->second;
+    require(it!=engines.end(),npl::tr("This engine is no longer open."));return it->second;
 }
 // Scanning reads the system's list only: no ASIO driver is loaded before a device is created.
 std::unique_ptr<juce::AudioIODeviceType> makeType() {
@@ -1586,7 +1586,7 @@ void reopen(Engine& e) {
     std::lock_guard drivers(asioDrivers);
     e.running=false;e.device->stop();e.device->close();e.device.reset();e.setupWatch.reset();
     e.device.reset(e.type->createDevice(name,e.inputName.isEmpty() ? name : e.inputName));
-    if(!e.device) {e.lose(npl::tr("The device could not be created."));return;}
+    if(!e.device) {e.lose(npl::tr("The audio device could not be opened."));return;}
     if(const auto failure=load(*e.device);failure.isNotEmpty()) {e.lose(failure.toStdString());return;}
     const int now=e.device->getDefaultBufferSize();
     const int frames=now!=preferred || !e.device->getAvailableBufferSizes().contains(played) ? now : played;
@@ -1601,7 +1601,7 @@ void reopen(Engine& e) {
 // The device opened, the engine set for its rate and period, with the driver's latencies published
 // before its first buffer, then started. Control held.
 void play(Engine& e) {
-    const int actual=e.device->getCurrentBufferSizeSamples();require(actual>0 && actual<=namplivi::MaximumDeviceFrames,npl::tr("Actual audio period out of range."));
+    const int actual=e.device->getCurrentBufferSizeSamples();require(actual>0 && actual<=namplivi::MaximumDeviceFrames,npl::tr("The audio device uses a buffer that is too large."));
     e.configure(e.device->getCurrentSampleRate(),namplivi::blockFrames(actual),actual);
     e.stats.inputLatency=e.device->getInputLatencyInSamples();
     e.stats.outputLatency=e.outputLatency(*e.device,e.device->getCurrentSampleRate(),actual);
@@ -1615,7 +1615,7 @@ void play(Engine& e) {
 // prepared for the open input device. Control held, the input device not started.
 void openSeparate(Engine& e,const std::string& name) {
     const double rate=e.device->getCurrentSampleRate();const int actual=e.device->getCurrentBufferSizeSamples();
-    require(actual>0 && actual<=namplivi::MaximumDeviceFrames,npl::tr("Actual audio period out of range."));
+    require(actual>0 && actual<=namplivi::MaximumDeviceFrames,npl::tr("The audio device uses a buffer that is too large."));
     auto separate=std::make_unique<Engine::Separate>();
     separate->device=std::make_unique<namplivi::WasapiOutput>(name);
     separate->name=name;separate->format=separate->device->format();
@@ -1636,7 +1636,7 @@ Json asioDriver(const juce::String& name,juce::AudioIODevice* device,const juce:
     return driver;
 }
 void checkRevision(Engine& e,uint64_t rev) {
-    if(e.closing || e.wanted!=rev) throw Failure(npl::tr("Loading cancelled."),NAMPLIVI_CANCELLED);
+    if(e.closing || e.wanted!=rev) throw Failure(npl::tr("Loading canceled."),NAMPLIVI_CANCELLED);
 }
 bool containsSlimmable(const Json& value) {
     if(value.is_object()) {
@@ -1655,24 +1655,24 @@ bool containsSlimmable(const Json& value) {
 Json selectSubmodel(Json document,const Json& asset) {
     const Json requested=asset.value("submodel",Json());
     if(!(document.is_object() && document.value("architecture",std::string())=="SlimmableContainer")) {
-        require(requested.is_null(),npl::tr("This NAM model offers no size variants."));
+        require(requested.is_null(),npl::tr("This NAM model has only one size."));
         return document;
     }
     require(document.contains("config") && document["config"].is_object() && document["config"].contains("submodels"),
-        npl::tr("NAM container without size variants."));
+        npl::tr("NAM model refused: its sizes are missing."));
     auto& submodels=document["config"]["submodels"];
-    require(submodels.is_array() && !submodels.empty() && submodels.size()<=16,npl::tr("Invalid number of NAM variants."));
+    require(submodels.is_array() && !submodels.empty() && submodels.size()<=16,npl::tr("NAM model refused: it has no size, or more than 16."));
     size_t index=submodels.size()-1;
     if(!requested.is_null()) {
-        require(requested.is_number_integer(),npl::tr("Invalid NAM model variant."));
+        require(requested.is_number_integer(),npl::tr("The chosen size of this NAM model cannot be read."));
         const auto value=requested.get<int64_t>();
-        require(value>=0 && static_cast<uint64_t>(value)<submodels.size(),npl::tr("NAM model variant does not exist."));
+        require(value>=0 && static_cast<uint64_t>(value)<submodels.size(),npl::tr("This NAM model does not have the chosen size."));
         index=static_cast<size_t>(value);
     }
     auto& entry=submodels[index];
-    require(entry.is_object() && entry.contains("model") && entry["model"].is_object(),npl::tr("Invalid NAM model variant."));
+    require(entry.is_object() && entry.contains("model") && entry["model"].is_object(),npl::tr("The chosen size of this NAM model cannot be read."));
     Json child=std::move(entry["model"]);
-    require(child.value("architecture",std::string())!="SlimmableContainer",npl::tr("Nested NAM container: not supported."));
+    require(child.value("architecture",std::string())!="SlimmableContainer",npl::tr("NAM model refused: one of its sizes contains other sizes."));
     if(!child.contains("sample_rate") || child["sample_rate"].is_null()) {
         if(document.contains("sample_rate"))child["sample_rate"]=std::move(document["sample_rate"]);
     }
@@ -1700,7 +1700,7 @@ struct ModelFile {Json json;std::string hash;uint64_t bytes=0;};
 // `admit` is given the file's size before the file is read.
 template<class Admit> ModelFile readModel(const Json& asset,const GivenFiles* files,Admit admit) {
     auto admitSize=[&](int64_t size) {
-        require(size>0 && size<=128*1024*1024,npl::tr("NAM file empty or too large."));admit(static_cast<uint64_t>(size));
+        require(size>0 && size<=128*1024*1024,npl::tr("The NAM file is empty or larger than 128 MB."));admit(static_cast<uint64_t>(size));
     };
     std::string read;std::string_view bytes;
     if(files) {
@@ -1715,23 +1715,23 @@ template<class Admit> ModelFile readModel(const Json& asset,const GivenFiles* fi
         require(bool(file),npl::tr("NAM model not found: {0}"),{pathText});
         const auto size=static_cast<int64_t>(file.tellg());admitSize(size);
         read.resize(static_cast<size_t>(size));file.seekg(0);file.read(read.data(),size);
-        require(bool(file),npl::tr("Incomplete NAM read."));
+        require(bool(file),npl::tr("The NAM file could not be read to the end."));
         bytes=read;
     }
     ModelFile model;model.bytes=bytes.size();
     model.hash=juce::SHA256(bytes.data(),bytes.size()).toHexString().toStdString();
-    require(juce::String(model.hash).equalsIgnoreCase(juce::String(asset.at("sha256").get<std::string>())),npl::tr("The NAM file has changed. Select it again and check its sample rate again."));
+    require(juce::String(model.hash).equalsIgnoreCase(juce::String(asset.at("sha256").get<std::string>())),npl::tr("The NAM file has changed. Select it again."));
     auto& json=model.json;
-    json=Json::parse(bytes,[](int depth,Json::parse_event_t,Json&) { if(depth>64) throw Failure(npl::tr("NAM nested too deeply."));return true; });
+    json=Json::parse(bytes,[](int depth,Json::parse_event_t,Json&) { if(depth>64) throw Failure(npl::tr("NAM model refused: its file is nested too deeply."));return true; });
     json=selectSubmodel(std::move(json),asset);
-    require(!containsSlimmable(json),npl::tr("This Slimmable model uses a shared exchange in process; its live path is not validated."));
+    require(!containsSlimmable(json),npl::tr("NAM model refused: Namplivi cannot play this Slimmable type."));
     namplivi::validateModel(json);
     // Validate metadata before get_dsp (including null versus malformed values).
     // The published calibration is read from the actual musical instance.
     if(json.contains("metadata") && !json["metadata"].is_null()) {
-        const auto& metadata=json["metadata"];require(metadata.is_object(),npl::tr("Invalid NAM metadata."));
+        const auto& metadata=json["metadata"];require(metadata.is_object(),npl::tr("The metadata in this NAM file cannot be read."));
         for(const auto* key:{"loudness","input_level_dbu","output_level_dbu"})if(metadata.contains(key) && !metadata[key].is_null())
-            require(metadata[key].is_number() && std::isfinite(metadata[key].get<double>()),npl::tr("Invalid NAM level metadata."));
+            require(metadata[key].is_number() && std::isfinite(metadata[key].get<double>()),npl::tr("NAM model refused: one of the levels in its file is not a number."));
     }
     return model;
 }
@@ -1776,12 +1776,12 @@ const Json& nodesOf(const Json& whole) {
 double volumeOf(const Json& whole,double otherwise) {
     if(!whole.is_object() || !whole.contains("volumeDb"))return otherwise;
     const auto& volume=whole.at("volumeDb");
-    require(volume.is_number() && namplivi::OutputVolume::valid(volume.get<double>()),npl::tr("Invalid chain volume."));
+    require(volume.is_number() && namplivi::OutputVolume::valid(volume.get<double>()),npl::tr("The volume of the chain is out of range"));
     return volume.get<double>();
 }
 std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision,const GivenFiles* files) {
     const auto& board=nodesOf(whole);
-    require(board.is_array() && board.size()<=32,npl::tr("The audio plan accepts at most 32 nodes, containers included."));
+    require(board.is_array() && board.size()<=32,npl::tr("This chain is too long: 32 items at most, counting blocks, lanes and parallel sections. Remove some."));
     auto plan=std::make_unique<Plan>();plan->revision=revision;plan->step=1/(engine.rate*namplivi::RampSeconds);
     plan->parameters=std::make_shared<ParameterMailbox>();plan->parameters->revision=revision;
     plan->rampFrames=static_cast<int>(std::ceil(engine.rate*.005));plan->values.sequence=1;plan->parameters->published=1;plan->values.volumeDb=volumeOf(whole,0);
@@ -1790,17 +1790,17 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
     auto addEntry=[&](const Json& entry,int expectedKind,uint32_t channels) {
         checkRevision(engine,revision);
         require(entry.is_object() && entry.at("kind").is_number_integer() && entry.at("kind")==expectedKind,
-            npl::tr("Invalid audio topology: only one layer of parallel is allowed."));
+            npl::tr("A lane cannot contain a parallel section."));
         const auto id=entry.at("id").get<std::string>();
-        require(!id.empty() && id.size()<=128 && ids.insert(id).second,npl::tr("Node identity invalid or duplicated."));
-        require(plan->nodes.size()<32,npl::tr("The audio plan accepts at most 32 nodes, containers included."));
+        require(!id.empty() && id.size()<=128 && ids.insert(id).second,npl::tr("Two items of the chain have the same identifier, or one has none."));
+        require(plan->nodes.size()<32,npl::tr("This chain is too long: 32 items at most, counting blocks, lanes and parallel sections. Remove some."));
         const auto processorJson=entry.value("processor",Json(0));
-        require(processorJson.is_number_integer() && processorJson>=0 && processorJson<=(expectedKind==0 ? namplivi::LastProcessorKind : 0),npl::tr("Unknown processing type."));
+        require(processorJson.is_number_integer() && processorJson>=0 && processorJson<=(expectedKind==0 ? namplivi::LastProcessorKind : 0),npl::tr("The engine does not know this type of block."));
         const int processor=processorJson.get<int>();
-        if(expectedKind!=0)require(entry.value("model",Json()).is_null(),npl::tr("A container carries no model."));
-        if(expectedKind!=0 || (processor!=NamBlock && processor!=ConvolutionBlock))require(entry.value("impulseResponse",Json()).is_null(),npl::tr("Only a NAM block or a convolution carries an IR."));
-        if(expectedKind==0 && processor==ConvolutionBlock)require(!entry.value("impulseResponse",Json()).is_null(),npl::tr("A convolution block has no IR."));
-        if(expectedKind==0 && entry.contains("children"))require(entry["children"].is_array() && entry["children"].empty(),npl::tr("A block contains no children."));
+        if(expectedKind!=0)require(entry.value("model",Json()).is_null(),npl::tr("A lane or a parallel section cannot have a NAM model."));
+        if(expectedKind!=0 || (processor!=NamBlock && processor!=ConvolutionBlock))require(entry.value("impulseResponse",Json()).is_null(),npl::tr("Only a NAM block or a convolution can have an impulse response."));
+        if(expectedKind==0 && processor==ConvolutionBlock)require(!entry.value("impulseResponse",Json()).is_null(),npl::tr("A convolution is missing its impulse response."));
+        if(expectedKind==0 && entry.contains("children"))require(entry["children"].is_array() && entry["children"].empty(),npl::tr("A block cannot contain other blocks."));
         const size_t index=plan->nodes.size();
         auto& added=plan->nodes.emplace_back();
         added.bypassed=entry.at("bypassed").get<bool>();added.channels=added.outputChannels=channels;added.heard.hold(added.bypassed ? 0 : 1);
@@ -1869,7 +1869,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
         return std::clamp(1/loudest,0.001,15.85);
     };
     auto admitModel=[&](uint64_t bytes,uint32_t channels) {
-        totalFileBytes+=bytes*channels;require(totalFileBytes<=256ULL*1024*1024,npl::tr("The chain's NAM files exceed the loading budget."));
+        totalFileBytes+=bytes*channels;require(totalFileBytes<=256ULL*1024*1024,npl::tr("The NAM models of this chain are too large together. Remove one, or choose smaller ones."));
     };
     // A block's model in memory: read, checked against its hash and proven allocation-free at the
     // chain's block before it may play. looped: for a delay's loop.
@@ -1881,8 +1881,8 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
         const double expected=dsp->GetExpectedSampleRate();
         if(expected==-1) {
             require(asset.contains("assumedSampleRate") && asset["assumedSampleRate"].is_number()
-                && asset["assumedSampleRate"].get<double>()==engine.rate,npl::tr("Unknown NAM sample rate: explicit consent required for this rate and this file."));
-        } else require(std::isfinite(expected) && expected>0 && expected==engine.rate,npl::tr("Incompatible NAM sample rate: the chain runs at 48 kHz."));
+                && asset["assumedSampleRate"].get<double>()==engine.rate,npl::tr("This NAM model does not say its sample rate. Select it again and agree to play it."));
+        } else require(std::isfinite(expected) && expected>0 && expected==engine.rate,npl::tr("This NAM model is not made for 48 kHz, the only sample rate Namplivi plays models at."));
         dsp->SetPrewarmOnReset(true);dsp->Reset(engine.rate,engine.block);
         std::array<double,256> in{},out{};double* ip=in.data();double* op=out.data();
         // NAM's Reset prewarm can be zero (Linear). Explicitly prepare buffers at
@@ -1894,9 +1894,9 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
             checkRevision(engine,revision);
             for(int i=0;i<engine.block;++i) in[i]=pass<32 ? 0 : pass<64 ? (i%2 ? 0.25 : -0.25) : 0.1*std::sin((pass*engine.block+i)*0.071);
             { namplivi::AllocationScope scope; dsp->process(&ip,&op,engine.block); observed+=namplivi::allocations+namplivi::deallocations; }
-            for(int i=0;i<engine.block;++i) if(!std::isfinite(out[i]))throw Failure(npl::tr("NAM output not finite during the probe."));
+            for(int i=0;i<engine.block;++i) if(!std::isfinite(out[i]))throw Failure(npl::tr("NAM model refused: its sound is faulty."));
         }
-        require(observed==0,npl::tr("Allocations or releases observed in process: model refused for live use."));
+        require(observed==0,npl::tr("NAM model refused: it could make the sound crackle."));
         if(looped)source->match=levelMatch(*dsp);
         else {
             const auto carried=carriedLoudness(asset);auto& levels=source->levels.emplace();levels.stored=carried.has_value();
@@ -1907,7 +1907,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
             if(dsp->HasInputLevel())levels.inputLevel=dsp->GetInputLevel();
             if(dsp->HasOutputLevel())levels.outputLevel=dsp->GetOutputLevel();
             for(const auto& value:{levels.inputLevel,levels.outputLevel})
-                require(!value || std::isfinite(*value),npl::tr("Level metadata of the prepared model not finite."));
+                require(!value || std::isfinite(*value),npl::tr("NAM model refused: one of its levels cannot be used once it is loaded."));
         }
         source->tail=modelTail(*dsp);++engine.modelLoads;
         return source;
@@ -1929,7 +1929,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
           while(static_cast<int>(copies.size())<times) {
             checkRevision(engine,revision);
             auto dsp=nam::get_dsp(source.json,nam::DspLoadOptions{false});
-            require(dsp && dsp->NumInputChannels()==1 && dsp->NumOutputChannels()==1,npl::tr("Inconsistent NAM preparation."));
+            require(dsp && dsp->NumInputChannels()==1 && dsp->NumOutputChannels()==1,npl::tr("The NAM model could not be prepared."));
             std::array<double,256> in{},out{};double* ip=in.data();double* op=out.data();
             dsp->SetPrewarmOnReset(true);dsp->Reset(engine.rate,engine.block);
             for(int warm=0;warm<8;++warm) {checkRevision(engine,revision);dsp->process(&ip,&op,engine.block);}
@@ -1937,9 +1937,9 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
             for(int pass=0;pass<96;++pass) {
                 checkRevision(engine,revision);
                 {namplivi::AllocationScope scope;dsp->process(&ip,&op,engine.block);observed+=namplivi::allocations+namplivi::deallocations;}
-                for(int i=0;i<engine.block;++i)if(!std::isfinite(out[i]))throw Failure(npl::tr("NAM output not finite after silent preparation."));
+                for(int i=0;i<engine.block;++i)if(!std::isfinite(out[i]))throw Failure(npl::tr("NAM model refused: its sound is faulty even on silence."));
             }
-            require(observed==0,npl::tr("Allocations or releases after silent preparation: model refused for live use."));
+            require(observed==0,npl::tr("NAM model refused: it could make the sound crackle even on silence."));
             copies.push_back(std::move(dsp));
           }
           models[channel]=namplivi::OversampledModel(std::move(copies));
@@ -1960,7 +1960,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
         // What was measured of the model is no part of what the block plays: one that arrives reloads nothing.
         Json assetKey=entry.value("model",Json());
         if(assetKey.is_object())assetKey.erase("measured");
-        require(processor==NamBlock || processor==DelayBlock || assetKey.is_null(),npl::tr("Only a NAM block or a delay carries a NAM model."));
+        require(processor==NamBlock || processor==DelayBlock || assetKey.is_null(),npl::tr("Only a NAM block or a delay can have a NAM model."));
         if(processor==DelayBlock)namplivi::admitDelayPlanMemory(totalDelayMemoryBytes);
         if(processor==ReverbBlock)namplivi::admitReverbPlanMemory(totalReverbMemoryBytes);
         if(processor==CompressorBlock || processor==PedalCompressorBlock)namplivi::admitCompressorPlanMemory(totalCompressorMemoryBytes);
@@ -1997,7 +1997,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
         }
         if(processor==NoiseGateBlock) {
             auto gate=namplivi::effects::createNoiseGate({engine.rate,static_cast<uint32_t>(engine.block),channels},values);
-            require(gate && gate->latencyFrames()==0,npl::tr("The noise gate factory returned no processor or a nonzero latency."));
+            require(gate && gate->latencyFrames()==0,npl::tr("The noise gate could not be created, or it adds latency."));
             plan->nodes[index].node=std::make_shared<NodeRuntime>(signature,std::move(gate));return;
         }
         if(processor==EqualizerBlock) {
@@ -2036,7 +2036,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
             // The pedal plays one compressor: it takes a compressor's share of the budget.
             auto memory=std::make_shared<namplivi::CompressorMemoryLease>(engine.compressorBudget);
             auto pedal=namplivi::effects::createPedalCompressor({engine.rate,static_cast<uint32_t>(engine.block),channels},values);
-            require(pedal && pedal->latencyFrames()==0,npl::tr("The pedal compressor factory returned no processor or a nonzero latency."));
+            require(pedal && pedal->latencyFrames()==0,npl::tr("The pedal compressor could not be created, or it adds latency."));
             checkRevision(engine,revision);
             auto runtime=std::make_shared<NodeRuntime>(signature,std::move(pedal));runtime->compressorMemory=std::move(memory);
             plan->nodes[index].node=std::move(runtime);return;
@@ -2059,23 +2059,23 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
     auto prepareIr=[&](const Json& entry,size_t index,bool inheritedBypass) {
         auto& node=plan->nodes[index];const auto ir=entry.value("impulseResponse",Json());
         // Other processors use the slot of IrEnabled for their own settings.
-        if(ir.is_null()) {require(plan->parameters->processors[index]!=NamBlock || plan->values.nodes[index][namplivi::IrEnabled]==0,npl::tr("Select an IR before enabling it."));return;}
+        if(ir.is_null()) {require(plan->parameters->processors[index]!=NamBlock || plan->values.nodes[index][namplivi::IrEnabled]==0,npl::tr("Choose an impulse response before turning it on."));return;}
         // The core decides whether the response is a cabinet's, from its samples; the engine levels it by that law.
         require(ir.is_object() && ir.size()==6 && ir.contains("path") && ir.contains("sha256")
             && ir.contains("sampleRate") && ir.contains("channels") && ir.contains("frames")
-            && ir.contains("cabinet") && ir.at("cabinet").is_boolean(),npl::tr("Invalid IR identity."));
+            && ir.contains("cabinet") && ir.at("cabinet").is_boolean(),npl::tr("The description of the impulse response is incomplete."));
         const auto pathText=ir.at("path").get<std::string>(),hashText=ir.at("sha256").get<std::string>();
         require((files || !pathText.empty()) && pathText.size()<=131040 && pathText.find('\0')==std::string::npos && hashText.size()==64
-            && hashText.find_first_not_of("0123456789abcdefABCDEF")==std::string::npos,npl::tr("Invalid IR path or hash."));
-        require(ir.at("sampleRate").is_number_integer() && ir.at("channels").is_number_integer() && ir.at("frames").is_number_integer(),npl::tr("IR metadata not integers."));
+            && hashText.find_first_not_of("0123456789abcdefABCDEF")==std::string::npos,npl::tr("The path or the fingerprint of the impulse response cannot be used."));
+        require(ir.at("sampleRate").is_number_integer() && ir.at("channels").is_number_integer() && ir.at("frames").is_number_integer(),npl::tr("The sample rate, the channels or the length given for the impulse response are not whole numbers."));
         require(ir["sampleRate"]>=8000 && ir["sampleRate"]<=192000 && ir["channels"]>=1 && ir["channels"]<=2
             && ir["frames"]>=1 && ir["frames"]<=int64_t(namplivi::IrMaximumSeconds)*namplivi::IrMaximumRate
-            && namplivi::irFramesAdmitted(ir["frames"].get<uint64_t>(),ir["sampleRate"].get<uint64_t>()),npl::tr("IR metadata out of range."));
+            && namplivi::irFramesAdmitted(ir["frames"].get<uint64_t>(),ir["sampleRate"].get<uint64_t>()),npl::tr("The sample rate, the channels or the length given for the impulse response are out of range."));
         const auto processor=plan->parameters->processors[index];
         const uint32_t outputChannels=blockOutputChannels(processor,plan->values.nodes[index],node.channels,ir["channels"].get<uint32_t>());
         const bool convolution=processor==ConvolutionBlock;
         const std::string signature=std::string(convolution ? "convolution:" : "ir:")+std::to_string(engine.rate)+":"+std::to_string(engine.block)+":"+std::to_string(outputChannels)+":"+ir.dump()+":"+(node.node ? node.node->signature : "");
-        totalIrMemoryBytes+=namplivi::IrInstanceMemoryBytes;require(totalIrMemoryBytes<=namplivi::IrMaximumPlanMemoryBytes,npl::fill(npl::tr("IR memory of the plan over budget ({0} IRs)."),{std::to_string(namplivi::IrMaximumPlanCount)}));
+        totalIrMemoryBytes+=namplivi::IrInstanceMemoryBytes;require(totalIrMemoryBytes<=namplivi::IrMaximumPlanMemoryBytes,npl::fill(npl::tr("This chain has too many impulse responses: {0} at most. Remove one."),{std::to_string(namplivi::IrMaximumPlanCount)}));
         node.outputChannels=outputChannels;plan->parameters->irReady[index]=true;
         const std::string key=ir.dump();auto& response=plan->parameters->responses[index];
         const auto former=before(index);
@@ -2088,20 +2088,20 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
         // retain their reservation even while an older plan is still in flight.
         auto lease=retained ? retained->irMemory : std::make_shared<namplivi::IrMemoryLease>(engine.irBudget);
         const auto admitFile=[&](uint64_t size) {
-            totalIrFileBytes+=size;require(totalIrFileBytes<=namplivi::IrMaximumPlanFileBytes,npl::tr("IR files of the plan over budget."));
+            totalIrFileBytes+=size;require(totalIrFileBytes<=namplivi::IrMaximumPlanFileBytes,npl::tr("The impulse responses of this chain are too large together. Remove one, or choose shorter ones."));
         };
         // A block turned on again needs no file it had loaded. One that goes on playing has its file
         // checked at each plan.
         if(response && last->starts[*former]==0)admitFile(response->bytes);
         else {
             const auto* given=files ? givenFile(*files,hashText) : nullptr;
-            require(!files || given,npl::tr("IR not found: {0}"),{hashText});
+            require(!files || given,npl::tr("Impulse response not found: {0}"),{hashText});
             std::ifstream file;
             if(!given) {
                 file.open(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(pathText.data()),pathText.size())),std::ios::binary|std::ios::ate);
-                require(bool(file),npl::tr("IR not found: {0}"),{pathText});
+                require(bool(file),npl::tr("Impulse response not found: {0}"),{pathText});
             }
-            const auto size=given ? static_cast<int64_t>(given->size) : static_cast<int64_t>(file.tellg());require(size>=44 && size<=static_cast<int64_t>(namplivi::IrMaximumFileBytes),npl::tr("IR file empty or too large."));
+            const auto size=given ? static_cast<int64_t>(given->size) : static_cast<int64_t>(file.tellg());require(size>=44 && size<=static_cast<int64_t>(namplivi::IrMaximumFileBytes),npl::tr("The impulse response file is too small, or larger than 32 MB."));
             admitFile(static_cast<uint64_t>(size));
             std::vector<uint8_t> read;std::span<const uint8_t> bytes;
             if(given)bytes={static_cast<const uint8_t*>(given->bytes),static_cast<size_t>(size)};
@@ -2109,18 +2109,18 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
                 read.resize(static_cast<size_t>(size));file.seekg(0);
                 for(size_t offset=0;offset<read.size();) {
                     checkRevision(engine,revision);const size_t count=std::min<size_t>(65536,read.size()-offset);
-                    file.read(reinterpret_cast<char*>(read.data()+offset),static_cast<std::streamsize>(count));require(bool(file),npl::tr("Incomplete IR read."));offset+=count;
+                    file.read(reinterpret_cast<char*>(read.data()+offset),static_cast<std::streamsize>(count));require(bool(file),npl::tr("The impulse response file could not be read to the end."));offset+=count;
                 }
-                require(file.peek()==std::char_traits<char>::eof(),npl::tr("The IR file changed while being read."));
+                require(file.peek()==std::char_traits<char>::eof(),npl::tr("The impulse response file changed while it was being read. Try again."));
                 bytes=read;
             }
             const auto hash=juce::SHA256(bytes.data(),bytes.size()).toHexString();
-            require(hash.equalsIgnoreCase(juce::String(hashText)),npl::tr("The IR file has changed. Select it again."));checkRevision(engine,revision);
+            require(hash.equalsIgnoreCase(juce::String(hashText)),npl::tr("The impulse response file has changed. Select it again."));checkRevision(engine,revision);
             if(retained)response=retained->response;
             else {
                 auto source=std::make_shared<ResponseSource>();source->key=key;source->bytes=static_cast<uint64_t>(size);
                 auto& decoded=source->data;decoded=namplivi::decodeImpulseResponse(bytes,[&] {checkRevision(engine,revision);});
-                require(decoded.sampleRate==ir["sampleRate"] && decoded.channels==ir["channels"] && decoded.frames==ir["frames"],npl::tr("The IR metadata do not match the file."));
+                require(decoded.sampleRate==ir["sampleRate"] && decoded.channels==ir["channels"] && decoded.frames==ir["frames"],npl::tr("The impulse response file does not match its description."));
                 namplivi::levelImpulseResponse(decoded,ir["cabinet"].get<bool>());response=std::move(source);
             }
         }
@@ -2169,14 +2169,14 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
         }
         const auto index=addEntry(entry,1,channels);
         const auto& lanes=entry.at("children");
-        require(lanes.is_array() && !lanes.empty() && lanes.size()<=8,npl::tr("An audio section accepts 1 to 8 lanes."));
+        require(lanes.is_array() && !lanes.empty() && lanes.size()<=8,npl::tr("A parallel section must have 1 to 8 lanes."));
         ParallelRoute route;route.index=index;route.channels=channels;
         double maximumLatency=0,sectionLatency=0;bool anySolo=false;
         ParameterMailbox::NamStep nams{index,{}};
         for(const auto& lane:lanes) {
             LaneRoute path;path.index=addEntry(lane,2,2);
             anySolo|=plan->values.nodes[path.index][namplivi::LaneSolo]!=0;
-            const auto& blocks=lane.at("children");require(blocks.is_array(),npl::tr("Invalid lane children."));
+            const auto& blocks=lane.at("children");require(blocks.is_array(),npl::tr("The blocks of a lane cannot be read."));
             const bool bypassed=plan->nodes[index].bypassed || plan->nodes[path.index].bypassed;
             uint32_t laneChannels=channels;double laneLatency=0;auto& namLane=nams.lanes.emplace_back();namLane.index=path.index;
             for(const auto& block:blocks) {
@@ -2193,7 +2193,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
                         if(const auto& known=model->alignment->measured;known.verdict==namplivi::AlignmentVerdict::Known) {
                             latency+=known.delayFrames;path.inverted^=known.inverted;
                         }
-                    require(latency<=namplivi::LaneMixer::maximumCompensation(engine.rate)-path.compensation,npl::tr("Lane latency above the 500 ms budget."));
+                    require(latency<=namplivi::LaneMixer::maximumCompensation(engine.rate)-path.compensation,npl::tr("The blocks of a lane add more than 500 ms of latency. Remove one, or uncheck it."));
                     path.compensation+=latency;
                 }
             }
@@ -2224,7 +2224,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
 }
 NAMPLIVI_API uint32_t namplivi_abi_version() { return 1; }
 NAMPLIVI_API int32_t namplivi_rate_info(uint64_t h,NampliviRateInfo* out,uint32_t size) { return guard([&] {
-    require(out && size==sizeof(NampliviRateInfo),npl::tr("Incompatible rate state size."));
+    require(out && size==sizeof(NampliviRateInfo),npl::tr("Incompatible sample rate report size."));
     auto e=get(h);std::lock_guard lock(e->control);
     NampliviRateInfo value{};value.size=sizeof(value);value.abi=1;value.deviceRate=e->deviceRate;value.chainRate=e->rate;
     value.boundaryActive=e->boundary.active();value.boundaryLatency=e->boundary.latency();value.totalLatency=e->boundary.totalLatency();
@@ -2311,7 +2311,7 @@ NAMPLIVI_API int32_t namplivi_asio_drivers(uint64_t h,char* out,uint32_t cap,uin
 #endif
             std::lock_guard drivers(asioDrivers);
             std::unique_ptr<juce::AudioIODevice> device(type->createDevice(name,separate ? juce::String() : name));
-            withInputs(asioDriver(name,device.get(),!device ? npl::tr("The device could not be created.") : load(*device)));
+            withInputs(asioDriver(name,device.get(),!device ? npl::tr("The audio device could not be opened.") : load(*device)));
         }
         result=textResult(j.dump(),out,cap,needed);
     });return status==NAMPLIVI_OK ? result : status;
@@ -2362,7 +2362,7 @@ NAMPLIVI_API int32_t namplivi_device_settle(uint64_t h) { return guard([&] {
     if(reopened || resetPending(*e->device))reopen(*e);
 }); }
 NAMPLIVI_API int32_t namplivi_driver_panel(uint64_t h,const char* name,uint32_t length,uint32_t* reopened) { return guard([&] {
-    require(name && length && length<=1024 && reopened,npl::tr("Invalid ASIO driver."));*reopened=0;
+    require(name && length && length<=1024 && reopened,npl::tr("The name of the ASIO driver is empty or too long."));*reopened=0;
     const auto driver=juce::String::fromUTF8(name,static_cast<int>(length));
     auto e=get(h);
     juce::AudioIODevice* open=nullptr;
@@ -2385,7 +2385,7 @@ NAMPLIVI_API int32_t namplivi_driver_panel(uint64_t h,const char* name,uint32_t 
     {
         std::lock_guard drivers(asioDrivers);
         device.reset(type->createDevice(driver,driver));
-        require(bool(device),npl::tr("The device could not be created."));
+        require(bool(device),npl::tr("The audio device could not be opened."));
         if(const auto failure=load(*device);failure.isNotEmpty()) {device.reset();throw Failure(failure.toStdString());}
     }
     // The panel may keep the user for minutes: the lock is not held meanwhile.
@@ -2402,7 +2402,7 @@ NAMPLIVI_API int32_t namplivi_tuner(uint64_t h,const NampliviTunerSettings* in,u
     s.under=static_cast<namplivi::tuner::Under>(in->under);s.wave=static_cast<namplivi::tuner::Wave>(in->wave);
     s.referenceHz=in->referenceHz;s.thresholdCents=in->thresholdCents;s.hysteresisMs=in->hysteresisMs;
     s.toneDb=in->toneDb;s.baseDb=in->baseDb;s.octaveOneDb=in->octaveOneDb;s.octaveTwoDb=in->octaveTwoDb;
-    require(in->enabled<=1 && namplivi::tuner::playable(s),npl::tr("Invalid tuner settings."));
+    require(in->enabled<=1 && namplivi::tuner::playable(s),npl::tr("A setting of the tuner is out of range."));
     auto e=get(h);
     e->tuner.configure(s);e->tuner.enable(in->enabled!=0); }); }
 NAMPLIVI_API int32_t namplivi_tuner_poll(uint64_t h,NampliviTunerReading* out,uint32_t size) { return guard([&] {
@@ -2446,24 +2446,24 @@ NAMPLIVI_API int32_t namplivi_open(uint64_t h,const char* data,uint32_t length) 
             inputDevice=juce::String::fromUTF8(named->get<std::string>().c_str());
 #if !(defined(NAMPLIVI_COREAUDIO) && NAMPLIVI_COREAUDIO)
             // JUCE's ASIO device takes one driver's inputs and outputs together.
-            require(inputDevice==driver,npl::tr("An ASIO driver is its own input."));
+            require(inputDevice==driver,npl::tr("With an ASIO driver, the input cannot come from another device."));
 #endif
             require(e->type->getDeviceNames(true).contains(inputDevice),deviceMissing());
         }
         e->inputName=inputDevice;
-        e->device.reset(e->type->createDevice(driver,inputDevice));require(bool(e->device),npl::tr("The device could not be created."));
+        e->device.reset(e->type->createDevice(driver,inputDevice));require(bool(e->device),npl::tr("The audio device could not be opened."));
         const auto failure=load(*e->device);require(failure.isEmpty(),failure.toStdString());
         // A driver without inputs plays with silence in.
         const bool input=!e->device->getInputChannelNames().isEmpty();
         e->inChannel=json.at("inputChannel");e->outLeft=json.at("outputLeft");e->outRight=json.at("outputRight");
-        require(e->inChannel>=0 && e->inChannel<64 && e->outLeft>=0 && e->outLeft<64 && e->outRight>=0 && e->outRight<64,npl::tr("Channels out of range."));
+        require(e->inChannel>=0 && e->inChannel<64 && e->outLeft>=0 && e->outLeft<64 && e->outRight>=0 && e->outRight<64,npl::tr("Namplivi can use only the first 64 channels of a device."));
         double requestedRate=json.at("sampleRate");int requestedFrames=json.at("requestedFrames");
         // An ASIO driver whose own settings are asked for keeps them.
         if(requestedRate==0)requestedRate=e->device->getCurrentSampleRate();
         const bool preferred=requestedFrames==0;
-        require(std::isfinite(requestedRate) && requestedRate>=8000 && requestedRate<=192000 && (preferred || (requestedFrames>=32 && requestedFrames<=2048)),npl::tr("Audio configuration out of range."));
-        require(!input || e->inChannel<e->device->getInputChannelNames().size(),npl::tr("Input channel missing."));
-        require(e->outLeft<e->device->getOutputChannelNames().size() && e->outRight<e->device->getOutputChannelNames().size(),npl::tr("Output channel missing."));
+        require(std::isfinite(requestedRate) && requestedRate>=8000 && requestedRate<=192000 && (preferred || (requestedFrames>=32 && requestedFrames<=2048)),npl::tr("The sample rate must be between 8 and 192 kHz, and the period between 32 and 2048 samples."));
+        require(!input || e->inChannel<e->device->getInputChannelNames().size(),npl::tr("The device does not have the chosen input channel."));
+        require(e->outLeft<e->device->getOutputChannelNames().size() && e->outRight<e->device->getOutputChannelNames().size(),npl::tr("The device does not have the chosen output channels."));
         juce::BigInteger ins,outs;if(input) ins.setBit(e->inChannel);outs.setBit(e->outLeft);outs.setBit(e->outRight);
         auto opening=e->device->open(ins,outs,requestedRate,requestedFrames);require(opening.isEmpty(),opening.toStdString());
         // JUCE's ASIO device takes a preferred size that changed since it last read it for one the
@@ -2491,7 +2491,7 @@ static int32_t publishPlan(uint64_t h,const char* data,uint32_t length,uint64_t 
     struct Refusal { Engine& engine;uint64_t revision;bool committed=false;
         ~Refusal() { if(!committed && !engine.hosted && engine.wanted==revision)engine.suspended=true; } } transaction{*e,revision};
     auto board=parse(data,length);
-    require(e->offline || e->running,npl::tr("Configure the audio before loading the chain."));checkRevision(*e,revision);e->reclaim();
+    require(e->offline || e->running,npl::tr("Audio is stopped: the chain cannot be loaded."));checkRevision(*e,revision);e->reclaim();
     // A plan left unplayed by a cancellation makes room; only control reads the slot's plan, since the
     // audio thread takes it whole. Hosted, it waits for the new one to be ready: if that one is
     // refused, the plan waiting is still the chain to play.
@@ -2499,8 +2499,8 @@ static int32_t publishPlan(uint64_t h,const char* data,uint32_t length,uint64_t 
         if(stale->revision!=revision)delete stale;
         else e->pending.store(stale,std::memory_order_release);
     }
-    if(!e->hosted && e->pending.load(std::memory_order_acquire))throw Failure(npl::tr("A plan is still waiting for the audio thread."),NAMPLIVI_BUSY);
-    require(e->meterPlanPublication!=UINT64_MAX,npl::tr("Plan publication identifiers exhausted."));
+    if(!e->hosted && e->pending.load(std::memory_order_acquire))throw Failure(npl::tr("The previous chain has not started playing yet."),NAMPLIVI_BUSY);
+    require(e->meterPlanPublication!=UINT64_MAX,npl::tr("The engine has no chain number left."));
     auto next=compile(*e,board,revision,files);checkRevision(*e,revision);
     auto mailbox=next->parameters;
     mailbox->laneLevels=std::make_unique<namplivi::LaneLevel[]>(mailbox->ids.size());
@@ -2542,31 +2542,31 @@ NAMPLIVI_API int32_t namplivi_parameters(uint64_t h,const char* data,uint32_t le
     const auto whole=parse(data,length);const auto& updates=nodesOf(whole);auto e=get(h);std::lock_guard lock(e->control);
     require(e->offline || e->running,npl::tr("Audio not configured."));checkRevision(*e,revision);
     auto& mailbox=e->parameterControl;
-    require(mailbox && mailbox->revision==revision,npl::tr("Stale parameter revision."));
-    require(updates.is_array() && updates.size()==mailbox->ids.size(),npl::tr("Incomplete parameter state."));
+    require(mailbox && mailbox->revision==revision,npl::tr("These settings are for another chain than the one loaded."));
+    require(updates.is_array() && updates.size()==mailbox->ids.size(),npl::tr("The settings of some items of the chain are missing."));
     ParameterFrame frame{};frame.sequence=mailbox->published+1;frame.volumeDb=volumeOf(whole,mailbox->volumeDb);
-    require(frame.sequence!=0,npl::tr("Parameter sequences exhausted."));
+    require(frame.sequence!=0,npl::tr("The engine has no settings number left."));
     std::array<bool,32> seen{};
     for(const auto& item:updates) {
-        require(item.is_object() && item.size()==2 && item.contains("id") && item.contains("parameters"),npl::tr("Invalid parameter shape."));
+        require(item.is_object() && item.size()==2 && item.contains("id") && item.contains("parameters"),npl::tr("The settings of an item of the chain cannot be read."));
         const auto id=item.at("id").get<std::string>();
         const auto found=std::find(mailbox->ids.begin(),mailbox->ids.end(),id);
-        require(found!=mailbox->ids.end(),npl::tr("Unknown parameter block."));
+        require(found!=mailbox->ids.end(),npl::tr("This block or lane is not in the chain that is loaded."));
         const auto index=static_cast<size_t>(found-mailbox->ids.begin());
-        require(!seen[index],npl::tr("Duplicate parameters."));seen[index]=true;
+        require(!seen[index],npl::tr("The settings of the same item are given twice."));seen[index]=true;
         frame.nodes[index]=parameterValues(item.at("parameters"),mailbox->processors[index],mailbox->kinds[index]);
         if(mailbox->kinds[index]==0 && mailbox->processors[index]==DelayBlock) {
             const auto [input,rendered]=mailbox->delayChannels[index];
-            require(namplivi::delayChannels(frame.nodes[index],input)==rendered,npl::tr("This change of delay mode needs a new plan."));
+            require(namplivi::delayChannels(frame.nodes[index],input)==rendered,npl::tr("The chain must be loaded again to change the mode of this delay."));
         }
         if(mailbox->kinds[index]==0 && mailbox->processors[index]==ModulationBlock) {
             const auto [input,rendered]=mailbox->delayChannels[index];
-            require(namplivi::modulationChannels(frame.nodes[index],input)==rendered,npl::tr("This change of modulation type needs a new plan."));
+            require(namplivi::modulationChannels(frame.nodes[index],input)==rendered,npl::tr("The chain must be loaded again to change the type of this modulation."));
         }
         if(mailbox->kinds[index]==0 && mailbox->processors[index]==PitchBlock)
-            require(frame.nodes[index][namplivi::PitchWindowMs]==mailbox->pitchWindows[index],npl::tr("This change of pitch window needs a new plan."));
+            require(frame.nodes[index][namplivi::PitchWindowMs]==mailbox->pitchWindows[index],npl::tr("The chain must be loaded again to change the analysis of this pitch shifter."));
         if(mailbox->kinds[index]==0 && mailbox->processors[index]==NamBlock)
-            require(frame.nodes[index][namplivi::IrEnabled]==0 || mailbox->irReady[index],npl::tr("No IR prepared for this block."));
+            require(frame.nodes[index][namplivi::IrEnabled]==0 || mailbox->irReady[index],npl::tr("No impulse response is ready for this block."));
     }
     mailbox->setNamLevels(frame.nodes,e->sound);
     checkRevision(*e,revision);e->meter.cancelCurrent(namplivi::MeterReason::ParametersChanged);
@@ -2579,10 +2579,10 @@ NAMPLIVI_API int32_t namplivi_sound_settings(uint64_t h,const char* data,uint32_
     const auto& mailbox=e->parameterControl;
     if(!mailbox)return;
     // Control is the only writer, so that its read never meets a write.
-    ParameterFrame frame{};require(mailbox->latest.load(frame),npl::tr("Parameters busy."));
+    ParameterFrame frame{};require(mailbox->latest.load(frame),npl::tr("The settings are being changed."));
     const auto before=frame.nodes;mailbox->setNamLevels(frame.nodes,sound);
     if(frame.nodes==before)return;
-    frame.sequence=mailbox->published+1;require(frame.sequence!=0,npl::tr("Parameter sequences exhausted."));
+    frame.sequence=mailbox->published+1;require(frame.sequence!=0,npl::tr("The engine has no settings number left."));
     e->meter.cancelCurrent(namplivi::MeterReason::ParametersChanged);
     if(mailbox->plan)e->tail=mailbox->plan->tailSeconds(frame,e->hostTempo,e->hostRaise);
     mailbox->latest.store(frame);mailbox->published=frame.sequence;
@@ -2602,15 +2602,15 @@ NAMPLIVI_API int32_t namplivi_nam_meter_start(uint64_t h,const char* id,uint32_t
         const std::string nodeId(id,length);require(nodeId.find('\0')==std::string::npos,npl::tr("Measurement identity contains NUL."));
         (void)Json(nodeId).dump(); // strict UTF-8 validation, outside audio
         auto e=get(h);std::lock_guard lock(e->control);
-        require(e->offline || e->running,npl::tr("Configure the audio before a measurement."));
-        const auto& mailbox=e->parameterControl;require(bool(mailbox),npl::tr("No plan prepared for the measurement."));
+        require(e->offline || e->running,npl::tr("Audio is stopped: nothing can be measured."));
+        const auto& mailbox=e->parameterControl;require(bool(mailbox),npl::tr("No chain is loaded: nothing can be measured."));
         if(mailbox->revision!=revision || mailbox->published!=sequence || e->wanted.load()!=revision)
-            throw Failure(npl::tr("Stale measurement revision."),NAMPLIVI_CANCELLED);
+            throw Failure(npl::tr("The chain changed before the measurement."),NAMPLIVI_CANCELLED);
         const auto found=std::find(mailbox->ids.begin(),mailbox->ids.end(),nodeId);
-        require(found!=mailbox->ids.end(),npl::tr("Measurement node missing from the plan."));
+        require(found!=mailbox->ids.end(),npl::tr("The block to measure is not in the chain."));
         const auto index=static_cast<size_t>(found-mailbox->ids.begin());
-        require(mailbox->kinds[index]==0 && mailbox->processors[index]==NamBlock,npl::tr("The measurement needs a NAM block."));
-        require(e->nextMeterId<namplivi::NamMeter::MaximumId && !e->meterFramesExhausted.load(),npl::tr("Measurement identifiers or frames exhausted."));
+        require(mailbox->kinds[index]==0 && mailbox->processors[index]==NamBlock,npl::tr("Only a NAM block can be measured."));
+        require(e->nextMeterId<namplivi::NamMeter::MaximumId && !e->meterFramesExhausted.load(),npl::tr("The engine has no measurement number left."));
         Engine::MeterControl next;auto& command=next.command;
         command.id=e->nextMeterId+1;command.configuration=e->configurationRevision;command.revision=revision;command.sequence=sequence;
         command.publication=mailbox->meterPublication;
@@ -2629,7 +2629,7 @@ NAMPLIVI_API int32_t namplivi_nam_meter_start(uint64_t h,const char* id,uint32_t
 NAMPLIVI_API int32_t namplivi_nam_meter_cancel(uint64_t h,uint64_t requestId) {return guard([&] {
     auto e=get(h);const auto current=namplivi::NamMeter::id(e->meter.status());
     require(requestId && requestId<=current,npl::tr("Invalid measurement identifier."));
-    if(!e->meter.cancel(requestId,namplivi::MeterReason::UserCancelled))throw Failure(npl::tr("Measurement replaced."),NAMPLIVI_CANCELLED);
+    if(!e->meter.cancel(requestId,namplivi::MeterReason::UserCancelled))throw Failure(npl::tr("Another measurement replaced this one."),NAMPLIVI_CANCELLED);
 });}
 NAMPLIVI_API int32_t namplivi_nam_meter_poll(uint64_t h,char* out,uint32_t capacity,uint32_t* needed) {
     int result=NAMPLIVI_ERROR;const int status=guard([&] {
@@ -2659,7 +2659,7 @@ static std::unique_ptr<nam::DSP> modelToMeasure(const char* json,uint32_t length
     const auto file=readModel(asset,nullptr,[](uint64_t) {});
     auto dsp=buildModel(file.json);
     const double expected=dsp->GetExpectedSampleRate();
-    require(expected==-1 || expected==namplivi::ReferenceRate,npl::tr("Incompatible NAM sample rate: the chain runs at 48 kHz."));
+    require(expected==-1 || expected==namplivi::ReferenceRate,npl::tr("This NAM model is not made for 48 kHz, the only sample rate Namplivi plays models at."));
     return dsp;
 }
 NAMPLIVI_API int32_t namplivi_measure_model(const char* json,uint32_t length,NampliviModelLoudness* out,uint32_t size) { return guard([&] {
@@ -2681,7 +2681,7 @@ NAMPLIVI_API int32_t namplivi_nam_output_info(uint64_t h,char* out,uint32_t capa
         Json snapshot={{"structureRevision",0},{"publishedSequence",0},{"appliedSequence",0},{"nodes",Json::array()}};
         if(const auto& mailbox=e->parameterControl) {
             ParameterFrame frame{};
-            if(!mailbox->latest.load(frame))throw Failure(npl::tr("Parameters busy."),NAMPLIVI_BUSY);
+            if(!mailbox->latest.load(frame))throw Failure(npl::tr("The settings are being changed."),NAMPLIVI_BUSY);
             snapshot["structureRevision"]=mailbox->revision;snapshot["publishedSequence"]=mailbox->published;
             snapshot["appliedSequence"]=mailbox->applied.load(std::memory_order_acquire);
             auto number=[](const std::optional<double>& value) {return value ? Json(*value) : Json();};
@@ -2714,7 +2714,7 @@ NAMPLIVI_API int32_t namplivi_nam_output_info(uint64_t h,char* out,uint32_t capa
 }
 NAMPLIVI_API int32_t namplivi_poll(uint64_t h,NampliviTelemetry* out,uint32_t size) { return guard([&] {
     require(out && size==sizeof(NampliviTelemetry),npl::tr("Incompatible telemetry size."));auto e=get(h);
-    NampliviTelemetry copy{};if(!e->telemetry.load(copy)) throw Failure(npl::tr("Telemetry busy."),NAMPLIVI_BUSY);
+    NampliviTelemetry copy{};if(!e->telemetry.load(copy)) throw Failure(npl::tr("The engine is updating its readings."),NAMPLIVI_BUSY);
     copy.running=e->running;copy.muted=e->muted || e->suspended;*out=copy;
 }); }
 NAMPLIVI_API int32_t namplivi_levels(uint64_t h,uint32_t reader,NampliviLevels* out,uint32_t size) { return guard([&] {
@@ -2728,7 +2728,7 @@ NAMPLIVI_API int32_t namplivi_lane_level(uint64_t h,const char* id,uint32_t leng
     {std::lock_guard lock(e->parameterPointer);mailbox=e->parameterControl;}
     const std::string_view lane(id,length);size_t index=0;
     while(mailbox && index<mailbox->ids.size() && mailbox->ids[index]!=lane)++index;
-    require(mailbox && index<mailbox->ids.size() && mailbox->kinds[index]==2,npl::tr("Unknown parameter block."));
+    require(mailbox && index<mailbox->ids.size() && mailbox->kinds[index]==2,npl::tr("This block or lane is not in the chain that is loaded."));
     const auto& level=mailbox->laneLevels[index];
     *out={sizeof(NampliviLaneLevel),1,level.frames.get(),level.energy.get()};
 }); }
@@ -2738,13 +2738,13 @@ NAMPLIVI_API int32_t namplivi_harmonizer_note(uint64_t h,const char* id,uint32_t
     {std::lock_guard lock(e->parameterPointer);mailbox=e->parameterControl;}
     const std::string_view block(id,length);size_t index=0;
     while(mailbox && index<mailbox->ids.size() && mailbox->ids[index]!=block)++index;
-    require(mailbox && index<mailbox->ids.size() && mailbox->kinds[index]==0 && mailbox->processors[index]==HarmonizerBlock,npl::tr("Unknown harmonizer block."));
+    require(mailbox && index<mailbox->ids.size() && mailbox->kinds[index]==0 && mailbox->processors[index]==HarmonizerBlock,npl::tr("This harmonizer is not in the chain that is loaded."));
     *note=mailbox->notes[index].load(std::memory_order_relaxed);
 }); }
 NAMPLIVI_API int32_t namplivi_block_costs(uint64_t h,char* out,uint32_t capacity,uint32_t* needed) {
     int result=NAMPLIVI_ERROR;const int status=guard([&] {
         auto e=get(h);namplivi::BlockCosts costs{};
-        if(!e->blockCosts.load(costs))throw Failure(npl::tr("Telemetry busy."),NAMPLIVI_BUSY);
+        if(!e->blockCosts.load(costs))throw Failure(npl::tr("The engine is updating its readings."),NAMPLIVI_BUSY);
         Json blocks=Json::array();
         {
             std::lock_guard lock(e->costedMutex);

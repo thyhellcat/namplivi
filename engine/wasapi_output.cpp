@@ -31,8 +31,8 @@ std::string hex(HRESULT hr) {
 }
 // Why the endpoint `name` did not open, from the code a step of its opening returned.
 namplivi::Reason openFailure(const std::string& name,HRESULT hr) {
-    if(hr==DeviceInUse)return {npl::tr("The Windows output device {0} is held by another application in exclusive mode."),{name}};
-    if(hr==DeviceInvalidated || hr==ResourcesInvalidated)return {npl::tr("The Windows output device {0} was removed or disabled."),{name}};
+    if(hr==DeviceInUse)return {npl::tr("Another application is keeping the Windows output device {0} for itself. Close that application, then try again."),{name}};
+    if(hr==DeviceInvalidated || hr==ResourcesInvalidated)return {npl::tr("The Windows output device {0} was disconnected or disabled."),{name}};
     return {npl::tr("The Windows output device {0} did not open (WASAPI error {1})."),{name,hex(hr)}};
 }
 std::string utf8(const wchar_t* text) {
@@ -70,7 +70,7 @@ template<class F> void endpoints(F&& each) {
             return;
         }
     }
-    throw namplivi::Reason(npl::tr("Windows did not give its output devices (WASAPI error {0})."),{hex(hr)});
+    throw namplivi::Reason(npl::tr("Windows did not give the list of its output devices (WASAPI error {0})."),{hex(hr)});
 }
 using Kind=namplivi::SampleKind;
 const char* kindName(Kind kind) {
@@ -127,7 +127,7 @@ std::optional<Reason> WasapiOutput::State::open(ComPtr<IAudioClient>& client,Com
     try {
         endpoints([&](const std::string& found,const ComPtr<IMMDevice>& d) {if(found!=name)return true;device=d;return false;});
     } catch(const Reason& failure) {return failure;}
-    if(!device)return Reason(npl::tr("Configured output device absent: {0}. Choose another one in Audio configuration."),{name});
+    if(!device)return Reason(npl::tr("Output device not found: {0}. Connect it, or choose another one in Audio configuration."),{name});
     HRESULT hr=device->Activate(__uuidof(IAudioClient),CLSCTX_ALL,nullptr,reinterpret_cast<void**>(client.GetAddressOf()));
     if(FAILED(hr))return openFailure(name,hr);
     REFERENCE_TIME defaultPeriod=0,minimumPeriod=0;
@@ -143,7 +143,7 @@ std::optional<Reason> WasapiOutput::State::open(ComPtr<IAudioClient>& client,Com
     const bool isFloat=format.Format.wFormatTag==WAVE_FORMAT_IEEE_FLOAT || (extensible && format.SubFormat==SubtypeFloat);
     const bool isInteger=format.Format.wFormatTag==WAVE_FORMAT_PCM || (extensible && format.SubFormat==SubtypePcm);
     const auto written=sampleKind(isFloat,isInteger,format.Format.wBitsPerSample,format.Format.nChannels,format.Format.nBlockAlign);
-    if(!written)return Reason(npl::tr("The Windows output device {0} plays a format Namplivi does not write."),{name});
+    if(!written)return Reason(npl::tr("Namplivi does not support the sound format of the Windows output device {0}. Choose another device in Audio configuration."),{name});
     kind=*written;
     channels=format.Format.nChannels;
     hr=client->Initialize(AUDCLNT_SHAREMODE_SHARED,AUDCLNT_STREAMFLAGS_EVENTCALLBACK,0,0,&format.Format,nullptr);
@@ -303,7 +303,7 @@ long WasapiOutput::lostCode() const noexcept { return state->lostCode.load(); }
 std::string WasapiOutput::reason() const {
     if(!lost())return {};
     const auto code=static_cast<HRESULT>(state->lostCode.load());
-    if(code==DeviceInvalidated || code==ResourcesInvalidated)return npl::tr("The Windows output device was removed or disabled.");
+    if(code==DeviceInvalidated || code==ResourcesInvalidated)return npl::tr("The Windows output device was disconnected or disabled.");
     if(code==DeviceInUse)return npl::tr("The Windows output device was taken by another application.");
     return npl::tr("The Windows output device stopped.");
 }

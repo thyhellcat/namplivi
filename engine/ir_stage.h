@@ -15,7 +15,7 @@ class IrStage final : public ProcessingNode {
     static PrepareSpec checked(PrepareSpec spec) {
         if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000
             || spec.channels<1 || spec.channels>2 || spec.maxBlockFrames<32 || spec.maxBlockFrames>MaxBlockFrames)
-            throw std::invalid_argument(npl::tr("Invalid IR preparation."));
+            throw std::invalid_argument(npl::tr("The impulse response could not be prepared."));
         return spec;
     }
     PrepareSpec spec;
@@ -25,7 +25,7 @@ class IrStage final : public ProcessingNode {
 public:
     IrStage(PrepareSpec prepared,std::unique_ptr<ProcessingNode> processor,bool enabled)
         :spec(checked(prepared)),convolution(std::move(processor)),wetGain(enabled ? 1.0 : 0.0,spec.sampleRate) {
-        if(!convolution || convolution->latencyFrames()!=0)throw std::invalid_argument(npl::tr("Invalid IR preparation or latency."));
+        if(!convolution || convolution->latencyFrames()!=0)throw std::invalid_argument(npl::tr("The impulse response could not be prepared, or it adds latency."));
     }
     // The response is levelled to the sound it comes after: it adds no gain of its own.
     Memory memory() const noexcept override {return Memory::Delays;}
@@ -72,7 +72,7 @@ public:
         :spec(prepared),convolution(std::move(processor)),
          level(gain(initial[ConvolutionLevelDb]),prepared.sampleRate),mix(initial[ConvolutionMixPercent]/100,prepared.sampleRate) {
         if(!convolution || convolution->latencyFrames()!=0 || spec.channels<1 || spec.channels>2 || spec.maxBlockFrames>MaxBlockFrames)
-            throw std::invalid_argument(npl::tr("Invalid IR preparation or latency."));
+            throw std::invalid_argument(npl::tr("The impulse response could not be prepared, or it adds latency."));
     }
     // The response plays whole, whatever its level; at no mix, nothing of it is heard.
     // A room's or a reverb's response.

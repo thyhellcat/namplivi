@@ -52,10 +52,11 @@ impl Trial {
             Trial::Model { asset, .. } => asset.assumed_sample_rate.map(assumed_rate_note),
             Trial::Preset { note, .. } => note.clone(),
             Trial::Response { .. } | Trial::Chain { .. } => None,
-            Trial::Silent { reason } => Some(fill(&t("Preview silent: {0}"), &[reason])),
-            Trial::Unheard { reason } => {
-                Some(fill(&t("Not heard, the open chain plays: {0}"), &[reason]))
-            }
+            Trial::Silent { reason } => Some(fill(&t("Preview not possible. {0}"), &[reason])),
+            Trial::Unheard { reason } => Some(fill(
+                &t("Preview not possible, you hear the open chain. {0}"),
+                &[reason],
+            )),
         }
     }
 }
@@ -63,7 +64,7 @@ impl Trial {
 /// What the browser says of a model that declares no sample rate, heard at `rate`.
 pub fn assumed_rate_note(rate: u32) -> String {
     fill(
-        &t("Played without a declared sample rate, at {0} Hz. Loading it asks for your agreement."),
+        &t("The model does not say its sample rate. You hear it at {0} Hz."),
         &[&rate.to_string()],
     )
 }
@@ -179,11 +180,9 @@ pub fn alone_hindrance(chain: &Chain, block: NodeId) -> Option<String> {
     }
     match chain.node(block)?.processor {
         Processor::Convolution => Some(t(
-            "No NAM block with a model comes before this block: only the whole chain can be heard.",
+            "Listen alone is not available: no NAM block with a model comes before this block.",
         )),
-        _ => Some(t(
-            "The block has no model: only the whole chain can be heard.",
-        )),
+        _ => Some(t("Listen alone is not available: the block has no model.")),
     }
 }
 
@@ -233,10 +232,13 @@ pub fn journal_text(file_name: &str, trial: &Trial) -> String {
         | Trial::Response { .. }
         | Trial::Chain { .. }
         | Trial::Preset { .. } => fill(&t("Preview: {0}."), &[file_name]),
-        Trial::Unheard { reason } => {
-            fill(&t("Preview of {0} not heard: {1}"), &[file_name, reason])
+        Trial::Unheard { reason } => fill(
+            &t("Preview of {0} not possible, the open chain plays: {1}"),
+            &[file_name, reason],
+        ),
+        Trial::Silent { reason } => {
+            fill(&t("Preview of {0} not possible: {1}"), &[file_name, reason])
         }
-        Trial::Silent { reason } => fill(&t("Preview of {0} silent: {1}"), &[file_name, reason]),
     }
 }
 
@@ -288,13 +290,13 @@ impl Choices {
 
     pub fn chain_preview_help() -> String {
         t(
-            "When checked, the selected chain is heard in place of the open one as soon as the arrows stop on it, until it is opened or the window is cancelled. Unchecked, the open chain is heard.",
+            "Plays the selected chain in place of yours as soon as you stop on it. Escape brings yours back.",
         )
     }
 
     pub fn preset_preview_help() -> String {
         t(
-            "When checked, the selected preset is heard in the chain as soon as the arrows stop on it, until it is loaded or the window is cancelled. Unchecked, the chain is heard as it is.",
+            "Plays the selected preset in your chain as soon as you stop on it. Your chain does not change until you load it.",
         )
     }
 
@@ -304,7 +306,7 @@ impl Choices {
 
     pub fn preview_help() -> String {
         t(
-            "When checked, the selected file is heard at once in place of the block's, until it is loaded or the window is cancelled. Unchecked, the arrows play nothing.",
+            "Plays the selected file in the block as soon as you stop on it. Your chain does not change until you load the file.",
         )
     }
 
@@ -313,9 +315,7 @@ impl Choices {
     }
 
     pub fn alone_help() -> String {
-        t(
-            "When checked, the block is heard by itself, with the file tried, its settings and its impulse response, without the rest of the chain. Unchecked, the whole chain is heard.",
-        )
+        t("Plays the block alone during the preview, without the rest of the chain.")
     }
 }
 
@@ -568,11 +568,11 @@ mod tests {
             let refused = listened.silenced("no such file".into());
             assert_eq!(
                 refused.trial().note().as_deref(),
-                Some("Not heard, the open chain plays: no such file")
+                Some("Preview not possible, you hear the open chain. no such file")
             );
             assert_eq!(
                 journal_text("evening.namplivi", refused.trial()),
-                "Preview of evening.namplivi not heard: no such file"
+                "Preview of evening.namplivi not possible, the open chain plays: no such file"
             );
             session.set_preview(Some(refused));
         });
@@ -631,7 +631,7 @@ mod tests {
             assert_eq!(
                 trial.note().as_deref(),
                 Some(
-                    "Not heard, the open chain plays: This preset is for a block of the type Reverb: the chain is unchanged."
+                    "Preview not possible, you hear the open chain. This preset is for another type of block: Reverb."
                 )
             );
             session.set_preview(Some(Preview::whole(trial)));
@@ -641,7 +641,9 @@ mod tests {
             let trial = preset_trial(session, Some(amp_id), &lost, |_| None);
             assert_eq!(
                 trial.note().as_deref(),
-                Some("The preset's model absent.nam is missing or has changed: it was set aside.")
+                Some(
+                    "The preset's model absent.nam was left out: its file is missing or has changed."
+                )
             );
         });
         let _ = std::fs::remove_dir_all(&folder);
@@ -879,15 +881,13 @@ mod tests {
         with_locale("en", || {
             assert_eq!(
                 unknown.note().as_deref(),
-                Some(
-                    "Played without a declared sample rate, at 48000 Hz. Loading it asks for your agreement."
-                )
+                Some("The model does not say its sample rate. You hear it at 48000 Hz.")
             );
         });
         with_locale("fr", || {
             assert_eq!(
                 unknown.note().as_deref(),
-                Some("Joué sans fréquence déclarée, à 48000 Hz. Le charger demande votre accord.")
+                Some("Le modèle n’indique pas sa fréquence. Vous l’entendez à 48000 Hz.")
             );
         });
 
@@ -902,20 +902,20 @@ mod tests {
             assert_eq!(
                 other.note(),
                 Some(format!(
-                    "Préécoute silencieuse : {}",
+                    "Préécoute impossible. {}",
                     crate::model::refusal_text(44_100.0)
                 ))
             );
             let broken = model_trial(&Err("JSON invalide.".into()));
             assert_eq!(
                 broken.note().as_deref(),
-                Some("Préécoute silencieuse : JSON invalide.")
+                Some("Préécoute impossible. JSON invalide.")
             );
         });
         with_locale("en", || {
             assert_eq!(
                 model_trial(&Err("Invalid JSON.".into())).note().as_deref(),
-                Some("Preview silent: Invalid JSON.")
+                Some("Preview not possible. Invalid JSON.")
             );
         });
     }
@@ -1166,12 +1166,12 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 alone_hindrance(&project, amp.id).as_deref(),
-                Some("Le bloc n’a pas de modèle : seule la chaîne entière peut s’entendre.")
+                Some("Écouter seul n’est pas disponible : le bloc n’a pas de modèle.")
             );
             assert_eq!(
                 alone_hindrance(&project, room.id).as_deref(),
                 Some(
-                    "Aucun bloc NAM avec un modèle ne précède ce bloc : seule la chaîne entière peut s’entendre."
+                    "Écouter seul n’est pas disponible : aucun bloc NAM avec un modèle ne précède ce bloc."
                 )
             );
         });
@@ -1258,7 +1258,7 @@ mod tests {
             assert_eq!(
                 refused.note(),
                 Some(format!(
-                    "Preview silent: {}",
+                    "Preview not possible. {}",
                     crate::impulse::invalid_text()
                 ))
             );
@@ -1298,13 +1298,13 @@ mod tests {
             );
             assert_eq!(
                 journal_text("casse.nam", &silent_trial()),
-                "Préécoute silencieuse de casse.nam : Fichier illisible"
+                "Préécoute de casse.nam impossible : Fichier illisible"
             );
         });
         with_locale("en", || {
             assert_eq!(
                 journal_text("casse.nam", &silent_trial()),
-                "Preview of casse.nam silent: Fichier illisible"
+                "Preview of casse.nam not possible: Fichier illisible"
             );
         });
     }

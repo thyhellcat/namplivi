@@ -239,7 +239,7 @@ pub(crate) fn mono_wav(rate: u32, samples: &[i16]) -> Vec<u8> {
 pub fn invalid_text() -> String {
     fill(
         &t(
-            "Invalid IR WAV: RIFF PCM 16/24/32 or float32, 1–2 channels, 8–192 kHz, up to {0} seconds and {1} MiB required.",
+            "This file cannot be used as an impulse response. It must be a mono or stereo WAV file, in 16, 24 or 32 bits, from 8 to 192 kHz, of {0} seconds and {1} MB at most.",
         ),
         &[
             &MAX_SECONDS.to_string(),
@@ -251,28 +251,20 @@ pub fn invalid_text() -> String {
 /// What the application says once an impulse response is set on a block.
 pub fn chosen_text(asset: &ImpulseResponseAsset) -> String {
     let file = asset.path.rsplit(['\\', '/']).next().unwrap_or(&asset.path);
-    fill(
-        &t("Impulse response set on the block: {0}. {1} Hz, {2} channels, {3} second(s)."),
-        &[
-            file,
-            &asset.sample_rate.to_string(),
-            &asset.channels.to_string(),
-            &decimal(asset.duration_seconds()),
-        ],
-    )
+    fill(&t("Impulse response loaded: {0}."), &[file])
 }
 
 /// What the browser's details say of an impulse response file.
 pub fn details(asset: &ImpulseResponseAsset) -> String {
     fill(
         &t(
-            "File: {0}\nSample rate: {1} Hz\nChannels: {2}\nDuration: {3} second(s)\nSHA-256 fingerprint: {4}",
+            "File: {0}\nSample rate: {1} Hz\nChannels: {2}\nDuration in seconds: {3}\nSHA-256 fingerprint: {4}",
         ),
         &[
             &asset.path,
             &asset.sample_rate.to_string(),
             &asset.channels.to_string(),
-            &decimal(asset.duration_seconds()),
+            &decimal((asset.duration_seconds() * 1000.0).round() / 1000.0),
             &asset.sha256,
         ],
     )
@@ -310,6 +302,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_details_give_the_length_to_the_millisecond() {
+        let asset = ImpulseResponseAsset {
+            path: "cab.wav".into(),
+            sha256: "ab".repeat(32),
+            sample_rate: 44_100,
+            channels: 1,
+            frames: 1000,
+            cabinet: true,
+        };
+        let details = crate::text::with_locale("en", || details(&asset));
+        assert!(
+            details.contains("\nDuration in seconds: 0.023\n"),
+            "{details}"
+        );
+    }
 
     /// A RIFF WAVE of `frames` frames: `format` 1 (PCM) or 3 (float), `bits` per sample, every
     /// byte 1, so that every frame sounds as loud as the others and none is cut.
@@ -372,7 +381,7 @@ mod tests {
         crate::text::with_locale("fr", || {
             assert_eq!(
                 invalid_text(),
-                "WAV d’IR invalide : RIFF PCM 16/24/32 ou float32, 1 à 2 canaux, 8 à 192 kHz, au plus 20 secondes et 32 Mio requis."
+                "Ce fichier ne peut pas servir de réponse impulsionnelle. Il faut un fichier WAV mono ou stéréo, en 16, 24 ou 32 bits, de 8 à 192 kHz, de 20 secondes et 32 Mo au plus."
             );
         });
     }
@@ -787,7 +796,7 @@ mod tests {
     }
 
     #[test]
-    fn the_announcement_says_the_file_its_rate_channels_and_length() {
+    fn the_announcement_says_the_file() {
         let asset = ImpulseResponseAsset {
             path: "C:\\cabs\\v30.wav".into(),
             sha256: "0".repeat(64),
@@ -797,15 +806,12 @@ mod tests {
             cabinet: true,
         };
         crate::text::with_locale("en", || {
-            assert_eq!(
-                chosen_text(&asset),
-                "Impulse response set on the block: v30.wav. 48000 Hz, 2 channels, 0.25 second(s)."
-            );
+            assert_eq!(chosen_text(&asset), "Impulse response loaded: v30.wav.");
         });
         crate::text::with_locale("fr", || {
             assert_eq!(
                 chosen_text(&asset),
-                "Réponse impulsionnelle associée au bloc : v30.wav. 48000 Hz, 2 canaux, 0,25 seconde(s)."
+                "Réponse impulsionnelle chargée : v30.wav."
             );
         });
     }

@@ -95,7 +95,7 @@ impl NotSaved {
     /// For the user: the reason, without the path or the system's code.
     pub fn text(&self) -> String {
         match self {
-            NotSaved::NoFolder => t("Settings not saved: the application's folder is unknown."),
+            NotSaved::NoFolder => t("Settings not saved: Namplivi cannot find its data folder."),
             NotSaved::Write { error, .. } => fill(
                 &t("Settings not saved: {0}"),
                 &[&system_words(&error.to_string())],
@@ -108,10 +108,10 @@ impl NotSaved {
     pub fn agreement_text(&self) -> String {
         match self {
             NotSaved::NoFolder => t(
-                "Agreement not saved: the application's folder is unknown. It holds until the application closes.",
+                "Agreement not saved: Namplivi cannot find its data folder. Your agreement holds until you close Namplivi.",
             ),
             NotSaved::Write { error, .. } => fill(
-                &t("Agreement not saved: {0} It holds until the application closes."),
+                &t("Agreement not saved: {0} Your agreement holds until you close Namplivi."),
                 &[&system_words(&error.to_string())],
             ),
         }
@@ -172,13 +172,13 @@ mod tests {
         crate::text::with_locale("en", || {
             assert_eq!(
                 NotSaved::NoFolder.text(),
-                "Settings not saved: the application's folder is unknown."
+                "Settings not saved: Namplivi cannot find its data folder."
             );
         });
         crate::text::with_locale("fr", || {
             assert_eq!(
                 NotSaved::NoFolder.text(),
-                "Réglages non enregistrés : le dossier de l’application est inconnu."
+                "Réglages non enregistrés : Namplivi ne trouve pas son dossier de données."
             );
         });
     }
@@ -196,11 +196,11 @@ mod tests {
         crate::text::with_locale("en", || {
             assert_eq!(
                 denied().agreement_text(),
-                "Agreement not saved: Access is denied. It holds until the application closes."
+                "Agreement not saved: Access is denied. Your agreement holds until you close Namplivi."
             );
             assert_eq!(
                 NotSaved::NoFolder.agreement_text(),
-                "Agreement not saved: the application's folder is unknown. It holds until the application closes."
+                "Agreement not saved: Namplivi cannot find its data folder. Your agreement holds until you close Namplivi."
             );
             let text = coded.agreement_text();
             assert!(!text.contains("consents.txt"), "{text}");
@@ -210,11 +210,11 @@ mod tests {
         crate::text::with_locale("fr", || {
             assert_eq!(
                 denied().agreement_text(),
-                "Accord non enregistré : Access is denied. Il vaut jusqu’à la fermeture de l’application."
+                "Accord non enregistré : Access is denied. Votre accord vaut jusqu’à la fermeture de Namplivi."
             );
             assert_eq!(
                 NotSaved::NoFolder.agreement_text(),
-                "Accord non enregistré : le dossier de l’application est inconnu. Il vaut jusqu’à la fermeture de l’application."
+                "Accord non enregistré : Namplivi ne trouve pas son dossier de données. Votre accord vaut jusqu’à la fermeture de Namplivi."
             );
         });
     }

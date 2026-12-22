@@ -111,9 +111,10 @@ impl MainWindow {
                     &format!("model not read: {}: {error}", file.display()),
                 );
                 self.warn(&format!(
-                    "{}\n{}\n{error}",
+                    "{}\n{}\n{}",
                     t("Unreadable file"),
-                    file.display()
+                    file.display(),
+                    error.text()
                 ));
                 false
             }

@@ -113,8 +113,8 @@ impl Stock {
 /// What is asked before a download that replaces files.
 pub fn replace_question(files: Files) -> String {
     files.pick(
-        t("These models are already on your disk. Replace them?"),
-        t("These impulse responses are already on your disk. Replace them?"),
+        t("Replace the models of this tone that you already have?"),
+        t("Replace the impulse responses of this tone that you already have?"),
     )
 }
 

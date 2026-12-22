@@ -3,12 +3,12 @@
 //!
 //! [`Meter`] owns the one request of the meter window: which engine request it is, for which
 //! block and which published chain, and what the window says about it. A request made stale by a
-//! change of selection, chain or audio state is retired: its terminal result stays readable,
-//! marked historical, and never revives.
+//! change of selection, chain or audio state is retired: its terminal result stays readable, with
+//! the change that interrupted it, and never revives.
 
 use crate::audio::{AudioConfiguration, State};
 use crate::chain::{Chain, Node, NodeId, same_name};
-use crate::dialog_keys::{DialogKey, with_close_window};
+use crate::dialog_keys::with_close_window;
 use crate::model::ModelAsset;
 use crate::output_level;
 use crate::platform::Platform;
@@ -217,137 +217,135 @@ pub fn level(count: u64, amplitude: Option<f64>) -> String {
     match amplitude {
         Some(value) if count > 0 && value.is_finite() && value >= 0.0 => {
             if value == 0.0 {
-                t("Digital silence")
+                t("Total silence")
             } else {
-                format!("{} dBFS", number(20.0 * value.log10(), 3, true))
+                format!("{} dBFS", number(20.0 * value.log10(), 1, true))
             }
         }
-        _ => t("Unknown, no usable measurement"),
+        _ => t("Not measured"),
     }
 }
 
-fn state_text(state: MeterState) -> String {
+fn state_text(state: MeterState, block: &str) -> String {
     match state {
-        MeterState::Idle => t("No request admitted."),
-        MeterState::Waiting => t("Waiting for the audio window to begin."),
+        MeterState::Idle => t("No measurement started."),
+        MeterState::Waiting => t("The measurement is about to start."),
         MeterState::Measuring => t("Measurement in progress."),
-        MeterState::Completed => {
-            t("Measurement window completed. Review each point’s availability separately.")
-        }
-        MeterState::Cancelled => t("Measurement cancelled; the full window is not valid."),
-        MeterState::Unavailable => t("Measurement unavailable."),
+        MeterState::Completed => done_text(block),
+        MeterState::Cancelled => t("The measurement stopped before the end."),
+        MeterState::Unavailable => t("Nothing could be measured."),
     }
+}
+
+/// The block is named: the levels stay readable once another one is selected.
+fn done_text(block: &str) -> String {
+    fill(&t("Measurement done: {0}."), &[block])
 }
 
 fn reason_text(reason: MeterReason) -> String {
     match reason {
         MeterReason::None => String::new(),
-        MeterReason::UserCancelled => t("Cancellation requested."),
-        MeterReason::Replaced => t("Another request replaced this measurement."),
-        MeterReason::StructureChanged => t("The chain structure changed."),
-        MeterReason::ParametersChanged => t("Published parameters changed."),
-        MeterReason::Stopped => t("The engine was stopped."),
+        MeterReason::UserCancelled => t("It was canceled."),
+        MeterReason::Replaced => t("Another measurement replaced it."),
+        MeterReason::StructureChanged => t("The chain changed."),
+        MeterReason::ParametersChanged => t("A setting changed."),
+        MeterReason::Stopped => t("The sound stopped."),
         MeterReason::ConfigurationChanged => t("Audio configuration changed."),
-        MeterReason::DeviceChanged => t("The device changed."),
-        MeterReason::DeviceFault => t("The device reported a fault."),
-        MeterReason::NonFinite => t("A non-finite value was observed."),
-        MeterReason::ProcessingFault => t("Processing encountered a fault."),
-        MeterReason::InputUnavailable => t("The input source is unavailable."),
+        MeterReason::DeviceChanged => t("The audio device changed its settings."),
+        MeterReason::DeviceFault => t("The audio device had an error."),
+        MeterReason::NonFinite => t("A calculation gave an impossible number."),
+        MeterReason::ProcessingFault => t("The sound could not be calculated."),
+        MeterReason::InputUnavailable => t("The audio input was missing."),
         MeterReason::FrameCounterOverflow => t("The sample counter limit was reached."),
     }
 }
 
-fn source_text(source: SourceKind) -> String {
-    match source {
-        SourceKind::None => t("Unknown"),
-        SourceKind::Offline => t("Offline rendering"),
-        SourceKind::Host => t("Plugin host"),
-        SourceKind::Asio => "ASIO".into(),
-        SourceKind::CoreAudio => "Core Audio".into(),
-    }
-}
-
-pub fn tap_text(tap: Tap) -> String {
+fn tap_text(tap: Tap) -> String {
     match tap {
-        Tap::EngineInput => t("Engine input: original source"),
-        Tap::NamInput => t("NAM input after input gain"),
-        Tap::BlockOutput => t(
-            "Block output after IR, output volume and input / model mix, before the lanes are mixed and the protection",
-        ),
+        Tap::EngineInput => t("Input of Namplivi"),
+        Tap::NamInput => t("Input of the model"),
+        Tap::BlockOutput => t("Output of the block"),
     }
 }
 
+/// Why a tap has no level; empty for one that has.
 fn availability_text(availability: Availability) -> String {
     match availability {
-        Availability::Available => t("Point available."),
-        Availability::Bypassed => t("Block or route bypassed."),
-        Availability::ModelNotPrepared => t("No model prepared."),
-        Availability::InputUnavailable => t("Input unavailable."),
-        Availability::NotObserved => t("Point not observed."),
-        Availability::Incomplete => t("Incomplete observation."),
+        Availability::Available => String::new(),
+        Availability::Bypassed => t("The block or its lane is bypassed."),
+        Availability::ModelNotPrepared => t("No model loaded."),
+        Availability::InputUnavailable => t("No audio input."),
+        Availability::NotObserved => t("Not measured."),
+        Availability::Incomplete => t("Measured in part."),
     }
 }
 
 pub fn progress_help() -> String {
     t(
-        "The measurement covers two seconds actually processed, including transitions in progress. Without observed samples, no measurement is available. The text remains stable during collection.",
+        "Measures the levels of the selected NAM block for two seconds. Press this button, then play.",
     )
 }
 
-pub fn result_help() -> String {
-    t(
-        "Each channel is described separately. Peak is the largest observed magnitude; RMS is the square root of the mean square. dBFS equals 20 × log10(amplitude), with 1 representing 0 dBFS. Zero with observed samples means digital silence; no samples means unknown level. Non-finite values outside the common prefix were actually observed but provide no value for an unreached channel. A count of values ≥ 1 is not evidence of analog clipping. These data do not calibrate the interface or propose a target or automatic gain.",
-    )
-}
-
-/// The window's keys and what it does, the chords those of `platform`.
-pub fn window_help(platform: Platform) -> String {
-    let help = fill(
-        &t(
-            "With the engine already open, Measure requests two seconds of measurement on the selected block. If the chain is still being sent to the engine, wait and choose Measure again. Cancel stops the request and leaves its state available for review. Close or Escape closes this window and cancels its request. Tab and {0} move through controls. F1 explains the values. The measurement never adjusts gain automatically.",
-        ),
-        &[&DialogKey::PreviousControl.written(platform)],
+/// What F1 says on the report: where it measures, under the names it gives them, and what the levels
+/// mean.
+pub fn report_help() -> String {
+    let taps = [Tap::EngineInput, Tap::NamInput, Tap::BlockOutput].map(tap_text);
+    let places = fill(
+        // TRANSLATORS: {0}, {1} and {2} are the names the report gives the points: "Input of
+        // Namplivi", "Input of the model" and "Output of the block".
+        &t("The levels measured at three points: {0}, {1} and {2}."),
+        &[&taps[0], &taps[1], &taps[2]],
     );
-    with_close_window(help, platform)
+    let levels = t(
+        "The peak is the highest level, RMS the average level. The closer the number is to 0 dBFS, the louder the sound.",
+    );
+    format!("{places} {levels}")
 }
 
-/// The engine's report, as the meter window reads it.
-pub fn format(snapshot: &Snapshot) -> String {
-    let known = |value: Option<String>| value.unwrap_or_else(|| t("Unknown"));
-    let rate = snapshot.sample_rate.map(|r| number(r, 3, true));
-    let mut lines = vec![
-        state_text(snapshot.state),
-        reason_text(snapshot.reason),
-        fill(
-            &t("Source: {0}. Effective sample rate: {1} Hz."),
-            &[&source_text(snapshot.source), &known(rate)],
+/// What the window is for, and the chord of `platform` that closes it, if it has one.
+pub fn window_help(platform: Platform) -> String {
+    with_close_window(
+        t(
+            "Compares the level before and after the model of the selected NAM block, to find where the sound becomes too quiet or too loud. You can keep using the chain while this window is open.",
         ),
+        platform,
+    )
+}
+
+/// The engine's report on the block named `block`, as the meter window reads it.
+pub fn format(snapshot: &Snapshot, block: &str) -> String {
+    let mut lines = vec![
+        state_text(snapshot.state, block),
+        reason_text(snapshot.reason),
     ];
+    lines.extend(level_lines(snapshot));
+    join(lines)
+}
+
+/// The levels of a final report, tap by tap; none while it still collects, nor when it stopped
+/// before the first sample.
+fn level_lines(snapshot: &Snapshot) -> Vec<String> {
+    let mut lines = Vec::new();
     if !snapshot.state.terminal() {
-        lines.push(progress_help());
-        return join(lines);
+        return lines;
     }
-    lines.push(fill(
-        &t("Observed samples per channel: {0}, from a target of {1}. First sample: {2}."),
-        &[
-            &snapshot.frames_observed.to_string(),
-            &snapshot.target_frames.to_string(),
-            &known(snapshot.first_frame.map(|f| f.to_string())),
-        ],
-    ));
     if snapshot.state != MeterState::Completed {
+        if snapshot.frames_observed == 0 {
+            return lines;
+        }
         lines.push(t(
-            "Any values below describe only the observed part. They are not a valid two-second result."
+            "The levels below only cover what was measured before it stopped.",
         ));
     }
     for tap in &snapshot.taps {
-        lines.push(format!(
+        let named = format!(
             "{}. {}",
             tap_text(tap.tap),
             availability_text(tap.availability)
-        ));
-        if tap.channels.is_empty() {
-            lines.push(t("No channel observed."));
+        );
+        lines.push(named.trim_end().to_string());
+        if tap.channels.is_empty() && tap.availability == Availability::Available {
+            lines.push(t("No level here."));
         }
         for (index, channel) in tap.channels.iter().enumerate() {
             let label = match (tap.channels.len(), index) {
@@ -356,39 +354,16 @@ pub fn format(snapshot: &Snapshot) -> String {
                 _ => t("Right channel"),
             };
             lines.push(fill(
-                &t(
-                    "{0}. Finite samples: {1}. Peak: {2}. RMS level: {3}. Values with magnitude at least 1: {4}. Non-finite values: {5}. Non-finite values seen outside the common prefix: {6}."
-                ),
+                &t("{0}. Peak: {1}. RMS: {2}."),
                 &[
                     &label,
-                    &channel.count.to_string(),
                     &level(channel.count, channel.peak),
                     &level(channel.count, channel.rms),
-                    &channel.full_scale_count.to_string(),
-                    &channel.non_finite_count.to_string(),
-                    &channel.unpaired_non_finite_count.to_string(),
                 ],
             ));
         }
     }
-    lines.push(fill(
-        &t("Request {0}. Block: {1}. Prepared NAM hash: {2}."),
-        &[
-            &snapshot.request_id.to_string(),
-            &known(snapshot.node_id.clone()),
-            &known(snapshot.model_sha256.clone()),
-        ],
-    ));
-    lines.push(fill(
-        &t("Configuration revision {0}; structure {1}; parameter sequence {2}."),
-        &[
-            &snapshot.configuration_revision.to_string(),
-            &snapshot.structure_revision.to_string(),
-            &snapshot.parameter_sequence.to_string(),
-        ],
-    ));
-    lines.push(result_help());
-    join(lines)
+    lines
 }
 
 fn join(lines: Vec<String>) -> String {
@@ -404,6 +379,8 @@ fn join(lines: Vec<String>) -> String {
 pub enum Notice {
     Ready,
     Stopped,
+    /// The device lost is awaited: starting or stopping the sound would end the wait.
+    DeviceAwaited,
     /// In the tab of an instance its host does not play.
     HostStopped,
     Busy,
@@ -416,26 +393,25 @@ pub enum Notice {
 impl Notice {
     pub fn text(&self) -> String {
         match self {
-            Notice::Ready => t(
-                "Ready to request a measurement from the already open engine. Choose Measure two seconds.",
-            ),
-            Notice::Stopped => t(
-                "Engine stopped. Start audio with its usual commands before requesting a measurement. This window does not start it.",
+            Notice::Ready => t("Choose Measure two seconds, then play."),
+            Notice::Stopped => {
+                t("Audio is stopped. Start it with F5, then choose Measure two seconds.")
+            }
+            Notice::DeviceAwaited => t(
+                "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure two seconds.",
             ),
             Notice::HostStopped => t(
-                "The DAW is not playing this instance. Start playback in the DAW, then choose Measure two seconds.",
+                "Your music software is not playing this track. Start playback there, then choose Measure two seconds.",
             ),
             Notice::Busy => {
-                t("A load is in progress. Wait for it to finish, then choose Measure two seconds.")
+                t("The chain is loading. Wait a moment, then choose Measure two seconds.")
             }
-            Notice::Stale => t(
-                "Engine data do not yet match the current request. Wait, then choose Measure two seconds.",
-            ),
-            Notice::NoSelection => t("Select a NAM block to request a measurement."),
-            Notice::Cancelled => t("Request cancelled."),
-            Notice::Failed(error) => {
-                fill(&t("The measurement could not be obtained: {0}"), &[error])
+            Notice::Stale => {
+                t("The chain is not ready yet. Wait a moment, then choose Measure two seconds.")
             }
+            Notice::NoSelection => t("Select a NAM block, then choose Measure two seconds."),
+            Notice::Cancelled => t("Measurement canceled."),
+            Notice::Failed(error) => fill(&t("The measurement failed: {0}"), &[error]),
         }
     }
 }
@@ -457,7 +433,8 @@ impl Sound {
                 Notice::Ready
             }
             Sound::Local(State::Starting) => Notice::Busy,
-            Sound::Local(State::Stopped | State::Stopping | State::Waiting) => Notice::Stopped,
+            Sound::Local(State::Stopped | State::Stopping) => Notice::Stopped,
+            Sound::Local(State::Waiting) => Notice::DeviceAwaited,
             Sound::Instance(Some(false)) => Notice::HostStopped,
             Sound::Instance(None) => Notice::Stale,
         }
@@ -489,7 +466,7 @@ impl Change {
         match self {
             Change::Selection => t("the selection changed"),
             Change::Chain => t("the chain or its settings changed"),
-            Change::Audio => t("audio state or configuration changed"),
+            Change::Audio => t("the sound stopped"),
         }
     }
 }
@@ -649,18 +626,14 @@ impl Meter {
         self.notice = None;
         if completed && !request.retired && !request.completion_said {
             request.completion_said = true;
-            return Accepted::Completed(fill(
-                &t(
-                    "Numeric measurement completed for {0}. The result can be reviewed in the meter window.",
-                ),
-                &[&request.context.name],
-            ));
+            return Accepted::Completed(done_text(&request.context.name));
         }
         Accepted::Updated
     }
 
     /// The request no longer describes what plays, because of `change`: its final result stays
-    /// readable, marked historical. The engine request to cancel, if it still collects.
+    /// readable, with that change when it came before the end. The engine request to cancel, if it
+    /// still collects.
     pub fn retire(&mut self, change: Change) -> Option<u64> {
         self.retire_with(Some(change))
     }
@@ -698,27 +671,31 @@ impl Meter {
         Some(request.id)
     }
 
-    /// The window's text: what it says now, the result if there is one, then its keys, those of
-    /// `platform`.
-    pub fn text(&self, platform: Platform) -> String {
+    /// The window's text: what it says now, then the result if there is one.
+    pub fn text(&self) -> String {
         let mut parts = Vec::new();
         if let Some(notice) = &self.notice {
             parts.push(notice.text());
         }
         if let Some(request) = &self.request {
-            if let Some(change) = request.historical {
+            let snapshot = request
+                .snapshot
+                .as_ref()
+                .filter(|s| !request.retired || s.state.terminal());
+            // A report the change found complete is whole: nothing interrupted it.
+            let interrupted = request
+                .historical
+                .filter(|_| snapshot.is_none_or(|s| s.state != MeterState::Completed));
+            if let Some(change) = interrupted {
                 parts.push(fill(
-                    &t("Historical result. It does not describe the current context: {0}"),
+                    &t("The measurement stopped before the end: {0}."),
                     &[&change.text()],
                 ));
-            }
-            if let Some(snapshot) = &request.snapshot
-                && (!request.retired || snapshot.state.terminal())
-            {
-                parts.push(format(snapshot));
+                parts.extend(snapshot.map(level_lines).unwrap_or_default());
+            } else {
+                parts.extend(snapshot.map(|s| format(s, &request.context.name)));
             }
         }
-        parts.push(window_help(platform));
         join(parts)
     }
 }
@@ -818,7 +795,6 @@ pub struct AudioStatus {
     /// samples: what a plugin announces to its host, and the engine's part of the local total.
     pub total_latency: u32,
     pub effective_frames: u32,
-    pub block_frames: u32,
     /// The driver's own, in device samples.
     pub input_latency: u32,
     pub output_latency: u32,
@@ -831,16 +807,15 @@ pub struct AudioStatus {
     /// What each block costs ([`named_costs`]), the costliest first.
     pub blocks: Vec<(String, f64)>,
     pub overloads: u64,
+    /// Every time the engine cut the sound: a fault of a block, or memory taken while it played.
     pub faults: u64,
-    pub rt_allocations: u64,
-    pub applied_revision: u64,
 }
 
 fn peak(amplitude: f64) -> String {
     if amplitude.is_finite() && amplitude > 0.0 {
         format!("{} dBFS", number(20.0 * amplitude.log10(), 1, false))
     } else if amplitude == 0.0 {
-        t("Digital silence")
+        t("Total silence")
     } else {
         t("Unknown")
     }
@@ -882,12 +857,11 @@ fn driver_line(configured: &AudioConfiguration, platform: Platform) -> String {
 }
 
 fn boundary_line(s: &AudioStatus) -> String {
+    if !s.boundary_active {
+        return t("Sample rate conversion: off.");
+    }
     fill(
-        &if s.boundary_active {
-            t("Resampling boundary: active. Added delay: {0} samples, {1} ms.")
-        } else {
-            t("Resampling boundary: inactive. Added delay: {0} samples, {1} ms.")
-        },
+        &t("Sample rate conversion: on. Delay added: {0} samples, {1} ms."),
         &[
             &s.boundary_latency.to_string(),
             &number(milliseconds(s.boundary_latency, s.device_rate), 2, true),
@@ -897,17 +871,10 @@ fn boundary_line(s: &AudioStatus) -> String {
 
 /// The driver's latencies and the engine's whole delay, all in device samples, summed: the block
 /// adapter's own count is in chain samples and would mean another duration at another rate.
-fn total_latency_line(s: &AudioStatus, platform: Platform) -> String {
+fn total_latency_line(s: &AudioStatus) -> String {
     let total = s.input_latency + s.output_latency + s.total_latency;
     fill(
-        &match platform {
-            Platform::Windows => t(
-                "Total reported latency: {0} ms, that is {1} samples: driver input {2}, driver output {3}, engine {4}. This is not a measured round trip.",
-            ),
-            Platform::Mac => t(
-                "Total reported latency: {0} ms, that is {1} samples: device input {2}, device output {3}, engine {4}. This is not a measured round trip.",
-            ),
-        },
+        &t("Total latency: {0} ms, or {1} samples: input {2}, output {3}, Namplivi {4}."),
         &[
             &number(milliseconds(total, s.device_rate), 2, true),
             &total.to_string(),
@@ -918,11 +885,11 @@ fn total_latency_line(s: &AudioStatus, platform: Platform) -> String {
     )
 }
 
-/// The engine's peaks, load, blocks' costs, faults and revision, wherever it runs.
+/// The engine's peaks, load, blocks' costs and faults, wherever it runs.
 fn engine_lines(s: &AudioStatus) -> Vec<String> {
     let mut lines = vec![
         fill(
-            &t("Input peak: {0}; output: {1}."),
+            &t("Input peak: {0}. Output peak: {1}."),
             &[
                 &peak(s.input_peak),
                 &s.output_over
@@ -930,7 +897,7 @@ fn engine_lines(s: &AudioStatus) -> Vec<String> {
             ],
         ),
         fill(
-            &t("Last callback load: {0}; maximum: {1}. Overruns: {2}."),
+            &t("Computer load: {0}, at most {1}. Times over 100%: {2}."),
             &[
                 &percent(s.cpu_last),
                 &percent(s.cpu_max),
@@ -943,32 +910,23 @@ fn engine_lines(s: &AudioStatus) -> Vec<String> {
             fill(&t("Load of the block {0}: {1}."), &[name, &percent(*share)])
         }),
     );
-    lines.extend([
-        fill(
-            &t("Faults: {0}. Allocations or deallocations observed during rendering: {1}."),
-            &[&s.faults.to_string(), &s.rt_allocations.to_string()],
-        ),
-        fill(
-            &t("Applied audio revision: {0}."),
-            &[&s.applied_revision.to_string()],
-        ),
-    ]);
+    lines.push(fill(&t("Errors: {0}."), &[&s.faults.to_string()]));
     lines
 }
 
 fn push_model(text: &mut String, model: Option<&ModelAsset>) {
     text.push_str("\n\n");
     match model {
-        None => text.push_str(&t("No model assigned to the selected block.")),
+        None => text.push_str(&t("The selected block has no model.")),
         Some(model) => {
             let rate = match model.assumed_sample_rate {
-                Some(rate) => fill(&t("Assumed sample rate: {0} Hz."), &[&rate.to_string()]),
+                Some(rate) => fill(
+                    &t("Sample rate unknown, model played at {0} Hz."),
+                    &[&rate.to_string()],
+                ),
                 None => t("Sample rate declared by the file."),
             };
-            text.push_str(&fill(
-                &t("Selected model: {0}\nSHA-256: {1}\n{2}"),
-                &[&model.path, &model.sha256, &rate],
-            ));
+            text.push_str(&fill(&t("Selected model: {0}\n{1}"), &[&model.path, &rate]));
         }
     }
 }
@@ -999,10 +957,10 @@ pub fn audio_status_text(
                 ),
                 boundary_line(s),
                 fill(
-                    &t("Effective period: {0} samples. Processing block: {1} samples."),
-                    &[&s.effective_frames.to_string(), &s.block_frames.to_string()],
+                    &t("Period: {0} samples."),
+                    &[&s.effective_frames.to_string()],
                 ),
-                total_latency_line(s, platform),
+                total_latency_line(s),
             ]);
             lines.extend(engine_lines(s));
             lines.join("\n")
@@ -1030,16 +988,18 @@ pub fn instance_status_text(
 ) -> String {
     let mut lines = Vec::new();
     if let Some(host) = &names.host {
-        lines.push(fill(&t("Host: {0}."), &[host]));
+        lines.push(fill(&t("Music software: {0}."), &[host]));
     }
     if let Some(track) = &names.track {
         lines.push(fill(&t("Track: {0}."), &[track]));
     }
     match status {
-        None => lines.push(t("Audio not configured.")),
+        None => lines.push(t(
+            "The plugin has not sent its measurements yet. Close this window, then open it again in a moment.",
+        )),
         Some(s) => {
             lines.push(fill(
-                &t("Host sample rate: {0} Hz. Chain sample rate: {1} Hz."),
+                &t("Music software sample rate: {0} Hz. Chain sample rate: {1} Hz."),
                 &[
                     &number(s.device_rate, 3, true),
                     &number(s.chain_rate, 3, true),
@@ -1047,7 +1007,7 @@ pub fn instance_status_text(
             ));
             lines.push(boundary_line(s));
             lines.push(fill(
-                &t("Delay announced to the host: {0} samples, {1} ms."),
+                &t("Plugin latency: {0} samples, {1} ms."),
                 &[
                     &s.total_latency.to_string(),
                     &number(milliseconds(s.total_latency, s.device_rate), 2, true),
@@ -1096,7 +1056,7 @@ mod tests {
         );
         assert_eq!(
             lines[5],
-            "Latence totale rapportée : 4,67 ms, soit 224 échantillons : entrée du périphérique 64, sortie du périphérique 96, moteur 64. Ce n’est pas un aller-retour mesuré."
+            "Latence totale : 4,67 ms, soit 224 échantillons : 64 à l’entrée, 96 à la sortie, 64 dans Namplivi."
         );
         let one = AudioConfiguration {
             input_device: None,
@@ -1109,14 +1069,10 @@ mod tests {
             text.lines().nth(1),
             Some("Périphérique : MacBook Pro Speakers.")
         );
-        // The meter's source: the engine's device is Core Audio.
+        // The meter's source, which only the log tells: the engine's device is Core Audio.
         assert_eq!(SourceKind::Asio.on(Platform::Mac), SourceKind::CoreAudio);
         assert_eq!(SourceKind::Asio.on(Platform::Windows), SourceKind::Asio);
         assert_eq!(SourceKind::Host.on(Platform::Mac), SourceKind::Host);
-        let mut report = snapshot(3, NodeId::new(), MeterState::Completed);
-        report.source = SourceKind::CoreAudio;
-        let text = with_locale("fr", || format(&report));
-        assert!(text.contains("Source : Core Audio."), "{text}");
     }
 
     fn channel(count: u64, peak: f64, rms: f64) -> Channel {
@@ -1167,37 +1123,24 @@ mod tests {
     #[test]
     fn a_level_is_in_dbfs_with_the_languages_separator_silence_and_unknown_said_as_such() {
         with_locale("fr", || {
-            assert_eq!(level(10, Some(0.5)), "-6,021 dBFS");
+            assert_eq!(level(10, Some(0.3)), "-10,5 dBFS");
+            assert_eq!(level(10, Some(0.5)), "-6 dBFS");
             assert_eq!(level(10, Some(1.0)), "0 dBFS");
             assert_eq!(level(10, Some(0.1)), "-20 dBFS");
-            assert_eq!(level(10, Some(0.0)), "Silence numérique");
-            assert_eq!(level(0, Some(0.5)), "Inconnu, aucune mesure exploitable");
-            assert_eq!(level(10, None), "Inconnu, aucune mesure exploitable");
-            assert_eq!(
-                level(10, Some(f64::NAN)),
-                "Inconnu, aucune mesure exploitable"
-            );
-            assert_eq!(level(10, Some(-1.0)), "Inconnu, aucune mesure exploitable");
+            assert_eq!(level(10, Some(0.0)), "Silence total");
+            assert_eq!(level(0, Some(0.5)), "Non mesuré");
+            assert_eq!(level(10, None), "Non mesuré");
+            assert_eq!(level(10, Some(f64::NAN)), "Non mesuré");
+            assert_eq!(level(10, Some(-1.0)), "Non mesuré");
         });
-        with_locale("en", || assert_eq!(level(10, Some(0.25)), "-12.041 dBFS"));
+        with_locale("en", || assert_eq!(level(10, Some(0.3)), "-10.5 dBFS"));
     }
 
     #[test]
     fn the_source_is_the_asio_driver_or_the_plugins_host() {
-        let mut report = snapshot(3, NodeId::new(), MeterState::Completed);
-        report.source = SourceKind::from_code(3).unwrap();
-        let text = with_locale("fr", || format(&report));
-        assert!(
-            text.contains("Source : ASIO. Fréquence effective : 48000 Hz."),
-            "{text}"
-        );
+        assert_eq!(SourceKind::from_code(3), Some(SourceKind::Asio));
         // The plugin's engine measures what its host gives it.
-        report.source = SourceKind::from_code(2).unwrap();
-        let text = with_locale("fr", || format(&report));
-        assert!(
-            text.contains("Source : Hôte du plugin. Fréquence effective : 48000 Hz."),
-            "{text}"
-        );
+        assert_eq!(SourceKind::from_code(2), Some(SourceKind::Host));
         assert_eq!(SourceKind::from_code(4), None);
     }
 
@@ -1205,8 +1148,6 @@ mod tests {
     fn a_completed_report_says_each_tap_and_channel_and_what_is_unknown() {
         let node = NodeId::new();
         let mut report = snapshot(3, node, MeterState::Completed);
-        report.model_sha256 = None;
-        report.first_frame = None;
         report.taps.push(TapResult {
             tap: Tap::NamInput,
             availability: Availability::ModelNotPrepared,
@@ -1217,43 +1158,25 @@ mod tests {
             availability: Availability::Available,
             channels: vec![channel(96_000, 0.0, 0.0), channel(0, 0.0, 0.0)],
         });
-        let text = with_locale("fr", || format(&report));
+        let text = with_locale("fr", || format(&report, "amp"));
         let lines: Vec<&str> = text.split("\n\n").collect();
         assert_eq!(
-            lines[..4],
+            lines,
             [
-                "Fenêtre de relevé terminée. Consultez séparément la disponibilité de chaque point.",
-                "Source : ASIO. Fréquence effective : 48000 Hz.",
-                "Échantillons observés par canal : 96000, sur une cible de 96000. Premier échantillon : Inconnu.",
-                "Entrée moteur : source originale. Point disponible.",
+                "Relevé terminé : amp.",
+                "Entrée de Namplivi.",
+                "Canal mono. Crête : -6 dBFS. RMS : -12 dBFS.",
+                "Entrée du modèle. Aucun modèle chargé.",
+                "Sortie du bloc.",
+                "Canal gauche. Crête : Silence total. RMS : Silence total.",
+                "Canal droit. Crête : Non mesuré. RMS : Non mesuré.",
             ]
         );
+        // A tap without channels says so, unless its line already says why.
+        report.taps[1].availability = Availability::Available;
+        let text = with_locale("fr", || format(&report, "amp"));
         assert!(
-            text.contains(
-                "Canal mono. Échantillons finis : 96000. Crête : -6,021 dBFS. Niveau efficace RMS : -12,041 dBFS."
-            ),
-            "{text}"
-        );
-        assert!(
-            text.contains(
-                "Entrée NAM après gain d’entrée. Aucun modèle préparé.\n\nAucun canal observé."
-            ),
-            "{text}"
-        );
-        assert!(
-            text.contains("Canal gauche. Échantillons finis : 96000. Crête : Silence numérique."),
-            "{text}"
-        );
-        assert!(
-            text.contains(
-                "Canal droit. Échantillons finis : 0. Crête : Inconnu, aucune mesure exploitable."
-            ),
-            "{text}"
-        );
-        assert!(
-            text.contains(&format!(
-                "Demande 3. Bloc : {node}. Empreinte du NAM préparé : Inconnu."
-            )),
+            text.contains("Entrée du modèle.\n\nAucun niveau ici.\n\n"),
             "{text}"
         );
     }
@@ -1261,25 +1184,18 @@ mod tests {
     #[test]
     fn a_report_still_collecting_shows_no_value_and_a_partial_one_says_it_is_partial() {
         let node = NodeId::new();
-        let text = with_locale("en", || format(&snapshot(1, node, MeterState::Measuring)));
-        assert_eq!(
-            text,
-            format!(
-                "Measurement in progress.\n\nSource: ASIO. Effective sample rate: 48000 Hz.\n\n{}",
-                with_locale("en", progress_help)
-            )
-        );
+        let text = with_locale("en", || {
+            format(&snapshot(1, node, MeterState::Measuring), "amp")
+        });
+        assert_eq!(text, "Measurement in progress.");
         let mut cancelled = snapshot(1, node, MeterState::Cancelled);
         cancelled.reason = MeterReason::UserCancelled;
-        let text = with_locale("en", || format(&cancelled));
+        let text = with_locale("en", || format(&cancelled, "amp"));
         assert!(
             text.starts_with(
-                "Measurement cancelled; the full window is not valid.\n\nCancellation requested.\n\n"
+                "The measurement stopped before the end.\n\nIt was canceled.\n\n\
+                 The levels below only cover what was measured before it stopped.\n\n"
             ),
-            "{text}"
-        );
-        assert!(
-            text.contains("They are not a valid two-second result."),
             "{text}"
         );
     }
@@ -1298,24 +1214,17 @@ mod tests {
         let said = with_locale("fr", || {
             meter.accept(snapshot(7, node, MeterState::Completed))
         });
-        assert_eq!(
-            said,
-            Accepted::Completed(
-                "Relevé numérique terminé pour amp. Le résultat est consultable dans la fenêtre du relevé."
-                    .into()
-            )
-        );
+        assert_eq!(said, Accepted::Completed("Relevé terminé : amp.".into()));
         assert_eq!(meter.measuring(), None);
         assert_eq!(meter.to_poll(), None);
         assert_eq!(
             meter.accept(snapshot(7, node, MeterState::Completed)),
             Accepted::Ignored
         );
-        let text = with_locale("en", || meter.text(Platform::Windows));
-        assert!(text.starts_with("Measurement window completed."), "{text}");
-        assert!(
-            text.ends_with(&with_locale("en", || window_help(Platform::Windows))),
-            "{text}"
+        let text = with_locale("en", || meter.text());
+        assert_eq!(
+            text,
+            "Measurement done: amp.\n\nInput of Namplivi.\n\nMono channel. Peak: -6 dBFS. RMS: -12 dBFS."
         );
     }
 
@@ -1341,16 +1250,18 @@ mod tests {
             meter.begin(7, context(node));
             assert_eq!(meter.accept(mismatch), Accepted::Stale(Some(7)));
             assert_eq!(meter.measuring(), None);
-            let text = with_locale("en", || meter.text(Platform::Windows));
+            let text = with_locale("en", || meter.text());
             assert!(
-                text.starts_with("Engine data do not yet match the current request."),
+                text.starts_with(
+                    "The chain is not ready yet. Wait a moment, then choose Measure two seconds."
+                ),
                 "{text}"
             );
         }
     }
 
     #[test]
-    fn a_retired_request_keeps_only_its_final_result_marked_historical() {
+    fn a_retired_request_says_why_it_stopped_and_keeps_only_its_final_result() {
         let node = NodeId::new();
         let mut meter = Meter::new(Notice::Ready);
         meter.begin(7, context(node));
@@ -1360,10 +1271,10 @@ mod tests {
         assert_eq!(meter.retire(Change::Chain), None);
         assert_eq!(meter.measuring(), None);
         assert_eq!(meter.to_poll(), Some(7));
-        let text = with_locale("en", || meter.text(Platform::Windows));
+        let text = with_locale("en", || meter.text());
         assert!(
             text.starts_with(
-                "Historical result. It does not describe the current context: the chain or its settings changed"
+                "The measurement stopped before the end: the chain or its settings changed."
             ),
             "{text}"
         );
@@ -1377,8 +1288,8 @@ mod tests {
             meter.accept(snapshot(7, node, MeterState::Completed)),
             Accepted::Updated
         );
-        let text = with_locale("en", || meter.text(Platform::Windows));
-        assert!(text.contains("Measurement window completed."), "{text}");
+        let text = with_locale("en", || meter.text());
+        assert!(text.starts_with("Measurement done: amp.\n\n"), "{text}");
         assert_eq!(meter.to_poll(), None);
     }
 
@@ -1389,11 +1300,9 @@ mod tests {
         meter.begin(7, context(node));
         meter.accept(snapshot(7, node, MeterState::Measuring));
         assert_eq!(meter.retire(Change::Audio), Some(7));
-        let text = with_locale("en", || meter.text(Platform::Windows));
+        let text = with_locale("en", || meter.text());
         assert!(
-            text.starts_with(
-                "Historical result. It does not describe the current context: audio state or configuration changed"
-            ),
+            text.starts_with("The measurement stopped before the end: the sound stopped."),
             "{text}"
         );
     }
@@ -1409,7 +1318,7 @@ mod tests {
             (State::Starting, Notice::Busy, Some(Change::Chain)),
             (State::Stopped, Notice::Stopped, Some(Change::Audio)),
             (State::Stopping, Notice::Stopped, Some(Change::Audio)),
-            (State::Waiting, Notice::Stopped, Some(Change::Audio)),
+            (State::Waiting, Notice::DeviceAwaited, Some(Change::Audio)),
         ];
         for (state, notice, change) in cases {
             assert_eq!(says(Sound::Local(state)), (notice, change), "{state:?}");
@@ -1433,12 +1342,15 @@ mod tests {
         let mut cancelled = snapshot(7, node, MeterState::Cancelled);
         cancelled.reason = MeterReason::UserCancelled;
         assert_eq!(meter.accept(cancelled), Accepted::Updated);
-        let text = with_locale("en", || meter.text(Platform::Windows));
+        let text = with_locale("en", || meter.text());
         assert!(
-            text.starts_with("Measurement cancelled; the full window is not valid."),
+            text.starts_with("The measurement stopped before the end."),
             "{text}"
         );
-        assert!(!text.contains("Historical"), "{text}");
+        assert!(
+            !text.contains("The measurement stopped before the end: "),
+            "{text}"
+        );
     }
 
     #[test]
@@ -1446,12 +1358,15 @@ mod tests {
         let node = NodeId::new();
         let mut meter = Meter::new(Notice::Ready);
         meter.begin(7, context(node));
-        assert_eq!(meter.fail("Paramètres occupés.".into()), Some(7));
+        assert_eq!(
+            meter.fail("Les réglages sont en train de changer.".into()),
+            Some(7)
+        );
         assert_eq!(meter.to_poll(), None);
         assert_eq!(meter.measuring(), None);
-        let text = with_locale("fr", || meter.text(Platform::Windows));
+        let text = with_locale("fr", || meter.text());
         assert!(
-            text.starts_with("Le relevé n’a pas pu être obtenu : Paramètres occupés."),
+            text.starts_with("Le relevé a échoué : Les réglages sont en train de changer."),
             "{text}"
         );
     }
@@ -1467,7 +1382,6 @@ mod tests {
             // At the chain's rate, the engine's whole delay is its block adapter's: one block.
             total_latency: 64,
             effective_frames: 128,
-            block_frames: 64,
             input_latency: 64,
             output_latency: 96,
             input_peak: 0.5,
@@ -1477,8 +1391,6 @@ mod tests {
             blocks: Vec::new(),
             overloads: 2,
             faults: 0,
-            rt_allocations: 0,
-            applied_revision: 3,
         }
     }
 
@@ -1499,16 +1411,15 @@ mod tests {
                 "État : en marche.",
                 "Pilote : ASIO, FlexASIO.",
                 "Fréquence du périphérique : 48000 Hz. Fréquence de la chaîne : 48000 Hz.",
-                "Frontière de rééchantillonnage : inactive. Retard ajouté : 0 échantillons, 0 ms.",
-                "Période effective : 128 échantillons. Bloc de calcul : 64 échantillons.",
+                "Conversion de fréquence : inactive.",
+                "Période : 128 échantillons.",
                 // 64 + 96 + 64 = 224 samples at 48000 Hz.
-                "Latence totale rapportée : 4,67 ms, soit 224 échantillons : entrée du pilote 64, sortie du pilote 96, moteur 64. Ce n’est pas un aller-retour mesuré.",
-                "Crête entrée : -6,0 dBFS ; sortie : 2,4 dB sous la saturation.",
-                "Charge dernier callback : 12,3 % ; maximum : 50,0 %. Dépassements : 2.",
-                "Défauts : 0. Allocations ou libérations observées en rendu : 0.",
-                "Révision audio appliquée : 3.",
+                "Latence totale : 4,67 ms, soit 224 échantillons : 64 à l’entrée, 96 à la sortie, 64 dans Namplivi.",
+                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : 2,4 dB sous la saturation.",
+                "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %. Dépassements de 100 % : 2.",
+                "Erreurs : 0.",
                 "",
-                "Aucun modèle associé au bloc sélectionné.",
+                "Le bloc sélectionné n’a pas de modèle.",
             ]
         );
         let text = with_locale("en", || {
@@ -1521,9 +1432,7 @@ mod tests {
         });
         assert_eq!(
             text.lines().nth(5),
-            Some(
-                "Total reported latency: 4.67 ms, that is 224 samples: driver input 64, driver output 96, engine 64. This is not a measured round trip."
-            )
+            Some("Total latency: 4.67 ms, or 224 samples: input 64, output 96, Namplivi 64.")
         );
     }
 
@@ -1532,13 +1441,16 @@ mod tests {
         for (over, expected) in [
             (
                 Some(-2.4),
-                "Crête entrée : -6,0 dBFS ; sortie : 2,4 dB sous la saturation.",
+                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : 2,4 dB sous la saturation.",
             ),
             (
                 Some(6.8),
-                "Crête entrée : -6,0 dBFS ; sortie : 6,8 dB au-dessus de la saturation.",
+                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : 6,8 dB au-dessus de la saturation.",
             ),
-            (None, "Crête entrée : -6,0 dBFS ; sortie : Inconnu."),
+            (
+                None,
+                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : Inconnu.",
+            ),
         ] {
             let status = AudioStatus {
                 output_over: over,
@@ -1582,11 +1494,11 @@ mod tests {
             ..status_at_48_khz()
         };
         let expected = [
-            "Charge dernier callback : 12,3 % ; maximum : 50,0 %. Dépassements : 2.",
+            "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %. Dépassements de 100 % : 2.",
             "Charge du bloc Twin : 18,4 %.",
             "Charge du bloc Plexi : 2,1 %.",
             "Charge du bloc Boost : 0,0 %.",
-            "Défauts : 0. Allocations ou libérations observées en rendu : 0.",
+            "Erreurs : 0.",
         ];
         let (local, instance) = with_locale("fr", || {
             (
@@ -1805,7 +1717,7 @@ mod tests {
         });
         assert_eq!(
             help,
-            "Consulter le pilote, la fréquence et la période effectives, la latence totale rapportée, les niveaux, la charge et les erreurs, ainsi que le modèle sélectionné. Aucune lecture continue des mesures."
+            "Affiche la latence, les niveaux, la charge de l’ordinateur et les erreurs. Utile quand le son craque ou arrive en retard. Pour actualiser les valeurs, fermez la fenêtre et rouvrez-la."
         );
         let mac = with_locale("fr", || {
             crate::text::command_help(
@@ -1815,7 +1727,7 @@ mod tests {
         });
         assert_eq!(
             mac,
-            "Consulter les périphériques audio, la fréquence et la période effectives, la latence totale rapportée, les niveaux, la charge et les erreurs, ainsi que le modèle sélectionné. Aucune lecture continue des mesures."
+            "Affiche la latence, les niveaux, la charge de l’ordinateur et les erreurs. Utile quand le son craque ou arrive en retard. Pour actualiser les valeurs, fermez la fenêtre et rouvrez-la."
         );
     }
 
@@ -1835,14 +1747,14 @@ mod tests {
         });
         assert_eq!(
             text,
-            "État : coupé ou arrêté.\nPilote : ASIO, FlexASIO.\n\nAucun modèle associé au bloc sélectionné."
+            "État : coupé ou arrêté.\nPilote : ASIO, FlexASIO.\n\nLe bloc sélectionné n’a pas de modèle."
         );
         let text = with_locale("fr", || {
             audio_status_text(None, None, None, Platform::Windows)
         });
         assert_eq!(
             text,
-            "Audio non configuré.\n\nAucun modèle associé au bloc sélectionné."
+            "Audio non configuré.\n\nLe bloc sélectionné n’a pas de modèle."
         );
     }
 
@@ -1866,10 +1778,10 @@ mod tests {
             lines[2..6],
             [
                 "Fréquence du périphérique : 44100 Hz. Fréquence de la chaîne : 48000 Hz.",
-                "Frontière de rééchantillonnage : active. Retard ajouté : 29 échantillons, 0,66 ms.",
-                "Période effective : 128 échantillons. Bloc de calcul : 64 échantillons.",
+                "Conversion de fréquence : active. Retard ajouté : 29 échantillons, 0,66 ms.",
+                "Période : 128 échantillons.",
                 // 64 + 96 + 88 = 248 samples at 44100 Hz.
-                "Latence totale rapportée : 5,62 ms, soit 248 échantillons : entrée du pilote 64, sortie du pilote 96, moteur 88. Ce n’est pas un aller-retour mesuré.",
+                "Latence totale : 5,62 ms, soit 248 échantillons : 64 à l’entrée, 96 à la sortie, 88 dans Namplivi.",
             ]
         );
         let text = with_locale("en", || {
@@ -1877,7 +1789,7 @@ mod tests {
         });
         assert_eq!(
             text.lines().nth(3),
-            Some("Resampling boundary: active. Added delay: 29 samples, 0.66 ms.")
+            Some("Sample rate conversion: on. Delay added: 29 samples, 0.66 ms.")
         );
     }
 
@@ -1899,17 +1811,16 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "Hôte : REAPER.",
+                "Logiciel de musique : REAPER.",
                 "Piste : Guitare solo.",
-                "Fréquence de l’hôte : 44100 Hz. Fréquence de la chaîne : 48000 Hz.",
-                "Frontière de rééchantillonnage : active. Retard ajouté : 29 échantillons, 0,66 ms.",
-                "Retard annoncé à l’hôte : 189 échantillons, 4,29 ms.",
-                "Crête entrée : -6,0 dBFS ; sortie : 2,4 dB sous la saturation.",
-                "Charge dernier callback : 12,3 % ; maximum : 50,0 %. Dépassements : 2.",
-                "Défauts : 0. Allocations ou libérations observées en rendu : 0.",
-                "Révision audio appliquée : 3.",
+                "Fréquence du logiciel de musique : 44100 Hz. Fréquence de la chaîne : 48000 Hz.",
+                "Conversion de fréquence : active. Retard ajouté : 29 échantillons, 0,66 ms.",
+                "Latence du plugin : 189 échantillons, 4,29 ms.",
+                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : 2,4 dB sous la saturation.",
+                "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %. Dépassements de 100 % : 2.",
+                "Erreurs : 0.",
                 "",
-                "Aucun modèle associé au bloc sélectionné.",
+                "Le bloc sélectionné n’a pas de modèle.",
             ]
         );
     }
@@ -1927,9 +1838,9 @@ mod tests {
         assert_eq!(
             lines[..3],
             [
-                "Host sample rate: 48000 Hz. Chain sample rate: 48000 Hz.",
-                "Resampling boundary: inactive. Added delay: 0 samples, 0 ms.",
-                "Delay announced to the host: 160 samples, 3.33 ms.",
+                "Music software sample rate: 48000 Hz. Chain sample rate: 48000 Hz.",
+                "Sample rate conversion: off.",
+                "Plugin latency: 160 samples, 3.33 ms.",
             ]
         );
         let text = with_locale("en", || {
@@ -1937,7 +1848,7 @@ mod tests {
         });
         assert_eq!(
             text,
-            "Audio not configured.\n\nNo model assigned to the selected block."
+            "The plugin has not sent its measurements yet. Close this window, then open it again in a moment.\n\nThe selected block has no model."
         );
     }
 
@@ -1954,10 +1865,7 @@ mod tests {
         });
         assert_eq!(
             text,
-            format!(
-                "Audio not configured.\n\nSelected model: C:\\Modèles\\plexi.nam\nSHA-256: {}\nAssumed sample rate: 44100 Hz.",
-                "ab".repeat(32)
-            )
+            "Audio not configured.\n\nSelected model: C:\\Modèles\\plexi.nam\nSample rate unknown, model played at 44100 Hz."
         );
         let declared = ModelAsset {
             assumed_sample_rate: None,

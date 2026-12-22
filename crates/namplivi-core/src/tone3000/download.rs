@@ -196,13 +196,16 @@ pub fn button_text(
     } else if checked == missing.as_slice() {
         match chosen {
             1 => files.pick(
-                fill(&t("Download the new model of {0}"), &[&title]),
-                fill(&t("Download the new impulse response of {0}"), &[&title]),
+                fill(&t("Download the missing model of {0}"), &[&title]),
+                fill(
+                    &t("Download the missing impulse response of {0}"),
+                    &[&title],
+                ),
             ),
             _ => files.pick(
-                fill(&t("Download the {0} new models of {1}"), &[&n, &title]),
+                fill(&t("Download the {0} missing models of {1}"), &[&n, &title]),
                 fill(
-                    &t("Download the {0} new impulse responses of {1}"),
+                    &t("Download the {0} missing impulse responses of {1}"),
                     &[&n, &title],
                 ),
             ),
@@ -210,19 +213,19 @@ pub fn button_text(
     } else {
         match chosen {
             1 => files.pick(
-                fill(&t("Download 1 model out of {0} of {1}"), &[&total, &title]),
+                fill(&t("Download 1 of the {0} models of {1}"), &[&total, &title]),
                 fill(
-                    &t("Download 1 impulse response out of {0} of {1}"),
+                    &t("Download 1 of the {0} impulse responses of {1}"),
                     &[&total, &title],
                 ),
             ),
             _ => files.pick(
                 fill(
-                    &t("Download {0} models out of {1} of {2}"),
+                    &t("Download {0} of the {1} models of {2}"),
                     &[&n, &total, &title],
                 ),
                 fill(
-                    &t("Download {0} impulse responses out of {1} of {2}"),
+                    &t("Download {0} of the {1} impulse responses of {2}"),
                     &[&n, &total, &title],
                 ),
             ),
@@ -589,26 +592,26 @@ impl Summary {
         if self.cancelled {
             match self.done {
                 0 => files.pick(
-                    t("Download cancelled. No model downloaded."),
-                    t("Download cancelled. No impulse response downloaded."),
+                    t("Download canceled. No model downloaded."),
+                    t("Download canceled. No impulse response downloaded."),
                 ),
                 1 => files.pick(
                     fill(
-                        &t("Download cancelled. 1 model downloaded into {0}."),
+                        &t("Download canceled. 1 model downloaded into {0}."),
                         &[folder],
                     ),
                     fill(
-                        &t("Download cancelled. 1 impulse response downloaded into {0}."),
+                        &t("Download canceled. 1 impulse response downloaded into {0}."),
                         &[folder],
                     ),
                 ),
                 _ => files.pick(
                     fill(
-                        &t("Download cancelled. {0} models downloaded into {1}."),
+                        &t("Download canceled. {0} models downloaded into {1}."),
                         &[&done, folder],
                     ),
                     fill(
-                        &t("Download cancelled. {0} impulse responses downloaded into {1}."),
+                        &t("Download canceled. {0} impulse responses downloaded into {1}."),
                         &[&done, folder],
                     ),
                 ),
@@ -630,20 +633,32 @@ impl Summary {
         } else {
             match self.done {
                 0 => files.pick(
-                    fill(&t("No model downloaded, {0} failed."), &[&failed]),
                     fill(
-                        &t("No impulse response downloaded, {0} failed."),
+                        &t("No model downloaded, {0} failed. The journal says why."),
+                        &[&failed],
+                    ),
+                    fill(
+                        &t("No impulse response downloaded, {0} failed. The journal says why."),
                         &[&failed],
                     ),
                 ),
                 1 => files.pick(
-                    fill(&t("1 model downloaded, {0} failed."), &[&failed]),
-                    fill(&t("1 impulse response downloaded, {0} failed."), &[&failed]),
+                    fill(
+                        &t("1 model downloaded, {0} failed. The journal says why."),
+                        &[&failed],
+                    ),
+                    fill(
+                        &t("1 impulse response downloaded, {0} failed. The journal says why."),
+                        &[&failed],
+                    ),
                 ),
                 _ => files.pick(
-                    fill(&t("{0} models downloaded, {1} failed."), &[&done, &failed]),
                     fill(
-                        &t("{0} impulse responses downloaded, {1} failed."),
+                        &t("{0} models downloaded, {1} failed. The journal says why."),
+                        &[&done, &failed],
+                    ),
+                    fill(
+                        &t("{0} impulse responses downloaded, {1} failed. The journal says why."),
                         &[&done, &failed],
                     ),
                 ),

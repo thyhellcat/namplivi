@@ -270,24 +270,24 @@ pub fn about_text(platform: Platform) -> String {
         t(
             "A guitar pedalboard built on Neural Amp Modeler, driven from the keyboard with a screen reader.",
         ),
-        t("Licence: GNU Affero General Public License, version 3 or later."),
+        t("License: GNU Affero General Public License, version 3 or later."),
         fill(&t("Source code: {0}"), &[SOURCE]),
         t(
-            "TONE3000 is the service where Namplivi finds and downloads tones; the noise gate, the equalizer, the stereo widener, the pitch shifter, the alignment of parallel lanes and the NAM model oversampling are built on those of the TONE3000 plugin.",
+            "Namplivi finds and downloads tones on TONE3000. Its noise gate, equalizer, stereo widener, pitch shifter, alignment of parallel lanes and NAM model oversampling are based on those of the TONE3000 plugin.",
         ),
         fill(
             // TRANSLATORS: {0} is the contributor's GitHub name, {1} and {2} web addresses.
             &t(
-                "Contributed by {0} ({1}): the Mac build; the tuner, from Chooner, a project of the same author ({2}); the delay's tempo sync, repeat equaliser and loop model; the modulation block.",
+                "{0} ({1}) contributed the Mac version, the modulation block, the delay's tempo sync, echo equalizer and loop model, and the tuner, which comes from Chooner, another of their projects ({2}).",
             ),
             &[CONTRIBUTOR, CONTRIBUTOR_PAGE, CHOONER],
         ),
         fill(
             // TRANSLATORS: {0} and {1} are file names.
-            &t("Licence texts: {0} and {1}, in Namplivi's folder and in its plugin."),
+            &t("License texts: {0} and {1}, in Namplivi's folder and in its plugin."),
             &[LICENCE, LICENCE_TEXTS],
         ),
-        t("Built into Namplivi, its engine and its plugin, under their own licences:"),
+        t("Built into Namplivi, its engine and its plugin, under their own licenses:"),
     ];
     lines.extend(components(platform).map(|(name, licence, _)| format!("{name}: {licence}")));
     lines.join("\n")
@@ -309,12 +309,12 @@ mod tests {
             text.starts_with(&format!(
                 "Namplivi, version {VERSION}.\n\
                  A guitar pedalboard built on Neural Amp Modeler, driven from the keyboard with a screen reader.\n\
-                 Licence: GNU Affero General Public License, version 3 or later.\n\
+                 License: GNU Affero General Public License, version 3 or later.\n\
                  Source code: https://github.com/thyhellcat/namplivi\n\
-                 TONE3000 is the service where Namplivi finds and downloads tones; the noise gate, the equalizer, the stereo widener, the pitch shifter, the alignment of parallel lanes and the NAM model oversampling are built on those of the TONE3000 plugin.\n\
-                 Contributed by lwcarswell (https://github.com/lwcarswell): the Mac build; the tuner, from Chooner, a project of the same author (https://github.com/lwcarswell/chooner); the delay's tempo sync, repeat equaliser and loop model; the modulation block.\n\
-                 Licence texts: LICENSE and THIRD-PARTY-LICENSES.txt, in Namplivi's folder and in its plugin.\n\
-                 Built into Namplivi, its engine and its plugin, under their own licences:\n"
+                 Namplivi finds and downloads tones on TONE3000. Its noise gate, equalizer, stereo widener, pitch shifter, alignment of parallel lanes and NAM model oversampling are based on those of the TONE3000 plugin.\n\
+                 lwcarswell (https://github.com/lwcarswell) contributed the Mac version, the modulation block, the delay's tempo sync, echo equalizer and loop model, and the tuner, which comes from Chooner, another of their projects (https://github.com/lwcarswell/chooner).\n\
+                 License texts: LICENSE and THIRD-PARTY-LICENSES.txt, in Namplivi's folder and in its plugin.\n\
+                 Built into Namplivi, its engine and its plugin, under their own licenses:\n"
             )),
             "{text}"
         );

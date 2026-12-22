@@ -87,7 +87,7 @@ Editor::Editor(Processor& processor)
 Editor::~Editor() { owner.removeChangeListener(this); }
 
 juce::String Editor::stateText(const Status& status) {
-    const auto project=status.project.isEmpty() ? utf8(tr("No project loaded.")) : utf8(fill(tr("Project: {0}."),{status.project.toStdString()}));
+    const auto project=status.project.isEmpty() ? utf8(tr("No chain loaded.")) : utf8(fill(tr("Chain: {0}."),{status.project.toStdString()}));
     return status.link.isEmpty() ? project : project+" "+status.link;
 }
 

@@ -175,7 +175,7 @@ pub fn stopped_text() -> String {
 
 /// The answer of a listening that gave up.
 pub fn too_little_text() -> String {
-    t("Not enough playing heard: nothing was measured.")
+    t("Namplivi did not hear enough playing. Try again, and play for several seconds.")
 }
 
 #[cfg(test)]

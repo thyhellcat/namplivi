@@ -148,13 +148,13 @@ pub fn set_aside(path: &Path, name: &str) -> std::io::Result<PathBuf> {
 
 /// Said once the next start has opened the rescue.
 pub fn restored_text() -> String {
-    t("The unsaved changes from before the update are restored.")
+    t("Unsaved changes restored after the update.")
 }
 
 /// Shown when the next start refuses the rescue.
 pub fn refused_text(error: &ProjectError) -> String {
     fill(
-        &t("The unsaved changes from before the update could not be restored: {0}"),
+        &t("Your unsaved changes could not be restored after the update. {0}"),
         &[&error.text()],
     )
 }

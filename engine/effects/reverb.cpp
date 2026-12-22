@@ -264,7 +264,7 @@ public:
 std::unique_ptr<ProcessingNode> createReverb(const PrepareSpec& spec,const NodeParameters& initial) {
     const uint64_t bytes=reverbLineBytes(spec); // Validates preparation before allocation.
     if(!validReverbParameters(initial) || bytes+sizeof(Reverb)+ReverbPreparationReserveBytes>ReverbInstanceMemoryBytes)
-        throw std::invalid_argument(npl::tr("Invalid reverb parameters or concrete memory requirement."));
+        throw std::invalid_argument(npl::tr("The reverb could not be prepared: a setting is out of range, or it takes more memory than planned."));
     return std::make_unique<Reverb>(spec,initial,bytes);
 }
 }

@@ -190,7 +190,7 @@ void wasapiSeparateTests() {
     Handle e;
     const std::string absent="Namplivi absent test endpoint";
     check(namplivi_test_separate_wasapi(e.h,48000,128,absent.data(),static_cast<uint32_t>(absent.size()))!=NAMPLIVI_OK,"an absent endpoint does not open");
-    check(std::string(lastError().c_str())=="Configured output device absent: "+absent+". Choose another one in Audio configuration.",lastError().c_str());
+    check(std::string(lastError().c_str())=="Output device not found: "+absent+". Connect it, or choose another one in Audio configuration.",lastError().c_str());
     check(deviceState(e.h).at("output").is_null(),"no separate output after a failed open");
     uint32_t needed=0;check(namplivi_wasapi_outputs(nullptr,0,&needed)==NAMPLIVI_BUFFER,lastError().c_str());
     std::string text(needed,'\0');ok(namplivi_wasapi_outputs(text.data(),needed,&needed));text.resize(needed-1);

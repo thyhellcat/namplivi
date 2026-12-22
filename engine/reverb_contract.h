@@ -27,7 +27,7 @@ inline ReverbParameterSlot reverbParameterSlot(std::string_view id) {
     if(id=="reverb.mix.percent")return ReverbMixPercent;
     if(id=="reverb.type")return ReverbTypeIndex;
     if(id=="reverb.width.percent")return ReverbWidthPercent;
-    throw std::invalid_argument(npl::tr("Unknown reverb parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown reverb setting."));
 }
 inline bool validReverbParameters(const NodeParameters& values) noexcept {
     for(auto slot:{ReverbDecayPercent,ReverbDampingPercent,ReverbMixPercent,ReverbWidthPercent})
@@ -41,7 +41,7 @@ inline bool validReverbParameters(const NodeParameters& values) noexcept {
 inline std::array<std::array<uint32_t,12>,2> reverbLineLengths(const PrepareSpec& spec) {
     if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000
         || spec.maxBlockFrames<32 || spec.maxBlockFrames>MaxBlockFrames || spec.channels<1 || spec.channels>2)
-        throw std::invalid_argument(npl::tr("Invalid reverb preparation."));
+        throw std::invalid_argument(npl::tr("The reverb could not be prepared."));
     constexpr std::array<uint32_t,12> tunings{1116,1188,1277,1356,1422,1491,1557,1617,556,441,341,225};
     const auto rate=static_cast<uint64_t>(std::floor(spec.sampleRate));
     std::array<std::array<uint32_t,12>,2> lengths{};
@@ -123,7 +123,7 @@ inline uint64_t reverbLineBytes(const PrepareSpec& spec) {
 }
 inline void admitReverbPlanMemory(uint64_t& bytes) {
     if(bytes>ReverbMaximumPlanMemoryBytes-ReverbInstanceMemoryBytes)
-        throw std::invalid_argument(npl::tr("Reverb memory of the plan over budget."));
+        throw std::invalid_argument(npl::tr("This chain has too many reverbs. Remove one."));
     bytes+=ReverbInstanceMemoryBytes;
 }
 struct ReverbMemoryBudget {uint64_t used=0;}; // One Engine; control thread only.
@@ -132,7 +132,7 @@ class ReverbMemoryLease {
 public:
     explicit ReverbMemoryLease(std::shared_ptr<ReverbMemoryBudget> owner):budget(std::move(owner)) {
         if(!budget || budget->used>ReverbMaximumLiveMemoryBytes-ReverbInstanceMemoryBytes)
-            throw std::invalid_argument(npl::tr("Memory of the reverbs in flight over budget."));
+            throw std::invalid_argument(npl::tr("Too many reverbs are loading at once. Try again."));
         budget->used+=ReverbInstanceMemoryBytes;
     }
     ~ReverbMemoryLease() {budget->used-=ReverbInstanceMemoryBytes;}
@@ -150,11 +150,11 @@ struct PreparedReverb {
 template<class Factory> PreparedReverb prepareReverb(const PrepareSpec& spec,const NodeParameters& values,
     const std::shared_ptr<ReverbMemoryBudget>& budget,Factory factory) {
     if(reverbLineBytes(spec)>ReverbInstanceMemoryBytes-ReverbPreparationReserveBytes || !validReverbParameters(values))
-        throw std::invalid_argument(npl::tr("Invalid reverb parameters or memory requirement."));
+        throw std::invalid_argument(npl::tr("The reverb could not be prepared: a setting is out of range, or it needs too much memory."));
     PreparedReverb result;result.memory=std::make_shared<ReverbMemoryLease>(budget);
     result.processor=factory(spec,values);
     if(!result.processor || result.processor->latencyFrames()!=0)
-        throw std::invalid_argument(npl::tr("Reverb factory returned no processor or nonzero algorithmic latency."));
+        throw std::invalid_argument(npl::tr("The reverb could not be created, or it adds latency."));
     return result;
 }
 }

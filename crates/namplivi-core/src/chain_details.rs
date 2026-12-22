@@ -326,7 +326,7 @@ mod tests {
             assert!(damaged.matches("damaged"));
             assert_eq!(
                 damaged.details(),
-                "Unreadable file\nbroken.namplivi\nthis file is damaged or is not a Namplivi project."
+                "Unreadable file\nbroken.namplivi\nThis file is damaged or is not a Namplivi chain."
             );
         });
     }

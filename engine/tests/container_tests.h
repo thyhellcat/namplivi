@@ -25,12 +25,12 @@ void sizes(const Json& manifest) {
         ok(namplivi_cancel(e.h,10));check(submit(e.h,Json::array({node(model)}),10)==NAMPLIVI_ERROR,reason);
         check(lastError().find(fragment)!=std::string::npos,reason);
     };
-    auto beyond=container;beyond["submodel"]=2;reject(beyond,"size beyond the container refused","does not exist");
-    auto negative=container;negative["submodel"]=-1;reject(negative,"negative size refused","does not exist");
-    auto fractional=container;fractional["submodel"]=.5;reject(fractional,"fractional size refused","Invalid NAM model variant");
+    auto beyond=container;beyond["submodel"]=2;reject(beyond,"size beyond the container refused","does not have the chosen size");
+    auto negative=container;negative["submodel"]=-1;reject(negative,"negative size refused","does not have the chosen size");
+    auto fractional=container;fractional["submodel"]=.5;reject(fractional,"fractional size refused","The chosen size of this NAM model cannot be read");
     auto plain=asset(manifest,"half-scale");plain["submodel"]=0;
-    reject(plain,"a size named on a model without sizes is refused","offers no size variants");
-    reject(asset(manifest,"slimmable_wavenet"),"slimmable layers stay refused","shared exchange");
+    reject(plain,"a size named on a model without sizes is refused","has only one size");
+    reject(asset(manifest,"slimmable_wavenet"),"slimmable layers stay refused","cannot play this Slimmable type");
 }
 void published(const Json& manifest) {
     std::cout<<"TEST published A2 container prepares and renders\n";

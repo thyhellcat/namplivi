@@ -60,7 +60,7 @@ inline DelayParameterSlot delayParameterSlot(std::string_view id) {
     if(id=="delay.high.db")return DelayHighShelfDb;
     if(id=="delay.model.input.db")return DelayModelInputDb;
     if(id=="delay.model.output.db")return DelayModelOutputDb;
-    throw std::invalid_argument(npl::tr("Unknown delay parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown delay setting."));
 }
 // The engine refuses only what it cannot play: a value that is not finite, a mode, a note value or
 // a switch it does not have, a tempo or a filter that cannot be computed, and a feedback of 100 %
@@ -82,11 +82,11 @@ inline uint32_t delayChannels(const NodeParameters& values,uint32_t input) noexc
 inline uint64_t delayLineBytes(const PrepareSpec& spec) {
     if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000
         || spec.maxBlockFrames<32 || spec.maxBlockFrames>MaxBlockFrames || spec.channels<1 || spec.channels>2)
-        throw std::invalid_argument(npl::tr("Invalid delay preparation."));
+        throw std::invalid_argument(npl::tr("The delay could not be prepared."));
     return (static_cast<uint64_t>(std::ceil((DelayMaximumTimeMs+DelayMaximumSpreadMs)/1000*spec.sampleRate))+2)*spec.channels*sizeof(double);
 }
 inline void admitDelayPlanMemory(uint64_t& bytes) {
-    if(bytes>DelayMaximumPlanMemoryBytes-DelayInstanceMemoryBytes)throw std::invalid_argument(npl::tr("Delay memory of the plan over budget."));
+    if(bytes>DelayMaximumPlanMemoryBytes-DelayInstanceMemoryBytes)throw std::invalid_argument(npl::tr("This chain has too many delays. Remove one."));
     bytes+=DelayInstanceMemoryBytes;
 }
 struct DelayMemoryBudget {uint64_t used=0;}; // One Engine; control thread only.
@@ -95,7 +95,7 @@ class DelayMemoryLease {
 public:
     explicit DelayMemoryLease(std::shared_ptr<DelayMemoryBudget> owner):budget(std::move(owner)) {
         if(!budget || budget->used>DelayMaximumLiveMemoryBytes-DelayInstanceMemoryBytes)
-            throw std::invalid_argument(npl::tr("Delay memory of the instances in flight over budget."));
+            throw std::invalid_argument(npl::tr("Too many delays are loading at once. Try again."));
         budget->used+=DelayInstanceMemoryBytes;
     }
     ~DelayMemoryLease() {budget->used-=DelayInstanceMemoryBytes;}
@@ -112,11 +112,11 @@ struct PreparedDelay {
 template<class Factory> PreparedDelay prepareDelay(const PrepareSpec& spec,const NodeParameters& values,
     const std::shared_ptr<DelayMemoryBudget>& budget,Factory factory) {
     if(delayLineBytes(spec)>DelayInstanceMemoryBytes || !validDelayParameters(values))
-        throw std::invalid_argument(npl::tr("Invalid delay parameters or memory requirement."));
+        throw std::invalid_argument(npl::tr("The delay could not be prepared: a setting is out of range, or it needs too much memory."));
     PreparedDelay result;result.memory=std::make_shared<DelayMemoryLease>(budget);
     result.processor=factory(spec,values);
     if(!result.processor || result.processor->latencyFrames()!=0)
-        throw std::invalid_argument(npl::tr("Delay factory returned no processor or nonzero algorithmic latency."));
+        throw std::invalid_argument(npl::tr("The delay could not be created, or it adds latency."));
     return result;
 }
 }

@@ -127,9 +127,9 @@ impl MainWindow {
         if let Some(global) = page.global.focused() {
             return match (global, global.command()) {
                 (_, Some(command)) => command_help(command, platform),
-                (Global::InputMode, None) => {
-                    t("Input mode of the plugin's instance: what it plays. Up and Down choose it.")
-                }
+                (Global::InputMode, None) => t(
+                    "Chooses what the chain receives from the track. If your guitar is on one side only, take that side. Dual mono processes the left and the right separately.",
+                ),
                 (_, None) => {
                     parameters::setting_help(&parameters::VOLUME, &Parameters::default(), platform)
                 }
@@ -149,7 +149,7 @@ impl MainWindow {
             let last = u8::try_from(NUMBERED_TABS).expect("nine tabs");
             return fill(
                 &t(
-                    "Tabs: Left and Right go from one tab to the other. {0}, and {1} to {2}, reach them from anywhere in the window.",
+                    "The first tab holds the chain you play in Namplivi, the others hold those of your plugins. {0} goes to the next tab, and {1} to {2} go straight to one of them.",
                 ),
                 &[
                     &written(CommandId::NextTab),
@@ -174,25 +174,20 @@ impl MainWindow {
             }
             None => {
                 let platform = self.registry.platform();
+                let add = self.registry.get(CommandId::Add).chord;
+                let add = add.expect("a chord to add a block").written(platform);
                 let tab = fill(
                     &t(
-                        "Tab and {0}: the chain, the Keyboard help button, the tabs, then the global settings.",
+                        "Tab and {0} go from the chain to the Keyboard help button, the tabs and the global settings.",
                     ),
                     &[&DialogKey::PreviousControl.written(platform)],
                 );
                 let keys = match dialog_keys::menu_bar(platform) {
                     Some(menu_bar) => fill(
-                        &t(
-                            "Arrows: move through the chain; Right and Left open and close a branch. A checked block is active, an unchecked one is bypassed. {0} {1}: the menu bar.",
-                        ),
-                        &[&tab, &menu_bar],
+                        &t("{2} adds a block. {0} {1} opens the menu bar."),
+                        &[&tab, &menu_bar, &add],
                     ),
-                    None => fill(
-                        &t(
-                            "Arrows: move through the chain; Right and Left open and close a branch. A checked block is active, an unchecked one is bypassed. {0}",
-                        ),
-                        &[&tab],
-                    ),
+                    None => fill(&t("{1} adds a block. {0}"), &[&tab, &add]),
                 };
                 format!("{} {keys}", t("Empty chain."))
             }
@@ -227,14 +222,14 @@ pub(crate) enum TextHelp {
 /// What F1 says in a read-only text window.
 pub(crate) fn text_window_help() -> String {
     with_the_copy_chord(&t(
-        "A read-only text: the arrows read it, Shift with the arrows selects, {0} copies. Escape closes the window.",
+        "You can copy this text: select it with Shift and the arrows, then press {0}.",
     ))
 }
 
 /// What F1 says in one that Enter closes too.
 pub(crate) fn text_window_that_enter_closes_help() -> String {
     with_the_copy_chord(&t(
-        "A read-only text: the arrows read it, Shift with the arrows selects, {0} copies. Enter or Escape closes the window.",
+        "You can copy this text: select it with Shift and the arrows, then press {0}. Enter closes the window, as Escape does.",
     ))
 }
 

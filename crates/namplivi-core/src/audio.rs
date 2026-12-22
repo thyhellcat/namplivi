@@ -212,12 +212,12 @@ impl AudioConfiguration {
 /// Said by F5 when the configured device `name`, an ASIO driver on Windows, is not there.
 pub fn absent_driver_text(name: &str, platform: Platform) -> String {
     let text = match platform {
-        Platform::Windows => {
-            t("Configured ASIO driver absent: {0}. Choose another one in Audio configuration.")
-        }
-        Platform::Mac => {
-            t("Configured audio device absent: {0}. Choose another one in Audio configuration.")
-        }
+        Platform::Windows => t(
+            "The ASIO driver {0} is no longer installed. Choose another one in Audio configuration.",
+        ),
+        Platform::Mac => t(
+            "Audio device not found: {0}. Connect it, or choose another one in Audio configuration.",
+        ),
     };
     fill(&text, &[name])
 }
@@ -398,30 +398,32 @@ impl Say {
         let mac = platform == Platform::Mac;
         match self {
             Say::NoDriver if mac => t(
-                "No audio device plays on this Mac. Connect your audio interface, then choose it in Audio configuration.",
+                "This Mac has no audio output. Connect your audio interface, then choose it in Audio configuration.",
             ),
             Say::NoDriver => t(
                 "No ASIO driver installed. Install your audio interface's driver, or failing that FlexASIO or ASIO4ALL, then choose it in Audio configuration.",
             ),
-            Say::Loading => t("Preparing the audio chain…"),
-            Say::Ready => t("Chain applied; audio started."),
+            Say::Loading => t("Preparing audio…"),
+            Say::Ready => t("Audio on."),
             Say::Stopped => t("Audio stopped."),
-            Say::Busy => t("An audio operation is already in progress."),
+            Say::Busy => t("Audio is still stopping. Try again in a moment."),
             Say::Configured => t("Audio configuration applied."),
-            Say::DeviceFault => t("Audio fault. Output muted."),
-            Say::Muted => t("Emergency mute enabled. Explicit resume required."),
+            Say::DeviceFault => {
+                t("Audio fault. The output is muted. Press F5 to bring the sound back.")
+            }
+            Say::Muted => t("Emergency mute on."),
             Say::Restored => t("Sound restored."),
             Say::ShortcutUnavailable(chord) => fill(
                 &t(
-                    "The system mute shortcut {0} is unavailable. Use Emergency mute from the menu or palette. Another application may intercept this shortcut even in this window.",
+                    "{0} might not mute the sound in an emergency: another application is probably using this shortcut. Choose Emergency mute in the Audio menu instead.",
                 ),
                 &[chord],
             ),
-            Say::Error(error) => fill(&t("Audio muted. Error: {0}"), &[error]),
+            Say::Error(error) => fill(&t("Audio error: {0}"), &[error]),
             Say::EngineUnavailable(error) => fill(&t("Audio engine unavailable: {0}"), &[error]),
             Say::DevicesUnavailable(error) => fill(&t("Audio devices unavailable: {0}"), &[error]),
             Say::DriverAbsent(name) => absent_driver_text(name, platform),
-            Say::AbsentAtStart => t("Audio interface not found: sound not started."),
+            Say::AbsentAtStart => t("Audio interface not found: the sound did not start."),
             Say::DriverLost(reason) if mac => fill(
                 &t("Audio device interrupted: {0} The sound will come back by itself."),
                 &[&sentence(reason)],
@@ -487,11 +489,11 @@ pub fn system_chord_effect(
     let written = chord.written(platform);
     match registration {
         Registration::Registered => {
-            ChordEffect::Journal(fill(&t("System mute shortcut: {0}."), &[&written]))
+            ChordEffect::Journal(fill(&t("Emergency mute shortcut: {0}."), &[&written]))
         }
         Registration::Failed => ChordEffect::Say(Say::ShortcutUnavailable(written)),
         Registration::NotAsked => ChordEffect::Journal(fill(
-            &t("System mute shortcut: {0}."),
+            &t("Emergency mute shortcut: {0}."),
             &["--no-system-shortcut"],
         )),
     }
@@ -1055,7 +1057,7 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 Say::Error("x".into()).text(Platform::Windows),
-                "Audio coupé. Erreur : x"
+                "Erreur audio : x"
             );
         });
         assert_eq!(Say::Error("x".into()).priority(), Priority::Urgent);
@@ -1450,7 +1452,7 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 Say::Muted.text(Platform::Windows),
-                "Coupure d’urgence activée. Reprise explicite nécessaire."
+                "Coupure d’urgence activée."
             );
         });
     }
@@ -1674,9 +1676,9 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 say.text(Platform::Windows),
-                "Le raccourci système de coupure Ctrl+Maj+Espace n’est pas disponible. Utilisez \
-                 Coupure d’urgence dans le menu ou la palette. Une autre application peut \
-                 intercepter cet accord même dans cette fenêtre."
+                "Ctrl+Maj+Espace risque de ne pas couper le son en urgence : une autre application \
+                 utilise sans doute ce raccourci. Choisissez plutôt Coupure d’urgence dans le menu \
+                 Audio."
             );
         });
     }
@@ -1697,7 +1699,7 @@ mod tests {
                 assert_eq!(id, CommandId::EmergencyMute);
                 assert_eq!(
                     system_chord_effect(chord, Registration::Registered, platform),
-                    ChordEffect::Journal(format!("Raccourci système de coupure : {written}.")),
+                    ChordEffect::Journal(format!("Raccourci de la coupure d’urgence : {written}.")),
                     "{platform:?}"
                 );
                 assert_eq!(
@@ -1708,7 +1710,7 @@ mod tests {
                 assert_eq!(
                     system_chord_effect(chord, Registration::NotAsked, platform),
                     ChordEffect::Journal(
-                        "Raccourci système de coupure : --no-system-shortcut.".into()
+                        "Raccourci de la coupure d’urgence : --no-system-shortcut.".into()
                     ),
                     "{platform:?}"
                 );
@@ -1779,7 +1781,7 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 say.unwrap().text(Platform::Windows),
-                "Audio coupé. Erreur : Le pilote refuse 22050 Hz."
+                "Erreur audio : Le pilote refuse 22050 Hz."
             );
         });
     }
@@ -2101,7 +2103,7 @@ mod tests {
         crate::text::with_locale("fr", || {
             assert_eq!(
                 Say::AbsentAtStart.text(Platform::Windows),
-                "Interface audio introuvable : son non démarré."
+                "Interface audio introuvable : le son n’a pas démarré."
             );
         });
         let again = transport.request(Request::Toggle, true);
@@ -2131,7 +2133,7 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 say.text(Platform::Windows),
-                "Pilote ASIO configuré absent : FlexASIO. Choisissez-en un autre dans Configuration audio."
+                "Le pilote ASIO FlexASIO n’est plus installé. Choisissez-en un autre dans Configuration audio."
             );
         });
     }
@@ -2147,7 +2149,7 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 say.unwrap().text(Platform::Windows),
-                "Audio coupé. Erreur : No device is connected to the PC."
+                "Erreur audio : No device is connected to the PC."
             );
         });
     }

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use namplivi_core::model::{CatalogEntry, Facts, MAX_SIZES, ModelInfo, ModelSize};
-use namplivi_core::text::{fill, t};
+use namplivi_core::text::{fill, system_words, t};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -20,24 +20,74 @@ const MAX_TEXT: usize = 4096;
 const MAX_DEPTH: usize = 8;
 const CONTAINER: &str = "SlimmableContainer";
 
+/// Why a model or an impulse response was not read. As it is displayed, it is for the log: with the
+/// system's error number and what the JSON reader says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unread {
+    /// The system did not give the file, in its own words.
+    System(String),
+    /// Not JSON, for the reason its reader gives.
+    NotJson(String),
+    /// What the file holds cannot be used, in words for the user.
+    Refused(String),
+}
+
+impl Unread {
+    /// What went wrong, for the user.
+    pub fn text(&self) -> String {
+        match self {
+            Unread::System(error) => system_words(error),
+            Unread::NotJson(_) => t("This file is not a NAM model."),
+            Unread::Refused(text) => text.clone(),
+        }
+    }
+}
+
+impl std::fmt::Display for Unread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Unread::System(error) => f.write_str(error),
+            Unread::NotJson(error) => write!(f, "JSON: {error}"),
+            Unread::Refused(text) => f.write_str(text),
+        }
+    }
+}
+
+impl From<std::io::Error> for Unread {
+    fn from(error: std::io::Error) -> Self {
+        Unread::System(error.to_string())
+    }
+}
+
+impl From<String> for Unread {
+    fn from(text: String) -> Self {
+        Unread::Refused(text)
+    }
+}
+
 /// What the file at `path` says about itself: a container at its largest size, with every size
 /// it offers.
-pub fn inspect(path: &Path) -> Result<ModelInfo, String> {
-    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+pub fn inspect(path: &Path) -> Result<ModelInfo, Unread> {
+    let size = std::fs::metadata(path)?.len();
     if size == 0 || size > MAX_FILE {
-        return Err(t("NAM file size is invalid."));
+        let text = fill(
+            &t("This NAM file is empty or larger than {0} MB."),
+            &[&(MAX_FILE / (1024 * 1024)).to_string()],
+        );
+        return Err(text.into());
     }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(path)?;
     let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     inspect_bytes(&full.display().to_string(), &bytes)
 }
 
 /// What `bytes`, the content of the file at `path`, say about themselves.
-pub fn inspect_bytes(path: &str, bytes: &[u8]) -> Result<ModelInfo, String> {
+pub fn inspect_bytes(path: &str, bytes: &[u8]) -> Result<ModelInfo, Unread> {
     let sha256 = hex(&Sha256::digest(bytes));
-    let root: Value = serde_json::from_slice(bytes).map_err(|e| format!("JSON: {e}"))?;
+    let root: Value =
+        serde_json::from_slice(bytes).map_err(|error| Unread::NotJson(error.to_string()))?;
     if !root.is_object() {
-        return Err(t("A NAM document must be an object."));
+        return Err(t("This file is not a NAM model.").into());
     }
     fields(&root)?;
     let sizes = if root["architecture"] == CONTAINER {
@@ -45,17 +95,20 @@ pub fn inspect_bytes(path: &str, bytes: &[u8]) -> Result<ModelInfo, String> {
             .get("submodels")
             .and_then(Value::as_array)
             .filter(|s| (1..=MAX_SIZES).contains(&s.len()))
-            .ok_or_else(|| t("Invalid NAM container sizes."))?;
+            .ok_or_else(|| t("The list of sizes in this NAM file cannot be read."))?;
         let mut sizes = Vec::with_capacity(submodels.len());
         for entry in submodels {
             let model = entry.get("model").filter(|m| m.is_object());
             let bound = entry.get("max_value").and_then(Value::as_f64);
             let Some(model) = model.filter(|_| bound.is_some_and(f64::is_finite)) else {
-                return Err(t("Invalid NAM container size."));
+                return Err(t("One of the sizes in this NAM file cannot be read.").into());
             };
             fields(model)?;
             if model["architecture"] == CONTAINER {
-                return Err(t("Nested NAM containers are not supported."));
+                return Err(t(
+                    "One of the sizes in this NAM file itself holds several sizes. Namplivi cannot read it.",
+                )
+                .into());
             }
             sizes.push(declared(model, Some(&root))?);
         }
@@ -107,7 +160,6 @@ fn declared(document: &Value, shared: Option<&Value>) -> Result<ModelSize, Strin
         None => shared.map(rate).transpose()?.flatten(),
     };
     Ok(ModelSize {
-        weights: document["weights"].as_array().map_or(0, Vec::len),
         sample_rate,
         name: declared_text("name")?,
         author: declared_text("modeled_by")?,
@@ -138,7 +190,7 @@ fn fields(value: &Value) -> Result<(), String> {
         && value["config"].is_object()
         && value["weights"].is_array();
     ok.then_some(())
-        .ok_or_else(|| t("Missing required NAM fields."))
+        .ok_or_else(|| t("This NAM file is incomplete: required information is missing."))
 }
 
 /// The declared sample rate: none when absent or null, an error when not a positive number.
@@ -149,7 +201,7 @@ fn rate(value: &Value) -> Result<Option<f64>, String> {
             .as_f64()
             .filter(|r| r.is_finite() && *r > 0.0)
             .map(Some)
-            .ok_or_else(|| t("Invalid NAM sample rate.")),
+            .ok_or_else(|| t("The sample rate in this NAM file is not a positive number.")),
     }
 }
 
@@ -157,7 +209,7 @@ fn metadata_of(value: &Value) -> Result<Option<&Value>, String> {
     match value.get("metadata") {
         None | Some(Value::Null) => Ok(None),
         Some(object @ Value::Object(_)) => Ok(Some(object)),
-        Some(_) => Err(t("Invalid NAM metadata.")),
+        Some(_) => Err(t("The metadata in this NAM file cannot be read.")),
     }
 }
 
@@ -165,11 +217,12 @@ fn metadata_of(value: &Value) -> Result<Option<&Value>, String> {
 fn text(value: Option<&Value>, key: &str) -> Result<Option<String>, String> {
     match value.and_then(|v| v.get(key)) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) if text.chars().count() > MAX_TEXT => {
-            Err(fill(&t("NAM text metadata too long: {0}"), &[key]))
-        }
+        Some(Value::String(text)) if text.chars().count() > MAX_TEXT => Err(fill(
+            &t("In this NAM file, the text of {0} is too long."),
+            &[key],
+        )),
         Some(Value::String(text)) => Ok((!text.trim().is_empty()).then(|| text.clone())),
-        Some(_) => Err(fill(&t("Invalid NAM text metadata: {0}"), &[key])),
+        Some(_) => Err(fill(&t("In this NAM file, {0} is not a text."), &[key])),
     }
 }
 
@@ -181,7 +234,7 @@ fn number(value: Option<&Value>, key: &str) -> Result<Option<f64>, String> {
             .as_f64()
             .filter(|n| n.is_finite())
             .map(Some)
-            .ok_or_else(|| fill(&t("Invalid NAM numeric metadata: {0}"), &[key])),
+            .ok_or_else(|| fill(&t("In this NAM file, {0} is not a number."), &[key])),
     }
 }
 
@@ -263,7 +316,7 @@ mod tests {
         scan_files(
             folder,
             "nam",
-            |path| inspect(path).map(Facts::Model),
+            |path| inspect(path).map(Facts::Model).map_err(|e| e.text()),
             cancelled,
         )
     }
@@ -370,18 +423,33 @@ mod tests {
     fn a_malformed_declaration_is_refused_never_guessed_in_english() {
         assert!(inspect(&fixture("rate-zero.nam")).is_err());
         assert!(inspect(&fixture("rate-negative.nam")).is_err());
-        let error = |json: &str| inspect_bytes("x.nam", json.as_bytes()).unwrap_err();
-        assert_eq!(error("[]"), "A NAM document must be an object.");
+        let error = |json: &str| {
+            let unread = inspect_bytes("x.nam", json.as_bytes()).unwrap_err();
+            unread.text()
+        };
+        assert_eq!(error("[]"), "This file is not a NAM model.");
         assert_eq!(
             error(r#"{"architecture":"Linear"}"#),
-            "Missing required NAM fields."
+            "This NAM file is incomplete: required information is missing."
         );
         assert_eq!(
             error(
                 r#"{"architecture":"Linear","version":"0.5.4","config":{},"weights":[],"metadata":{"loudness":"loud"}}"#
             ),
-            "Invalid NAM numeric metadata: loudness"
+            "In this NAM file, loudness is not a number."
         );
+    }
+
+    #[test]
+    fn a_file_missing_or_not_json_is_told_in_plain_words_and_its_cause_kept_for_the_log() {
+        with_locale("en", || {
+            let missing = inspect(&fixture("no such file.nam")).unwrap_err();
+            assert!(!missing.text().contains("os error"), "{missing}");
+            assert!(missing.to_string().contains("(os error 2)"), "{missing}");
+            let text = inspect_bytes("x.nam", b"not a model").unwrap_err();
+            assert_eq!(text.text(), "This file is not a NAM model.");
+            assert!(text.to_string().contains("line 1 column"), "{text}");
+        });
     }
 
     #[test]
@@ -403,7 +471,6 @@ mod tests {
         let [reduced, largest] = &info.sizes[..] else {
             panic!("two sizes: {info:?}")
         };
-        assert_eq!(reduced.weights, 1);
         assert_eq!(reduced.loudness_db, Some(-24.5));
         assert_eq!(reduced.input_level_dbu, Some(14.76));
         assert_eq!(reduced.sample_rate, Some(48_000.0));
@@ -432,7 +499,6 @@ mod tests {
         assert_eq!(mixed.sizes[0].name.as_deref(), Some("Plexi light"));
         assert_eq!(mixed.sizes[1].sample_rate, Some(48_000.0));
         assert_eq!(mixed.sizes[1].name.as_deref(), Some("Plexi"));
-        assert_eq!(mixed.sizes[1].weights, 5);
         assert_eq!(mixed.name.as_deref(), Some("Plexi"));
     }
 
@@ -522,7 +588,10 @@ mod tests {
         let scan = scan_files(
             &root,
             "wav",
-            |path| crate::ir_file::inspect(path).map(Facts::Response),
+            |path| {
+                let read = crate::ir_file::inspect(path);
+                read.map(Facts::Response).map_err(|e| e.text())
+            },
             &AtomicBool::new(false),
         )
         .unwrap()

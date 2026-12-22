@@ -113,7 +113,11 @@ static MODEL: Description = Description {
     title: || t("NAM model browser"),
     folder_kind: FolderKind::Model,
     extension: "nam",
-    read: |path| nam_file::inspect(path).map(Facts::Model),
+    read: |path| {
+        nam_file::inspect(path)
+            .map(Facts::Model)
+            .map_err(|error| error.text())
+    },
     trial: |entry, size| {
         let info = entry
             .info
@@ -124,7 +128,7 @@ static MODEL: Description = Description {
             (Ok(info), Some(size)) => match info.at_size(size) {
                 Some(sized) => model_trial(&Ok(sized)),
                 None => Trial::Silent {
-                    reason: t("Unknown NAM model size."),
+                    reason: t("This model no longer has the chosen size."),
                 },
             },
             (info, _) => model_trial(info),
@@ -147,42 +151,37 @@ static MODEL: Description = Description {
     alone_needs_a_model: false,
     helps: Helps {
         folder: || {
-            fill(
-                &t(
-                    "The folder whose NAM files, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window.",
-                ),
-                &[&key(DialogKey::FolderField)],
+            t(
+                "Type the path of a folder, then press Enter. The list shows its NAM files and those of its subfolders.",
             )
         },
-        choose: || {
-            t("Chooses the models folder in a folder picker, reads it and goes to the list.")
-        },
+        choose: || t("Opens a window to choose a folder, then shows its models in the list."),
         query: || {
-            fill(
-                &t(
-                    "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names. Down goes to the list; Enter loads the selected model. {0} comes back here.",
-                ),
-                &[&key(DialogKey::Search)],
+            t(
+                "The list gets shorter as you type. With several words, only the models that have all of them remain. Down goes to the list, Enter loads the selected model.",
             )
         },
         list: || {
-            t(
-                "The models found: the arrows move through them without loading them, and the details follow the selection. Enter loads the selected model.",
+            fill(
+                &t(
+                    "The models of the folder and of its subfolders. When Preview is checked, you hear the one you stop on. Enter loads it, {0} goes to the search, {1} to the folder.",
+                ),
+                &[&key(DialogKey::Search), &key(DialogKey::FolderField)],
             )
         },
         details: || {
             t(
-                "The selected model's metadata. Missing metadata stays unknown. Reading the metadata does not prove that the engine can play the model.",
+                "What the file says about the selected model. Unknown means that the file does not say.",
             )
         },
         preview: Choices::preview_help,
         alone: Choices::alone_help,
-        open: || t("Loads a NAM file chosen in a file dialog, without going through the list."),
+        open: || t("Opens a window to choose a NAM file, then loads it."),
         load: || t("Loads the selected model and closes the window."),
         window: || {
             let browsing = fill(
                 &t(
-                    "Type a folder then press Enter, or choose a folder. Its NAM files and those of its subfolders are read. {0} goes to the folder, {1} to the search, {2} reads the folder again; F5 starts or stops the sound, as everywhere. The search ignores accents and case, requires every word, and also looks in the folder names. Down from the search goes to the list; its arrows move through the models without loading them. Tab reaches the details. Enter from the list or the search loads the selected model; Escape cancels. Missing metadata stays unknown. Reading the metadata does not prove that the engine can play the model.",
+                    "{0} goes to the folder, {1} to the search, and {2} reads the folder again. F5 starts or stops the sound. Enter loads the selected model.",
                 ),
                 &browsing_keys().each_ref().map(String::as_str),
             );
@@ -200,7 +199,11 @@ static IMPULSE_RESPONSE: Description = Description {
     title: || t("Impulse response browser"),
     folder_kind: FolderKind::ImpulseResponse,
     extension: "wav",
-    read: |path| ir_file::inspect(path).map(Facts::Response),
+    read: |path| {
+        ir_file::inspect(path)
+            .map(Facts::Response)
+            .map_err(|error| error.text())
+    },
     trial: |entry, _| {
         response_trial(
             &entry
@@ -230,48 +233,43 @@ static IMPULSE_RESPONSE: Description = Description {
     alone_needs_a_model: true,
     helps: Helps {
         folder: || {
-            fill(
-                &t(
-                    "The folder whose WAV files, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window.",
-                ),
-                &[&key(DialogKey::FolderField)],
+            t(
+                "Type the path of a folder, then press Enter. The list shows its WAV files and those of its subfolders.",
             )
         },
         choose: || {
-            t(
-                "Chooses the impulse responses folder in a folder picker, reads it and goes to the list.",
-            )
+            t("Opens a window to choose a folder, then shows its impulse responses in the list.")
         },
         query: || {
-            fill(
-                &t(
-                    "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names. Down goes to the list; Enter loads the selected impulse response. {0} comes back here.",
-                ),
-                &[&key(DialogKey::Search)],
+            t(
+                "The list gets shorter as you type. With several words, only the impulse responses that have all of them remain. Down goes to the list, Enter loads the selected impulse response.",
             )
         },
         list: || {
-            t(
-                "The impulse responses found: the arrows move through them without loading them, and the details follow the selection. Enter loads the selected impulse response.",
+            fill(
+                &t(
+                    "The impulse responses of the folder and of its subfolders. When Preview is checked, you hear the one you stop on. Enter loads it, {0} goes to the search, {1} to the folder.",
+                ),
+                &[&key(DialogKey::Search), &key(DialogKey::FolderField)],
             )
         },
         details: || {
             t(
-                "The selected impulse response's sound: its sample rate, its channels and its duration, or why the engine cannot play it.",
+                "The format and the duration of the selected impulse response, or why it cannot be used.",
             )
         },
         preview: Choices::preview_help,
         alone: || {
             t(
-                "When checked, the impulse response tried is heard after a model alone, without the rest of the chain: the block's own model, or, for a convolution block, the nearest NAM block with a model before it. Unchecked, the whole chain is heard.",
+                "Plays the impulse response with a single model during the preview, without the rest of the chain. It is the block's own model or, for a Convolution block, the model of the nearest NAM block before it.",
             )
         },
-        open: || t("Loads a WAV file chosen in a file dialog, without going through the list."),
+        open: || t("Opens a window to choose a WAV file, then loads it."),
         load: || t("Loads the selected impulse response and closes the window."),
         window: || {
             let browsing = fill(
                 &t(
-                    "Type a folder then press Enter, or choose a folder. Its WAV files and those of its subfolders are read. {0} goes to the folder, {1} to the search, {2} reads the folder again; F5 starts or stops the sound, as everywhere. The search ignores accents and case, requires every word, and also looks in the folder names. Down from the search goes to the list; its arrows move through the impulse responses without loading them. Tab reaches the details. Enter from the list or the search loads the selected impulse response; Escape cancels.",
+                    "{0} goes to the folder, {1} to the search, and {2} reads the folder again. F5 starts or stops the sound. Enter loads the selected impulse response.",
                 ),
                 &browsing_keys().each_ref().map(String::as_str),
             );
@@ -319,42 +317,37 @@ static CHAIN: Description = Description {
     alone_needs_a_model: false,
     helps: Helps {
         folder: || {
-            fill(
-                &t(
-                    "The folder whose chains, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window.",
-                ),
-                &[&key(DialogKey::FolderField)],
+            t(
+                "Type the path of a folder, then press Enter. The list shows its chains and those of its subfolders.",
             )
         },
-        choose: || {
-            t("Chooses the chains folder in a folder picker, reads it and goes to the list.")
-        },
+        choose: || t("Opens a window to choose a folder, then shows its chains in the list."),
         query: || {
-            fill(
-                &t(
-                    "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names and the details, so that a model's name finds the chains that play it. Down goes to the list; Enter opens the selected chain. {0} comes back here.",
-                ),
-                &[&key(DialogKey::Search)],
+            t(
+                "The list gets shorter as you type. Type the name of a model to find the chains that use it. Down goes to the list, Enter opens the selected chain.",
             )
         },
         list: || {
-            t(
-                "The chains found: the arrows move through them without opening them, and the details follow the selection. Enter opens the selected chain.",
+            fill(
+                &t(
+                    "The chains of the folder and of its subfolders. When Preview is checked, you hear the one you stop on. Enter opens it, {0} goes to the search, {1} to the folder.",
+                ),
+                &[&key(DialogKey::Search), &key(DialogKey::FolderField)],
             )
         },
         details: || {
             t(
-                "The selected chain, as its file describes it: its blocks in order, with the lanes of its parallel sections, the models and impulse responses it plays, those that are not found, and when the file was last changed; or why the file cannot be opened.",
+                "The blocks of the selected chain, its models, its impulse responses, the files that cannot be found and the date of its last change. If the chain cannot be opened, you find the reason here.",
             )
         },
         preview: Choices::chain_preview_help,
         alone: Choices::alone_help,
-        open: || t("Opens a chain chosen in a file dialog, without going through the list."),
+        open: || t("Shows a window to choose a chain file, then opens it."),
         load: || t("Opens the selected chain and closes the window."),
         window: || {
             let browsing = fill(
                 &t(
-                    "The window opens on the list, on the open chain when it is there, otherwise on the first. It lists the chains of the folder and of its subfolders: the arrows move through them without opening them, and Tab reaches the details. {0} goes to the folder, {1} to the search, {2} reads the folder again. A model's name in the search finds the chains that play it. Enter opens the selected chain; Escape leaves the chain as it is.",
+                    "Choose a chain in the list, which shows those of a folder and of its subfolders. {0} goes to the folder, {1} to the search, and {2} reads the folder again. F5 starts or stops the sound. Enter opens the selected chain.",
                 ),
                 &browsing_keys().each_ref().map(String::as_str),
             );
@@ -395,42 +388,37 @@ static PRESET: Description = Description {
     alone_needs_a_model: false,
     helps: Helps {
         folder: || {
-            fill(
-                &t(
-                    "The folder whose presets, and those of its subfolders, are listed: type it, then Enter reads it. {0} comes back here from anywhere in the window.",
-                ),
-                &[&key(DialogKey::FolderField)],
+            t(
+                "Type the path of a folder, then press Enter. The list shows its presets and those of its subfolders.",
             )
         },
-        choose: || {
-            t("Chooses the presets folder in a folder picker, reads it and goes to the list.")
-        },
+        choose: || t("Opens a window to choose a folder, then shows its presets in the list."),
         query: || {
-            fill(
-                &t(
-                    "Narrows the list as you type: the search ignores accents and case, requires every word, and also looks in the folder names and the details, so that a type of block finds its presets. Down goes to the list; Enter loads the selected preset. {0} comes back here.",
-                ),
-                &[&key(DialogKey::Search)],
+            t(
+                "The list gets shorter as you type. Type a type of block to find its presets. Down goes to the list, Enter loads the selected preset.",
             )
         },
         list: || {
-            t(
-                "The presets found: the arrows move through them without loading them, and the details follow the selection. Enter loads the selected preset.",
+            fill(
+                &t(
+                    "The presets of the folder and of its subfolders. When Preview is checked, you hear the one you stop on. Enter loads it, {0} goes to the search, {1} to the folder.",
+                ),
+                &[&key(DialogKey::Search), &key(DialogKey::FolderField)],
             )
         },
         details: || {
             t(
-                "The selected preset's type of block, and the model or the impulse response it loads; or why the file cannot be read.",
+                "The type of block the selected preset is for, and the model or the impulse response it loads. If the file cannot be read, you find the reason here.",
             )
         },
         preview: Choices::preset_preview_help,
         alone: Choices::alone_help,
-        open: || t("Loads a preset chosen in a file dialog, without going through the list."),
+        open: || t("Opens a window to choose a preset file, then loads it."),
         load: || t("Loads the selected preset and closes the window."),
         window: || {
             let browsing = fill(
                 &t(
-                    "The window opens on the list of the presets of the folder and of its subfolders: the arrows move through them without loading them, and Tab reaches the details. {0} goes to the folder, {1} to the search, {2} reads the folder again. A preset loads only on a block of its type. Enter loads the selected preset; Escape leaves the chain as it is.",
+                    "Choose a preset in the list, which shows those of a folder and of its subfolders. A preset loads only on a block of its type. {0} goes to the folder, {1} to the search, and {2} reads the folder again. F5 starts or stops the sound. Enter loads the selected preset.",
                 ),
                 &browsing_keys().each_ref().map(String::as_str),
             );
@@ -522,27 +510,25 @@ impl Labels {
 
 /// Where the window opens, whatever it lists.
 fn opening_help() -> String {
-    t(
-        "The window opens on the list, on the block's own file when it is there, otherwise on the first. A folder that takes a while to read is announced.",
-    )
+    t("Choose a file in the list, which shows those of a folder and of its subfolders.")
 }
 
 /// How the folder is chosen in the tree, whatever the window lists.
 fn tree_sentence() -> String {
     t(
-        "The folder is also chosen in the tree of the computer's folders, just before the list: leaving the tree on another folder reads it.",
+        "To change folder, go to the folder tree, just before the list, and press Enter on the folder you want.",
     )
 }
 
 fn tree_help() -> String {
     t(
-        "The computer's folders, from its drives down: the arrows move through them without reading any file. Leaving the tree on another folder reads it, and Enter reads it and goes to the list. A whole drive is read by Enter alone, since that takes long.",
+        "The folders of your computer. Enter shows the files of the selected folder in the list. Leaving the tree with Tab does the same, except for a whole drive.",
     )
 }
 
 fn refresh_help() -> String {
     fill(
-        &t("Reads the folder again, as {0} does, and goes to the list."),
+        &t("Reads the folder again, like {0}. Useful when you have just added files to it."),
         &[&key(DialogKey::ReadAgain)],
     )
 }
@@ -592,7 +578,7 @@ fn browsing_keys() -> [String; 3] {
 /// What a model of the recent format offers: several sizes, one chosen at load time.
 fn sizes_help() -> String {
     t(
-        "A model published in the recent format holds several sizes: the list “Model size to load” offers them, the largest chosen by default. A reduced size costs less computation and sounds slightly less close. The size is fixed at load time: the engine never changes it while the sound plays.",
+        "Some models come in several sizes. A reduced size makes the computer work less, but does not sound quite as good. Choose one if the sound crackles.",
     )
 }
 
@@ -918,7 +904,7 @@ impl Controls {
             (Facts::Model(info), Some(size)) => info
                 .at_size(size)
                 .map(Facts::Model)
-                .ok_or_else(|| t("Unknown NAM model size.")),
+                .ok_or_else(|| t("This model no longer has the chosen size.")),
             (facts, _) => Ok(facts),
         });
         match read {

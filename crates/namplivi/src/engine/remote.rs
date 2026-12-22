@@ -29,6 +29,7 @@ use namplivi_core::project::Project;
 use namplivi_core::sound_settings::SoundSettings;
 use namplivi_core::state_package::{self, InputMode};
 use namplivi_core::tabs::InstanceId;
+use namplivi_core::text::t;
 use namplivi_core::tuner::{Heard, TunerSettings};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -426,7 +427,7 @@ impl Remote {
             lock(&self.pending).remove(&id);
             match error {
                 mpsc::RecvTimeoutError::Timeout => {
-                    Failure::Error("the plugin did not answer in time".into())
+                    Failure::Error(t("The plugin did not answer in time."))
                 }
                 mpsc::RecvTimeoutError::Disconnected => Failure::Error(closed()),
             }
@@ -542,7 +543,7 @@ fn fingerprint(bytes: &[u8]) -> String {
 }
 
 fn closed() -> String {
-    "the instance closed its link".into()
+    t("The plugin is no longer linked to Namplivi.")
 }
 
 fn telemetry(value: &Value) -> Option<Telemetry> {
@@ -1406,7 +1407,7 @@ mod tests {
         )
         .unwrap();
         wait("the window says the link", || {
-            (host.window().0 == "Aucun projet chargé. Application reliée.").then_some(())
+            (host.window().0 == "Aucune chaîne chargée. Relié à Namplivi.").then_some(())
         });
         Some(RemoteBench {
             host: Mutex::new(host),
@@ -1450,9 +1451,8 @@ mod tests {
             // Closed, the link leaves the state line: it ends with the project alone.
             wait("the window says the link closed", || {
                 let state = host.window().0;
-                (!state.ends_with("Application reliée.")
-                    && !state.ends_with("Connexion à l’application…"))
-                .then_some(())
+                (!state.ends_with("Relié à Namplivi.") && !state.ends_with("Connexion à Namplivi…"))
+                    .then_some(())
             });
             assert_eq!(host.command(&format!("protocol {version}")), "ok");
             let Incoming::Refused { theirs } = link(&mut host, &self.listener) else {
@@ -1521,6 +1521,20 @@ mod tests {
         wait_muted(&bench, true);
         let cut = bench.render(&input);
         assert!(cut.iter().all(|&s| s == 0.0), "cut again: silent");
+    }
+
+    #[test]
+    fn an_instance_whose_link_ended_says_so_in_the_sessions_language() {
+        let Some(bench) = remote_bench() else {
+            return;
+        };
+        bench.remote.close();
+        with_locale("fr", || {
+            let Err(Failure::Error(error)) = bench.remote.publish(&Chain::empty()) else {
+                panic!("the link has ended")
+            };
+            assert_eq!(error, "Le plugin n’est plus relié à Namplivi.");
+        });
     }
 
     /// The plugin's own counters tell whether its host plays it, in a process that has no audio:
@@ -1690,10 +1704,7 @@ mod tests {
     }
 
     fn native_silent() -> String {
-        namplivi_core::text::native(
-            "Normalization unavailable: the model is silent on the reference recording.",
-            &[],
-        )
+        namplivi_core::text::native("This model stayed silent when Namplivi tested it.", &[])
     }
 
     #[test]

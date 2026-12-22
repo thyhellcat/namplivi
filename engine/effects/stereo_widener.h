@@ -11,7 +11,7 @@ inline constexpr uint32_t StereoWidenerParameterCount=2;
 inline uint32_t stereoWidenerParameterSlot(std::string_view id) {
     if(id=="widener.width.percent")return StereoWidenerWidthPercent;
     if(id=="widener.split.hz")return StereoWidenerSplitHz;
-    throw std::invalid_argument(npl::tr("Unknown stereo widener parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown stereo widener setting."));
 }
 inline bool validStereoWidenerParameters(const NodeParameters& values) noexcept {
     return values[StereoWidenerWidthPercent]>=0 && values[StereoWidenerWidthPercent]<=100

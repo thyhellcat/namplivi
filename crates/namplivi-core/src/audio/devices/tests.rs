@@ -181,7 +181,7 @@ fn the_mac_window_says_that_a_second_device_adds_latency() {
     let help = with_locale("fr", || help(Field::OutputDevice, Platform::Mac));
     assert_eq!(
         help,
-        "Le périphérique où va le son. Un autre périphérique que celui d’entrée ajoute de la latence ; Namplivi garde les deux périphériques au même pas."
+        "Choisit où va le son. Pour jouer avec le moins de retard, gardez le même périphérique qu’à l’entrée."
     );
 }
 
@@ -191,9 +191,9 @@ fn the_windows_window_keeps_its_texts() {
     for expected in [
         "Pilote AS&IO",
         "Pa&nneau du pilote…",
-        "Le pilote ASIO, puis sa fréquence, la période demandée, le canal d’entrée, le périphérique de sortie et les canaux de sortie. F4 ou Alt+bas ouvre la liste. Le panneau du pilote règle le pilote lui-même. Appliquer utilise ces choix ; Annuler ferme la fenêtre.",
-        "Le canal du pilote par lequel entre la guitare.",
-        "Liste à nouveau les pilotes ASIO, pour une interface branchée ou un pilote installé depuis l’ouverture de la fenêtre.",
+        "Choisissez votre interface audio dans Pilote ASIO, la prise de la guitare dans Canal d’entrée et l’endroit où va le son dans Périphérique de sortie. F4 ou Alt+Bas ouvre la liste. Vos choix prennent effet quand vous activez Appliquer.",
+        "Choisit l’entrée où votre guitare est branchée.",
+        "Met les listes à jour quand vous venez de brancher une interface ou d’installer un pilote.",
     ] {
         assert!(
             texts.iter().any(|t| t == expected),
@@ -217,17 +217,18 @@ fn the_note_starts_with_what_is_missing_and_what_to_do_about_it() {
         };
         assert_eq!(start(Platform::Windows, &[]), "Aucun pilote ASIO installé");
         assert!(
-            start(Platform::Windows, &[device("FlexASIO", 2, 2)]).starts_with("Le pilote ASIO")
+            start(Platform::Windows, &[device("FlexASIO", 2, 2)])
+                .starts_with("Choisissez votre interface audio dans Pilote ASIO")
         );
         let speakers = device("Haut-parleurs", 0, 2);
-        assert!(start(Platform::Mac, &[]).starts_with("Aucun périphérique audio ne joue"));
+        assert!(start(Platform::Mac, &[]).starts_with("Ce Mac n’a aucune sortie audio"));
         assert_eq!(
             start(Platform::Mac, std::slice::from_ref(&speakers)),
-            "Aucun périphérique audio n’enregistre sur ce Mac"
+            "Ce Mac n’a aucune entrée audio"
         );
         assert!(
             start(Platform::Mac, &[speakers, device("Micro", 1, 0)])
-                .starts_with("Le périphérique d’entrée")
+                .starts_with("Choisissez votre interface audio dans Périphérique d’entrée")
         );
     });
 }

@@ -584,12 +584,15 @@ mod tests {
         std::fs::write(listed.join("broken.nam"), "{").unwrap();
         let loudness = run(&dll, &folder("listed-data"));
         let cancelled = AtomicBool::new(false);
-        let scan = crate::file_browser::read_folder(
-            crate::file_browser::FileKind::Model.description(),
-            &listed,
-            &loudness,
-            &cancelled,
-        )
+        // The broken file's reason is a translated text.
+        let scan = namplivi_core::text::with_locale("en", || {
+            crate::file_browser::read_folder(
+                crate::file_browser::FileKind::Model.description(),
+                &listed,
+                &loudness,
+                &cancelled,
+            )
+        })
         .unwrap()
         .unwrap();
         assert_eq!(scan.entries.len(), 3);
@@ -760,9 +763,9 @@ mod tests {
         let six = 10f64.powf(6.0 / 20.0);
         assert!((ratio - six).abs() < 0.01 * six, "6 dB more: {ratio}");
         for (outcome, words) in [
-            ("silent", "silent on the reference recording"),
-            ("not-finite", "not finite"),
-            ("-90", "out of range"),
+            ("silent", "stayed silent"),
+            ("not-finite", "gave a faulty sound"),
+            ("-90", "much too loud or much too quiet"),
         ] {
             let (raw, found) = play(outcome);
             assert!((raw / at_target - 1.0).abs() < 1e-6, "{outcome}: plays Raw");

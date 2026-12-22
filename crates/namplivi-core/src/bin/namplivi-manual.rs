@@ -7,7 +7,6 @@
 use std::path::Path;
 
 use namplivi_core::manual;
-use namplivi_core::platform::Platform;
 use namplivi_core::text::with_locale;
 
 fn main() {
@@ -28,7 +27,7 @@ fn write(folder: &Path) -> std::io::Result<()> {
         std::fs::write(
             place.join("index.html"),
             // The published manual names the keys of Windows.
-            with_locale(code, || manual::page(code, Platform::Windows)),
+            with_locale(code, || manual::page(code)),
         )?;
     }
     std::fs::write(folder.join("index.html"), manual::index())

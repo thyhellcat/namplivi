@@ -116,7 +116,7 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Named> {
                 }
                 if (context.checked)(command.id) {
                     label.push_str(" — ");
-                    label.push_str(&t("selected setting"));
+                    label.push_str(&t("checked"));
                 }
                 if !available {
                     label.push_str(" — ");
@@ -154,7 +154,7 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Named> {
                 let entry = Entry {
                     target: Target::Block(node.id),
                     label: path.clone(),
-                    detail: t("Go to this block in the chain. Its identity and the structure stay unchanged."),
+                    detail: t("Goes to this item in the chain."),
                     enabled: true,
                 };
                 (path, entry)
@@ -199,8 +199,8 @@ fn value_text(descriptor: &Descriptor, value: f64) -> String {
 /// The line that names the list: how many entries, or why there are none.
 pub fn count_text(query: &str, found: usize) -> String {
     match (found, mode(query).0) {
-        (0, Mode::Parameters) => t("No settings available for this block."),
-        (0, _) => t("No results. Change the search."),
+        (0, Mode::Parameters) => t("No setting found for the selection."),
+        (0, _) => t("No results."),
         (count, _) => fill(&t("Results: {0}."), &[&count.to_string()]),
     }
 }
@@ -212,7 +212,7 @@ pub fn title() -> String {
 /// What the dialog says first, and F1 when no entry is selected.
 pub fn instructions() -> String {
     t(
-        "> commands; @ blocks; # settings of the selected block; ? help. Down or Tab: the results; Enter: open or run; F1: help on the selected result; Escape: back.",
+        "Type a few words to find a command. Start with @ to find a block, with # for a setting of the selected block, or with a question mark to read what a command does. Down goes to the results, and F1 says the help of the selected one.",
     )
 }
 
@@ -410,16 +410,26 @@ mod tests {
         assert_eq!(found[0].target, Target::Command(CommandId::EmergencyMute));
         // Accents typed or not: "reverberation" finds "réverbération".
         let found = search_fr(&chain, None, &[], &[], ">AJOUTER reverberation");
-        assert_eq!(labels(&found), ["Ajouter une réverbération… — Ctrl+Maj+R"]);
+        // The help of the convolution speaks of a spring reverb.
+        let reverbs = [
+            "Ajouter une réverbération… — Ctrl+Maj+R",
+            "Ajouter une convolution…",
+        ];
+        assert_eq!(labels(&found), reverbs);
         assert!(search_fr(&chain, None, &[], &[], "coupure urgence bloc").is_empty());
         let found = search_fr(&chain, None, &[], &[], "reverb");
-        assert_eq!(labels(&found), ["Ajouter une réverbération… — Ctrl+Maj+R"]);
+        // The help of the convolution speaks of a spring reverb.
+        let reverbs = [
+            "Ajouter une réverbération… — Ctrl+Maj+R",
+            "Ajouter une convolution…",
+        ];
+        assert_eq!(labels(&found), reverbs);
     }
 
     #[test]
     fn the_detail_is_the_help_of_the_command_and_is_searched_too() {
         let chain = Chain::empty();
-        let found = search_fr(&chain, None, &[], &[], "sans fondu");
+        let found = search_fr(&chain, None, &[], &[], "deux secondes");
         assert_eq!(labels(&found), ["Coupure d’urgence — Ctrl+Maj+Espace"]);
         let registry = Registry::standard(2, Platform::Windows);
         let expected = with_locale("fr", || {
@@ -439,7 +449,13 @@ mod tests {
     fn an_unavailable_command_is_read_but_not_run_and_its_help_still_opens() {
         let chain = Chain::empty();
         let found = search_fr(&chain, None, &[CommandId::Rename], &[], "renommer");
-        assert_eq!(labels(&found), ["Renommer… — F2 — Indisponible."]);
+        // The folders where chains and presets are renamed come after it.
+        let renaming = [
+            "Renommer… — F2 — Indisponible.",
+            "Ouvrir le dossier des chaînes",
+            "Ouvrir le dossier des préréglages",
+        ];
+        assert_eq!(labels(&found), renaming);
         assert!(!found[0].enabled);
         assert!(
             found[0].detail.contains("Indisponible."),
@@ -447,7 +463,7 @@ mod tests {
             found[0].detail
         );
         let help = search_fr(&chain, None, &[CommandId::Rename], &[], "?renommer");
-        assert_eq!(labels(&help), ["Renommer… — F2 — Indisponible."]);
+        assert_eq!(labels(&help), renaming);
         assert_eq!(help[0].target, Target::Help(CommandId::Rename));
         assert!(help[0].enabled);
     }
@@ -457,7 +473,7 @@ mod tests {
         let chain = Chain::empty();
         let normal = CommandId::Verbosity(crate::announcements::Verbosity::Normal);
         let found = search_fr(&chain, None, &[], &[normal], "annonces normal");
-        assert_eq!(labels(&found), ["Annonces : Normal — réglage sélectionné"]);
+        assert_eq!(labels(&found), ["Annonces : Normal — coché"]);
     }
 
     #[test]
@@ -568,16 +584,16 @@ mod tests {
             available: &|_| true,
             checked: &|_| false,
         };
-        let found = with_locale("en", || search(&context, "#type"));
+        let found = with_locale("en", || search(&context, "#in"));
         let targets: Vec<Target> = found.iter().map(|e| e.target).collect();
-        // The preset list comes first in the block; its help and the gain's alone speak of the
-        // type, and they keep the block's order.
+        // The input gain comes last in the block; the preset list and the type have "in" in their
+        // help alone, as in "chain", and they keep the block's order.
         assert_eq!(
             targets,
             [
-                Target::Parameter(parameters::BOOST_TYPE),
-                Target::Parameter(parameters::BOOST_PRESET),
                 Target::Parameter(parameters::GAIN),
+                Target::Parameter(parameters::BOOST_PRESET),
+                Target::Parameter(parameters::BOOST_TYPE),
             ],
             "{:?}",
             labels(&found)
@@ -596,8 +612,17 @@ mod tests {
             expected.extend((1..=9).map(|n| format!("Onglet {n} — Ctrl+{n}")));
             expected.push("Fermer l’onglet — Ctrl+F4".to_string());
             // Their help alone speaks of a tab.
-            expected.push("Coupure d’urgence — Ctrl+Maj+Espace".to_string());
-            expected.push("Annoncer les saturations".to_string());
+            expected.extend(
+                [
+                    "Nouvelle chaîne — Ctrl+N",
+                    "Ouvrir une chaîne… — Ctrl+O",
+                    "Couper — Ctrl+X",
+                    "Copier — Ctrl+C",
+                    "Configuration audio… — F4",
+                    "Annoncer les saturations",
+                ]
+                .map(String::from),
+            );
             assert_eq!(labels(&found), expected, "{prefix}");
         }
     }
@@ -636,8 +661,9 @@ mod tests {
         assert_eq!(
             labels(&found),
             [
-                "Panoramique vers la gauche — Ctrl+Maj+gauche",
-                "Déplacer vers la voie précédente — Alt+gauche",
+                "Panoramique vers la gauche — Ctrl+Maj+Gauche",
+                "Ajouter un élargisseur stéréo…",
+                "Déplacer vers la voie précédente — Alt+Gauche",
                 "Réglages compacts — Ctrl+E",
             ]
         );
@@ -664,12 +690,9 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 count_text("#gain", 0),
-                "Aucun paramètre disponible pour ce bloc."
+                "Aucun réglage trouvé pour la sélection."
             );
-            assert_eq!(
-                count_text(">xyz", 0),
-                "Aucun résultat. Modifiez la recherche."
-            );
+            assert_eq!(count_text(">xyz", 0), "Aucun résultat.");
             assert_eq!(count_text("@", 3), "Résultats : 3.");
         });
     }

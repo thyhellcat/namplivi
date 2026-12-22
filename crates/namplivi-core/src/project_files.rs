@@ -160,7 +160,7 @@ pub fn named_opened_text(path: &Path) -> String {
 /// What it says of a recent project whose file is gone, taken off the list.
 pub fn recent_gone_text(path: &Path) -> String {
     fill(
-        &t("{0} no longer exists: removed from the recent projects."),
+        &t("{0} no longer exists: removed from the recent chains."),
         &[&name_of(path)],
     )
 }
@@ -253,7 +253,7 @@ mod tests {
             let live = Path::new("/Groupe A/Live.namplivi");
             assert_eq!(
                 crate::text::plain(&recent_gone_text(live)),
-                "Live n’existe plus : retiré des projets récents."
+                "Live n’existe plus : retirée des chaînes récentes."
             );
             assert_eq!(
                 crate::text::plain(&named_opened_text(live)),

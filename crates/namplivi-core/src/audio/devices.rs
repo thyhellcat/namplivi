@@ -7,7 +7,6 @@
 //! and right among the output device's.
 
 use super::Say;
-use crate::parameters::INPUT_MAXIMUM;
 use crate::platform::Platform;
 use crate::text::{fill, t};
 
@@ -156,62 +155,42 @@ pub fn label(field: Field) -> String {
 
 /// What F1 says on a field.
 pub fn help(field: Field, platform: Platform) -> String {
-    let mac = platform == Platform::Mac;
     match field {
         Field::Driver => with_list_keys(
             platform,
             &[t(
-                "The ASIO driver of the audio interface Namplivi plays through: its input, and its outputs unless the output device is a Windows one. The lists after it show what this driver offers.",
+                "Chooses your audio interface, by its ASIO driver. The settings you last used with it come back.",
             )],
         ),
         Field::DriverPanel => t(
-            "Opens the driver's own control panel, which sets the driver itself. The lists are read again once it closes.",
+            "Opens the settings that the maker of your interface provides. Namplivi then takes the sample rate and the period you chose there.",
         ),
         Field::InputDevice => t(
-            "The device the guitar comes in on, such as an audio interface. Choosing it sets the output device to the same one when that device plays.",
+            "Chooses the device your guitar is plugged into, usually your audio interface. If it can also play sound, it becomes the output device too.",
         ),
-        Field::InputMaximum => fill(
-            &t(
-                "The level, in dBu, that reaches the maximum of your interface's input. Its data sheet gives it for the instrument input, usually with the gain at its minimum, and it holds for that position of the gain knob only. With it, a model that declares its own input level receives the guitar at the level it was captured for. Empty, nothing is corrected: set your level with the interface's gain knob. From {0} to {1}. It also applies to the instances of the plugin, and is remembered for each interface.",
-            ),
-            &[
-                &INPUT_MAXIMUM.format(INPUT_MAXIMUM.minimum),
-                &INPUT_MAXIMUM.format(INPUT_MAXIMUM.maximum),
-            ],
+        Field::InputMaximum => t(
+            "Type the maximum input level that your interface's data sheet gives for the instrument input, and set the gain to the position it states. A model that states its own level then distorts about as much as the original amp. If you do not know this level, leave the field empty.",
         ),
         Field::OutputDevice => t(
-            "The device the sound goes to. A device other than the input one adds latency; Namplivi keeps the two devices in step.",
-        ),
-        Field::SampleRate if mac => t(
-            "The sample rate the output device runs at. The chain always runs at 48 kHz: another rate is converted on the way in and out.",
+            "Chooses where the sound goes. For the least delay, keep the same device as the input.",
         ),
         Field::SampleRate => t(
-            "The sample rate the driver runs at. The chain always runs at 48 kHz: another rate is converted on the way in and out.",
-        ),
-        Field::Period if mac => t(
-            "How many samples the device passes at a time: fewer give less latency, but more risk of dropouts. The device may not take the size asked for.",
+            "Sets the sample rate. Choose 48000 if it is offered: Namplivi plays at this rate and converts the others.",
         ),
         Field::Period => t(
-            "How many samples the driver passes at a time: fewer give less latency, but more risk of dropouts. The driver may not take the size asked for.",
+            "Sets how much sound is processed at a time. A small value reduces the delay, but asks more of the computer. Raise it if the sound crackles.",
         ),
-        Field::InputChannel if mac => t("The input device's channel the guitar comes in on."),
-        Field::InputChannel => t("The driver's channel the guitar comes in on."),
+        Field::InputChannel => t("Chooses the input your guitar is plugged into."),
         Field::WasapiOutput => t(
-            "Where the sound goes: the ASIO driver's outputs, chosen in the two lists after this one, or a Windows output device such as a headset. A Windows output device adds latency; Namplivi keeps the two devices in step.",
+            "Chooses where the sound goes. ASIO driver outputs gives the least delay. A Windows device, such as a Bluetooth headset, adds some.",
         ),
-        Field::LeftChannel if mac => {
-            t("The output device's channel that plays the left side of the sound.")
-        }
-        Field::LeftChannel => t("The driver's channel that plays the left side of the sound."),
-        Field::RightChannel if mac => {
-            t("The output device's channel that plays the right side of the sound.")
-        }
-        Field::RightChannel => t("The driver's channel that plays the right side of the sound."),
+        Field::LeftChannel => t("Chooses the output that plays the left side of the sound."),
+        Field::RightChannel => t("Chooses the output that plays the right side of the sound."),
         Field::TestSound => t(
             "Plays a short sound on the left output, then on the right one, with the choices shown here, applied or not. Only Apply keeps them.",
         ),
         Field::Oversampling => t(
-            "Computes the NAM models at 2, 4 or 8 times the chain's rate. A strong distortion makes frequencies that the normal rate cannot hold and that come back as wrong notes: the higher the number, the fewer remain. The processor works about as many times more for each model. Models of the LSTM type stay at the normal rate. It also applies to the instances of the plugin.",
+            "Reduces the unwanted sounds that heavy distortion adds to your notes. The higher the value, the fewer remain, but the harder the computer works. Lower it if the sound crackles.",
         ),
     }
 }
@@ -223,15 +202,13 @@ pub fn window_help(platform: Platform) -> String {
             platform,
             &[
                 t(
-                    "The ASIO driver, then its sample rate, the requested period, the input channel, the output device and the output channels.",
+                    "Choose your audio interface in ASIO driver, the input your guitar uses in Input channel and where the sound goes in Output device.",
                 ),
-                t(
-                    "The driver's control panel sets the driver itself. Apply uses these choices; Cancel closes the window.",
-                ),
+                t("Your choices take effect when you choose Apply."),
             ],
         ),
         Platform::Mac => t(
-            "The input device, then the output device, the sample rate, the requested period, the input channel and the output channels. Apply uses these choices; Cancel closes the window.",
+            "Choose your audio interface in Input device, the input your guitar uses in Input channel and where the sound goes in Output device. Your choices take effect when you choose Apply.",
         ),
     }
 }
@@ -247,35 +224,31 @@ fn with_list_keys(platform: Platform, sentences: &[String]) -> String {
 /// What F1 says on the button that lists the devices again.
 pub fn refresh_help(platform: Platform) -> String {
     match platform {
-        Platform::Windows => t(
-            "Lists the ASIO drivers again, for an interface plugged in or a driver installed since the window opened.",
-        ),
-        Platform::Mac => {
-            t("Lists the audio devices again, for an interface plugged in since the window opened.")
+        Platform::Windows => {
+            t("Updates the lists after you plug in an interface or install a driver.")
         }
+        Platform::Mac => t("Updates the lists after you plug in an interface."),
     }
 }
 
 /// What the note says of the interface's maximum, in every tab.
 fn input_maximum_note() -> String {
     t(
-        "Maximum input level: your interface's data sheet gives it for the instrument input, usually with the gain at its minimum. If you do not know it, leave the field empty.",
+        "The maximum input level is optional. Your interface's data sheet gives it for the instrument input.",
     )
 }
 
 /// The window's title in an instance's tab, where the user hears at once why Tab goes to so few
 /// controls.
 pub fn instance_title() -> String {
-    t("Audio configuration (the interface's settings are for the local tab only)")
+    t("Audio configuration (the interface is set in the local tab)")
 }
 
 /// The note above the lists in an instance's tab, where they are unavailable.
 pub fn instance_note() -> String {
     format!(
         "{} {} {}",
-        t(
-            "The interface and its channels are unavailable here: they belong to the local tab, and your music software holds this instance's sound.",
-        ),
+        t("Your music software handles the sound of this track.",),
         instance_settings(),
         input_maximum_note()
     )
@@ -286,14 +259,14 @@ pub fn instance_help() -> String {
     format!(
         "{} {}",
         instance_settings(),
-        t("Apply uses them; Cancel closes the window.")
+        t("Your choices take effect when you choose Apply.")
     )
 }
 
 /// What can be set for an instance: in its tab's window, and in the help of the command that opens it.
 pub fn instance_settings() -> String {
     t(
-        "For an instance of the plugin, only the maximum input level and the NAM model oversampling can be set: Namplivi and every instance share them.",
+        "In a plugin's tab, only the maximum input level and the NAM model oversampling can be set. They apply to Namplivi and to all its plugins.",
     )
 }
 
@@ -304,9 +277,7 @@ fn missing(platform: Platform, devices: &[Device]) -> Option<String> {
     }
     // On Windows a driver that plays is the input too.
     input_devices(platform, devices).is_empty().then(|| {
-        t(
-            "No audio device records on this Mac. Connect your audio interface, then choose it in Audio configuration.",
-        )
+        t("This Mac has no audio input. Connect your audio interface, then choose Refresh devices.")
     })
 }
 
@@ -315,10 +286,10 @@ fn missing(platform: Platform, devices: &[Device]) -> Option<String> {
 pub fn note(platform: Platform, devices: &[Device], failed: Option<&Device>) -> String {
     let note = match platform {
         Platform::Windows => t(
-            "The ASIO driver is the input and names its channels; the sound goes to its outputs or to a Windows output device. Capabilities are checked again when starting.",
+            "Choose your audio interface in ASIO driver, the input your guitar uses in Input channel and where the sound goes in Output device.",
         ),
         Platform::Mac => t(
-            "The input device names the input channels, the output device the output channels. Capabilities are checked again when starting.",
+            "Choose your audio interface in Input device, the input your guitar uses in Input channel and where the sound goes in Output device.",
         ),
     };
     let note = format!("{note} {}", input_maximum_note());

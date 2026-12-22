@@ -56,11 +56,11 @@ inline std::optional<double> transmittedLevel(const SoundSettings& sound,const s
 // Why Normalized cannot correct a prepared model; empty when it can.
 inline std::string normalizationReason(const NormalizationInfo& info) {
     if(info.availability==NormalizationAvailability::CorrectionOutOfRange)
-        return npl::tr("Normalization correction out of range (-60 to +60 dB).");
+        return npl::tr("This model is much too loud or much too quiet to be corrected.");
     if(info.failure==MeasurementFailure::Silent)
-        return npl::tr("Normalization unavailable: the model is silent on the reference recording.");
+        return npl::tr("This model stayed silent when Namplivi tested it.");
     if(info.failure==MeasurementFailure::NotFinite)
-        return npl::tr("Normalization unavailable: the model's output on the reference recording is not finite.");
+        return npl::tr("This model gave a faulty sound when Namplivi tested it.");
     return {};
 }
 // The gain, in dB, a NAM block's model gets on top of the user's output gain. `transmitted`, the level
@@ -75,20 +75,20 @@ inline double outputCorrection(const NodeParameters& values,const NormalizationI
 // Control-only derivation. The public JSON schema never accepts OutputCoefficient.
 inline void prepareOutputParameters(NodeParameters& values,const NormalizationInfo& info,std::optional<double> transmitted={}) {
     const double total=values[OutputGainDb]+outputCorrection(values,info,transmitted);
-    if(!std::isfinite(total) || total< -100 || total>100)throw std::invalid_argument(npl::tr("Total NAM output gain out of range."));
+    if(!std::isfinite(total) || total< -100 || total>100)throw std::invalid_argument(npl::tr("The total output gain of a NAM block is out of range."));
     values[OutputCoefficient]=std::pow(10.0,total/20);
-    if(!std::isfinite(values[OutputCoefficient]))throw std::invalid_argument(npl::tr("NAM output coefficient not finite."));
+    if(!std::isfinite(values[OutputCoefficient]))throw std::invalid_argument(npl::tr("The total output gain of a NAM block is not a usable number."));
 }
 // A NAM block's last stage: its output gain, then its mix with the block's own input, by the law of
 // the other blocks' mixes. Without that input it plays its own sound alone.
 class NamOutputStage final : public ProcessingNode {
     static PrepareSpec checked(PrepareSpec spec) {
         if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000 || spec.channels<1 || spec.channels>2
-            || spec.maxBlockFrames<32 || spec.maxBlockFrames>MaxBlockFrames)throw std::invalid_argument(npl::tr("Invalid NAM output preparation."));
+            || spec.maxBlockFrames<32 || spec.maxBlockFrames>MaxBlockFrames)throw std::invalid_argument(npl::tr("The output of the NAM block could not be prepared."));
         return spec;
     }
     static double checkedCoefficient(double value) {
-        if(!std::isfinite(value) || value<1e-5 || value>1e5)throw std::invalid_argument(npl::tr("Invalid NAM output coefficient."));return value;
+        if(!std::isfinite(value) || value<1e-5 || value>1e5)throw std::invalid_argument(npl::tr("The output gain of the NAM block could not be prepared."));return value;
     }
     PrepareSpec spec;
     SmoothedGain gain,mix;

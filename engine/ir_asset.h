@@ -38,7 +38,7 @@ class IrMemoryLease {
     std::shared_ptr<IrMemoryBudget> budget;
 public:
     explicit IrMemoryLease(std::shared_ptr<IrMemoryBudget> shared):budget(std::move(shared)) {
-        if(budget->used>IrMaximumLiveMemoryBytes-IrInstanceMemoryBytes)throw std::invalid_argument(npl::tr("IR memory of the plans in flight over budget."));
+        if(budget->used>IrMaximumLiveMemoryBytes-IrInstanceMemoryBytes)throw std::invalid_argument(npl::tr("Too many impulse responses are loading at once. Try again."));
         budget->used+=IrInstanceMemoryBytes;
     }
     ~IrMemoryLease() {budget->used-=IrInstanceMemoryBytes;}
@@ -117,7 +117,7 @@ inline constexpr uint32_t WaveFormatExtensible=0xFFFE;
 // to the caller; the cancellation functor is also checked inside long loops.
 template<class Cancel> ImpulseResponseData decodeImpulseResponse(std::span<const uint8_t> bytes,Cancel cancel) {
     auto require=[](bool valid) {if(!valid)throw std::invalid_argument(npl::fill(
-        npl::tr("Invalid IR WAV: RIFF PCM 16/24/32 or float32, 1–2 channels, 8–192 kHz, up to {0} seconds and {1} MiB required."),
+        npl::tr("This file cannot be used as an impulse response. It must be a mono or stereo WAV file, in 16, 24 or 32 bits, from 8 to 192 kHz, of {0} seconds and {1} MB at most."),
         {std::to_string(IrMaximumSeconds),std::to_string(IrMaximumFileBytes/(1024*1024))}));};
     require(bytes.size()>=44 && bytes.size()<=IrMaximumFileBytes);
     auto u16=[&](size_t p) {return uint32_t(bytes[p]) | uint32_t(bytes[p+1])<<8;};

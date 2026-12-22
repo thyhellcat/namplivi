@@ -51,7 +51,7 @@ public:
 }
 std::unique_ptr<ProcessingNode> createPedalCompressor(const PrepareSpec& spec,const NodeParameters& initial) {
     if(!validCompressorPreparation(spec) || !validPedalCompressorParameters(initial))
-        throw std::invalid_argument(npl::tr("Invalid pedal compressor preparation or parameters."));
+        throw std::invalid_argument(npl::tr("The pedal compressor could not be prepared with these settings."));
     return std::make_unique<PedalCompressor>(spec,initial);
 }
 }

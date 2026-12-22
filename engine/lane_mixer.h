@@ -21,7 +21,7 @@ class LaneMixer final : public ProcessingNode {
     static PrepareSpec checked(PrepareSpec value) {
         if(!std::isfinite(value.sampleRate) || value.sampleRate<8000 || value.sampleRate>192000
             || value.maxBlockFrames<32 || value.maxBlockFrames>256 || value.channels!=2)
-            throw std::invalid_argument(npl::tr("Invalid lane preparation."));
+            throw std::invalid_argument(npl::tr("The lane could not be prepared."));
         return value;
     }
     static double coefficient(const NodeParameters& p,bool rightChannel) noexcept {
@@ -51,7 +51,7 @@ public:
     LaneMixer(PrepareSpec prepared,const NodeParameters& p)
         :spec(checked(prepared)),history(static_cast<size_t>(std::ceil(spec.sampleRate*.75))+1+Beyond),
         left(0,spec.sampleRate),right(0,spec.sampleRate),delay(0,spec.sampleRate) {
-        if(!valid(p,spec.sampleRate))throw std::invalid_argument(npl::tr("Invalid lane parameters."));
+        if(!valid(p,spec.sampleRate))throw std::invalid_argument(npl::tr("A setting of the lane is out of range."));
         gainDb=p[LaneGainDb];gain=std::pow(10.0,gainDb/20.0);
         left=SmoothedGain(gain*coefficient(p,false),spec.sampleRate);
         right=SmoothedGain(gain*coefficient(p,true),spec.sampleRate);

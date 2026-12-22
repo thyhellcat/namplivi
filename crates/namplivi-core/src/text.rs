@@ -207,9 +207,9 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::NewChain => t("&New chain"),
         CommandId::OpenProject => t("&Open a chain…"),
         // Its project's name is the registry's (`Registry::label`).
-        CommandId::RecentProject(place) => fill(&t("Recent project: {0}"), &[&place.to_string()]),
-        CommandId::NextProject => t("Nex&t project"),
-        CommandId::PreviousProject => t("&Previous project"),
+        CommandId::RecentProject(place) => fill(&t("Recent chain: {0}"), &[&place.to_string()]),
+        CommandId::NextProject => t("Nex&t chain"),
+        CommandId::PreviousProject => t("&Previous chain"),
         CommandId::SaveProject => t("&Save the chain"),
         CommandId::SaveAs => t("Save &as…"),
         CommandId::BrowseTone3000 => t("&Browse TONE3000…"),
@@ -266,7 +266,7 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::CompactSettings => t("&Compact settings"),
         CommandId::PanLeft => t("Pan lef&t"),
         CommandId::PanRight => t("Pan &right"),
-        CommandId::CentrePan => t("Centre p&an"),
+        CommandId::CentrePan => t("Center p&an"),
         CommandId::MatchLanes => t("Mat&ch the lane levels"),
         CommandId::TonicByEar => t("Set the tonic by pla&ying a note"),
         CommandId::EmergencyMute => t("&Emergency mute"),
@@ -326,7 +326,7 @@ pub fn menu_title(menu: Menu) -> String {
 /// The title of a submenu of the menu bar, with its Alt letter.
 pub fn submenu_title(submenu: Submenu) -> String {
     match submenu {
-        Submenu::RecentProjects => t("&Recent projects"),
+        Submenu::RecentProjects => t("&Recent chains"),
         Submenu::Language => t("&Language"),
         Submenu::Verbosity => t("&Announcement level"),
         Submenu::UserFolders => t("Open a &folder"),
@@ -337,304 +337,288 @@ pub fn submenu_title(submenu: Submenu) -> String {
 pub fn command_help(id: CommandId, platform: Platform) -> String {
     match id {
         CommandId::NewChain => t(
-            "Empty the chain and forget its file name, after protecting unsaved changes. Audio keeps playing. For a plugin instance, empty that instance's chain; undo gives it back.",
+            "Empties the chain, to start a new one. Namplivi first offers to save your changes. In a track's tab, it does not ask, but Undo brings the old chain back.",
         ),
         CommandId::OpenProject => t(
-            "Open a saved chain, after protecting unsaved changes. The audio configuration does not change; audio that was playing goes on through the opened chain.",
+            "Opens a saved chain in place of the current one. Namplivi first offers to save your changes. In a track's tab, it does not ask, but Undo brings the old chain back.",
         ),
-        CommandId::RecentProject(_) => t(
-            "Open this recent project, after protecting unsaved changes. A project whose file is gone is removed from the list.",
-        ),
-        CommandId::NextProject => t(
-            "Open the next project of the open one's folder, in alphabetical order, after protecting unsaved changes.",
-        ),
-        CommandId::PreviousProject => t(
-            "Open the previous project of the open one's folder, in alphabetical order, after protecting unsaved changes.",
-        ),
+        CommandId::RecentProject(_) => t("Opens this chain in place of the current one."),
+        CommandId::NextProject => {
+            t("Opens the next chain in the same folder, in alphabetical order.")
+        }
+        CommandId::PreviousProject => {
+            t("Opens the previous chain in the same folder, in alphabetical order.")
+        }
         CommandId::SaveProject => t(
-            "Save the chain: its blocks, their settings, their models and their impulse responses, in one file that opens on any computer. The audio configuration is not saved there. A .bak copy protects the previous save.",
+            "Saves the chain in a single file, with its models and impulse responses. That file opens on any computer that has Namplivi.",
         ),
-        CommandId::SaveAs => t("Save to another file, with confirmation before overwriting."),
+        CommandId::SaveAs => t("Saves the chain under another name, so you keep both versions."),
         CommandId::BrowseTone3000 => t(
-            "Open the TONE3000 window: sign in to your TONE3000 account once, through your browser or with a code to type on tone3000.com/activate. Then browse your favorites, your downloads, the trending or new tones, or search TONE3000, by type and architecture. Enter on a tone shows its models: download those you check, models into your models folder, impulse responses into your impulse responses folder.",
+            "Opens TONE3000, where guitarists share NAM models and impulse responses for free. You can look for a tone, listen to it in your chain and download it. The first time, you sign in with a free account.",
         ),
         CommandId::SignOutTone3000 => t(
-            "Forget the TONE3000 session kept on this computer. Signing in again is needed to reach your account.",
+            "Disconnects Namplivi from your TONE3000 account. You will have to sign in again to browse TONE3000.",
         ),
         CommandId::OpenNampliviFolder => match platform {
             Platform::Windows => t(
-                "Open the Namplivi folder of your documents in the Explorer: it holds the folders of the chains, the models, the impulse responses and the presets.",
+                "Opens the Namplivi folder of your documents in the Explorer. It holds your chains, your models, your impulse responses and your presets.",
             ),
             Platform::Mac => t(
-                "Open the Namplivi folder of your documents in the Finder: it holds the folders of the chains, the models, the impulse responses and the presets.",
+                "Opens the Namplivi folder of your documents in the Finder. It holds your chains, your models, your impulse responses and your presets.",
             ),
         },
         CommandId::OpenChainsFolder => match platform {
             Platform::Windows => t(
-                "Open the chains folder in the Explorer: opening or saving a chain starts there when nothing closer is known.",
+                "Opens the folder of your chains in the Explorer, where you can copy, rename or delete them.",
             ),
             Platform::Mac => t(
-                "Open the chains folder in the Finder: opening or saving a chain starts there when nothing closer is known.",
+                "Opens the folder of your chains in the Finder, where you can copy, rename or delete them.",
             ),
         },
         CommandId::OpenModelsFolder => match platform {
             Platform::Windows => t(
-                "Open the models folder in the Explorer: the model browser starts there when it has read no other folder, and the models downloaded from TONE3000 go there, one folder per tone.",
+                "Opens the folder of your models in the Explorer. The models you download from TONE3000 go there, in one folder per tone.",
             ),
             Platform::Mac => t(
-                "Open the models folder in the Finder: the model browser starts there when it has read no other folder, and the models downloaded from TONE3000 go there, one folder per tone.",
+                "Opens the folder of your models in the Finder. The models you download from TONE3000 go there, in one folder per tone.",
             ),
         },
         CommandId::OpenImpulseResponsesFolder => match platform {
             Platform::Windows => t(
-                "Open the impulse responses folder in the Explorer: choosing an impulse response starts there when nothing closer is known, and the impulse responses downloaded from TONE3000 go there, one folder per tone.",
+                "Opens the folder of your impulse responses in the Explorer. The ones you download from TONE3000 go there, in one folder per tone.",
             ),
             Platform::Mac => t(
-                "Open the impulse responses folder in the Finder: choosing an impulse response starts there when nothing closer is known, and the impulse responses downloaded from TONE3000 go there, one folder per tone.",
+                "Opens the folder of your impulse responses in the Finder. The ones you download from TONE3000 go there, in one folder per tone.",
             ),
         },
-        CommandId::Exit => t("Close Namplivi."),
+        CommandId::Exit => t("Closes Namplivi."),
         CommandId::Add => t(
-            "Add a block after the selection or inside the selected lane. A dialog asks for its name.",
+            "Adds a block after the selection, or inside the selected lane. You choose its type, such as an amp or an effect.",
         ),
         CommandId::AddGain => t(
-            "Add a boost after the selection or inside the selected lane: Clean raises the level, Treble cuts the lows, Middle raises the mids. A dialog asks for its name.",
+            "Adds a boost after the selection, or inside the selected lane. It makes the sound louder, for example to push an amp.",
         ),
         CommandId::AddDelay => t(
-            "Add a standalone delay after the selection or inside the selected lane. A dialog asks for its name.",
+            "Adds a delay after the selection, or inside the selected lane. It repeats what you play, like an echo.",
         ),
         CommandId::AddReverb => t(
-            "Add a standalone reverb after the selection or inside the selected lane. A dialog asks for its name.",
+            "Adds a reverb after the selection, or inside the selected lane. It places your guitar in a room or a hall.",
         ),
         CommandId::AddModulation => t(
-            "Add a modulation after the selection or inside the selected lane: chorus, three-voice chorus, flanger, phaser, vibrato or tremolo, chosen by its type. A dialog asks for its name.",
+            "Adds a modulation after the selection, or inside the selected lane. It makes the sound move: chorus, flanger, phaser, vibrato or tremolo.",
         ),
         CommandId::AddCompressor => t(
-            "Add a compressor after the selection or inside the selected lane. Its type comes first. Pedal is set like a pedal: Sustain holds the notes longer at about the same level, Slow attack lets the pick through. Studio is set by threshold, ratio, times, output gain and mix, or by a preset. In Studio, ratio R means R to 1: at steady state, R additional dB above the threshold produce 1 additional dB at the output. In stereo, the greater absolute level of the two channels drives detection; the same attenuation is applied to both. Times follow the JUCE convention: after a sudden rise to a constant level, the envelope has covered about 99.813% of the change at the displayed time. The 63.2% time constant is the displayed time divided by 2π. Studio is not a limiter and does not compensate level automatically; output gain is manual. A dialog asks for its name.",
+            "Adds a compressor after the selection, or inside the selected lane. It evens out the level and makes notes last longer. Its Pedal type has a few simple settings, its Studio type has them all.",
         ),
         CommandId::AddNoiseGate => t(
-            "Add a noise gate after the selection or inside the selected lane: it silences what is played under its threshold. A dialog asks for its name.",
+            "Adds a noise gate after the selection, or inside the selected lane. It silences the noise when you are not playing.",
         ),
         CommandId::AddConvolution => t(
-            "Choose an impulse response WAV file and add a convolution block after the selection or inside the selected lane, named after the file. It mixes the response with the original sound: a cabinet, a room, a spring or a plate.",
+            "Adds a convolution after the selection, or inside the selected lane. It gives your sound a cabinet, a room or a spring reverb, from a WAV file you choose.",
         ),
         CommandId::AddEqualizer => t(
-            "Add an equalizer after the selection or inside the selected lane: six bands, each with its frequency and its gain, all flat at first. A dialog asks for its name.",
+            "Adds an equalizer after the selection, or inside the selected lane. It turns the lows, the mids and the highs up or down.",
         ),
         CommandId::AddStereoWidener => t(
-            "Add a stereo widener after the selection or inside the selected lane: it spreads the sound between the two sides and keeps the lows in the centre. A dialog asks for its name.",
+            "Adds a stereo widener after the selection, or inside the selected lane. It spreads the sound between left and right, and keeps the lows in the center.",
         ),
         CommandId::AddPitch => t(
-            "Add a pitch shifter after the selection or inside the selected lane: it transposes the sound by up to two octaves. A dialog asks for its name.",
+            "Adds a pitch shifter after the selection, or inside the selected lane. It makes everything you play lower or higher, by up to two octaves.",
         ),
         CommandId::AddHarmonizer => t(
-            "Add a harmonizer after the selection or inside the selected lane: it adds to each note another voice, in the scale of the song. A dialog asks for its name.",
+            "Adds a harmonizer after the selection, or inside the selected lane. It adds another voice to each note, in the scale of the song.",
         ),
         CommandId::AddParallel => t(
-            "Add a block in a new parallel lane, around the selected block or in the selected parallel section. A dialog asks for its name.",
+            "Adds a block that plays at the same time as the selected one, each in its own lane. In a parallel section, adds one more lane.",
         ),
         CommandId::MoveLeft => t(
-            "Move the selected block to the end of the previous lane. A lane left empty goes, and a section left with one plain lane gives its blocks back to the chain, in the same undo step.",
+            "Moves the selected block to the end of the previous lane. If its old lane is now empty, that lane disappears.",
         ),
         CommandId::MoveRight => t(
-            "Move the selected block to the end of the next lane. A lane left empty goes, and a section left with one plain lane gives its blocks back to the chain, in the same undo step.",
+            "Moves the selected block to the end of the next lane. If its old lane is now empty, that lane disappears.",
         ),
-        CommandId::Rename => t("Rename the selection with a name distinct from its siblings."),
+        CommandId::Rename => {
+            t("Gives another name to the selected block, lane or parallel section.")
+        }
         CommandId::MoveUp => {
-            t("Move the selection before its previous sibling, keeping its identity and its name.")
+            t("Puts the selected block, lane or parallel section before the previous one.")
         }
         CommandId::MoveDown => {
-            t("Move the selection after its next sibling, keeping its identity and its name.")
+            t("Puts the selected block, lane or parallel section after the next one.")
         }
         CommandId::Duplicate => t(
-            "Put a copy of the selected block or lane in a new lane beside it, and select the copy. Around a first-level block, a parallel section of two lanes takes its place.",
+            "Copies the selected block or lane into a new lane, so that both play at the same time.",
         ),
-        CommandId::Bypass => {
-            t("Toggle between active and bypassed. The check box of the block tells its state.")
-        }
+        CommandId::Bypass => t(
+            "Turns the selected block, lane or parallel section off, or back on. A block that is off lets the sound through unchanged.",
+        ),
         CommandId::Delete => t(
-            "Delete the selection. The focus goes to the next sibling, otherwise the previous one, otherwise the parent.",
+            "Deletes the selected block, lane or parallel section, with everything in it. Undo brings it back.",
         ),
-        CommandId::Undo => t("Undo the last change to the chain."),
-        CommandId::Redo => t("Redo the last undone change."),
-        CommandId::Copy => t("Copy the selection to the internal clipboard of the chain."),
-        CommandId::Cut => {
-            t("Copy the selection to the internal clipboard, then delete it. Undo is available.")
-        }
+        CommandId::Undo => t("Undoes the last change to the chain or its settings."),
+        CommandId::Redo => t("Redoes the last change you undid."),
+        CommandId::Copy => t(
+            "Copies the selected block, lane or parallel section, so you can paste it elsewhere, even in another tab.",
+        ),
+        CommandId::Cut => t(
+            "Removes the selected block, lane or parallel section, so you can paste it elsewhere, even in another tab.",
+        ),
         CommandId::Paste => t(
-            "Paste a copy of the internal clipboard after the selection or inside the selected lane. A copied lane goes after the selected lane.",
+            "Pastes the copied item after the selection, or inside the selected lane. To paste a lane, first select the lane it should follow.",
         ),
         CommandId::AudioSettings => format!(
             "{} {}",
             t(
-                "Choose devices, channels, sample rate and requested period, and give your interface's maximum input level.",
+                "Sets up your audio interface: the input of the guitar, the output, the latency and the maximum input level.",
             ),
             crate::audio::devices::instance_settings()
         ),
-        CommandId::AudioToggle => t(
-            "One key for sound: starts audio when stopped, resumes sound after the output was muted, stops audio while it runs.",
-        ),
+        CommandId::AudioToggle => t("Starts or stops the sound. If it was muted, brings it back."),
         CommandId::Tuner => t(
-            "Opens the tuner, which runs until its dialog closes: it hears the guitar before the chain, shows the note and how far it is in cents, says each note you play, and plays a reference tone at the nearest note, its octaves coming in as you get closer. Audio starts if it was stopped.",
+            "Opens the tuner and starts the sound. The tuner says each note you play and how far off it is. It also plays a reference tone that gets fuller as you get closer to the note.",
         ),
         CommandId::CheckInputLevel => t(
-            "Listens while you play hard, leaving the silences out, then says whether the audio interface clips before Namplivi, or whether the input is too loud, right or too quiet, and how far its peak is below clipping. No setting changes. For a plugin instance, it measures the track's input, before the plugin's input gain. Escape stops the listening. Audio must be running.",
+            "Listens while you play hard, then says whether your guitar comes in too loud, too quiet or at the right level. Escape stops the check.",
         ),
         CommandId::CheckOutputLevel => t(
-            "Listens while you play hard, leaving the silences out, then says how far the peak of the chain in front is below clipping, or by how much its output clips and which key corrects it. The volume does not change. For a plugin instance, it measures the output before the plugin's output volume. Escape stops the listening. Audio must be running.",
+            "Listens while you play hard, then says how much room the output has left before it clips, or by how much it clips. Escape stops the check.",
         ),
         CommandId::CorrectOutput => fill(
             // TRANSLATORS: {0} is the margin added, as in "1 dB".
             &t(
-                "Lower the general volume of the chain in front by as much as its output clips, plus a margin of {0}, from anywhere in the window. It counts the highest overshoot since the last correction, the last check of the output level or the last change to the chain. Turn up your headphones or speakers to get the lost volume back. Undo is available.",
+                "Lowers the general volume just enough for the output to stop clipping, with a margin of {0}. Then turn up your headphones or speakers to get the lost volume back.",
             ),
             &[&crate::output_level::margin_text()],
         ),
         CommandId::LoadModel => t(
-            "Browse a folder of NAM models and its subfolders, search names, folders and metadata, and set a file on the selected block; on a delay, every repeat passes through it. Agreement is asked if its sample rate is unknown.",
+            "Opens the model browser, to choose the amp or pedal the selected block plays. On a delay, the echoes go through that model.",
         ),
-        CommandId::RemoveLoopModel => t(
-            "Take the loop model off the selected delay: its repeats no longer pass through a NAM model. Undo puts it back.",
-        ),
+        CommandId::RemoveLoopModel => {
+            t("Removes the NAM model that the echoes of the selected delay go through.")
+        }
         CommandId::SaveBlockPreset => t(
-            "Save the selected block's settings and its model or impulse response as a preset of its type, in the file you choose. The save dialog opens in the folder of that type; replacing a preset asks first.",
+            "Saves the settings of the selected block as a preset, to use them again in other chains. The preset also remembers its model or impulse response.",
         ),
         CommandId::LoadBlockPreset => t(
-            "Choose a preset in the file browser: its settings and its model or impulse response replace the selected block's, which keeps its name and stays active or bypassed. A preset of another type of block is refused. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back.",
+            "Gives the selected block the settings of a preset, with its model or impulse response. The preset must be for the same type of block.",
         ),
         CommandId::ResetSettings => t(
-            "Put back the selected block's settings: those of the preset its Preset list is on, otherwise the values the block starts with, such as 0 dB on every band of an equalizer. The block's name, its model or impulse response and whether it is active do not change. Undo gives the settings back.",
+            "Puts the settings of the selected block back to their starting values. If a preset is chosen in the Preset list, its values stay.",
         ),
         CommandId::AddFromPreset => t(
-            "Choose a preset in the file browser, which opens on the presets folder and its subfolder for each type of block, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back.",
+            "Adds a block with the settings of a preset you choose, after the selection or inside the selected lane.",
         ),
         CommandId::OpenPresetsFolder => match platform {
             Platform::Windows => t(
-                "Open the presets folder in the Explorer: one folder per type of block, where presets are renamed, deleted or copied.",
+                "Opens the folder of your presets in the Explorer, where you can copy, rename or delete them. Each type of block has its own folder.",
             ),
             Platform::Mac => t(
-                "Open the presets folder in the Finder: one folder per type of block, where presets are renamed, deleted or copied.",
+                "Opens the folder of your presets in the Finder, where you can copy, rename or delete them. Each type of block has its own folder.",
             ),
         },
         CommandId::ImpulseResponse => t(
-            "Choose the impulse response WAV file of the selected NAM or convolution block, checked before it is set. It replaces the block's response if it has one; undo puts that one back.",
+            "Chooses the WAV file that gives the selected block the sound of a cabinet or a room. It replaces the one the block already has.",
         ),
         CommandId::RemoveImpulseResponse => t(
-            "Take the impulse response off the selected NAM block; undo puts it back. A convolution block keeps its file.",
+            "Removes the impulse response from the selected NAM block. The sound no longer goes through that cabinet or room.",
         ),
         CommandId::PanLeft => fill(
-            &t(
-                "Move the pan of the selected lane, or of the lane that holds the selected block, by {0} to the left. The focus stays where it is.",
-            ),
+            &t("Moves the selected lane, or the lane of the selected block, {0} to the left."),
             &[&crate::parameters::pan_step_text()],
         ),
         CommandId::PanRight => fill(
-            &t(
-                "Move the pan of the selected lane, or of the lane that holds the selected block, by {0} to the right. The focus stays where it is.",
-            ),
+            &t("Moves the selected lane, or the lane of the selected block, {0} to the right."),
             &[&crate::parameters::pan_step_text()],
         ),
-        CommandId::CentrePan => t(
-            "Put the pan of the selected lane, or of the lane that holds the selected block, back in the centre. The focus stays where it is.",
-        ),
+        CommandId::CentrePan => {
+            t("Puts the selected lane, or the lane of the selected block, back in the center.")
+        }
         CommandId::MatchLanes => t(
-            "Listens while you play, leaving the silences out, then sets the volume of each lane of the section that holds the selection, so that they are equally loud, at their mean level. Muted and bypassed lanes are left as they are. Escape stops the listening and changes nothing; undo takes the result back. Audio must be running.",
+            "Listens to you play for a few seconds, then makes the lanes of the section equally loud, so you can compare them. Escape stops the listening and changes nothing.",
         ),
         CommandId::TonicByEar => t(
-            "Listens while you play one note, then makes it the tonic of the selected harmonizer and says it, in place of choosing it among the twelve notes of its list. Escape stops the listening and changes nothing; undo takes the tonic back. Audio must be running.",
+            "Listens to the note you play and makes it the tonic of the selected harmonizer. Play a single note and let it ring. Escape stops the listening and changes nothing.",
         ),
         CommandId::OpenNamMeter => t(
-            "Open the descriptive meter of the selected NAM block, in a window that leaves the main window usable. From the meter, the same command goes back to the main window, and from there to the meter again. Measurements are read on demand, never spoken continuously.",
+            "Opens a window that measures the levels before and after the model of the selected NAM block. Useful when a sound is too quiet or too loud. The same command goes back and forth between that window and the main window.",
         ),
         CommandId::CompactSettings => t(
-            "Show the selected element's settings in one control instead of one field each, everywhere in the application, or go back to the fields. Tab from the chain reaches the control; Left and Right choose the setting; Up and Down change it by a small step, Page Up and Page Down by a large one, Home and End go to its limits; Enter on a value opens a field to type it. Escape goes back to the block.",
+            "Puts all the settings of a block in a single control, instead of one field each. In it, Left and Right choose the setting, Up and Down change it. Use this command again to go back to the fields.",
         ),
-        CommandId::AudioStatus => match platform {
-            Platform::Windows => t(
-                "View the driver, the effective sample rate and period, the total reported latency, levels, load and faults, along with the selected model. Measurements are not read continuously.",
-            ),
-            Platform::Mac => t(
-                "View the audio devices, the effective sample rate and period, the total reported latency, levels, load and faults, along with the selected model. Measurements are not read continuously.",
-            ),
-        },
+        CommandId::AudioStatus => t(
+            "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. To refresh the values, close the window and open it again.",
+        ),
         CommandId::EmergencyMute => t(
-            "Mute at once, with no fade, the local tab and every instance of the plugin linked to Namplivi, from Namplivi or from any application. Used again within a second and a half of the last time, it can only mute. After that, it brings the sound back. For three tenths of a second after the sound comes back, it does nothing. Holding it down counts as using it again and again. F5 also brings the sound back, to the local tab and to every linked instance.",
+            "Mutes Namplivi and the plugins linked to it at once, even from another application. To bring the sound back, wait two seconds and do it again, or press F5 in Namplivi.",
         ),
         CommandId::Help => t(
-            "Show the keys and the commands available where you are. The text can be selected and copied.",
+            "Shows the help for where you are, then all the commands with their shortcuts. To only hear the help for where you are, press F1 once.",
         ),
         CommandId::Manual => t(
-            "Open Namplivi's manual in your web browser: how to build a chain, load models and impulse responses, use the plugin, and every shortcut.",
+            "Opens the manual in your web browser. It explains everything Namplivi does and gives all the shortcuts.",
         ),
         CommandId::Welcome => t(
-            "Show the message of the first launch again: how to start the sound, change the chain and find help. Enter or Escape closes it.",
+            "Shows the welcome message again: the few commands that start the sound, change the chain and give help.",
         ),
-        CommandId::Language(_) => {
-            t("Switch the interface to this language at once. The next starts keep it.")
-        }
+        CommandId::Language(_) => t("Switches Namplivi to this language at once."),
         CommandId::Palette => t(
-            "Search for a command, a block, a setting of the selected block or a help. The search ignores case and accents and requires every word.",
+            "Finds a command from a few words, without going through the menus. It also finds a block of the chain or a setting of the selected block.",
         ),
         CommandId::Journal => t(
-            "Open the journal of this session in its own window, on its newest event. Enter opens an event; Escape closes the window and comes back where you were.",
+            "Shows what has happened since Namplivi opened, even what was not announced. Useful if you missed an announcement. Enter on an event shows its full text.",
         ),
-        CommandId::AnnounceClipping => fill(
-            &t(
-                "Say when the input or the output of the local tab or of a linked instance clips, with the tab's name, the input at most once every {0} seconds, and when the output of an instance linked to no application is over. Off, the journal still keeps the tabs' clipping, and the plugin's window its own overshoot.",
-            ),
-            &[&(crate::clipping::EVERY_MS / 1000).to_string()],
+        CommandId::AnnounceClipping => t(
+            "Warns you when the sound clips at the input or the output, in Namplivi and in its plugins. When this is off, the clipping of the tabs is still in the journal.",
         ),
         CommandId::DetailedJournal => t(
-            "Also write the technical entries to the journal and to the diagnostic log: commands, the announcement queue, lost announcements, the voice and the exchanges with the engine. Off, both keep what concerns you and the errors.",
+            "Adds technical details to the journal and to the diagnostic log. To report a problem, turn this on, then make the problem happen again.",
         ),
         CommandId::CheckForUpdate => t(
-            "Ask whether a later version of Namplivi is published. If so, its notes are shown and Namplivi asks whether to install it: Yes downloads it, verifies its signature, closes Namplivi, installs it and starts it again.",
+            "Checks whether there is a newer version of Namplivi. If so, you can read what is new, then choose whether to install it.",
         ),
         CommandId::About => t(
-            "Show the version, the licence, where the source code is and the components built into Namplivi, each with its licence. Escape closes.",
+            "Shows the version of Namplivi, its license, the address of its source code and the components it uses.",
         ),
         CommandId::OpenLogFolder => match platform {
             Platform::Windows => t(
-                "Open the folder of the diagnostic log in the Explorer, the log selected, to send it with a bug report.",
+                "Opens the folder of the diagnostic log in the Explorer, with the log selected. Attach it when you report a problem.",
             ),
             Platform::Mac => t(
-                "Open the folder of the diagnostic log in the Finder, the log selected, to send it with a bug report.",
+                "Opens the folder of the diagnostic log in the Finder, with the log selected. Attach it when you report a problem.",
             ),
         },
-        CommandId::NextTab => t(
-            "Go to the next tab, the first after the last. Only its name is announced, and the focus returns where it was in that tab.",
-        ),
+        CommandId::NextTab => t("Goes to the next tab. From the last tab, goes back to the first."),
         CommandId::LowerVolume => fill(
             // TRANSLATORS: {0} is the change one press makes, as in "1 dB".
-            &t(
-                "Lower the general volume of the chain in front by {0}, from anywhere in the window. Holding the key goes on, undone in one step.",
-            ),
+            &t("Lowers the general volume by {0}. Hold the key down to keep lowering it."),
             &[&crate::parameters::volume_step_text()],
         ),
         CommandId::RaiseVolume => fill(
             // TRANSLATORS: {0} is the change one press makes, as in "1 dB".
-            &t(
-                "Raise the general volume of the chain in front by {0}, from anywhere in the window. Holding the key goes on, undone in one step.",
-            ),
+            &t("Raises the general volume by {0}. Hold the key down to keep raising it."),
             &[&crate::parameters::volume_step_text()],
         ),
-        CommandId::PreviousTab => t(
-            "Go to the previous tab, the last before the first. Only its name is announced, and the focus returns where it was in that tab.",
+        CommandId::PreviousTab => {
+            t("Goes to the previous tab. From the first tab, goes to the last.")
+        }
+        CommandId::GoToTab(_) => t(
+            "Goes straight to this tab. The first one is the local tab, the others are those of your plugins.",
         ),
-        CommandId::GoToTab(_) => t("Go to the tab at this place, counted from the first."),
         CommandId::CloseTab => {
-            t("Close the current tab. The local tab, the first, does not close.")
+            t("Closes the tab of a plugin, which goes on playing. The local tab does not close.")
         }
-        CommandId::Verbosity(Verbosity::Minimal) => {
-            t("Announce only the essentials. The journal keeps everything.")
-        }
-        CommandId::Verbosity(Verbosity::Normal) => t("Announce every result."),
+        CommandId::Verbosity(Verbosity::Minimal) => t(
+            "Announces only the essentials, such as failures, sound problems and why a command did nothing. The journal keeps everything.",
+        ),
+        CommandId::Verbosity(Verbosity::Normal) => t(
+            "Also announces what went well, such as a model loaded, a chain saved or the sound started.",
+        ),
     }
 }
 
 /// An I/O error's words for the user: without the "(os error N)" the standard library appends,
 /// which only the log needs, and closed by a full stop so that the next sentence stands apart.
-pub(crate) fn system_words(error: &str) -> String {
+pub fn system_words(error: &str) -> String {
     let words = match error.rfind(" (os error ") {
         Some(at) if error.ends_with(')') => &error[..at],
         _ => error,

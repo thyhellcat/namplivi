@@ -94,7 +94,7 @@ void trim() {
         "sound ending at 3, 15 and 20 seconds of a 25-second file kept");
     try {frames(ending(20*8000+1));check(false,"sound ending a frame past 20 seconds refused");}
     catch(const std::invalid_argument& refusal) {
-        check(std::string(refusal.what()).find("up to 20 seconds and 32 MiB")!=std::string::npos,"the refusal states the 20 seconds");
+        check(std::string(refusal.what()).find("of 20 seconds and 32 MB at most")!=std::string::npos,"the refusal states the 20 seconds");
     }
     std::vector<int16_t> padded((namplivi::IrMaximumFileBytes-44)/2);padded[0]=1000;
     check(frames(pcmWave(192000,padded))==1,"a file of exactly 32 MiB read");
@@ -127,7 +127,7 @@ void variants() {
     for(const auto& fmt:{extensible(1,48000,24,24,6),extensible(1,48000,24,20,1),fmt16(0xFFFE,1,48000,24),otherGuid}) {
         try {decode(riff({{"fmt ",fmt},{"data",pcm}}));check(false,"an extensible file of another sub-format or fewer valid bits refused");}
         catch(const std::invalid_argument& refusal) {
-            check(std::string(refusal.what()).rfind("Invalid IR WAV: RIFF PCM 16/24/32 or float32",0)==0,"the refusal of an extensible file is the usual message");
+            check(std::string(refusal.what()).rfind("This file cannot be used as an impulse response. It must be a mono or stereo WAV file, in 16, 24 or 32 bits",0)==0,"the refusal of an extensible file is the usual message");
         }
     }
     auto bytes=riff({{"fmt ",fmt16(1,1,48000,24)}});append(bytes,"data");append(bytes,static_cast<uint32_t>(pcm.size()),4);
@@ -152,7 +152,7 @@ void decoder() {
     }
     try {decode(sounding(16,1,8000,160001));check(false,"an IR of twenty seconds and a frame refused");}
     catch(const std::invalid_argument& refusal) {
-        check(std::string(refusal.what()).find("up to 20 seconds and 32 MiB")!=std::string::npos,"the refusal states the twenty seconds");
+        check(std::string(refusal.what()).find("of 20 seconds and 32 MB at most")!=std::string::npos,"the refusal states the twenty seconds");
     }
     for(uint32_t bits:{16u,24u,32u}) {
         auto bytes=wave(bits,2,48000,1);const auto width=bits/8;

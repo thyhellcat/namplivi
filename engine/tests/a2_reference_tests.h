@@ -84,7 +84,7 @@ void aModelThatOverflowsIsRefused(const Json& manifest) {
         const auto built=namplivi_test_a2_models();
         Handle e;ok(namplivi_offline(e.h,48000,Block));ok(namplivi_cancel(e.h,1));
         check(submit(e.h,Json::array({node(written(model))}),1)==NAMPLIVI_ERROR,"a model that overflows is refused");
-        check(lastError().find("not finite")!=std::string::npos,"the refusal names the output");
+        check(lastError().find("its sound is faulty")!=std::string::npos,"the refusal names the output");
         check(namplivi_test_a2_models()>built,"the A2 engine computed it");
     }
 }

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use namplivi_core::block_types::{Proposal, type_label};
 use namplivi_core::chain::{MAX_NAME, Processor, checked_name};
 use namplivi_core::parameters::{CUSTOM, preset_choices};
-use namplivi_core::text::{fill, t};
+use namplivi_core::text::t;
 use wxdragon::prelude::*;
 
 /// The block the dialog's answer describes: its type, the value of its list of presets, Custom
@@ -32,32 +32,24 @@ pub fn preset_label_text() -> String {
 
 /// What F1 says in the dialog, on a control without a help of its own.
 fn help() -> String {
-    fill(
-        &t(
-            "The type of the new block, its preset, then its name, from 1 to {0} characters. OK adds it; Cancel adds nothing.",
-        ),
-        &[&MAX_NAME.to_string()],
-    )
+    t("Choose the type, the preset and the name of the new block.")
 }
 
 fn type_help() -> String {
     t(
-        "The type of the new block: Up and Down choose it. The presets after it are those of the type, and the name follows the type until it is changed.",
+        "Chooses what you add: an effect, or NAM to play the model of an amp or a pedal. For NAM and Convolution, you choose the file right after.",
     )
 }
 
 fn preset_help() -> String {
     t(
-        "The supplied preset the new block starts on: Up and Down choose it. Custom settings adds the block with its default settings. Another type puts the list back on Custom settings. The name follows the preset until it is changed.",
+        "Chooses the sound the block starts with. You can adjust it later. Custom settings starts from the default settings.",
     )
 }
 
 fn name_help() -> String {
-    fill(
-        &t(
-            "The new block's name, from 1 to {0} characters, different from the other names at its level of the chain. Enter adds the block.",
-        ),
-        &[&MAX_NAME.to_string()],
+    t(
+        "The name you will hear in the chain. If you keep the proposed name, a NAM or Convolution block takes the name of its file.",
     )
 }
 
@@ -185,17 +177,11 @@ pub fn ask(
                 });
                 dialog.end_modal(ID_OK);
             }
-            Err(_) => {
-                MessageDialog::builder(
-                    &dialog,
-                    &t(
-                        "Enter a name with 1 to 120 characters, no line breaks, and different from the other names at this level of the chain.",
-                    ),
-                    &caption_text,
-                )
-                .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning)
-                .build()
-                .show_modal();
+            Err(error) => {
+                MessageDialog::builder(&dialog, &error.text(), &caption_text)
+                    .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning)
+                    .build()
+                    .show_modal();
                 field.set_focus();
                 field.select_all();
             }

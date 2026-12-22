@@ -252,7 +252,7 @@ pub fn restored_text() -> String {
 /// Said when the backup of a run that stopped unexpectedly cannot be read.
 pub fn not_restored_text(error: &ProjectError) -> String {
     fill(
-        &t("The chain could not be restored after an unexpected stop: {0}"),
+        &t("The chain could not be restored after an unexpected stop. {0}"),
         &[&error.text()],
     )
 }
@@ -260,7 +260,7 @@ pub fn not_restored_text(error: &ProjectError) -> String {
 /// Said when the last project, at `path`, cannot be reopened.
 pub fn not_reopened_text(path: &Path, error: &ProjectError) -> String {
     fill(
-        &t("The last project, {0}, was not opened: {1}"),
+        &t("The last chain, {0}, was not opened. {1}"),
         &[&crate::project_files::name_of(path), &error.text()],
     )
 }

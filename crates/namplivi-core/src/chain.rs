@@ -12,6 +12,7 @@ use crate::impulse::ImpulseResponseAsset;
 use crate::model::ModelAsset;
 use crate::parameters::{self, Descriptor, HeardIn, Parameters};
 use crate::session::ParameterAddress;
+use crate::text::{fill, t};
 
 /// The longest name a block, a section or a lane may have, in characters.
 pub const MAX_NAME: usize = 120;
@@ -262,6 +263,25 @@ pub enum NameError {
     ControlCharacter,
     /// A sibling already has this name, whatever the case.
     Taken,
+}
+
+impl NameError {
+    /// Why the name typed is refused, for the user.
+    pub fn text(self) -> String {
+        match self {
+            NameError::Empty => t("The name is empty. Type one."),
+            NameError::TooLong => fill(
+                &t("This name is too long. Type {0} characters at most."),
+                &[&MAX_NAME.to_string()],
+            ),
+            NameError::ControlCharacter => t(
+                "This name contains an invisible character, which a name cannot have. Type the name again.",
+            ),
+            NameError::Taken => {
+                t("This name is already taken at the same level of the chain. Type another one.")
+            }
+        }
+    }
 }
 
 /// The name the user typed, trimmed, if it may name a node: 1 to [`MAX_NAME`] characters, no
@@ -540,6 +560,26 @@ mod tests {
             "01234567-89ab-4def-8123-456789abcdef"
         );
         assert_eq!(NodeId::from_value(0), None);
+    }
+
+    #[test]
+    fn each_refused_name_says_its_own_reason() {
+        let says = |name: &str| checked_name(name).unwrap_err().text();
+        crate::text::with_locale("fr", || {
+            assert_eq!(says(" "), "Le nom est vide. Tapez-en un.");
+            assert_eq!(
+                says("am\tp"),
+                "Ce nom contient un caractère invisible, ce qu’un nom ne peut pas avoir. Tapez le nom de nouveau."
+            );
+            assert_eq!(
+                says(&"e".repeat(MAX_NAME + 1)),
+                "Ce nom est trop long. Tapez 120 caractères au plus."
+            );
+            assert_eq!(
+                NameError::Taken.text(),
+                "Ce nom est déjà pris au même niveau de la chaîne. Tapez-en un autre."
+            );
+        });
     }
 
     #[test]

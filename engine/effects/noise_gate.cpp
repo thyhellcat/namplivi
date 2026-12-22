@@ -94,7 +94,7 @@ public:
         if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000
            || spec.maxBlockFrames<32 || spec.maxBlockFrames>MaxBlockFrames
            || spec.channels<1 || spec.channels>2 || !validNoiseGateParameters(initial))
-            throw std::invalid_argument(npl::tr("Invalid noise gate preparation."));
+            throw std::invalid_argument(npl::tr("The noise gate could not be prepared."));
         riseCoefficient=onePole(DetectorRiseMs);fallCoefficient=onePole(DetectorFallMs);attackCoefficient=onePole(AttackMs);
         // Highpass: TPT state-variable filter, Butterworth Q. Lowpass: one pole.
         const double g=std::tan(std::numbers::pi*HighpassHz/spec.sampleRate);

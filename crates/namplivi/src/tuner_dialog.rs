@@ -39,7 +39,7 @@ pub fn title() -> String {
 
 fn help() -> String {
     t(
-        "The tuner runs while this dialog is open and stops when it closes. It hears the guitar before the chain. Each setting is applied as soon as it changes and kept for the next time.",
+        "Says the note you play and plays the right one, so you can match it. The tuner hears your guitar before the effects and keeps its settings for next time.",
     )
 }
 
@@ -66,25 +66,21 @@ pub fn close_label() -> String {
 
 fn note_help() -> String {
     t(
-        "The note the tuner heard last and how far the guitar is from it, in cents: sharp is too high, flat too low.",
+        "Shows the last note heard and how far off your string is, in cents: sharp is too high, flat is too low. A cent is a hundredth of a semitone.",
     )
 }
 
 fn say_note_help() -> String {
-    t(
-        "Says the note heard and its deviation now, even when Say notes is unchecked; without the deviation when Say the deviation is unchecked.",
-    )
+    t("Says the last note heard again. Useful if you have unchecked Say notes.")
 }
 
 fn say_notes_help() -> String {
-    t(
-        "Checked, the note is said each time you play a string, once its pitch has settled. Its deviation is said again when it changes, and as soon as the string is in tune.",
-    )
+    t("Says each note you play. Uncheck it to tune by ear only.")
 }
 
 fn say_deviation_help() -> String {
     t(
-        "Checked, the deviation is said with the note; unchecked, the name of the note alone. The field always shows both.",
+        "After the name of the note, says how far off your string is, and says it again when it changes.",
     )
 }
 

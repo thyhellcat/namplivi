@@ -148,7 +148,7 @@ static_assert(sizeof(Compressor)+CompressorPreparationReserveBytes<=CompressorIn
 std::unique_ptr<ProcessingNode> createCompressor(const PrepareSpec& spec,const NodeParameters& initial) {
     if(!validCompressorPreparation(spec) || !validCompressorParameters(initial)
         || sizeof(Compressor)+CompressorPreparationReserveBytes>CompressorInstanceMemoryBytes)
-        throw std::invalid_argument(npl::tr("Invalid compressor preparation, parameters or concrete memory requirement."));
+        throw std::invalid_argument(npl::tr("The compressor could not be prepared: a setting is out of range, or it needs too much memory."));
     // Exactly one concrete allocation. Fixed scratch is part of sizeof; no
     // auxiliary allocation or temporary heap buffer is needed by preparation.
     return std::make_unique<Compressor>(spec,initial);

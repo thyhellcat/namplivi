@@ -286,7 +286,7 @@ impl HostState {
 pub fn host_chain_text(tab: &str) -> String {
     fill(
         // TRANSLATORS: {0} is the name of the instance's tab.
-        &t("{0}: the DAW changed this instance's chain; its tab now shows the new one."),
+        &t("{0}: chain changed by your music software."),
         &[tab],
     )
 }
@@ -296,7 +296,7 @@ pub fn host_chain_unreadable_text(tab: &str) -> String {
     fill(
         &t(
             // TRANSLATORS: {0} is the name of the instance's tab.
-            "{0}: the DAW gave this instance a chain Namplivi cannot read; its tab still shows the previous one, and the next change in that tab will replace the DAW's chain.",
+            "{0}: your music software loaded a chain that Namplivi cannot read. The tab still shows the previous one. If you change it, it will replace the new one.",
         ),
         &[tab],
     )
@@ -305,7 +305,7 @@ pub fn host_chain_unreadable_text(tab: &str) -> String {
 /// What the application says when a dialog's choice was for a block that went meanwhile: nothing
 /// is changed.
 pub fn block_gone_text() -> String {
-    t("The DAW removed this block from the chain meanwhile: nothing was changed.")
+    t("This block is gone: your music software removed it from the chain.")
 }
 
 /// Reads the first message of a connection, with `token` the one this application wrote. The
@@ -383,12 +383,12 @@ pub fn older_plugin_text() -> String {
 /// the one it had. The reason, in the words of the plugin or of the channel, goes to the log: it
 /// may be in another language than the application's.
 pub fn instance_error_text() -> String {
-    t("The instance keeps its previous chain.")
+    t("The last change could not be applied. The plugin still plays the previous chain.")
 }
 
 /// What the application says when an instance's chain cannot be read.
 pub fn unreadable_text() -> String {
-    t("The instance's chain could not be read: its tab does not open.")
+    t("The plugin's tab did not open: Namplivi cannot read its chain.")
 }
 
 /// A remote tab ready to open: the instance, the tab's name, the instance's chain, and the
@@ -631,7 +631,7 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 refusal_text(PROTOCOL - 1),
-                "Votre logiciel de MAO utilise une ancienne version du plugin Namplivi. Fermez-le pour que le plugin soit mis à jour, puis rouvrez-le. Si ce message revient, gardez votre logiciel de MAO fermé et réinstallez Namplivi."
+                "Votre logiciel de musique utilise une ancienne version du plugin Namplivi. Fermez-le pour que le plugin soit mis à jour, puis rouvrez-le. Si ce message revient, gardez votre logiciel de musique fermé et réinstallez Namplivi."
             );
             assert_eq!(
                 refusal_text(PROTOCOL + 1),

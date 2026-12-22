@@ -31,12 +31,10 @@ pub struct ModelAsset {
     pub submodel: Option<u8>,
 }
 
-/// One size inside a container: what it costs, and what it declares, completed by what the
-/// container declares for all of its sizes. The last size of a container is its largest.
+/// One size inside a container: what it declares, completed by what the container declares for all
+/// of its sizes. The last size of a container is its largest.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModelSize {
-    /// How many weights it has: what it costs to compute.
-    pub weights: usize,
     pub sample_rate: Option<f64>,
     pub name: Option<String>,
     pub author: Option<String>,
@@ -208,7 +206,7 @@ impl ModelInfo {
         let size = self.size_label();
         fill(
             &t(
-                "File: {0}\nName: {1}\nAuthor: {2}\nGear type: {3}\nArchitecture: {4}\nFormat version: {5}\nSize: {6}\nExpected sample rate: {7}\nDeclared loudness: {8}\nDeclared input level: {9}\nDeclared output level: {10}\nSHA-256 fingerprint: {11}",
+                "File: {0}\nName: {1}\nAuthor: {2}\nGear type: {3}\nArchitecture: {4}\nFormat version: {5}\nSize: {6}\nSample rate: {7}\nLoudness: {8}\nInput level: {9}\nOutput level: {10}\nSHA-256 fingerprint: {11}",
             ),
             &[
                 &self.path,
@@ -260,18 +258,11 @@ impl ModelInfo {
             Some(index) => {
                 let count = self.sizes.len();
                 let template = if index + 1 == count {
-                    t("Size {0} of {1} — the largest, {2} weights")
+                    t("Size {0} of {1}, the largest")
                 } else {
-                    t("Size {0} of {1} — reduced, {2} weights")
+                    t("Size {0} of {1}, reduced")
                 };
-                fill(
-                    &template,
-                    &[
-                        &(index + 1).to_string(),
-                        &count.to_string(),
-                        &grouped(self.sizes[index].weights),
-                    ],
-                )
+                fill(&template, &[&(index + 1).to_string(), &count.to_string()])
             }
             None => t("Single size"),
         }
@@ -293,24 +284,6 @@ fn gear_label(gear_type: &str) -> String {
     }
 }
 
-/// A whole number with its thousands grouped as the interface's language writes them.
-fn grouped(value: usize) -> String {
-    let digits = value.to_string();
-    let head = digits.len() % 3;
-    let mut groups = Vec::new();
-    if head > 0 {
-        groups.push(&digits[..head]);
-    }
-    groups.extend((head..digits.len()).step_by(3).map(|i| &digits[i..i + 3]));
-    groups
-        .into_iter()
-        .map(str::to_string)
-        // TRANSLATORS: A whole number's thousands: {0} is what comes before, {1} the next three
-        // digits. Write the thousands separator of the language.
-        .reduce(|whole, group| fill(&t("{0},{1}"), &[&whole, &group]))
-        .unwrap_or_default()
-}
-
 /// `value` as the interface's language writes a number: 48000, 44100, -18,5 in French.
 pub fn decimal(value: f64) -> String {
     let written = format!("{value}");
@@ -329,20 +302,8 @@ pub fn loop_model_removed_text() -> String {
 
 /// What the application says once a model is chosen for a block; `sizes` is how many its file
 /// offers, the chosen one said when there is a choice.
-pub fn chosen_text(
-    file_name: &str,
-    asset: &ModelAsset,
-    declared: Option<f64>,
-    sizes: usize,
-) -> String {
-    let rate = match (declared, asset.assumed_sample_rate) {
-        (Some(rate), _) => fill(&t("Declared sample rate: {0} Hz."), &[&decimal(rate)]),
-        (None, Some(rate)) => fill(&t("Assumed sample rate: {0} Hz."), &[&rate.to_string()]),
-        (None, None) => String::new(),
-    };
-    let mut text = fill(&t("Model set on the block: {0}. {1}"), &[file_name, &rate])
-        .trim_end()
-        .to_string();
+pub fn chosen_text(file_name: &str, asset: &ModelAsset, sizes: usize) -> String {
+    let mut text = fill(&t("Model loaded: {0}."), &[file_name]);
     if let Some(size) = asset.submodel.filter(|_| sizes > 1) {
         text.push(' ');
         text.push_str(&fill(
@@ -357,7 +318,7 @@ pub fn chosen_text(
 pub fn consent_question(rate: u32) -> String {
     fill(
         &t(
-            "This model does not declare its sample rate. Try it at {0} Hz? This agreement is remembered only for this content and this sample rate.",
+            "This model does not say its sample rate. If you agree, Namplivi will not ask again for this model. Play it at {0} Hz?",
         ),
         &[&rate.to_string()],
     )
@@ -368,7 +329,7 @@ pub fn consent_question(rate: u32) -> String {
 pub fn chain_consent_question(name: &str, rate: u32) -> String {
     fill(
         &t(
-            "This chain plays the model {0}, which does not declare its sample rate. Try it at {1} Hz? This agreement is remembered only for this content and this sample rate. Without it, the chain is not opened.",
+            "This chain uses the model {0}, which does not say its sample rate. If you refuse, the chain will not open. Play this model at {1} Hz?",
         ),
         &[name, &rate.to_string()],
     )
@@ -378,7 +339,7 @@ pub fn chain_consent_question(name: &str, rate: u32) -> String {
 pub fn refusal_text(model_rate: f64) -> String {
     fill(
         &t(
-            "This model declares {0} Hz. It is not loaded: the chain runs at {1} Hz and a model never plays at another sample rate than its own.",
+            "This model is made for {0} Hz. Namplivi only plays models made for {1} Hz. Choose another one.",
         ),
         &[&decimal(model_rate), &CHAIN_SAMPLE_RATE.to_string()],
     )
@@ -494,27 +455,27 @@ pub fn search<'a>(catalog: &'a [CatalogEntry], query: &str) -> Vec<&'a CatalogEn
 
 /// The line above the list: how many models match, or that there are none.
 pub fn count_text(matches: usize) -> String {
-    listed_text(matches, &t("Models: {0} results"))
+    listed_text(matches, &t("Models found: {0}"))
 }
 
 /// The line above the list of impulse responses, as [`count_text`] says it of models.
 pub fn response_count_text(matches: usize) -> String {
-    listed_text(matches, &t("Impulse responses: {0} results"))
+    listed_text(matches, &t("Impulse responses found: {0}"))
 }
 
 /// The line above the list of chains, as [`count_text`] says it of models.
 pub fn chain_count_text(matches: usize) -> String {
-    listed_text(matches, &t("Chains: {0} results"))
+    listed_text(matches, &t("Chains found: {0}"))
 }
 
 /// The line above the list of presets, as [`count_text`] says it of models.
 pub fn preset_count_text(matches: usize) -> String {
-    listed_text(matches, &t("Presets: {0} results"))
+    listed_text(matches, &t("Presets found: {0}"))
 }
 
 fn listed_text(matches: usize, found: &str) -> String {
     if matches == 0 {
-        t("No results. Change the search.")
+        t("No results.")
     } else {
         fill(found, &[&matches.to_string()])
     }
@@ -706,7 +667,7 @@ mod tests {
     fn the_refusal_says_the_chain_runs_at_48_khz() {
         assert_eq!(
             with_locale("en", || refusal_text(44_100.0)),
-            "This model declares 44100 Hz. It is not loaded: the chain runs at 48000 Hz and a model never plays at another sample rate than its own."
+            "This model is made for 44100 Hz. Namplivi only plays models made for 48000 Hz. Choose another one."
         );
     }
 
@@ -722,18 +683,9 @@ mod tests {
         });
         assert!(details.contains("Name: Plexi\n"), "{details}");
         assert!(details.contains("Author: Unknown\n"), "{details}");
-        assert!(
-            details.contains("Expected sample rate: Unknown\n"),
-            "{details}"
-        );
-        assert!(
-            details.contains("Declared loudness: -18.5 dB\n"),
-            "{details}"
-        );
-        assert!(
-            details.contains("Declared input level: Unknown\n"),
-            "{details}"
-        );
+        assert!(details.contains("\nSample rate: Unknown\n"), "{details}");
+        assert!(details.contains("\nLoudness: -18.5 dB\n"), "{details}");
+        assert!(details.contains("\nInput level: Unknown\n"), "{details}");
         assert!(details.contains("Size: Single size\n"), "{details}");
         with_locale("fr", || {
             let details = ModelInfo {
@@ -800,14 +752,12 @@ mod tests {
     /// A container of two sizes read at its largest, as the file reader gives it.
     fn container() -> ModelInfo {
         let reduced = ModelSize {
-            weights: 1234,
             sample_rate: Some(48_000.0),
             architecture: Some("WaveNet".into()),
             loudness_db: Some(-24.5),
             ..ModelSize::default()
         };
         let largest = ModelSize {
-            weights: 12_345,
             sample_rate: Some(48_000.0),
             architecture: Some("WaveNet".into()),
             loudness_db: Some(-26.5),
@@ -855,41 +805,35 @@ mod tests {
     }
 
     #[test]
-    fn a_size_is_named_by_its_rank_its_power_and_its_weights() {
+    fn a_size_is_named_by_its_rank_and_its_power() {
         with_locale("en", || {
             let model = container();
-            assert_eq!(
-                model.size_label(),
-                "Size 2 of 2 — the largest, 12,345 weights"
-            );
+            assert_eq!(model.size_label(), "Size 2 of 2, the largest");
             assert_eq!(
                 model.at_size(0).unwrap().size_label(),
-                "Size 1 of 2 — reduced, 1,234 weights"
+                "Size 1 of 2, reduced"
             );
             assert!(
                 model
                     .at_size(0)
                     .unwrap()
                     .details()
-                    .contains("Size: Size 1 of 2 — reduced, 1,234 weights\n")
+                    .contains("Size: Size 1 of 2, reduced\n")
             );
             assert!(
                 model
                     .at_size(0)
                     .unwrap()
                     .details()
-                    .contains("Declared loudness: -24.5 dB\n")
+                    .contains("\nLoudness: -24.5 dB\n")
             );
             assert_eq!(info(None).size_label(), "Single size");
         });
         with_locale("fr", || {
-            assert_eq!(
-                container().size_label(),
-                "Taille 2 sur 2 — la plus puissante, 12\u{a0}345 poids"
-            );
+            assert_eq!(container().size_label(), "Taille 2 sur 2, la plus complète");
             assert_eq!(
                 container().at_size(0).unwrap().size_label(),
-                "Taille 1 sur 2 — allégée, 1\u{a0}234 poids"
+                "Taille 1 sur 2, allégée"
             );
         });
     }
@@ -904,8 +848,8 @@ mod tests {
                 submodel: Some(0),
             };
             assert_eq!(
-                chosen_text("c.nam", &asset, Some(48_000.0), 2),
-                "Model set on the block: c.nam. Declared sample rate: 48000 Hz. Size 1 of 2."
+                chosen_text("c.nam", &asset, 2),
+                "Model loaded: c.nam. Size 1 of 2."
             );
         });
     }
@@ -927,7 +871,7 @@ mod tests {
             let readable = entry(&system(&["Marshall", "Plexi", "crunch.nam"]), None);
             let broken = CatalogEntry {
                 relative: system(&["Marshall", "broken.nam"]),
-                info: Err("Missing required NAM fields.".into()),
+                info: Err("This NAM file is incomplete: required information is missing.".into()),
             };
             assert_eq!(readable.label(), "Marshall/Plexi/crunch.nam");
             assert_eq!(broken.label(), "Marshall/broken.nam — unreadable file");
@@ -953,7 +897,7 @@ mod tests {
             entry("fender.nam", Some("Twin Réverb")),
             CatalogEntry {
                 relative: "broken.nam".into(),
-                info: Err("Missing required NAM fields.".into()),
+                info: Err("This NAM file is incomplete: required information is missing.".into()),
             },
         ];
         let found = |query: &str| -> Vec<&str> {
@@ -980,38 +924,35 @@ mod tests {
     }
 
     fn the_count_line_says_none_or_how_many_in_english() {
-        assert_eq!(count_text(0), "No results. Change the search.");
-        assert_eq!(count_text(3), "Models: 3 results");
-        assert_eq!(count_text(1200), "Models: 1200 results");
-        assert_eq!(response_count_text(2), "Impulse responses: 2 results");
+        assert_eq!(count_text(0), "No results.");
+        assert_eq!(count_text(3), "Models found: 3");
+        assert_eq!(count_text(1200), "Models found: 1200");
+        assert_eq!(response_count_text(2), "Impulse responses found: 2");
     }
 
     #[test]
-    fn the_chosen_model_is_said_with_its_rate_declared_or_assumed() {
+    fn the_chosen_model_is_said_by_its_file_whatever_its_rate() {
         with_locale(
             "en",
-            the_chosen_model_is_said_with_its_rate_declared_or_assumed_in_english,
+            the_chosen_model_is_said_by_its_file_whatever_its_rate_in_english,
         );
     }
 
-    fn the_chosen_model_is_said_with_its_rate_declared_or_assumed_in_english() {
+    fn the_chosen_model_is_said_by_its_file_whatever_its_rate_in_english() {
         let asset = ModelAsset {
             path: "x".into(),
             sha256: String::new(),
             assumed_sample_rate: None,
             submodel: None,
         };
-        assert_eq!(
-            chosen_text("amp.nam", &asset, Some(48_000.0), 0),
-            "Model set on the block: amp.nam. Declared sample rate: 48000 Hz."
-        );
+        assert_eq!(chosen_text("amp.nam", &asset, 0), "Model loaded: amp.nam.");
         let assumed = ModelAsset {
             assumed_sample_rate: Some(44_100),
             ..asset
         };
         assert_eq!(
-            chosen_text("amp.nam", &assumed, None, 0),
-            "Model set on the block: amp.nam. Assumed sample rate: 44100 Hz."
+            chosen_text("amp.nam", &assumed, 0),
+            "Model loaded: amp.nam."
         );
     }
 }

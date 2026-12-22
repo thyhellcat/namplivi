@@ -31,7 +31,7 @@ inline ModulationParameterSlot modulationParameterSlot(std::string_view id) {
     if(id=="modulation.age.percent")return ModulationAgePercent;
     if(id=="modulation.drive.percent")return ModulationDrivePercent;
     if(id=="modulation.compander.percent")return ModulationCompanderPercent;
-    throw std::invalid_argument(npl::tr("Unknown modulation parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown modulation setting."));
 }
 // The application bounds every setting; the engine refuses only what it cannot play: a value that
 // is not finite, a type or a number of stages it does not have.
@@ -58,7 +58,7 @@ inline uint64_t modulationLineBytes(const PrepareSpec& spec) noexcept {
 }
 inline void admitModulationPlanMemory(uint64_t& bytes) {
     if(bytes>ModulationMaximumPlanMemoryBytes-ModulationInstanceMemoryBytes)
-        throw std::invalid_argument(npl::tr("Modulation memory of the plan over budget."));
+        throw std::invalid_argument(npl::tr("This chain has too many modulations. Remove one."));
     bytes+=ModulationInstanceMemoryBytes;
 }
 struct ModulationMemoryBudget {uint64_t used=0;}; // One Engine; control thread only.
@@ -67,7 +67,7 @@ class ModulationMemoryLease {
 public:
     explicit ModulationMemoryLease(std::shared_ptr<ModulationMemoryBudget> owner):budget(std::move(owner)) {
         if(!budget || budget->used>ModulationMaximumLiveMemoryBytes-ModulationInstanceMemoryBytes)
-            throw std::invalid_argument(npl::tr("Memory of the modulations in flight over budget."));
+            throw std::invalid_argument(npl::tr("Too many modulations are loading at once. Try again."));
         budget->used+=ModulationInstanceMemoryBytes;
     }
     ~ModulationMemoryLease() {budget->used-=ModulationInstanceMemoryBytes;}
@@ -82,11 +82,11 @@ struct PreparedModulation {
 template<class Factory> PreparedModulation prepareModulation(const PrepareSpec& spec,const NodeParameters& values,
     const std::shared_ptr<ModulationMemoryBudget>& budget,Factory factory) {
     if(!validModulationPreparation(spec) || modulationLineBytes(spec)>ModulationInstanceMemoryBytes || !validModulationParameters(values))
-        throw std::invalid_argument(npl::tr("Invalid modulation preparation."));
+        throw std::invalid_argument(npl::tr("The modulation could not be prepared with these settings."));
     PreparedModulation result;result.memory=std::make_shared<ModulationMemoryLease>(budget);
     result.processor=factory(spec,values);
     if(!result.processor || result.processor->latencyFrames()!=0)
-        throw std::invalid_argument(npl::tr("Modulation factory returned no processor or nonzero algorithmic latency."));
+        throw std::invalid_argument(npl::tr("The modulation could not be created, or it adds latency."));
     return result;
 }
 }

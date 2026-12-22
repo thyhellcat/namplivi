@@ -153,7 +153,7 @@ public:
         :spec(prepared),type(static_cast<uint32_t>(initial[ModulationTypeIndex])),
          stages(static_cast<uint32_t>(initial[ModulationStagesIndex])) {
         if(!validModulationPreparation(spec) || !validModulationParameters(initial))
-            throw std::invalid_argument(npl::tr("Invalid modulation preparation."));
+            throw std::invalid_argument(npl::tr("The modulation could not be prepared with these settings."));
         for(auto& line:lines)line.allocate(static_cast<size_t>(modulationLineFrames(spec.sampleRate)));
         glide=1-std::exp(-1/(.02*spec.sampleRate));
         compressorCoefficient=1-std::exp(-1/(.012*spec.sampleRate));

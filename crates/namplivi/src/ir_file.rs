@@ -8,13 +8,15 @@ use std::path::Path;
 use namplivi_core::impulse::{ImpulseResponseAsset, MAX_BYTES, invalid_text, wav_format};
 use sha2::{Digest, Sha256};
 
+use crate::nam_file::Unread;
+
 /// The impulse response the file at `path` would be, or why it cannot be one.
-pub fn inspect(path: &Path) -> Result<ImpulseResponseAsset, String> {
-    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+pub fn inspect(path: &Path) -> Result<ImpulseResponseAsset, Unread> {
+    let size = std::fs::metadata(path)?.len();
     if size > MAX_BYTES as u64 {
-        return Err(invalid_text());
+        return Err(invalid_text().into());
     }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(path)?;
     let format = wav_format(&bytes).map_err(|_| invalid_text())?;
     let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     Ok(ImpulseResponseAsset {
@@ -90,8 +92,10 @@ mod tests {
             let dir = folder("invalid");
             let path = dir.join("notes.wav");
             std::fs::write(&path, "not a sound").unwrap();
-            assert_eq!(inspect(&path), Err(invalid_text()));
-            assert!(inspect(&dir.join("missing.wav")).is_err());
+            assert_eq!(inspect(&path), Err(Unread::Refused(invalid_text())));
+            let missing = inspect(&dir.join("missing.wav")).unwrap_err();
+            assert!(!missing.text().contains("os error"), "{missing}");
+            assert!(missing.to_string().contains("(os error 2)"), "{missing}");
             let _ = std::fs::remove_dir_all(&dir);
         });
     }

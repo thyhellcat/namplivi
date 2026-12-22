@@ -74,35 +74,13 @@ pub struct MeterWindow {
     _help: crate::help_keys::Registered,
 }
 
-/// What F1 says in the meter's window: what it measures, where, and what it reports.
+/// What F1 says in the meter's window, on a control without a help of its own.
 fn help() -> String {
-    use namplivi_core::meter::{self, Tap};
-    [
-        meter::window_help(crate::platform::current()),
-        [Tap::EngineInput, Tap::NamInput, Tap::BlockOutput]
-            .map(meter::tap_text)
-            .join(" "),
-        meter::progress_help(),
-        meter::result_help(),
-    ]
-    .join(" ")
-}
-
-/// What F1 says on the meter's text: what it reports, point by point.
-fn details_help() -> String {
-    use namplivi_core::meter::{self, Tap};
-    [
-        t("The report of the last measurement, line by line, at three points."),
-        [Tap::EngineInput, Tap::NamInput, Tap::BlockOutput]
-            .map(|tap| format!("{}.", meter::tap_text(tap)))
-            .join(" "),
-        meter::result_help(),
-    ]
-    .join(" ")
+    namplivi_core::meter::window_help(crate::platform::current())
 }
 
 fn cancel_help() -> String {
-    t("Stops the measurement under way and leaves its state available for review.")
+    t("Stops the measurement in progress and shows the levels measured so far.")
 }
 
 impl MeterWindow {
@@ -213,7 +191,7 @@ impl MeterWindow {
             _help: crate::help_keys::register(dialog, move || {
                 crate::help_keys::of_focused(
                     &[
-                        (&details, details_help),
+                        (&details, namplivi_core::meter::report_help),
                         (&start, namplivi_core::meter::progress_help),
                         (&cancel, cancel_help),
                     ],

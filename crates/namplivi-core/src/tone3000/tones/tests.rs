@@ -1649,3 +1649,17 @@ fn a_tab_come_back_to_counts_by_the_same_rule() {
     let kept = tabs.kept(&favorites.choices).expect("its tones");
     assert_eq!(kept.count(), Count::AtLeast(2));
 }
+
+#[test]
+fn an_impulse_response_tone_without_a_count_does_not_speak_of_models() {
+    let mut tone = tone_of_gear(None);
+    tone.format = Some("ir".into());
+    tone.irs = None;
+    with_locale("en", || {
+        let row = tone.row(Architecture::A2);
+        assert!(
+            row.ends_with(", number of impulse responses unknown"),
+            "{row}"
+        );
+    });
+}

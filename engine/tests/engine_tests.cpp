@@ -228,7 +228,7 @@ void modelTests(const Json& manifest) {
     rejectAsset(asset(manifest,"stereo"),"stereo model refused");
     rejectAsset(asset(manifest,"slimmable_wavenet"),"slimmable refused");
     rejectAsset(asset(manifest,"allocating-convnet"),"recurring allocating model refused after preparation");
-    check(lastError().find("Allocations or releases")!=std::string::npos,"ConvNet refused specifically by allocation probe");
+    check(lastError().find("it could make the sound crackle")!=std::string::npos,"ConvNet refused specifically by allocation probe");
     auto unknown=asset(manifest,"unknown-rate");rejectAsset(unknown,"unknown frequency without consent");
     unknown["assumedSampleRate"]=44100;rejectAsset(unknown,"unknown rate consent must match exactly");
     unknown["assumedSampleRate"]=48000;load(e.h,Json::array({node(unknown)}),31);ok(namplivi_mute(e.h,0));
@@ -493,7 +493,7 @@ void driverTests() {
     check(refused(apart)==missing,"an absent input device is a device missing");
     bool recordsOnly=false;
 #else
-    check(refused(apart)=="An ASIO driver is its own input.","an ASIO driver opens no other input");
+    check(refused(apart)=="With an ASIO driver, the input cannot come from another device.","an ASIO driver opens no other input");
 #endif
     for(const auto& driver:drivers) {
         const auto name=driver.at("name").get<std::string>(),failure=driver.at("error").get<std::string>();

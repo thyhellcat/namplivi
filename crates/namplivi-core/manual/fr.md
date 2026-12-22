@@ -1,547 +1,1676 @@
 # Manuel de Namplivi
 
-Namplivi est un pédalier de guitare construit sur Neural Amp Modeler. Il se pilote entièrement au clavier, avec un lecteur d'écran. Le dernier chapitre donne tous les raccourcis.
+Namplivi est un pédalier de guitare pour ordinateur. Branchez votre guitare, choisissez un ampli, ajoutez vos effets et jouez. Tout se fait au clavier, avec votre lecteur d’écran.
 
-## Avant de commencer
+Vous débutez ? Commencez par [Bien démarrer](#bien-demarrer), puis lisez [Construire votre chaîne](#construire-votre-chaine). Gardez les autres chapitres pour le jour où vous en aurez besoin.
 
-Namplivi demande Windows 11 en 64 bits, sur un processeur qui gère les instructions AVX2, un pilote ASIO et un lecteur d'écran. Windows 10 devrait marcher, mais n'a pas été essayé. L'installeur se télécharge sur la [page des versions](https://github.com/thyhellcat/namplivi/releases/latest). Sur Mac, téléchargez sur la même page l'image disque Namplivi.dmg, glissez Namplivi dans le dossier Applications, puis lancez-le une fois ; le chapitre « Namplivi sur Mac » dit ce qu'il demande.
+Vous avez un Mac ? Lisez d’abord [Utiliser Namplivi sur Mac](#utiliser-namplivi-sur-mac). Les touches de ce manuel sont celles de Windows.
 
-## La coupure d'urgence
+Un souci ? Allez à [Résoudre un problème](#resoudre-un-probleme).
 
-Un larsen, ou un modèle bien plus fort que le précédent, peut sortir très fort dans un casque ou des enceintes.
+## Bien démarrer {#bien-demarrer}
 
-Ctrl+Maj+Espace coupe le son tout de suite, sans fondu, même quand Namplivi n'a pas le focus. La coupure vaut pour l'onglet local et pour chaque instance du plugin reliée à l'application. Sur Mac, la coupure est <!-- mute-chord-mac -->.
+### Vérifier votre matériel {#verifier-votre-materiel}
 
-Un nouvel appui rend le son. Pendant 1,5 seconde après le dernier appui, un appui coupe seulement : la répétition de la touche ne rend pas le son par erreur. F5 rend aussi le son.
+Sous Windows, il vous faut :
 
-Sur Mac, depuis une autre application, la coupure d'urgence peut être annoncée par une voix du système au lieu de VoiceOver. Pour que ce soit VoiceOver, ouvrez Utilitaire VoiceOver, Général, et cochez « Permettre à AppleScript de contrôler VoiceOver ».
+- **Un ordinateur sous Windows 11, en 64 bits.** Son processeur doit gérer les instructions AVX2. C’est le cas de presque tous les processeurs Intel sortis depuis 2013 et AMD depuis 2015, sauf certains Celeron et Pentium. Windows 10 n’a pas été essayé.
+- **Une interface audio.** C’est le boîtier dans lequel vous branchez la guitare. Prenez de préférence son entrée instrument.
+- **Un pilote ASIO.** C’est le logiciel qui relie l’interface à l’ordinateur avec peu de retard. En général, le fabricant de l’interface le fournit.
+- **Un lecteur d’écran.**
 
-## Premier son
+Si vous n’avez pas d’interface audio, ou si la vôtre n’a pas de pilote ASIO, vous pouvez tenter FlexASIO ou ASIO4ALL. Ces deux pilotes n’ont pas été essayés avec Namplivi.
 
-1. Lancez Namplivi.
-2. Au premier lancement, la configuration audio s'ouvre d'elle-même, déjà remplie. Vérifiez le pilote ASIO (sur Mac, le périphérique d'entrée), le canal d'entrée de votre guitare et le périphérique de sortie, puis choisissez « Appliquer » : le son démarre. Si vous l'avez fermée sans l'appliquer, F5 la rouvre ; F4 l'ouvre à tout moment. Un court message d'accueil dit ensuite l'essentiel ; Aide, Message d'accueil le réaffiche.
-3. Jouez : la chaîne d'exemple Queen of Clean est déjà ouverte.
-4. Pour un autre son, Ctrl+M sur un bloc NAM ouvre le navigateur de modèles NAM. Choisissez un modèle, puis « Charger ». Ctrl+B ajoute un bloc.
-5. F5 arrête le son. Un nouvel appui sur F5 le redémarre.
+Pour un Mac, consultez [Vérifier votre Mac](#verifier-votre-mac).
 
-Si rien ne sort, Ctrl+I montre l'état de l'audio.
+### Installer Namplivi sous Windows {#installer-namplivi-sous-windows}
 
-Pour régler le gain de votre interface audio, choisissez Audio, Vérifier le niveau d'entrée, ou le bouton du même nom dans les réglages globaux, pendant que le son est en marche. Namplivi dit « Jouez fort », écoute quelques secondes de jeu sans compter les silences, puis dit si l'entrée sature avant Namplivi, ou si elle est trop forte, correcte ou trop faible, et de combien sa crête est sous la saturation. Il ne change aucun réglage. Échap arrête l'écoute.
+1. Téléchargez `namplivi_setup.exe` depuis la [page des versions de Namplivi](https://github.com/thyhellcat/namplivi/releases/latest).
+2. Ouvrez le fichier. Si Windows le bloque, choisissez **Informations complémentaires**, puis **Exécuter quand même**.
+3. Suivez les étapes. Vous pouvez ajouter un raccourci sur le bureau.
 
-## Se repérer
+L’installation met en place l’application et le [plugin pour votre logiciel de musique](#utiliser-le-plugin-dans-un-logiciel-de-musique). Si un composant de Microsoft manque à votre ordinateur, elle le télécharge.
 
-### La fenêtre
+Pour un Mac, consultez [Installer Namplivi sur Mac](#installer-namplivi-sur-mac).
 
-La fenêtre principale contient l'arbre de la chaîne, le panneau des réglages de l'élément sélectionné, le bouton « Aide clavier », les onglets et les réglages globaux, au-dessus de l'arbre. Tab et Maj+Tab passent de l'un à l'autre : depuis l'arbre, Maj+Tab atteint les réglages globaux. Entrée sur un bloc mène à ses réglages, Échap ramène au bloc.
+### Jouer votre premier son {#jouer-votre-premier-son}
 
-Les réglages globaux sont, dans l'ordre de Tab, les boutons « Vérifier le niveau d'entrée », « Accordeur », « État audio et modèle » et « Relevé numérique NAM », la liste « Mode d'entrée », dans l'onglet d'une piste seulement, puis le volume général. Chaque bouton fait ce que fait sa commande dans les menus. Sous Windows, son raccourci est dans son nom, comme « Accordeur (Ctrl+T) » ; sur Mac, VoiceOver le dit après le nom. Quand la commande ne peut pas agir, par exemple le relevé numérique sans bloc NAM sélectionné, le bouton est indisponible, et l'activer dit pourquoi.
+1. Retenez d’abord cette touche : **Ctrl+Maj+Espace** coupe le son aussitôt, en cas de larsen ou de son trop fort.
+2. Branchez la guitare et le casque, ou les enceintes, sur l’interface audio. Baissez leur volume.
+3. Ouvrez Namplivi. La fenêtre __Configuration audio__ s’ouvre, déjà remplie.
+4. Vérifiez __Pilote ASIO__, qui est votre interface, __Canal d’entrée__, la prise de la guitare, et __Périphérique de sortie__, l’endroit où va le son.
+5. Activez le bouton __Appliquer__. Le son démarre.
+6. Un message d’accueil résume les commandes utiles. Appuyez sur __Échap__ pour le fermer.
+7. Jouez, puis montez doucement le volume de votre casque ou de vos enceintes.
 
-Le volume général, dans les réglages globaux, agit sur toute la chaîne, après son dernier bloc, de -60 à +24 dB, 0 au départ. Le baisser supprime la saturation en sortie. Il ne change pas l'accordeur. Tapez-le dans son champ, ou déplacez-le de 1 dB de partout dans la fenêtre : sur un clavier français, la touche astérisque (\*) le baisse et la touche dollar ($) le monte ; sur un clavier belge, ce sont les touches micro (µ) et dollar ($) ; sur un clavier Apple français ou belge, les touches accent grave (\`) et dollar ($) ; sur un clavier américain, les touches antislash (\\) et crochet fermant (]). Ces deux touches sont reconnues par leur place : sur un autre clavier, ce sont les touches à la même place, et l'aide les nomme comme ce clavier. Il s'enregistre avec la chaîne, et Ctrl+Z, Commande+Z sur Mac, l'annule. Dans l'onglet d'une piste, il vient avant le Volume de sortie du plugin, que Namplivi ne change pas.
+Une chaîne d’exemple, Queen of Clean, est déjà ouverte. Elle contient un ampli au son clair et une réverbération.
 
-Quand la sortie sature, une touche corrige : sur un clavier français ou belge, la touche accent circonflexe (^) ; sur un clavier américain, la touche crochet ouvrant ([) ; sur un autre clavier, c'est la touche à la même place, que l'aide nomme comme ce clavier. Namplivi ne baisse jamais le volume de lui-même : la touche, ou Audio, Corriger la saturation en sortie, baisse le volume général de l'onglet affiché d'autant que la sortie a dépassé depuis la dernière correction, la dernière vérification du niveau de sortie ou le dernier changement de la chaîne, plus 1 dB, et dit de combien. Si rien n'a saturé, rien ne change et Namplivi le dit. Le même jeu ne sature alors plus ; montez votre casque ou vos enceintes pour retrouver le volume perdu. Ctrl+Z, Commande+Z sur Mac, l'annule. Dans un champ de texte, cette touche tape son caractère. Namplivi ne nomme cette touche que lorsqu'elle marche à cet instant : Namplivi devant, sur l'onglet qui sature.
+**F5** arrête le son, et le redémarre. Dans le menu __Audio__, cette commande s’appelle __Démarrer ou arrêter l’audio__. Si vous avez fermé la configuration audio sans l’appliquer, **F5** la rouvre.
 
-Pour connaître la marge de la sortie, appuyez sur la touche qui la vérifie, pendant que le son est en marche : sur un clavier français ou belge, la touche ù ; sur un clavier américain, la touche apostrophe (') ; sur un autre clavier, c'est la touche à la même place, que l'aide nomme comme ce clavier. Audio, Vérifier le niveau de sortie fait la même chose. Namplivi dit « Jouez fort », écoute quelques secondes de jeu, puis dit de combien la crête est sous la saturation, ou de combien la sortie sature et quelle touche corrige. Il ne change pas le volume. Après un dépassement, la touche qui corrige baisse le volume du dépassement annoncé, plus 1 dB. Échap arrête l'écoute. Dans un champ de texte, cette touche tape son caractère.
+Si vous n’entendez rien, consultez [Vous n’entendez rien](#vous-n-entendez-rien).
 
-Alt ouvre la barre de menus. La touche Applications ou Maj+F10 ouvre le menu contextuel de l'élément sélectionné, avec trois sous-menus : Bloc, Édition et Chaîne.
+### Couper le son en urgence {#couper-le-son-en-urgence}
 
-Une commande qui ne peut pas agir là où vous êtes est grisée dans les menus. Son raccourci dit pourquoi elle refuse.
+Un larsen, ou un ampli bien plus fort que le précédent, peut faire très mal aux oreilles.
 
-### L'arbre de la chaîne
+Appuyez sur **Ctrl+Maj+Espace** : le son s’arrête aussitôt, même quand une autre application est au premier plan. Les plugins Namplivi reliés à l’application se taisent aussi.
 
-La chaîne est un arbre. Les blocs sont au premier niveau, et le son les traverse de haut en bas. Les flèches parcourent la chaîne ; Droite et Gauche ouvrent et ferment une section parallèle.
+Pour rendre le son, attendez deux secondes, puis appuyez de nouveau sur **Ctrl+Maj+Espace**. Si vous appuyez plusieurs fois de suite, le son reste coupé. **F5** le rend aussi.
 
-Chaque bloc a une case à cocher : cochée, le bloc joue ; décochée, il laisse passer le son sans le changer. Espace coche ou décoche. Les sections et les voies ont aussi leur case.
+Si vous fermez Namplivi pendant une coupure, le son est encore coupé à l’ouverture suivante. Namplivi vous le dit.
 
-### F1
+### Aller plus loin {#aller-plus-loin}
 
-F1 marche partout : dans la fenêtre principale et dans chaque dialogue.
+- [Régler le niveau d’entrée](#regler-le-niveau-d-entree), pour que l’ampli réagisse bien à votre jeu.
+- [Charger un modèle NAM](#charger-un-modele-nam), pour changer d’ampli.
+- [Ouvrir une chaîne](#ouvrir-une-chaine), pour écouter les autres exemples.
 
-Un appui dit l'aide de l'élément qui a le focus : pour un bloc, son type et ses raccourcis ; pour un réglage, ses bornes, son unité et les touches qui le changent ; pour un bouton, ce qu'il fait.
+## Découvrir la fenêtre {#decouvrir-la-fenetre}
 
-Deux appuis rapides ouvrent cette aide dans une fenêtre, suivie de la liste de toutes les commandes, avec leurs raccourcis et si elles sont disponibles là où vous êtes. Échap ferme la fenêtre.
+Vous passez l’essentiel de votre temps dans la *chaîne* : la liste de vos amplis et de vos effets. Le reste de la fenêtre sert à les régler.
 
-Ctrl+F1 ouvre ce manuel dans votre navigateur web, depuis la fenêtre principale et depuis chaque dialogue.
+### Passer d’une zone à l’autre {#passer-d-une-zone-a-l-autre}
 
-### La palette de recherche
+__Tab__ et **Maj+Tab** passent d’une zone à l’autre :
 
-Ctrl+Maj+P, ou Aide, Palette de recherche, ouvre la palette de recherche. Tapez quelques mots : elle trouve les commandes dont le nom ou l'aide les contient. Tous les mots doivent être trouvés ; les majuscules et les accents ne comptent pas. Flèche bas ou Tab mène aux résultats, Entrée lance la commande choisie, F1 dit son aide, Échap ferme la palette.
+- **La chaîne.** Vos amplis et vos effets, dans l’ordre où le son les traverse.
+- **Les réglages.** Ceux de l’élément sélectionné dans la chaîne. Pour un bloc, le bouton [__Rétablir les réglages__](#retablir-les-reglages) vient en dernier.
+- **Le bouton Aide clavier.** Il ouvre [l’aide](#obtenir-de-l-aide).
+- **Les onglets.** Le premier, l’onglet local, contient la chaîne que vous jouez dans Namplivi. Les autres apparaissent quand vous utilisez [le plugin](#utiliser-le-plugin-dans-un-logiciel-de-musique).
+- **Les réglages globaux.** Ils sont juste avant la chaîne. Depuis la chaîne, **Maj+Tab** y mène.
 
-Un premier caractère change ce qu'elle cherche :
+Depuis la chaîne, __Entrée__ mène aux réglages du bloc sélectionné. __Échap__ ramène à la chaîne.
 
-- `@` : un bloc de la chaîne, que la palette sélectionne ;
-- `#` : un réglage du bloc sélectionné, où la palette met le focus ;
-- `?` : l'aide d'une commande, sans la lancer ;
-- `>`, ou rien : les commandes.
+### Parcourir les réglages globaux {#parcourir-les-reglages-globaux}
 
-### Les annonces et le Journal
+Les réglages globaux valent pour toute la chaîne. Dans l’ordre de __Tab__, vous trouvez :
 
-Au niveau Minimal, celui de départ, Namplivi annonce les échecs, les incidents audio, la coupure d'urgence et la raison pour laquelle une commande refuse d'agir. Le niveau Normal annonce aussi le modèle ou la réponse impulsionnelle choisis, l'ouverture et l'enregistrement d'une chaîne, l'annulation et le rétablissement, le démarrage et l'arrêt de l'audio. Le sous-menu Options, Niveau d'annonces choisit le niveau. Aux deux niveaux, Namplivi dit quand l'entrée ou la sortie de l'onglet local ou d'une instance reliée sature, avec le nom de l'onglet. Pour l'entrée, il le dit au plus une fois toutes les cinq secondes. Pour la sortie, il dit de combien, et nomme la touche qui corrige quand elle marche à cet instant, puis ne le redit que si le dépassement s'aggrave d'au moins 1 dB par rapport au dernier nombre dit, ou au premier dépassement qui suit une correction ou un changement de la chaîne. Options, Annoncer les saturations fait taire cette annonce ; le Journal la garde. Elle fait taire aussi le plugin qui n'est relié à aucune application.
+- __Vérifier le niveau d’entrée.__ Dit si votre guitare arrive trop fort ou trop faiblement. Consultez [Régler le niveau d’entrée](#regler-le-niveau-d-entree).
+- __Accordeur.__ Ouvre [l’accordeur](#vous-accorder).
+- __État audio et modèle.__ Ouvre [les informations sur le son](#lire-l-etat-audio).
+- __Relevé numérique NAM.__ Mesure [les niveaux d’un bloc NAM](#mesurer-les-niveaux-d-un-bloc-nam).
+- __Mode d’entrée.__ Présent seulement dans l’onglet d’une piste. Consultez [Choisir le mode d’entrée](#choisir-le-mode-d-entree).
+- __Volume général.__ Règle [le volume de toute la chaîne](#regler-le-volume-general).
 
-Ctrl+J, ou Aide, Journal, ouvre le Journal : la liste des 500 derniers événements depuis le lancement de Namplivi. Entrée ouvre le texte d'un événement. Échap ramène là où vous étiez.
+### Trouver une commande {#trouver-une-commande}
 
-## Construire une chaîne
+- **Dans la barre de menus.** Appuyez sur __Alt__. Toutes les commandes y sont, sauf celles qui servent à désactiver un bloc, à changer d’onglet, à fermer un onglet et à déplacer le volume général.
+- **Dans le menu contextuel.** Sur un élément de la chaîne, appuyez sur la touche **Applications** ou sur **Maj+F10**. Vous y retrouvez les menus __Bloc__, __Édition__ et __Chaîne__.
+- **Dans la palette de recherche.** Tapez un mot pour trouver une commande sans connaître son menu.
 
-### Ajouter un bloc
+Une commande grisée ne peut pas agir à cet endroit. Son raccourci vous dit en général pourquoi.
 
-Ctrl+B ouvre le dialogue « Ajouter un bloc ». Choisissez le type, au besoin l'un des préréglages fournis de ce type dans la liste « Préréglage », puis le nom, qui suit le type, puis le préréglage choisi, tant que vous ne le changez pas. Le bloc arrive après l'élément sélectionné, à la fin de la voie sélectionnée, ou à la fin de la chaîne si rien n'est sélectionné.
+### Chercher avec la palette {#chercher-avec-la-palette}
 
-Un bloc NAM ouvre ensuite le navigateur de modèles NAM, où le bloc, encore vide, s'entend là où il arrivera. Le bloc est ajouté avec le modèle que vous chargez, sous le nom du fichier si vous avez gardé le nom proposé. Échap n'ajoute rien. Il en va de même d'un bloc NAM ajouté en parallèle.
+1. Appuyez sur **Ctrl+Maj+P**, ou choisissez __Palette de recherche…__ dans le menu __Aide__.
+2. Tapez un ou plusieurs mots. Les majuscules et les accents ne comptent pas.
+3. Appuyez sur __Bas__ pour aller aux résultats.
+4. Appuyez sur __Entrée__ pour lancer la commande, ou sur **F1** pour entendre ce qu’elle fait.
 
-Chaque effet a aussi son raccourci direct, qui ouvre le même dialogue avec le type déjà choisi : Ctrl+Maj+O pour un boost, Ctrl+Maj+D pour un delay, Ctrl+Maj+R pour une réverbération, Ctrl+Maj+M pour une modulation, Ctrl+Maj+C pour un compresseur, Ctrl+Maj+G pour un noise gate, Ctrl+Maj+E pour un égaliseur. « Ajouter une convolution… », dans le menu Chaîne, ouvre directement le navigateur de réponses impulsionnelles. « Ajouter un élargisseur stéréo… », « Ajouter un pitch shifter… » et « Ajouter un harmoniseur… », dans le même menu, n'ont pas de raccourci.
+La palette trouve aussi un bloc ou un réglage. Commencez par l’un de ces caractères :
 
-### Renommer et déplacer
+- `@` cherche un bloc de la chaîne et le sélectionne.
+- `#` cherche un réglage du bloc sélectionné et vous y place.
+- `?` affiche l’aide d’une commande sans la lancer.
 
-F2 renomme l'élément sélectionné. Deux éléments voisins ne peuvent pas porter le même nom. Quand un nom est déjà pris, l'ajout, le collage et la duplication d'une voie ajoutent « (2) », « (3) ».
+### Obtenir de l’aide {#obtenir-de-l-aide}
 
-Alt+Haut et Alt+Bas déplacent l'élément avant ou après son voisin. Au bout, Namplivi dit qu'il ne va pas plus loin.
+- **Sur l’élément où vous êtes.** Appuyez sur **F1**, la commande __Aide clavier__. Pour un réglage, vous entendez ses limites, son unité et ses touches. Pour un bloc, vous entendez son type et ses raccourcis.
+- **Sur toutes les commandes.** Appuyez deux fois de suite sur **F1**, rapidement. Une fenêtre affiche la même aide, puis la liste de toutes les commandes avec leur raccourci. __Échap__ la ferme.
+- **Dans ce manuel.** Appuyez sur **Ctrl+F1**, la commande __Manuel__. Il s’ouvre dans votre navigateur.
+- **Pour revoir les bases.** Choisissez __Message d’accueil__ dans le menu __Aide__.
 
-### Supprimer, copier, coller
+**F1** et **Ctrl+F1** marchent aussi dans la plupart des boîtes de dialogue.
 
-Suppr supprime l'élément sélectionné, sans question : Ctrl+Z le rend. Le focus va à l'élément suivant, sinon au précédent, sinon au parent.
+### Choisir ce que Namplivi annonce {#choisir-ce-que-namplivi-annonce}
 
-Ctrl+X coupe, Ctrl+C copie, Ctrl+V colle. Ce presse-papiers est celui de la chaîne, pas celui du système.
+Dans le menu __Options__, ouvrez __Niveau d’annonces__ et choisissez un niveau :
 
-Quand le focus est sur une voie, ces touches agissent sur la voie, avec ses blocs et ses réglages. Une voie copiée se colle après la voie sélectionnée, et nulle part ailleurs. Alt+Haut et Alt+Bas déplacent une voie dans sa section ; pour la mettre dans une autre section, coupez-la et collez-la là-bas. Une section ne se colle qu'au premier niveau.
+- __Minimal.__ Vous entendez l’essentiel : les échecs, les problèmes de son, la coupure d’urgence et la raison pour laquelle une commande n’agit pas. C’est le niveau de départ.
+- __Normal.__ Vous entendez aussi ce qui réussit : un modèle chargé, une chaîne ouverte ou enregistrée, une annulation, le démarrage du son.
 
-### Annuler et rétablir
+Namplivi vous prévient aussi quand le son *sature*, c’est-à-dire quand il est trop fort et se déforme à l’entrée ou à la sortie. Pour ne plus l’entendre, décochez __Annoncer les saturations__ dans le menu __Options__. Pour y remédier, consultez [Corriger une saturation en sortie](#corriger-une-saturation-en-sortie).
 
-Ctrl+Z annule, Ctrl+Y rétablit. Chaque modification de la chaîne et chaque changement de réglage est une étape. Une touche tenue fait une seule étape. Chaque onglet a son propre historique.
+### Relire les annonces dans le Journal {#relire-les-annonces-dans-le-journal}
 
-## Les modèles NAM
+Si une annonce vous a échappé, ouvrez le Journal. Il garde les 500 derniers événements depuis l’ouverture de Namplivi, même ceux qui n’ont pas été annoncés.
 
-Un modèle NAM est un fichier `.nam` qui reproduit le son d'un ampli ou d'une pédale réels.
+1. Appuyez sur **Ctrl+J**, ou choisissez __Journal__ dans le menu __Aide__. Vous arrivez sur l’événement le plus récent.
+2. Parcourez la liste avec les flèches.
+3. Appuyez sur __Entrée__ pour lire le texte complet d’un événement, et pour le copier.
+4. Appuyez sur __Échap__ pour revenir là où vous étiez.
 
-Namplivi est livré avec sept modèles d'amplis, dans le sous-dossier `examples` de `Documents\Namplivi\Models` (`~/Documents/Namplivi/Models` sur Mac). Le réglage Modèle d'un bloc qui joue l'un d'eux propose les autres. À chaque démarrage, Namplivi remet en place ceux qui manquent ou qui ont changé ; il ne touche à aucun de vos fichiers.
+## Construire votre chaîne {#construire-votre-chaine}
 
-### Choisir un modèle
+Votre son se construit comme un pédalier. Chaque *bloc* est un ampli ou un effet. La *chaîne* est la suite de vos blocs. Votre guitare entre dans le premier, passe dans chacun et sort du dernier.
 
-Ctrl+M, sur un bloc NAM, ouvre le navigateur de modèles NAM. Il montre les modèles du dossier et de ses sous-dossiers. Il s'ouvre dans le dernier dossier lu, sinon dans le dossier des modèles. Le focus est sur la liste, sur le modèle du bloc s'il y est, sinon sur le premier. Un dossier long à lire est annoncé.
+L’ordre change le son. Un delay après un ampli saturé répète un son saturé. Un delay avant cet ampli envoie ses échos dans la saturation.
 
-Le navigateur contient, dans l'ordre :
+Dans la chaîne, __Haut__ et __Bas__ passent d’un bloc à l’autre. Le bloc où vous êtes est le bloc sélectionné. Les commandes de ce chapitre agissent sur lui.
 
-- le dossier, que vous pouvez taper puis valider par Entrée, et les boutons « Choisir un dossier… » et « Actualiser » ;
-- la recherche, qui cherche tous les mots tapés dans les noms des fichiers et des dossiers et dans les détails des modèles, sans tenir compte des majuscules ni des accents ;
-- l'arborescence des dossiers de l'ordinateur, à partir de ses disques, pour choisir le dossier sans le taper : les flèches ne lisent rien ; la quitter sur un autre dossier le lit, et Entrée le lit puis va à la liste. Un disque entier n'est lu que par Entrée ;
-- la liste des modèles, où « / » sépare les dossiers ;
-- les détails du modèle sélectionné : son nom, son auteur, son architecture, la fréquence attendue, les niveaux qu'il déclare. Ce que le fichier ne dit pas est « Inconnu » ;
-- la taille à charger, seulement pour un modèle qui en propose plusieurs ; la plus puissante est choisie d'avance ;
-- les cases « Préécoute » et « Écouter seul » ;
-- les boutons « Ouvrir un fichier… », « Charger » et « Annuler ».
+### Choisir un type de bloc {#choisir-un-type-de-bloc}
 
-Ctrl+L va au dossier, Ctrl+F à la recherche, Ctrl+R relit le dossier. Flèche bas, depuis la recherche, mène à la liste. Les flèches parcourent les modèles sans les charger. Entrée ou « Charger » charge le modèle sélectionné, Échap ferme le navigateur sans rien changer.
+Namplivi propose douze types de blocs.
 
-Ctrl+M sur un bloc Boost en fait un bloc NAM, qui garde son gain.
+Pour le son de l’ampli et le timbre :
 
-### La préécoute
+- __[NAM](#jouer-un-ampli-avec-un-bloc-nam).__ Reproduit un ampli ou une pédale réels à partir d’un fichier.
+- __[Convolution](#convolution).__ Ajoute le son d’un baffle ou d’une pièce à partir d’un fichier.
+- __[Égaliseur](#egaliseur).__ Monte ou baisse les graves, les médiums et les aigus.
 
-« Préécoute » est cochée au départ : le modèle sélectionné dans la liste joue tout de suite à la place de celui du bloc. « Écouter seul » fait jouer le bloc sans le reste de la chaîne. Namplivi retient ces deux choix. Une préécoute n'entre ni dans l'annulation ni dans la chaîne enregistrée.
+Pour le niveau et la dynamique :
 
-### La fréquence d'un modèle
+- __[Boost](#boost).__ Monte le niveau, par exemple pour pousser un ampli.
+- __[Compresseur](#compresseur).__ Rapproche les notes fortes des notes faibles et les fait tenir plus longtemps.
+- __[Noise gate](#noise-gate).__ Coupe le bruit quand vous ne jouez pas.
 
-La chaîne tourne à 48 kHz. Un modèle qui déclare une autre fréquence est refusé.
+Pour l’espace :
 
-Un modèle qui ne déclare pas sa fréquence demande votre accord avant d'être chargé à 48 kHz. Namplivi retient votre accord pour ce fichier. Dans le navigateur, la préécoute le joue sans demander ; c'est le chargement qui demande.
+- __[Delay](#delay).__ Répète ce que vous jouez, comme un écho.
+- __[Réverbération](#reverberation).__ Place votre guitare dans une pièce ou une salle.
+- __[Élargisseur stéréo](#elargisseur-stereo).__ Étale le son entre la gauche et la droite.
 
-### Brut ou Normalisé
+Pour le mouvement et la hauteur :
 
-Le réglage « Mode de sortie NAM » d'un bloc NAM a deux valeurs. Brut joue le modèle au niveau où il a été enregistré. Normalisé ramène son volume perçu à un niveau commun, pour comparer les modèles.
+- __[Modulation](#modulation).__ Ajoute un chorus, un flanger, un phaser, un vibrato ou un trémolo.
+- __[Pitch shifter](#pitch-shifter).__ Transpose le son vers le grave ou l’aigu.
+- __[Harmoniseur](#harmoniseur).__ Ajoute une seconde voix dans la tonalité du morceau.
 
-Quand vous chargez un modèle, le bloc part en Brut si le fichier du modèle dit que c'est une pédale, et en Normalisé sinon. Une fois que vous avez choisi Brut ou Normalisé à la main sur ce bloc, il garde ce mode quel que soit le modèle chargé ensuite. Normalisé marche même pour un modèle qui ne déclare pas son volume perçu : Namplivi le mesure en jouant un enregistrement de guitare à travers le modèle. Il est indisponible quand le bloc n'a pas de modèle, quand la mesure échoue, ou quand la correction dépasserait 60 dB.
+### Ajouter un bloc {#ajouter-un-bloc}
 
-### Une pédale avant l'ampli
+1. Dans la chaîne, sélectionnez le bloc qui doit précéder le nouveau.
+2. Appuyez sur **Ctrl+B**, ou choisissez __Ajouter un bloc…__ dans le menu __Chaîne__.
+3. Dans __Type__, choisissez un type de bloc.
+4. Dans __Préréglage__, choisissez un son de départ. Gardez __Personnalisé__ pour partir des réglages par défaut.
+5. Donnez un nom au bloc ou gardez le nom proposé.
+6. Activez __Valider__.
 
-Un modèle de pédale part de lui-même en Brut : en Normalisé, son niveau de sortie changerait, et l'ampli qui suit ne serait plus attaqué comme par la vraie pédale. Tous les fichiers ne disent pas quel matériel ils capturent : si une pédale part en Normalisé, passez son bloc en Brut. Les détails du navigateur de modèles donnent le type de matériel.
+Le nouveau bloc est sélectionné. Pour le mettre en tête de chaîne, appuyez sur **Alt+Haut** jusqu’à ce qu’il soit le premier.
 
-## Les réponses impulsionnelles
+Deux types demandent un fichier :
 
-Une réponse impulsionnelle est un fichier WAV qui donne au son la couleur d'un baffle ou d'une pièce.
+- __NAM.__ Le navigateur de modèles s’ouvre aussitôt. Choisissez-y [un modèle NAM](#charger-un-modele-nam), par exemple un ampli.
+- __Convolution.__ Un navigateur s’ouvre aussi, pour choisir le fichier du baffle ou de la pièce.
 
-Ctrl+R, sur un bloc NAM, ouvre le navigateur de réponses impulsionnelles. Il se parcourt comme celui des modèles. La réponse choisie joue après le modèle du bloc : c'est d'habitude un baffle. « Écouter seul » fait entendre la réponse derrière le modèle du bloc, sans le reste de la chaîne ; il est grisé quand aucun modèle n'est chargé avant la réponse.
+Quand le son est en marche, vous y entendez chaque fichier à la place qu’aura le bloc dans la chaîne. Activez __Charger__ : le bloc est ajouté avec son fichier. Il en prend le nom, sauf si vous avez changé le nom proposé. __Échap__ ferme le navigateur sans ajouter de bloc.
 
-Ctrl+R de nouveau sur le même bloc remplace sa réponse ; Ctrl+Z remet l'ancienne. Ctrl+Maj+I retire la réponse d'un bloc NAM.
+Pour reprendre un bloc que vous avez déjà enregistré, consultez [Ajouter un bloc depuis un préréglage](#ajouter-un-bloc-depuis-un-prereglage).
 
-Un bloc Convolution ne joue qu'une réponse impulsionnelle, par exemple une pièce ou une réverbération. « Ajouter une convolution… », dans le menu Chaîne, ouvre le navigateur, puis ajoute le bloc sous le nom du fichier. Ctrl+R remplace sa réponse ; il en garde toujours une. Son Mélange part de 100 % pour un baffle et de 25 % pour une pièce : Namplivi reconnaît un baffle à ce que presque toute son énergie arrive dans les 100 premières millisecondes.
+### Aller aux réglages d’un bloc {#aller-aux-reglages-d-un-bloc}
 
-Namplivi accepte les fichiers WAV PCM 16, 24 ou 32 bits ou flottants 32 bits, mono ou stéréo, de 8 à 192 kHz, de 32 Mio au plus et de 20 secondes au plus une fois le silence de la fin retiré.
+1. Sélectionnez le bloc et appuyez sur __Entrée__.
+2. Changez les réglages. Vous entendez le résultat dès qu’une valeur change.
+3. Appuyez sur __Échap__ pour revenir au bloc.
 
-## Les réglages des blocs
+Toutes les façons de changer une valeur sont dans [Régler un bloc](#regler-un-bloc).
 
-### Changer un réglage
+### Désactiver un bloc {#desactiver-un-bloc}
 
-Le panneau des réglages montre un champ pour chaque nombre, une case pour chaque interrupteur et une liste pour chaque choix.
+Pour comparer votre son avec et sans un effet, sélectionnez le bloc et appuyez sur la **barre d’espace**. Sa case est décochée et le son le traverse sans changer. Appuyez de nouveau pour le réactiver : il a gardé ses réglages.
 
-Dans un champ, Haut et Bas changent la valeur d'un petit pas, Page précédente et Page suivante d'un grand pas. Vous pouvez aussi taper une valeur, l'unité facultative, puis Entrée. Espace coche une case. Alt+Bas ouvre une liste. Échap ramène au bloc.
+Dans la palette et les tableaux de raccourcis, cette commande s’appelle __Contourner / réactiver__.
 
-Un réglage qui n'agit pas dans le mode choisi est grisé et garde sa valeur.
+### Déplacer un bloc {#deplacer-un-bloc}
 
-Après le dernier réglage, le bouton « Rétablir les réglages » remet les valeurs du préréglage choisi dans la liste Préréglage du bloc, ou, sur Personnalisé et pour un bloc sans cette liste, les valeurs de départ du bloc : 0 dB sur chaque bande d'un égaliseur, par exemple. Le nom du bloc, son modèle ou sa réponse impulsionnelle et sa case ne changent pas, et Ctrl+Z rend les réglages. La même commande est dans le menu Bloc, le menu contextuel du bloc et la palette de recherche ; elle est indisponible quand les réglages sont déjà ceux qu'elle remettrait. Sur un harmoniseur dont la tonique, la gamme, le diapason ou la note la plus grave n'est plus à son départ, la commande demande d'abord s'il faut aussi rétablir ces réglages du morceau : Oui les rétablit avec les autres, Non, le choix par défaut, les garde, et Annuler ou Échap ne change rien.
+**Alt+Haut** place le bloc avant le précédent, **Alt+Bas** après le suivant. Dans le menu __Bloc__, ces commandes s’appellent __Déplacer vers le haut__ et __Déplacer vers le bas__.
 
-### Les réglages compacts
+### Renommer un bloc {#renommer-un-bloc}
 
-Les réglages compacts montrent les réglages du bloc sur une seule rangée, à la place du panneau. Ctrl+E, ou la case « Réglages compacts » du menu Options, passe d'une vue à l'autre pour toute l'application.
+1. Sélectionnez le bloc et appuyez sur **F2**, la commande __Renommer…__.
+2. Tapez un nom de 1 à 120 caractères, puis activez __Valider__.
 
-Tab, depuis la chaîne, mène à la rangée. Gauche et Droite choisissent le réglage. Haut et Bas changent la valeur d'un petit pas, Page précédente et Page suivante d'un grand pas, Origine et Fin la mettent à ses bornes. Sur un nombre, Entrée ouvre un champ pour taper la valeur. Taper un chiffre, le signe moins ou le séparateur décimal l'ouvre aussi, avec ce caractère déjà écrit. Échap ramène au bloc. Tab depuis la rangée mène au bouton « Rétablir les réglages ».
+Deux blocs de la chaîne ne peuvent pas porter le même nom, sauf s’ils sont dans des [voies](#jouer-plusieurs-sons-en-parallele) différentes. Quand vous ajoutez ou collez un bloc et que son nom est déjà pris, Namplivi lui ajoute un numéro.
 
-### Le bloc NAM
+### Copier un bloc {#copier-un-bloc}
 
-- Gain d'entrée : la force avec laquelle le signal attaque le modèle ; plus de gain donne plus de saturation.
-- Volume de sortie : le niveau du bloc après le modèle et sa réponse impulsionnelle, pour l'accorder aux autres blocs.
-- Basses, Médiums, Aigus : l'égaliseur du bloc, toujours actif et sans case. À 5, ils laissent le son tel quel.
-- Modèle, quand le bloc en a un : les modèles du même dossier, par ordre alphabétique. En choisir un le charge aussitôt, et Ctrl+Z rend le précédent. C'est la façon la plus rapide de comparer les captures d'un tone.
-- Mode de sortie NAM : Brut ou Normalisé.
-- Mélange entrée / modèle : la part du son qui entre dans le bloc, tel qu'il est avant le gain d'entrée, entendue à côté du son du modèle. À 100 %, sa valeur de départ, le modèle joue seul ; à 50 %, les deux jouent en entier ; à 0 %, le bloc rend son entrée inchangée.
+1. Sélectionnez le bloc. Appuyez sur **Ctrl+C** pour le copier ou sur **Ctrl+X** pour le couper.
+2. Sélectionnez le bloc qui doit le précéder.
+3. Appuyez sur **Ctrl+V** pour le coller.
 
-### Boost
+La copie garde les réglages et le modèle du bloc. Vous pouvez aussi la coller dans un autre onglet.
 
-- Préréglage : Boost clair, Boost d’aigus ou Boost de médiums règlent d'un coup le type et le gain ; en changer un le remet en Personnalisé.
-- Type : Propre monte seulement le niveau ; Aigus coupe les graves et Médiums accentue les médiums, tous deux en saturant doucement.
-- Gain d'entrée : de combien le boost monte le niveau, pour pousser ce qui le suit.
+Collez le bloc avant d’ouvrir une autre chaîne : Namplivi oublie alors ce que vous avez copié. Pour reprendre un bloc dans une autre chaîne, [enregistrez-le comme préréglage](#enregistrer-un-bloc-comme-prereglage).
 
-### Delay
+### Supprimer un bloc {#supprimer-un-bloc}
 
-- Mode : Normal laisse le son où il est ; Ping-pong envoie les échos d'un côté à l'autre ; Décalage retarde un côté un peu plus que l'autre.
-- Durée : le temps entre une note et son écho.
-- Réinjection : la part de chaque écho qui revient en un nouvel écho ; plus elle est grande, plus les répétitions durent.
-- Mélange : l'équilibre entre le son d'origine et les échos.
-- Largeur, en Ping-pong et en Décalage : la séparation des échos entre les deux côtés.
-- Premier écho à droite, en Ping-pong : les échos partent de la droite.
-- Écart, en Décalage : de combien l'écho d'un côté arrive après celui de l'autre ; un peu élargit l'écho, davantage le dédouble.
-- Droite en avance, en Décalage : l'écho de droite arrive en premier.
-- Préréglage : règle d’un coup le mode, la durée, la réinjection et l’égaliseur pour un son connu, comme Slapback ou Écho à bande ; en changer un le remet en Personnalisé.
-- Synchro au tempo : la durée devient une valeur de note, choisie dans Valeur de note. Dans un logiciel de MAO, le plugin suit le tempo du logiciel ; ailleurs, le delay suit son propre Tempo.
-- Coupe-bas et coupe-haut des répétitions : retirent les graves et les aigus des échos, un peu plus à chaque répétition, comme une bande ou un delay analogique.
-- Plateau grave, bande médium et plateau aigu : montent ou baissent les graves, les médiums et les aigus des échos, chacun avec sa fréquence ; la bande médium a aussi sa largeur (Q). À 0 dB, une bande est coupée.
-- Un modèle NAM sur un delay : Ctrl+M, le même raccourci que pour un bloc NAM, place un modèle dans la boucle du delay. Le premier écho et chaque répétition le traversent, comme une machine à bande ou un circuit analogique ; le son d’origine jamais, et un delay contourné ne joue aucun modèle. « Retirer le modèle de boucle du delay », dans le menu Bloc, le retire.
-- Gain d’entrée et niveau du modèle de boucle : la force avec laquelle les échos attaquent le modèle, puis leur niveau après lui. Le modèle rend les échos au niveau de ce qui y entre, suivi pendant le jeu : ils ne sont jamais plus forts que votre guitare.
+Appuyez sur __Suppr__, la commande __Supprimer__. **Ctrl+Z** vous rend le bloc.
 
-Avec un modèle de boucle, la durée la plus courte est d’un bloc audio.
+### Annuler une modification {#annuler-une-modification}
 
-### Réverbération
+**Ctrl+Z** annule et **Ctrl+Y** rétablit. Appuyez plusieurs fois sur **Ctrl+Z** pour remonter plus loin.
 
-- Préréglage : règle d’un coup le type, la persistance, l’amortissement, le mélange et la largeur pour un son connu, comme Petite pièce ou Ressort surf ; en changer un le remet en Personnalisé.
-- Type : Numérique, Pièce, Plaque, Ressort ou Hall, une salle de concert.
-- Persistance : la durée de la réverbération.
-- Amortissement des aigus : plus il est fort, plus la réverbération sonne sombre.
-- Mélange : l'équilibre entre le son d'origine et la réverbération.
-- Largeur : l'étalement de la réverbération à gauche et à droite ; le son d'origine ne bouge pas.
+Vous pouvez annuler les changements de la chaîne comme ceux des réglages. Quand vous tenez une touche pour faire défiler une valeur, tout le mouvement s’annule en une fois. Chaque onglet garde ses propres étapes.
 
-### Modulation
+## Régler un bloc {#regler-un-bloc}
 
-Ctrl+Maj+M en ajoute une. Son type choisit l’effet ; les réglages qu’il n’utilise pas restent indisponibles et gardent leur valeur. Les deux chorus, le flanger et le vibrato imitent une ligne à retard analogique, avec son compandeur, sa bande passante limitée et son souffle ; le phaser imite une chaîne d’étages passe-tout ; les trémolos imitent une lampe et une photorésistance (optique), un étage de puissance dont la polarisation varie (polarisation), ou un filtre séparateur dont les graves et les aigus varient l’un contre l’autre (harmonique). Les deux chorus jouent toujours en stéréo.
+Tous les blocs se règlent de la même façon. Dans presque tous les effets, le premier réglage est la liste __Préréglage__, avec des sons prêts à jouer.
 
-- Préréglage : Chorus lent, Phaser lent ou Trémolo d’ampli règlent d'un coup le type et tous les réglages sauf la largeur ; en changer un le remet en Personnalisé.
-- Type : Chorus, Chorus à trois voix, Flanger, Phaser, Vibrato, Trémolo optique, Trémolo de polarisation ou Trémolo harmonique.
-- Vitesse : la vitesse du balayage de l’effet, en hertz.
-- Profondeur : l’amplitude du balayage ; à 0, il reste immobile.
-- Mélange, pour les deux chorus, le flanger et le phaser : l’équilibre entre le son d’origine et celui de l’effet.
-- Réinjection, pour le flanger et le phaser : la part du son de l’effet qui y revient ; sous 0, elle revient inversée.
-- Manual, pour le flanger : son retard au milieu du balayage.
-- Étages, pour le phaser : 4, 6, 8 ou 12.
-- Largeur, pour les deux chorus : l’écart entre les voix à gauche et à droite.
-- Âge : l’usure du circuit, plus sombre, plus bruité et plus instable à mesure qu’elle monte ; à 0, il est propre.
-- Drive : la force avec laquelle le son pousse le circuit à saturer, à peu près au même niveau.
-- Compandeur, pour les deux chorus, le flanger et le vibrato : combien le circuit comprime le son avant son retard et le détend après, pour que l’effet respire avec le jeu.
+### Changer une valeur {#changer-une-valeur}
 
-### Compresseur
+Pour un nombre :
 
-Le Type choisit entre un compresseur Pédale, aux quelques réglages simples, et un compresseur Studio. Chaque type garde ses valeurs quand vous passez à l'autre.
+- __Haut__ et __Bas__ le changent d’un petit pas.
+- __Page précédente__ et __Page suivante__ le changent d’un grand pas.
+- Vous pouvez aussi taper une valeur, puis appuyer sur __Entrée__ ou __Tab__. L’unité est facultative. __Échap__ abandonne ce que vous avez tapé.
 
-- Préréglage : règle d'un coup le type et ses réglages. Léger, Sustain, Squash, Limiteur et Basse régulière sont de type Studio, et ne touchent pas à son mélange ; Rythmique régulière et Long sustain sont de type Pédale. L'autre type reprend ses valeurs par défaut. Changer un de ces réglages, ou le type, le remet en Personnalisé.
+Pour une liste, appuyez sur __Haut__ ou __Bas__. **Alt+Bas** l’ouvre.
 
-En Pédale :
+Pour une case, appuyez sur la **barre d’espace**.
 
-- Sustain : combien le compresseur égalise le niveau et tient les notes.
-- Attaque : Rapide saisit le début de chaque note ; Lente laisse passer l'attaque du médiator.
-- Mélange : l'équilibre entre le son d'origine et le son compressé.
-- Niveau : le niveau de sortie, pour compenser ce que la compression retire.
+Pour connaître les limites d’un réglage, appuyez sur **F1**. Namplivi les dit, avec les pas et l’unité.
 
-En Studio :
+### Lire les unités {#lire-les-unites}
 
-- Seuil : le niveau au-dessus duquel le compresseur baisse le son.
-- Ratio : la force de la réduction ; à 4, 4 dB au-dessus du seuil ressortent en 1 dB.
-- Attaque : la vitesse à laquelle le compresseur réagit.
-- Relâchement : la vitesse à laquelle il relâche.
-- Gain de sortie : le niveau après la compression.
-- Mélange : l'équilibre entre le son d'origine et le son compressé.
+- **Décibels (dB).** Mesurent un niveau. À 0 dB, rien ne change. Une valeur positive monte le son, une valeur négative le baisse.
+- **Décibels pleine échelle (dBFS).** Mesurent un niveau par rapport au maximum possible, qui vaut 0. Plus la valeur est négative, plus le son est faible. Vous les trouvez dans les seuils du compresseur et du noise gate.
+- **Millisecondes (ms).** Mesurent une durée. 1000 ms font une seconde.
+- **Hertz (Hz).** Mesurent une fréquence, c’est-à-dire la hauteur d’un son, du grave à l’aigu. Dans une modulation, ils mesurent une vitesse : 1 Hz fait un aller-retour par seconde.
+- **Battements par minute.** Mesurent un tempo, dans le delay.
+- **Pour cent (%).** Mesurent une part, comme celle d’un effet dans le son.
 
-### Noise gate
+### Doser un effet avec Mélange {#doser-un-effet-avec-melange}
 
-- Préréglage : Noise gate doux ou Noise gate serré règlent d'un coup le seuil, le relâchement, le maintien et la plage ; en changer un le remet en Personnalisé.
-- Seuil : le niveau que le signal doit atteindre pour que le gate s'ouvre ; en dessous, il se ferme et fait taire le bruit.
-- Relâchement : la vitesse à laquelle le gate se ferme.
-- Maintien : combien de temps le gate reste ouvert, pour ne pas couper la fin des notes.
-- Plage : de combien le gate baisse le son quand il est fermé.
+Beaucoup de blocs ont un réglage __Mélange__. À 0 %, vous entendez seulement le son d’origine. À 100 %, vous entendez seulement l’effet.
 
-### Convolution
+Dans la plupart des blocs, les deux sons jouent à plein niveau à 50 %. En dessous, c’est l’effet qui baisse. Au-dessus, c’est le son d’origine. La [modulation](#modulation) fait exception : l’un baisse à mesure que l’autre monte.
 
-- Niveau : le niveau de la réponse impulsionnelle seule.
-- Mélange : l'équilibre entre le son d'origine et la réponse.
+### Comprendre un réglage grisé {#comprendre-un-reglage-grise}
 
-### Égaliseur
+Un réglage grisé ne sert pas dans le mode choisi. __Tab__ le saute. Sa valeur est conservée pour quand vous changerez de mode. Par exemple, la durée d’un delay est grisée quand ses échos suivent le tempo.
 
-Six bandes, toutes à plat au départ : un égaliseur laissé à plat ne change pas le son. La première est le plateau grave, qui monte ou baisse tout ce qui est sous sa fréquence ; la dernière est le plateau aigu, tout ce qui est au-dessus de la sienne ; les quatre bandes entre eux, ce qui est autour de la leur. Les réglages d'une bande ou d'un plateau portent sa fréquence actuelle : « Gain, bande 850 Hz », « Gain, plateau grave 120 Hz ».
+### Rétablir les réglages {#retablir-les-reglages}
 
-- Préréglage : Plus de présence, Basses plus serrées ou Médiums pour solo règlent d'un coup toutes les bandes ; en changer une le remet en Personnalisé.
-- Fréquence, plateau grave, bande 2 à 5 et plateau aigu : de 20 à 20000 Hz.
-- Gain : de -15 à +15 dB ; à 0 dB, la bande ou le plateau est sans effet.
-- Largeur, pour les quatre bandes du milieu : bas, la bande est large et douce ; haut, étroite.
+Pour repartir d’un réglage connu, sélectionnez le bloc et choisissez __Rétablir les réglages__ dans le menu __Bloc__. Le bouton du même nom se trouve juste après le dernier réglage du bloc.
 
-### Élargisseur stéréo
+Le résultat dépend de la liste __Préréglage__ :
 
-Il élargit un son mono : ce qui est au-dessus de sa fréquence de séparation arrive un peu plus tard à droite, avec un retard qui varie lentement, et le grave reste au centre. Il se place en général à la fin de la chaîne. Un son déjà stéréo garde ses deux côtés.
+- **La liste est sur Personnalisé, ou le bloc n’a pas cette liste.** Les réglages reviennent à leur valeur de départ. Dans un égaliseur, par exemple, chaque zone revient à 0 dB. __Type__ y revient aussi : une modulation redevient un chorus.
+- **La liste est sur un préréglage.** Le bloc garde les valeurs de ce préréglage. Les réglages dont il ne s’occupe pas reviennent à leur valeur de départ.
 
-- Préréglage : Léger élargissement ou Élargissement pour casque règlent d'un coup la largeur et la fréquence de séparation ; en changer une le remet en Personnalisé.
-- Largeur : de 0 à 100 % ; à 0 %, le son passe tel qu'il est arrivé.
-- Fréquence de séparation : de 32,5 à 520 Hz ; en dessous, le son reste au centre.
+La liste passe à __Personnalisé__ dès que vous changez une valeur du préréglage. Pour retrouver ce préréglage, choisissez-le de nouveau dans la liste. Pour retrouver un préréglage que vous avez enregistré, [chargez-le de nouveau](#charger-un-prereglage-dans-un-bloc).
 
-### Pitch shifter
+Le bloc garde son nom, son modèle ou sa réponse impulsionnelle, et il reste activé ou désactivé. Un bloc NAM qui a un modèle garde aussi son __Mode de sortie NAM__. **Ctrl+Z** vous rend vos réglages.
 
-Il transpose le son de deux octaves au plus, vers le grave ou l'aigu. Il se place en général au début de la chaîne. Il retarde le son, comme un harmoniseur et, bien moins, un bloc NAM quand le suréchantillonnage des modèles NAM est en marche : votre logiciel de MAO est prévenu de son retard et le rattrape, et une section parallèle l'attend.
+Pour un harmoniseur, Namplivi peut d’abord vous poser une question : consultez [Rétablir les réglages de l’harmoniseur](#retablir-les-reglages-de-l-harmoniseur).
 
-- Préréglage : règle d'un coup la transposition, la fenêtre d'analyse et le mélange pour un intervalle connu, comme Octave en dessous ou Doublure à la quinte ; changer l'un d'eux le remet en Personnalisé. Une transposition joue seule ; une doublure garde la guitare et ajoute son intervalle à chaque note, au-dessus d'elle sauf la Doublure à l’octave grave, qui ajoute l'octave en dessous comme une pédale d'octave : un écart fixe qui ne suit pas la tonalité, si bien qu'une tierce ne tombe juste que sur certaines notes d'une gamme.
-- Transposition : de -24 à 24 demi-tons ; Haut et Bas changent d'un demi-ton, Page haut et Page bas d'une octave, et une valeur décimale se tape.
-- Fenêtre d'analyse : 20, 30, 40 ou 60 ms ; plus longue, elle suit mieux les notes graves et retarde plus le son.
-- Mélange : l'équilibre entre le son d'origine et le son transposé.
-- Caler l'attaque pour la réécoute : décochée, la note vient au plus tôt sous les doigts ; cochée, elle tombe en place quand vous réécoutez une prise, mais vient plus tard quand vous jouez. Un logiciel de MAO enregistre en général la guitare brute et refait passer la prise dans le plugin à chaque lecture, en avançant la piste du retard que le bloc annonce : une note venue plus tôt que ce retard serait alors en avance sur les autres pistes. La case part cochée dans le plugin et décochée dans l'onglet local, où rien ne rattrape le retard. Dès que vous la changez, votre choix est enregistré avec la chaîne et la suit partout.
+### Utiliser les réglages compacts {#utiliser-les-reglages-compacts}
 
-### Harmoniseur
+Les réglages compacts remplacent tous les champs d’un bloc par un seul contrôle. Vous passez d’un réglage à l’autre avec les flèches, sans __Tab__.
 
-Il ajoute à ce que vous jouez une seconde voix, à un intervalle qui suit la tonalité du morceau : en mi mineur, la tierce au-dessus de mi est sol, trois demi-tons plus haut, celle au-dessus de fa dièse est la, trois demi-tons aussi, mais celle au-dessus de sol est si, quatre demi-tons plus haut. Il retarde le son autant qu'un pitch shifter neuf ; votre logiciel de MAO est prévenu de son retard et le rattrape, et une section parallèle l'attend.
+Pour changer de présentation, appuyez sur **Ctrl+E**, ou cochez __Réglages compacts__ dans le menu __Options__. Ce choix vaut pour toute l’application.
 
-- Préréglage : règle d'un coup l'intervalle, le sens et le mélange, comme Tierce au-dessus pour des guitares jumelles ou Quinte au-dessus pour un power chord ; changer l'un d'eux le remet en Personnalisé. Tierce discrète au-dessus garde la voix derrière la guitare. La tonique et la gamme restent celles du morceau.
-- Tonique : la note qui donne son nom à la tonalité, mi au départ.
-- Gamme : Majeure, Mineure naturelle, Dorienne ou Mineure harmonique, mineure naturelle au départ.
-- Intervalle : Tierce, Quarte, Quinte ou Sixte, comptées en notes de la gamme.
-- Sens : la voix Au-dessus ou En dessous de la note jouée.
-- Mélange : l'équilibre entre le son d'origine et la voix ajoutée. À 100 %, on n'entend que la voix.
-- Note la plus grave : en dessous, une note ne reçoit pas de voix et le son d'origine joue seul, si bien qu'un riff sur les cordes graves reste sans harmonie ; à 100 % de mélange, on n'entend rien. Sol dièse 1 au départ, la plus grave qu'il reconnaît avec le diapason à 440 Hz : chaque note reçoit une voix.
-- Intervalles justes : cochée, la voix prend le rapport pur de son intervalle, 5/4 pour une tierce majeure, 3/2 pour une quinte, et se fond avec la note jouée sans battements ; décochée au départ, elle prend les intervalles d'une guitare accordée.
-- Diapason du La 4 : la fréquence du la sur lequel votre guitare est accordée, de 392 à 494 Hz, 440 Hz au départ. Réglez-le sur votre accord, 432 ou 415 Hz par exemple, et l'harmoniseur reconnaît vos notes.
-- Glissement : de 0 à 1000 ms, le temps que met la voix pour glisser d'une note à la suivante ; à 0, sa valeur de départ, elle saute d'un coup. Une note jouée après un silence part sur sa propre voix.
-- Tonalité de la voix : de -12 à 12 dB, assombrit la voix sous 0, sa valeur de départ, et l'éclaircit au-dessus, en baissant ou en montant ses aigus ; la guitare ne change pas.
-- Corriger les formants : cochée, la voix garde le timbre de la guitare au lieu de devenir plus mince en montant ou plus sourde en descendant ; décochée au départ.
-- Détecter sur le son clair : cochée, l'harmoniseur reconnaît la note sur la guitare telle qu'elle entre dans la chaîne, avant tout bloc, et transpose toujours le son qui lui arrive ; derrière une distorsion, la note est reconnue aussi vite que sans elle. Un bloc placé avant lui qui retarde le son, comme un pitch shifter, ne décale pas la note reconnue ; dans une voie parallèle aussi, la note est celle de l'entrée de la chaîne. Décochée au départ.
+1. Sélectionnez un bloc et appuyez sur __Tab__ pour aller au contrôle.
+2. Choisissez un réglage avec __Gauche__ et __Droite__. Ceux qui ne servent pas dans le mode choisi n’apparaissent pas.
+3. Changez sa valeur :
+   - __Haut__ et __Bas__ la changent d’un petit pas. Dans une liste, ils changent le choix. Pour une case, __Haut__ coche et __Bas__ décoche.
+   - __Page précédente__ et __Page suivante__ la changent d’un grand pas.
+   - __Origine__ et __Fin__ la mettent à ses limites.
+   - Pour taper un nombre, commencez simplement à l’écrire, ou appuyez sur __Entrée__.
+4. Appuyez sur __Échap__ pour revenir au bloc.
 
-« Régler la tonique en jouant une note », dans le menu Bloc, donne à l'harmoniseur sélectionné la tonique de la note que vous jouez, au lieu de la choisir dans la liste : jouez une note et laissez-la sonner, l'harmoniseur dit la tonique retenue. Ctrl+Z rend la précédente ; Échap arrête l'écoute sans rien changer. Sans note reconnue en dix secondes, rien ne change. La commande demande que le son tourne, et elle est indisponible sur un harmoniseur contourné, pendant la coupure d'urgence et pendant la préécoute d'un fichier.
+Depuis ce contrôle, __Tab__ mène au bouton [__Rétablir les réglages__](#retablir-les-reglages).
 
-Il suit une note à la fois : un accord n'a pas de voix, ou une voix fausse. La voix arrive un instant après l'attaque, le temps de reconnaître la note, un peu plus tard pour les notes graves. Il reconnaît les notes au-dessus de 50 Hz : avec le diapason à 440 Hz, la plus grave est le sol dièse 1, à 52 Hz, bien au-dessous du mi grave d'une guitare ; plus bas, et tant qu'aucune note n'est reconnue, seul le son d'origine se joue, et à 100 % de mélange on n'entend rien. Une note hors de la gamme prend l'intervalle de la note de la gamme juste au-dessous.
+## Jouer un ampli avec un bloc NAM {#jouer-un-ampli-avec-un-bloc-nam}
 
-## Jouer en parallèle
+NAM est l’abréviation de Neural Amp Modeler. Un *modèle NAM* est un fichier `.nam` qui reproduit le son d’un ampli ou d’une pédale réels. Quelqu’un a enregistré l’appareil avec ses boutons dans une position donnée, et le modèle rejoue cette position.
 
-Une section parallèle partage le son entre plusieurs voies, qui jouent en même temps. Ses voies sont au deuxième niveau de l'arbre, et leurs blocs au troisième.
+Certains modèles contiennent l’ampli seul. D’autres contiennent aussi son *baffle*, c’est-à-dire l’enceinte. Un ampli saturé sans baffle sonne dur et bourdonnant : [ajoutez-lui un baffle](#ajouter-un-baffle).
 
-Ctrl+Maj+B ouvre le dialogue « Ajouter un bloc en parallèle ». Sur un bloc du premier niveau, il crée une section « Parallèle » à deux voies : le bloc d'origine dans la première, le nouveau dans la seconde. Sur une voie ou un bloc d'une voie, il ajoute une voie après celle-ci ; sur une section, une dernière voie. Une section a huit voies au plus, et une voie ne contient pas de section.
+### Essayer les modèles fournis {#essayer-les-modeles-fournis}
 
-Ctrl+D, Commande+D sur Mac, duplique en parallèle : la copie du bloc sélectionné va dans une nouvelle voie à côté de la sienne, et prend le focus. Sur un bloc du premier niveau, le bloc et sa copie forment une section « Parallèle », chacun dans sa voie. Sur une voie, la copie est la voie entière, avec ses blocs et ses réglages. Une section ne se duplique pas en parallèle : copiez-la, puis collez-la. Ctrl+Z annule le tout en une étape.
+Namplivi est livré avec sept modèles :
 
-Alt+Gauche et Alt+Droite font passer un bloc à la fin de la voie précédente ou suivante. Une voie vidée disparaît. Une section réduite à une voie rend ses blocs à la chaîne, si ni la section ni cette voie ne sont contournées ou réglées. Tout cela s'annule en une étape.
+- Fender Deluxe Reverb
+- Marshall JCM800 Clean
+- Peavey 5150
+- RiffSmith Clean
+- RiffSmith Distorted
+- RiffSmith Bass Clean
+- RiffSmith Bass Distorted
 
-Les réglages d'une voie :
+Pour passer de l’un à l’autre, allez aux réglages d’un bloc qui joue l’un d’eux et changez __Modèle__. Chaque choix charge le modèle aussitôt. Vous comparez de la même façon les modèles de n’importe quel dossier.
 
-- Volume de la voie : son niveau dans le mélange de la section.
-- Panoramique : au centre, les deux côtés jouent à plein volume ; vers un côté, l'autre baisse, jusqu'au silence à 100 %. Depuis la chaîne, Ctrl+Maj+Gauche et Ctrl+Maj+Droite le déplacent, Ctrl+Maj+Origine le remet au centre.
-- Inverser la polarité : retourne la forme d'onde de la voie.
-- Couper cette voie : la fait taire sans la retirer.
-- Écouter cette voie seule : fait taire les autres voies de la section.
-- Retard de la voie : décale son son par rapport aux autres voies.
+Ils se trouvent dans `Documents\Namplivi\Models\examples`. À chaque démarrage, Namplivi remet en place ceux que vous avez changés ou supprimés.
 
-Le réglage de la section, « Compenser les différences de retard et de polarité », coché au départ, retarde les voies les plus rapides et redresse celles qui sont inversées, d'après la mesure de leurs modèles, pour qu'elles ne s'annulent pas entre elles. Un modèle dont le retard ou la polarité n'est pas net reste tel quel. « Inverser la polarité » d'une voie s'ajoute à cette correction.
+### Charger un modèle NAM {#charger-un-modele-nam}
 
-Ctrl+Maj+L donne le même niveau aux voies d'une section : Namplivi dit « Jouez », écoute quelques secondes de jeu, puis règle le volume de chaque voie pour les amener toutes à leur niveau moyen, et dit les volumes. Les voies coupées ou contournées restent telles quelles. La commande agit sur la section qui contient la sélection ; sur une voie, Tab atteint d'abord son bouton, « Égaliser les voies ». Le son doit être en marche. Échap arrête l'écoute, et Ctrl+Z annule le résultat en une étape.
+Quand vous [ajoutez un bloc NAM](#ajouter-un-bloc), le navigateur de modèles s’ouvre de lui-même. Pour changer le modèle d’un bloc déjà dans la chaîne :
 
-## L'accordeur
+1. Sélectionnez le bloc NAM.
+2. Appuyez sur **Ctrl+M**, ou choisissez __Choisir le modèle NAM du bloc…__ dans le menu __Bloc__. Le navigateur de modèles s’ouvre sur la liste.
+3. Parcourez les modèles avec les flèches. Vous entendez chacun à la place de celui du bloc.
+4. Appuyez sur __Entrée__, ou activez __Charger__. __Échap__ ferme sans rien changer.
 
-Ctrl+T, Commande+T sur Mac, ouvre l'accordeur dans un dialogue ; l'accordeur tourne jusqu'à la fermeture du dialogue, et l'audio démarre s'il était arrêté. L'accordeur écoute toujours la guitare avant la chaîne. Il entend aussi une basse, jusqu'au si grave d'une cinq cordes. Par défaut, vous entendez seulement la note de référence, sans votre guitare.
+Pour trouver d’autres modèles, [téléchargez-en sur TONE3000](#telecharger-des-sons-sur-tone3000).
 
-Jouez une corde. L'accordeur dit la note la plus proche et la joue tant que la corde sonne : c'est la note de référence. Tournez la mécanique jusqu'à ce que votre corde sonne comme elle. Plus vous approchez, plus le son s'enrichit : une note à l'octave au-dessus apparaît quand vous êtes proche, puis une seconde, deux octaves au-dessus, quand la corde est juste. Quand vous entendez les trois, la corde est accordée.
+### Trouver un modèle dans vos dossiers {#trouver-un-modele-dans-vos-dossiers}
 
-Cette explication s'ouvre d'elle-même la première fois que vous ouvrez l'accordeur. F1 pressé deux fois dans son dialogue la rouvre.
+Le navigateur affiche les modèles d’un dossier et de ses sous-dossiers. Il rouvre le dernier dossier utilisé.
 
-Le dialogue contient :
+- **Chercher par mot.** Appuyez sur **Ctrl+F**, puis tapez des mots du nom, du dossier ou des détails du modèle. __Bas__ ramène à la liste.
+- **Changer de dossier.** Appuyez sur **Ctrl+L**, tapez son chemin, puis appuyez sur __Entrée__. Vous pouvez aussi activer __Choisir un dossier…__, ou parcourir __Arborescence des dossiers__, juste avant la liste, et appuyer sur __Entrée__ sur le bon dossier. Quitter l’arborescence avec __Tab__ fait de même, sauf pour un disque entier.
+- **Relire le dossier.** Si vous venez d’y ajouter des fichiers, appuyez sur **Ctrl+R** ou activez __Actualiser__.
+- **Ouvrir un seul fichier.** Activez __Ouvrir un fichier…__.
 
-- Note entendue : la note et l'écart de la guitare, par exemple « La 2, 4 cents trop haut » ;
-- Dire la note : la dit tout de suite ;
-- Dire les notes, cochée au départ : chaque note jouée est dite une fois sa hauteur posée, puis son écart est redit quand il change ;
-- Dire l'écart, cochée au départ : décochée, seul le nom de la note est dit ;
-- Ce qu'on entend : la note de référence seule (au départ), la note de référence et la guitare sèche, c'est-à-dire sans effet, ou la note de référence et la chaîne ;
-- la forme d'onde de la note de référence : carrée, dent de scie (au départ), sinusoïdale ou triangulaire ;
-- le diapason du La 4, de 400 à 480 Hz, 440 Hz au départ ;
-- le seuil de justesse, de 1 à 10 cents, 3 au départ ;
-- la tenue de note, de 50 à 500 ms, 100 au départ : combien de temps une nouvelle note doit tenir avant que l'accordeur la prenne ;
-- les volumes de la note de référence, de sa note de base et de ses deux octaves.
+__Détails du modèle__ affiche ce que son auteur a indiqué : le nom, le type de matériel, les niveaux. __Inconnu__ signifie que le fichier ne le dit pas.
 
-Chaque réglage s'applique aussitôt et est gardé pour la fois suivante. Pour régler l'intonation, accordez la corde à vide, puis jouez-la à la 12e case : l'écart dit dans quel sens déplacer le pontet.
+### Écouter un modèle avant de le charger {#ecouter-un-modele-avant-de-le-charger}
 
-## Enregistrer et ouvrir une chaîne
+- __Préécoute.__ Joue le modèle sélectionné dès que vous vous arrêtez dessus. Elle est cochée au départ.
+- __Écouter seul.__ Pendant la préécoute, joue le bloc sans le reste de la chaîne. Vous entendez l’ampli sans vos effets.
 
-Ctrl+S enregistre la chaîne ; la première fois, Namplivi demande où. Ctrl+Maj+S l'enregistre dans un autre fichier. Ctrl+O ouvre une chaîne enregistrée. Ctrl+N vide la chaîne. Les fichiers de chaîne portent l'extension `.namplivi` et vont par défaut dans `Documents\Namplivi\Chains`, sur Mac `~/Documents/Namplivi/Chains`.
+Namplivi retient ces deux choix. Rien ne change dans votre chaîne tant que vous n’avez pas chargé le modèle.
 
-Namplivi est livré avec des chaînes d'exemple, faites pour qu'on parte d'elles, dans le sous-dossier `examples` du dossier des chaînes. Elles jouent les modèles d'exemple. Namplivi les remet en place à chaque démarrage et n'enregistre jamais rien dans ce sous-dossier : Ctrl+S sur un exemple, ou la question sur ses modifications, demande où enregistrer votre version, parmi vos chaînes.
+### Choisir la taille d’un modèle {#choisir-la-taille-d-un-modele}
 
-Ctrl+O ouvre le sélecteur de chaînes, le focus sur la liste. Il se parcourt comme le navigateur de modèles : dossier, recherche, arborescence, liste, détails. Les détails de la chaîne sélectionnée donnent ses blocs dans l'ordre, avec les voies des sections parallèles, les modèles et réponses impulsionnelles qu'elle joue, ceux qui sont introuvables, et la date de modification du fichier. La recherche regarde aussi dans ces détails : le nom d'un modèle trouve les chaînes qui le jouent. Entrée ouvre la chaîne sélectionnée, Échap laisse la vôtre comme elle est. Un fichier abîmé est dans la liste avec la raison ; il ne s'ouvre pas. « Ouvrir un fichier… » passe par la boîte de dialogue du système. La case « Préécoute », décochée au départ, fait entendre la chaîne sélectionnée à la place de la vôtre dès que les flèches s'arrêtent sur elle ; Échap rend la vôtre. Une chaîne qui ne peut pas jouer dit pourquoi dans ses détails.
+Certains fichiers contiennent un modèle en plusieurs tailles. La liste __Taille du modèle à charger__ apparaît alors. Au départ, la plus complète est choisie. Une taille allégée demande moins de calcul à l’ordinateur et sonne un peu moins bien. Prenez-la si [le son craque](#le-son-craque).
 
-Fichier, Projets récents liste les neuf dernières chaînes ouvertes ou enregistrées, la plus récente en premier ; un chiffre en ouvre une. Fichier, Projet suivant et Projet précédent parcourent les chaînes du dossier de la chaîne ouverte, par ordre alphabétique, et s'arrêtent aux bouts.
+### Charger un modèle qui ne dit pas sa fréquence {#charger-un-modele-qui-ne-dit-pas-sa-frequence}
 
-Le fichier garde la chaîne, ses noms et ses réglages, et une copie de ses modèles et de ses réponses impulsionnelles : il s'ouvre sur n'importe quel ordinateur, même si vous déplacez ou effacez ces fichiers. Si un modèle ou une réponse impulsionnelle est introuvable à l'enregistrement, Namplivi enregistre le reste et nomme ce qui manque ; il entre à l'enregistrement suivant s'il est revenu. Le fichier ne garde pas la configuration audio, qui appartient à l'ordinateur. Quand un enregistrement change le fichier, la version précédente devient un fichier `.bak`. S'il ne reste rien de la chaîne enregistrée, Ctrl+S demande où enregistrer, pour ne pas la remplacer.
+Un modèle est fait pour une fréquence d’échantillonnage, c’est-à-dire un nombre de mesures du son par seconde. Namplivi joue à 48 000 Hz.
 
-À l'ouverture d'une chaîne, un fichier encore à sa place est joué de là ; sinon, Namplivi met la copie de la chaîne dans un dossier à lui. Si la chaîne n'a pas de copie, Namplivi cherche le fichier à côté d'elle, puis dans votre dossier de modèles ou de réponses impulsionnelles, même sous un autre nom. Il nomme ce qu'il ne trouve pas, avec les blocs concernés ; le reste de la chaîne s'ouvre. Si un modèle ne déclare pas sa fréquence, Namplivi demande votre accord, même si l'auteur de la chaîne a donné le sien ; sans lui, la chaîne ne s'ouvre pas.
+- **Le modèle indique une autre fréquence.** Namplivi le refuse : son timbre ne serait pas le bon.
+- **Le modèle n’indique rien.** Namplivi demande votre accord et s’en souvient pour ce fichier. La plupart du temps, vous pouvez accepter. Si le son vous paraît trop sombre ou trop strident, essayez un autre modèle.
 
-Un fichier abîmé est refusé, et la chaîne ouverte ne change pas. Les versions précédentes de Namplivi n'ouvrent pas les chaînes que celle-ci enregistre ; celle-ci ouvre les leurs.
+Si vous étiez en train d’ajouter un bloc NAM, un modèle refusé n’ajoute aucun bloc.
 
-Avant Ctrl+N, Ctrl+O ou la fermeture de Namplivi, si la chaîne a des modifications non enregistrées, Namplivi demande s'il faut les enregistrer. Dans l'onglet d'une piste, Ctrl+N et Ctrl+O ne demandent rien : Ctrl+Z annule. Pendant une mise à jour, Namplivi ne demande rien : il met les modifications de côté et les rend au démarrage suivant.
+### Régler un bloc NAM {#regler-un-bloc-nam}
 
-Au lancement, Namplivi rouvre la chaîne que vous aviez ouverte en le quittant. Si le son était en marche, il repart tout seul ; arrêté par F5, il reste arrêté ; sous la coupure d'urgence, il revient coupé. Après un arrêt inattendu, Namplivi restaure votre chaîne avec ses modifications non enregistrées, et le dit ; le son attend alors F5. S'il n'a pas de chaîne à rouvrir, il ouvre la chaîne d'exemple Queen of Clean, comme au premier lancement.
+- __Gain d’entrée.__ Pousse votre guitare dans l’ampli, de -60 à 24 dB. Plus vous montez, plus il sature.
+- __Volume de sortie.__ Règle le niveau du bloc, de -40 à 40 dB, sans changer sa saturation.
+- __Basses__, __Médiums__ et __Aigus.__ Changent le timbre, de 0 à 10. À 5, ils laissent le son tel quel.
+- __Modèle.__ Charge un autre modèle du même dossier. Ce réglage apparaît quand le bloc a un modèle.
+- __Mode de sortie NAM.__ Consultez [Choisir entre Brut et Normalisé](#choisir-entre-brut-et-normalise).
+- __Mélange entrée / modèle.__ Ajoute le son qui entre dans le bloc à celui du modèle. À 100 %, la valeur de départ, vous entendez le modèle seul. Baissez-la pour garder une part du son direct, comme on le fait souvent avec une basse.
 
-## Les préréglages de bloc
+### Choisir entre Brut et Normalisé {#choisir-entre-brut-et-normalise}
 
-Un préréglage garde le son d'un bloc : ses réglages, et son modèle ou sa réponse impulsionnelle. Dans le menu Bloc, « Enregistrer le bloc comme préréglage… » ouvre le dialogue d'enregistrement du système, dans le dossier du type du bloc et avec le nom du bloc : changez-les à votre gré ; il demande avant de remplacer un fichier. « Charger un préréglage… » (Ctrl+P) ouvre le même navigateur que les modèles NAM, sur les préréglages du type du bloc sélectionné, puis sur le dernier dossier d'où un préréglage a été chargé. Les détails donnent le type de bloc de chaque préréglage, et le modèle ou la réponse impulsionnelle qu'il charge ; Préécoute le fait entendre dans la chaîne. Le préréglage choisi remplace les réglages du bloc, qui garde son nom et reste actif ou contourné. Un préréglage d'un autre type de bloc est refusé. « Ajouter depuis un préréglage… » (Ctrl+Maj+A) ouvre le navigateur sur le dossier des préréglages, dont les sous-dossiers sont les types de bloc, et ajoute celui que vous choisissez comme nouveau bloc actif, nommé d'après lui, là où Ctrl+B ajouterait un bloc. Ctrl+Z annule un chargement ou un ajout en une étape.
+Les modèles n’ont pas tous été enregistrés au même niveau. __Mode de sortie NAM__ vous laisse le choix :
 
-Un préréglage ne contient pas son modèle ni sa réponse impulsionnelle, seulement leur emplacement et leur empreinte. Si l'un d'eux a été déplacé ou a changé, le reste du préréglage s'applique, et Namplivi dit quel fichier a été écarté.
+- __Normalisé.__ Ramène tous les modèles à peu près au même volume. Vous comparez des amplis sans que le plus fort paraisse le meilleur.
+- __Brut.__ Joue le modèle au niveau de l’enregistrement.
 
-Namplivi est livré avec ses propres préréglages. Ceux des effets sont dans la liste Préréglage de chaque bloc, premier de ses réglages ; enregistrer un bloc comme préréglage garde celui où il est.
+Quand vous chargez un modèle, Namplivi choisit __Brut__ pour une pédale et __Normalisé__ pour le reste. Si vous changez ce réglage, le bloc garde votre choix pour les modèles suivants.
 
-Les préréglages vont dans `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` sur Mac), un dossier par type de bloc. Dans le menu Fichier, Ouvrir un dossier, « Ouvrir le dossier des préréglages » l'ouvre, pour renommer, supprimer ou copier des préréglages.
+__Normalisé__ n’est pas disponible tant que le bloc n’a pas de modèle, ou quand Namplivi ne peut pas mesurer le volume du modèle.
 
-## TONE3000
+### Placer une pédale devant un ampli {#placer-une-pedale-devant-un-ampli}
 
-TONE3000 est un site gratuit de modèles et de réponses impulsionnelles. Il demande un compte, gratuit lui aussi. Ctrl+Maj+T ouvre la fenêtre TONE3000 de Namplivi.
+1. [Ajoutez un bloc](#ajouter-un-bloc) NAM avant celui de l’ampli. Le navigateur de modèles s’ouvre.
+2. Chargez un modèle de pédale.
+3. Vérifiez que __Mode de sortie NAM__ est sur __Brut__. Tous les fichiers ne disent pas qu’ils contiennent une pédale.
 
-### Se connecter
+En __Brut__, la pédale pousse l’ampli comme son auteur l’a réglée. Pour des niveaux encore plus fidèles, consultez [Indiquer le niveau maximal de votre interface](#indiquer-le-niveau-maximal-de-votre-interface).
 
-« Se connecter à TONE3000 » ouvre votre navigateur ; une fois connecté, il vous renvoie à Namplivi. Si cela ne marche pas, « Se connecter par un code » affiche un code à taper sur la page de connexion de TONE3000 : « Copier le code » le copie, « Ouvrir la page de connexion » le copie et ouvre la page, le code déjà rempli. Namplivi garde la connexion dans le gestionnaire d'identifiants de Windows, ou sur Mac dans votre trousseau de session. TONE3000, Se déconnecter de TONE3000 l'oublie.
+### Ajouter un baffle {#ajouter-un-baffle}
 
-### Chercher
+Une *réponse impulsionnelle* est un fichier WAV qui contient l’empreinte sonore d’un baffle, d’une pièce ou d’un appareil. On l’appelle souvent IR. Un bloc NAM peut en jouer une juste après son modèle.
 
-- Onglets, une liste chacun : Recherche, Favoris, Tendances, Nouveautés, Mes téléchargements sur TONE3000 ou Mes sons, ceux que vous y avez publiés. Gauche et Droite sur les onglets, ou Ctrl+Tab et Ctrl+Maj+Tab de partout dans la fenêtre, passent de l'un à l'autre.
-- Type : Modèles NAM, Réponses impulsionnelles ou Tout.
-- Matériel : des cases pour Tout, qui coche ou décoche toutes les autres, Ampli et baffle, Tête d'ampli, Baffle, Pédale, Matériel de studio, Espace acoustique, Expérimental. Espace coche, Entrée relance la liste. Aucune case cochée vaut toutes.
-- Architecture : A2, A1 ou Personnalisée.
-- Filtrer, en Recherche, Favoris, Mes téléchargements et Mes sons : des mots, puis Entrée.
-- Trier par, en Recherche seulement : Pertinence, Tendance, Plus récents ou Plus téléchargés.
-- Créateurs vérifiés seulement : les sons des créateurs que TONE3000 a vérifiés.
-- Modèles calibrés seulement, pour une recherche de modèles : les sons qui ont un modèle disant à quel niveau il a été capturé.
+1. Sélectionnez le bloc NAM.
+2. Appuyez sur **Ctrl+R**, ou choisissez __Choisir une réponse impulsionnelle…__ dans le menu __Bloc__.
+3. Parcourez la liste. Cette fenêtre s’utilise comme [le navigateur de modèles](#trouver-un-modele-dans-vos-dossiers). __Écouter seul__ y joue la réponse avec le modèle du bloc.
+4. Activez __Charger__.
 
-La liste « Sons » donne les résultats, et la « Fiche du son » les détails du son sélectionné : créateur, marques, tags, licence, nombre de modèles, description. « Ouvrir la page du son sur TONE3000 » ouvre sa page dans le navigateur. Ctrl+D ajoute le son à vos favoris ou l'en retire.
+Si vous n’avez pas de baffle, [téléchargez-en sur TONE3000](#telecharger-des-sons-sur-tone3000), avec le type __Réponses impulsionnelles__.
 
-### Télécharger
+Appuyez de nouveau sur **Ctrl+R** pour changer de baffle. **Ctrl+Maj+I**, la commande __Retirer la réponse impulsionnelle__, vous rend l’ampli seul.
 
-Depuis la liste, le bouton après la fiche du son télécharge le son sélectionné sans l'ouvrir. « Télécharger » prend tout le son, « Télécharger les modèles manquants » seulement ce qui n'est pas sur votre disque, et « Retélécharger » remplace tout, avec votre accord.
+N’ajoutez pas de baffle à un modèle qui en contient déjà un. Le type de matériel, dans les détails du modèle, l’indique souvent.
 
-Entrée ouvre un son. Cochez avec Espace les modèles que vous voulez, puis choisissez le bouton de téléchargement, qui dit ce qu'il va prendre. Un modèle déjà téléchargé porte la mention « déjà téléchargé ». Un modèle déjà téléchargé n'est remplacé qu'avec votre accord. Échap annule un téléchargement en cours, puis revient en arrière, puis ferme la fenêtre.
+Pour régler le baffle à part, ou en utiliser un pour plusieurs amplis, ajoutez plutôt un bloc [__Convolution__](#convolution).
 
-Les modèles vont dans votre dossier des modèles, les réponses impulsionnelles dans votre dossier des réponses impulsionnelles, chaque son dans son propre dossier nommé « Créateur - Titre ».
+### Utiliser vos propres réponses impulsionnelles {#utiliser-vos-propres-reponses-impulsionnelles}
 
-### Écouter et charger
+Namplivi accepte les fichiers WAV mono ou stéréo, de 8 à 192 kHz, en 16, 24 ou 32 bits. Un fichier ne doit pas dépasser 32 Mo ni 20 secondes, sans compter le silence de la fin.
 
-« Écouter » joue le son sélectionné à la place du bloc sélectionné de votre chaîne. La chaîne ne change pas et rien ne reste sur votre disque. Le bouton devient « Arrêter l'écoute » ; choisir un autre son ou fermer la fenêtre l'arrête aussi.
+Placez-les dans `Documents\Namplivi\Impulse responses` pour les retrouver facilement.
 
-« Charger dans le bloc sélectionné » et « Ajouter comme nouveau bloc » mettent le son dans votre chaîne, en le téléchargeant d'abord s'il n'est pas sur votre disque, puis ferment la fenêtre. Depuis la liste, ces trois boutons prennent le premier modèle de l'architecture choisie ; dans un son ouvert, le modèle où vous êtes.
+## Ajouter des effets {#ajouter-des-effets}
 
-### Supprimer un téléchargement
+Pour chaque effet, partez d’un préréglage proche de votre idée, puis ajustez-le. La liste __Préréglage__ affiche __Personnalisé__ dès que vous changez une valeur du préréglage.
 
-Dans Mes téléchargements sur TONE3000, Suppr, ou le menu contextuel, envoie les fichiers du son sélectionné à la Corbeille. Si votre chaîne s'en sert encore, Namplivi demande d'abord, et nomme les blocs : ils perdent leur fichier, et un bloc de convolution est supprimé. Le son reste dans cette liste, qui est celle de votre compte.
+Les effets vont dans l’ordre que vous voulez. Voici un point de départ courant :
 
-## Le plugin dans un logiciel de MAO
+1. Noise gate, compresseur, pitch shifter
+2. Boost ou pédale
+3. Ampli et baffle
+4. Égaliseur, modulation, delay, réverbération
 
-Sous Windows, l'installeur met le plugin VST3 dans le dossier VST3 de Windows. Sur Mac, l'application installe le plugin VST3 dans votre dossier VST3 à chaque démarrage, s'il manque ou diffère du sien, et porte une Audio Unit version 3, que macOS trouve en elle : Logic et GarageBand ne chargent que l'Audio Unit. Ajoutez l'effet Namplivi sur une piste de votre logiciel de MAO.
+### Boost {#boost}
 
-La fenêtre du plugin a un bouton « Éditer dans Namplivi ». Il lance l'application si elle n'est pas ouverte, et lui ouvre un onglet pour cette piste. L'onglet porte le nom de la piste, suivi du nom du logiciel de MAO s'il le donne ; si le logiciel ne nomme pas la piste, il s'appelle « Instance 1 », « Instance 2 ». Dans cet onglet, vous construisez la chaîne comme dans l'onglet local.
+Le boost monte le niveau, par exemple pour un solo. Placé avant un ampli, il le fait saturer davantage. Placé après, il monte surtout le volume.
 
-Ctrl+Tab et Ctrl+Maj+Tab passent d'un onglet à l'autre, Ctrl+1 à Ctrl+9 vont à un onglet par sa place. Ctrl+F4 ferme l'onglet d'une piste ; l'onglet local ne se ferme pas.
+Pour en ajouter un, appuyez sur **Ctrl+Maj+O** ou choisissez __Ajouter un boost…__ dans le menu __Chaîne__.
 
-L'onglet d'une piste a un réglage « Mode d'entrée », dans les réglages globaux : Moyenne des deux canaux, Gauche seul, Droite seul ou Double mono.
+#### Préréglages du boost {#prereglages-du-boost}
 
-Le logiciel de MAO démarre l'audio et gère les périphériques : F5 ne sert pas dans cet onglet, et F4 n'y règle que le niveau d'entrée maximal de votre interface et le suréchantillonnage des modèles NAM. Il peut automatiser deux réglages du plugin, Gain d'entrée et Volume de sortie. La chaîne s'enregistre avec le projet du logiciel de MAO ; dans cet onglet, Ctrl+S en enregistre une copie dans un fichier.
+- __Boost clair.__ Monte tout le son de 5 dB.
+- __Boost d’aigus.__ Baisse les graves et monte les aigus de 9 dB.
+- __Boost de médiums.__ Monte les médiums de 7 dB et baisse un peu les graves et les aigus.
 
-Dans l'onglet d'une piste, Ctrl+T ouvre le même accordeur, qui tourne dans le plugin : il écoute l'entrée de la piste et joue sa note de référence dans la piste. Il s'arrête quand le dialogue se ferme ou que la liaison avec l'application prend fin, et ne joue aucune note de référence dans un export hors temps réel.
+#### Réglages du boost {#reglages-du-boost}
 
-Une instance qui n'est reliée à aucune application n'a pas de coupure d'urgence : servez-vous alors des commandes de votre logiciel de MAO.
+- __Type.__ Change le caractère du boost. __Propre__ monte seulement le niveau. __Aigus__ coupe les graves. __Médiums__ renforce les médiums. Ces deux derniers saturent doucement.
+- __Gain d’entrée.__ Monte ou baisse le son, de -60 à 24 dB. Un nouveau boost part de 6 dB.
 
-Quand sa sortie dépasse le niveau maximal, le plugin ne coupe pas le son : baissez la piste dans votre logiciel de MAO, et le son est intact. Si l'instance n'est reliée à aucune application, le plugin dit par votre lecteur d'écran de combien la sortie dépasse, puis ne le redit que si le dépassement s'aggrave d'au moins 1 dB ; sa fenêtre le garde dans le champ « Erreurs ». Options, Annoncer les saturations, dans Namplivi, fait taire aussi cette annonce, tout de suite dans les instances déjà ouvertes. Sur Mac, macOS demande une fois si Namplivi peut contrôler VoiceOver : l'Audio Unit en a besoin pour parler. Le plugin VST3 parle au nom de votre logiciel de MAO : derrière une autre application, vous ne l'entendez que si ce logiciel a cette autorisation.
+#### Remplacer un boost par le modèle d’une pédale {#remplacer-un-boost-par-le-modele-d-une-pedale}
 
-L'application et le plugin doivent être de la même version. Sous Windows, l'installeur met en place les deux ensemble et demande de fermer votre logiciel de MAO s'il utilise le plugin ; sur Mac, l'application met ses plugins à jour à son démarrage.
+Pour jouer une pédale réelle à la place du boost, sélectionnez-le, appuyez sur **Ctrl+M** et chargez un modèle. Le boost devient un [bloc NAM](#regler-un-bloc-nam) et garde son gain. **Ctrl+Z** vous rend le boost.
 
-## Les réglages de l'application
+### Compresseur {#compresseur}
 
-### Audio
+Le compresseur baisse les notes fortes pour les rapprocher des faibles. Votre jeu devient plus régulier et les notes tiennent plus longtemps. On le place souvent au début de la chaîne, avant l’ampli.
 
-F4 ouvre la configuration audio :
+Pour en ajouter un, appuyez sur **Ctrl+Maj+C** ou choisissez __Ajouter un compresseur…__ dans le menu __Chaîne__.
 
-- Pilote ASIO, et le bouton « Panneau du pilote… » qui ouvre les réglages du pilote ;
-- Niveau d'entrée maximal en dBu, facultatif : voir plus bas ;
-- Fréquence en hertz ; la chaîne tourne toujours à 48 kHz et Namplivi convertit les autres fréquences ;
-- Période demandée en échantillons ;
-- Canal d'entrée ;
-- Périphérique de sortie : les sorties du pilote ASIO, ou un périphérique de Windows, qui ajoute de la latence ;
-- Canal de sortie gauche et Canal de sortie droite ;
-- le bouton « Son test », qui joue un son court à gauche, puis à droite, avec les choix montrés, appliqués ou non ;
-- Suréchantillonnage des modèles NAM : voir plus bas ;
-- les boutons « Actualiser les périphériques », « Appliquer » et « Annuler ».
+#### Préréglages du compresseur {#prereglages-du-compresseur}
 
-Namplivi garde cette configuration pour les prochains démarrages. Si le pilote disparaît, par exemple quand l'interface est débranchée, Namplivi le rouvre de lui-même quand il revient. Il retient aussi la fréquence, la période et les canaux utilisés la dernière fois avec chaque périphérique, et les remet quand vous le choisissez de nouveau.
+Pour lisser le jeu :
 
-Le niveau d'entrée maximal sert à attaquer un modèle NAM comme lors de sa capture. La fiche technique de votre interface le donne pour l'entrée instrument, en général avec le gain au minimum ; il ne vaut que pour cette position du bouton de gain. Namplivi règle alors le niveau devant chaque modèle qui déclare le sien ; quand plusieurs blocs NAM se suivent, seul le premier est réglé ainsi, sauf si celui qui précède transmet son niveau réel. C'est ce que fait un bloc NAM suivi d'un autre, en mode Brut comme en mode Normalisé, si son modèle déclare son niveau de sortie et le modèle suivant son niveau d'entrée : il joue alors à ce niveau réel au lieu de celui de son mode, et le modèle suivant est attaqué comme dans la réalité. Sinon, un bloc en mode Brut joue au niveau où il a été enregistré. Le dernier bloc NAM garde son mode. Ce niveau est retenu pour chaque interface, et les instances du plugin s'en servent aussi. Si vous ne le connaissez pas, laissez le champ vide et réglez votre niveau avec le bouton de gain de votre interface.
+- __Léger.__ Adoucit un son clair sans se faire remarquer.
+- __Rythmique régulière.__ Égalise un accompagnement et laisse passer l’attaque du médiator.
+- __Basse régulière.__ Tient une ligne de basse à un niveau constant.
 
-Le suréchantillonnage des modèles NAM les calcule à 2, 4 ou 8 fois la fréquence de la chaîne. Une forte distorsion crée des fréquences très aiguës que la fréquence normale ne peut pas contenir : elles reviennent plus bas, en fausses notes. Plus le nombre est grand, moins il en reste, mais le processeur travaille à peu près autant de fois plus pour chaque bloc NAM ; si le son craque, choisissez un nombre plus petit. Les modèles de type LSTM restent à la fréquence normale. Les instances du plugin utilisent aussi ce réglage. Au départ, il est sur « Non ».
+Pour transformer le jeu :
 
-Ctrl+I ouvre la fenêtre « État audio et modèle » : le pilote, la fréquence et la période effectives, la latence totale, la crête de l'entrée, celle de la sortie sous la saturation ou au-dessus, la charge, celle de chaque bloc, du plus coûteux au moins coûteux, les erreurs et le modèle du bloc sélectionné. Échap la ferme.
+- __Sustain.__ Fait tenir les notes.
+- __Long sustain.__ Les fait tenir encore plus, dans l’esprit d’une pédale.
+- __Squash.__ Écrase franchement l’attaque, comme en funk ou en country.
+- __Limiteur.__ Retient seulement les pointes les plus fortes.
 
-Ctrl+L ouvre le relevé numérique du bloc NAM sélectionné. « Relever deux secondes » mesure les niveaux à l'entrée de Namplivi, à l'entrée du modèle et à la sortie du bloc. Dans l'onglet local, l'audio doit être démarré ; dans l'onglet d'une piste, votre logiciel de MAO doit être en lecture.
+Un préréglage choisit aussi le type : __Pédale__ pour __Rythmique régulière__ et __Long sustain__, __Studio__ pour les autres.
 
-### Langue
+#### Choisir le type de compresseur {#choisir-le-type-de-compresseur}
 
-Namplivi parle allemand, anglais, espagnol, français, italien, japonais et portugais du Brésil. Sous Windows, il prend la langue de Windows, ou l'anglais si Windows en parle une autre. Sur Mac, il prend la première des langues préférées réglées dans macOS qu'il parle, ou l'anglais s'il n'en parle aucune. Le sous-menu Options, Langue en change tout de suite, et Namplivi retient votre choix.
+- __Pédale.__ Quatre réglages simples. C’est le type de départ.
+- __Studio.__ Tous les réglages d’un compresseur de studio.
 
-### Dossiers
+Les réglages affichés changent avec __Type__. Chaque type garde ses valeurs quand vous passez à l’autre.
 
-Namplivi range vos fichiers dans le dossier Namplivi de vos documents : les chaînes dans `Documents\Namplivi\Chains`, les modèles dans `Documents\Namplivi\Models`, les réponses impulsionnelles dans `Documents\Namplivi\Impulse responses` et les préréglages de bloc dans `Documents\Namplivi\Presets` ; sur Mac, dans les mêmes dossiers sous `~/Documents/Namplivi`. Les téléchargements de TONE3000 y vont aussi. Pour des fichiers rangés ailleurs, choisissez un autre dossier dans le navigateur qui les charge : il s'y ouvrira la fois suivante. Le sous-menu Fichier, Ouvrir un dossier ouvre, dans l'Explorateur ou le Finder, le dossier Namplivi, puis les dossiers des chaînes, des modèles, des réponses impulsionnelles et des préréglages ; un dossier qui manque est d'abord créé.
+#### Réglages du type Pédale {#reglages-du-type-pedale}
 
-### Mises à jour
+- __Sustain.__ Règle combien le son est compressé, de 0 à 10. Plus vous montez, plus les notes tiennent.
+- __Attaque.__ __Rapide__ retient le début des notes. __Lente__ laisse passer le coup de médiator.
+- __Mélange.__ Dose le son d’origine et le son compressé.
+- __Niveau.__ Monte ou baisse le résultat de 24 dB au plus. Montez-le si l’effet rend la guitare trop discrète.
 
-Au démarrage, Namplivi cherche une version plus récente et vous la propose s'il en trouve une. Aide, Rechercher les mises à jour… fait la même recherche à tout moment. Si vous acceptez, Namplivi télécharge la version, vérifie sa signature, se ferme, l'installe et redémarre.
+#### Réglages du type Studio {#reglages-du-type-studio}
 
-### Signaler un problème
+- __Seuil.__ Le niveau à partir duquel le compresseur agit, de -60 à 0 dBFS. Plus il est bas, plus le compresseur agit souvent.
+- __Ratio.__ La force de la compression, de 1 à 20. À 4, un son qui dépasse le seuil de 4 dB n’en dépasse plus que de 1. À 1, rien ne change.
+- __Attaque.__ Le temps que met le compresseur à réagir, de 0,1 à 100 ms. Une valeur plus longue laisse passer le coup de médiator.
+- __Relâchement.__ Le temps qu’il met à s’arrêter, de 10 à 2000 ms. Avec une valeur très courte, vous pouvez entendre le volume remonter entre les notes.
+- __Gain de sortie.__ Monte ou baisse le résultat de 24 dB au plus, pour compenser le niveau perdu.
+- __Mélange.__ Dose le son d’origine et le son compressé. Les préréglages n’y touchent pas.
 
-Signalez un problème dans les [Issues](https://github.com/thyhellcat/namplivi/issues) de Namplivi. Joignez le fichier `namplivi.log` : Aide, Ouvrir le dossier du journal de diagnostic ouvre son dossier, le fichier sélectionné. Avant de reproduire le problème, cochez Aide, Journal détaillé : le fichier en dira davantage.
+### Noise gate {#noise-gate}
 
-## Namplivi sur Mac
+Le noise gate fait taire le souffle et le ronflement dans les silences, et s’ouvre dès que vous jouez. Placez-le de préférence au début de la chaîne : un ampli saturé remonte le bruit et rend le tri plus difficile.
 
-Namplivi tourne aussi sur macOS 11 ou plus récent, sur un Mac à processeur Apple Silicon. Les Mac à processeur Intel ne sont pas pris en charge. Le son passe par Core Audio, la parole par VoiceOver.
+Pour en ajouter un, appuyez sur **Ctrl+Maj+G** ou choisissez __Ajouter un noise gate…__ dans le menu __Chaîne__.
 
-Ailleurs dans ce manuel, les touches sont celles de Windows. Sur Mac, Commande remplace Ctrl et Option remplace Alt ; quand Commande prendrait un raccourci de macOS, Namplivi prend la touche Contrôle. Le chapitre suivant donne les touches du Mac.
+#### Préréglages du noise gate {#prereglages-du-noise-gate}
 
-### La configuration audio sur Mac
+- __Noise gate doux.__ Se ferme lentement et baisse le bruit sans le supprimer. Il convient à un son clair.
+- __Noise gate serré.__ Se ferme vite et coupe presque tout, pour des arrêts nets sur un son saturé.
 
-« Réglages… », dans le menu Namplivi, ouvre la configuration audio, comme <!-- settings-chord-mac --> et F4 :
+#### Réglages du noise gate {#reglages-du-noise-gate}
 
-- Périphérique d'entrée : celui par lequel arrive la guitare, par exemple votre interface audio. La liste ne montre que les périphériques qui enregistrent ;
-- Niveau d'entrée maximal en dBu, facultatif, comme sous Windows ;
-- Périphérique de sortie : celui où va le son. Choisir l'entrée y met le même périphérique quand il joue ; vous pouvez en choisir un autre ensuite ;
-- Fréquence en hertz et Période demandée en échantillons, comme sous Windows ;
-- Canal d'entrée, parmi les canaux du périphérique d'entrée ;
-- Canal de sortie gauche et Canal de sortie droite, parmi les canaux du périphérique de sortie ;
-- le bouton « Son test », qui joue un son court à gauche, puis à droite, avec les choix montrés, appliqués ou non ;
-- Suréchantillonnage des modèles NAM, comme sous Windows ;
-- les boutons « Actualiser les périphériques », « Appliquer » et « Annuler ».
+- __Seuil.__ Le niveau à partir duquel le son passe, de -100 à 0 dBFS. Montez-le jusqu’à ce que le bruit disparaisse. Si la fin de vos notes est coupée, baissez-le.
+- __Maintien.__ Garde le passage ouvert un moment après la note, de 0 à 200 ms.
+- __Relâchement.__ Le temps que met ensuite le son à s’éteindre, de 5 à 500 ms.
+- __Plage.__ De combien le bruit est baissé, de 20 à 80 dB. À 80 dB, il est pratiquement coupé.
 
-Un périphérique de sortie autre que celui d'entrée ajoute de la latence ; Namplivi garde les deux en phase. Une seule interface pour l'entrée et la sortie donne la latence la plus courte.
+### Égaliseur {#egaliseur}
 
-La première fois que Namplivi ouvre un périphérique d'entrée, macOS demande l'accès au micro. Acceptez : sans cet accès, le son de la guitare n'arrive pas. Si vous l'avez refusé, le son ne démarre pas : Namplivi dit pourquoi, et « Ouvrir les réglages » ouvre la page de confidentialité de Réglages Système. Autorisez-y Namplivi ; macOS peut alors proposer de quitter Namplivi, ce qui n'est pas nécessaire. Redémarrez ensuite le son.
+L’égaliseur corrige le timbre : enlever un excès de graves, ajouter de la clarté, faire ressortir un solo. Placé après l’ampli, il change le son final. Placé avant, il change la façon dont l’ampli sature.
 
-Si l'entrée est le micro du Mac et la sortie ses propres haut-parleurs, Namplivi demande confirmation avant de démarrer le son, car un larsen fort est probable. Avec un casque sur la prise du Mac, ou une interface audio, il ne demande rien.
+Pour en ajouter un, appuyez sur **Ctrl+Maj+E** ou choisissez __Ajouter un égaliseur…__ dans le menu __Chaîne__.
 
-### Les touches de fonction
+#### Préréglages de l’égaliseur {#prereglages-de-l-egaliseur}
 
-Namplivi se sert des touches de fonction : F1 pour l'aide, F2 pour renommer, F4 pour la configuration audio, F5 pour démarrer le son. Sur la plupart des claviers de Mac, ces touches règlent d'abord la luminosité, le volume ou la lecture. Tenez la touche Fn, ou globe, en pressant F1 pour obtenir F1.
+- __Plus de présence.__ Monte les aigus et baisse un peu le bas du son.
+- __Basses plus serrées.__ Retire des graves et ajoute un peu de médiums.
+- __Médiums pour solo.__ Fait ressortir la guitare au milieu des autres instruments.
 
-Pour ne plus tenir Fn, ouvrez Réglages Système, Clavier, Raccourcis clavier…, Touches de fonction, et activez « Utiliser les touches F1, F2 etc. comme des touches de fonction standard ». Fn donne alors la luminosité et le volume.
+#### Réglages de l’égaliseur {#reglages-de-l-egaliseur}
 
-## Les raccourcis sur Mac
+L’égaliseur découpe le son en six zones, du grave à l’aigu : un plateau grave, les bandes 2 à 5 et un plateau aigu. Le plateau grave agit sur tout ce qui est sous sa fréquence, le plateau aigu sur tout ce qui est au-dessus. Une bande agit autour de sa fréquence.
 
-Les touches du Mac, menu par menu :
+- **Fréquence.** Place la zone, de 20 à 20000 Hz. Au départ, les zones sont à 100, 250, 650, 1600, 3500 et 8000 Hz.
+- **Gain.** Monte ou baisse la zone de 15 dB au plus. À 0 dB, la valeur de départ, elle ne change rien.
+- __Largeur.__ Pour les quatre bandes seulement, de 0,1 à 10. Une valeur basse touche une large zone, une valeur haute une zone étroite.
+
+Chaque champ dit sa zone. Pour la bande 2, vous trouvez __Fréquence, bande 2__, __Gain, bande 250 Hz__ et __Largeur, bande 250 Hz__. Ces deux derniers noms suivent la fréquence que vous choisissez.
+
+#### Trouver une fréquence gênante {#trouver-une-frequence-genante}
+
+1. Baissez d’abord le volume de votre casque ou de vos enceintes.
+2. Montez nettement le gain d’une bande.
+3. Jouez en déplaçant sa fréquence, jusqu’à ce que le défaut ressorte.
+4. Baissez le gain de cette bande sous 0 dB.
+
+### Modulation {#modulation}
+
+La modulation met le son en mouvement. Un seul bloc réunit huit effets : deux chorus, un flanger, un phaser, un vibrato et trois trémolos.
+
+Pour en ajouter une, appuyez sur **Ctrl+Maj+M** ou choisissez __Ajouter une modulation…__ dans le menu __Chaîne__.
+
+#### Préréglages de la modulation {#prereglages-de-la-modulation}
+
+- __Chorus lent.__ Épaissit doucement un son clair.
+- __Phaser lent.__ Fait tourner le timbre peu à peu.
+- __Trémolo d’ampli.__ Fait battre le volume, comme sur certains vieux amplis.
+
+#### Choisir l’effet de modulation {#choisir-l-effet-de-modulation}
+
+Dans __Type__, choisissez un effet :
+
+- __Chorus.__ Ajoute une copie du son un peu désaccordée, comme si deux guitares jouaient ensemble.
+- __Chorus à trois voix.__ La même idée, avec un son plus large et plus dense.
+- __Flanger.__ Balaie le son avec un effet de souffle métallique.
+- __Phaser.__ Balaie le son avec un effet plus doux et tournoyant.
+- __Vibrato.__ Fait onduler la hauteur des notes.
+- __Trémolo optique.__ Fait varier le volume.
+- __Trémolo de polarisation.__ Fait aussi varier le volume, à la manière d’un ampli à lampes qui sature légèrement.
+- __Trémolo harmonique.__ Fait varier les graves et les aigus en sens contraire.
+
+Les deux chorus sont toujours en stéréo.
+
+#### Réglages communs à toutes les modulations {#reglages-communs-a-toutes-les-modulations}
+
+- __Vitesse.__ Le rythme du mouvement, de 0,05 à 10 Hz.
+- __Profondeur.__ L’ampleur du mouvement, de 0 à 100 %.
+- __Âge.__ Imite l’usure d’un vieil appareil, de 0 à 100 %. Plus vous montez, plus le mouvement devient irrégulier. Les chorus, le flanger et le vibrato deviennent aussi plus sombres et plus bruités. À 0 %, l’effet est propre.
+
+#### Réglages propres à certaines modulations {#reglages-propres-a-certaines-modulations}
+
+Un réglage qui ne sert pas à l’effet choisi est grisé.
+
+- __Mélange.__ Dose le son d’origine et l’effet, pour les chorus, le flanger et le phaser. À 50 %, le mouvement du flanger et du phaser est le plus marqué.
+- __Réinjection.__ Renvoie le son dans l’effet, de -95 à 95 %, pour le flanger et le phaser. Plus vous vous éloignez de 0, plus l’effet résonne. Une valeur négative donne une autre couleur.
+- __Manual.__ La zone que balaie le flanger, de 0,2 à 10 ms. Une valeur courte sonne aiguë et métallique, une valeur longue plus grave et plus creuse.
+- __Étages.__ L’épaisseur du phaser : __4 étages__, __6 étages__, __8 étages__ ou __12 étages__.
+- __Largeur.__ Écarte les voix des chorus entre la gauche et la droite. À 0 %, elles restent au centre. Les préréglages n’y touchent pas.
+- __Drive.__ Pousse le son dans l’effet pour le faire saturer, à peu près au même volume. Il agit sur tous les types, sauf __Trémolo optique__ et __Trémolo harmonique__.
+- __Compandeur.__ Fait respirer l’effet avec votre jeu, pour les chorus, le flanger et le vibrato. Plus vous montez, plus le bruit de fond de l’effet monte et descend avec vos notes.
+
+### Delay {#delay}
+
+Le delay répète ce que vous jouez : un seul écho court pour épaissir le son, un rythme calé sur le morceau ou de longues nappes derrière un solo. Placez-le de préférence après l’ampli, pour que les échos restent nets.
+
+Pour en ajouter un, appuyez sur **Ctrl+Maj+D** ou choisissez __Ajouter un delay…__ dans le menu __Chaîne__.
+
+#### Préréglages du delay {#prereglages-du-delay}
+
+Échos libres :
+
+- __Slapback.__ Un écho court et presque unique, juste après la note. Il épaissit le son, comme souvent en rockabilly et en country.
+- __Écho à bande.__ Des répétitions assombries, avec des médiums en avant.
+- __Vieil écho à bande.__ La même idée, plus sombre et plus espacée.
+- __Analogique.__ Les répétitions les plus sombres de la liste. Elles se fondent derrière la guitare.
+- __Ambiance.__ De longs échos nombreux, étalés en stéréo, pour des nappes.
+- __Delay discret pour solo.__ Quelques échos en retrait, pour donner de l’ampleur à un solo sans l’encombrer.
+
+Échos calés sur le tempo. Indiquez ensuite [le tempo de votre morceau](#caler-les-echos-sur-le-tempo) :
+
+- __Noires.__ Un écho à chaque temps.
+- __Croches pointées.__ Un écho toutes les trois doubles croches. Jouez des croches régulières : les échos tombent entre vos notes.
+- __Croches pointées larges.__ Le même rythme, d’un côté à l’autre.
+- __Croches en ping-pong.__ Un écho à chaque croche, d’un côté à l’autre.
+
+Un préréglage ne change ni le tempo, ni les réglages fins de la stéréo, ni ceux du modèle NAM des échos.
+
+#### Régler la durée et le nombre des échos {#regler-la-duree-et-le-nombre-des-echos}
+
+- __Durée.__ Le temps entre une note et son écho, de 1 à 2000 ms. Vers 100 ms, l’écho suit la note de très près. À partir de 300 ms, vous l’entendez bien séparé. Un nouveau delay part de 400 ms.
+- __Réinjection.__ La part de chaque écho qui repart pour en créer un autre, de 0 à 95 %. À 0 %, vous entendez un seul écho. Plus vous montez, plus les répétitions durent. La valeur de départ est 25 %.
+- __Mélange.__ Dose la guitare et les échos. La valeur de départ, 25 %, laisse la guitare devant.
+
+#### Caler les échos sur le tempo {#caler-les-echos-sur-le-tempo}
+
+1. Cochez __Synchro au tempo__. __Durée__ devient grisée.
+2. Dans __Valeur de note__, choisissez un rythme, de la ronde à la triple croche. Les valeurs pointées et les triolets sont aussi dans la liste.
+3. Dans __Tempo__, tapez le tempo du morceau, de 20 à 300 battements par minute.
+
+Dans un logiciel de musique, le delay suit le tempo du logiciel. Le réglage __Tempo__ sert seulement quand le logiciel n’en donne pas.
+
+La durée d’un écho ne dépasse jamais 2 secondes. À un tempo de 60, une ronde durerait 4 secondes : elle est donc raccourcie.
+
+#### Placer les échos en stéréo {#placer-les-echos-en-stereo}
+
+__Mode__ dit comment les échos occupent la gauche et la droite :
+
+- __Normal.__ Les échos restent à la place du son d’origine.
+- __Ping-pong.__ Les échos passent d’un côté à l’autre, en commençant par la gauche.
+- __Décalage.__ Chaque écho arrive d’un côté un peu avant l’autre. La gauche est en avance.
+
+D’autres réglages précisent le mode choisi :
+
+- __Largeur.__ Écarte les échos des deux côtés, en __Ping-pong__ et en __Décalage__. À 100 %, ils vont jusqu’au bout. À 0 %, ils se rejoignent au centre.
+- __Premier écho à droite.__ Fait partir les échos de la droite, en __Ping-pong__.
+- __Écart.__ Le retard d’un côté sur l’autre au premier écho, de 0 à 1000 ms, en __Décalage__. Il grandit à chaque répétition. Une petite valeur, comme les 20 ms de départ, élargit l’écho. Une grande valeur le dédouble.
+- __Droite en avance.__ Fait arriver l’écho de droite en premier, en __Décalage__.
+
+#### Changer le timbre des échos {#changer-le-timbre-des-echos}
+
+Ces réglages agissent seulement sur les échos. Leur effet se renforce à chaque répétition : le troisième écho est plus transformé que le premier.
+
+Commencez par ces deux-là. Ils suffisent souvent pour que les échos se fondent derrière la guitare :
+
+- __Coupe-haut des répétitions.__ Retire les aigus au-dessus de la fréquence choisie, de 1000 à 20000 Hz. Essayez 4000 Hz pour des échos sombres. À 20000 Hz, il est désactivé.
+- __Coupe-bas des répétitions.__ Retire les graves sous la fréquence choisie, de 20 à 1000 Hz. Essayez 150 Hz si les échos brouillent le son. À 20 Hz, il est désactivé.
+
+Pour aller plus loin, trois zones se montent ou se baissent de 12 dB au plus. À 0 dB, une zone ne change rien.
+
+- **Les graves.** __Gain du plateau grave__ agit sous __Fréquence du plateau grave__, de 50 à 500 Hz.
+- **Les médiums.** __Gain de la bande médium__ agit autour de __Fréquence de la bande médium__, de 200 à 5000 Hz. __Largeur de la bande médium (Q)__ va de 0,3 à 4 : une valeur basse touche une large zone, une valeur haute une zone étroite.
+- **Les aigus.** __Gain du plateau aigu__ agit au-dessus de __Fréquence du plateau aigu__, de 1000 à 10000 Hz.
+
+Attention si __Réinjection__ est déjà haute : une zone que vous montez regagne du niveau à chaque répétition, et les échos peuvent ne plus s’éteindre. Baissez alors __Réinjection__ ou le gain de cette zone.
+
+#### Faire passer les échos dans un modèle NAM {#faire-passer-les-echos-dans-un-modele-nam}
+
+Les échos peuvent passer dans un modèle d’ampli ou de pédale. Ils se déforment un peu plus à chaque répétition. Votre guitare n’y passe pas.
+
+1. Sélectionnez le delay et appuyez sur **Ctrl+M**.
+2. Sélectionnez un modèle, puis activez __Charger__.
+
+Deux réglages deviennent alors disponibles, de -24 à 24 dB. Le « modèle de boucle » est celui que vous venez de charger dans le delay.
+
+- __Gain d’entrée du modèle de boucle.__ Pousse les échos dans le modèle. Plus vous montez, plus ils saturent.
+- __Niveau du modèle de boucle.__ Monte ou baisse les échos à la sortie du modèle.
+
+Pour revenir à des échos sans modèle, choisissez __Retirer le modèle de boucle du delay__ dans le menu __Bloc__.
+
+### Réverbération {#reverberation}
+
+La réverbération donne de l’espace à votre guitare, d’une petite pièce à une nappe immense. On la place souvent en dernier.
+
+Pour en ajouter une, appuyez sur **Ctrl+Maj+R** ou choisissez __Ajouter une réverbération…__ dans le menu __Chaîne__.
+
+#### Préréglages de la réverbération {#prereglages-de-la-reverberation}
+
+Pour accompagner discrètement :
+
+- __Petite pièce.__ Une pièce courte et naturelle.
+- __Ressort d’ampli.__ Un ressort bref, comme celui de beaucoup d’amplis.
+- __Plaque courte.__ Une réverbération brève, pour une rythmique.
+
+Pour un espace plus présent :
+
+- __Ressort surf.__ Un ressort très marqué, comme dans la musique surf.
+- __Grande plaque.__ Une réverbération longue et dense.
+- __Hall.__ Une salle de concert.
+- __Nappe d’ambiance.__ Une réverbération très longue, aussi forte que la guitare.
+
+#### Réglages de la réverbération {#reglages-de-la-reverberation}
+
+- __Type.__ L’espace ou l’appareil imité : __Numérique__, __Pièce__, __Plaque__, __Ressort__ ou __Hall__.
+- __Persistance.__ La durée, de 0 à 100 %. Pour une très longue durée, prenez le type __Numérique__ ou __Plaque__.
+- __Amortissement des aigus.__ La vitesse à laquelle les aigus s’éteignent, de 0 à 100 %. Plus vous montez, plus la réverbération devient sombre.
+- __Mélange.__ Dose la guitare et la réverbération. La valeur de départ est 25 %.
+- __Largeur.__ Étale la réverbération entre la gauche et la droite. À 0 %, elle reste au centre. Votre guitare ne bouge pas.
+
+### Convolution {#convolution}
+
+Un bloc Convolution joue une [réponse impulsionnelle](#ajouter-un-baffle), l’empreinte sonore d’un baffle, d’une pièce ou d’un appareil. Il sert à placer et régler un baffle à part, ou à retrouver l’acoustique d’un lieu réel. C’est le seul effet sans préréglages.
+
+#### Ajouter une convolution {#ajouter-une-convolution}
+
+1. Sélectionnez le bloc qui doit la précéder. Pour un baffle, c’est l’ampli.
+2. Choisissez __Ajouter une convolution…__ dans le menu __Chaîne__.
+3. Sélectionnez un fichier, puis activez __Charger__. Le bloc prend le nom du fichier.
+
+Dans cette fenêtre, __Écouter seul__ joue la réponse derrière l’ampli qui la précède, sans le reste de la chaîne. Sans ampli avant elle, cette case est grisée et vous entendez la chaîne entière.
+
+Pour changer de fichier, sélectionnez le bloc et appuyez sur **Ctrl+R**.
+
+#### Réglages de la convolution {#reglages-de-la-convolution}
+
+- __Niveau.__ Monte ou baisse la réponse impulsionnelle de 24 dB au plus. Le son d’origine ne change pas.
+- __Mélange.__ Dose le son d’origine et la réponse. Pour un baffle, Namplivi part de 100 % : gardez cette valeur, sinon vous entendez aussi l’ampli sans baffle. Pour une pièce, il part de 25 %.
+
+### Élargisseur stéréo {#elargisseur-stereo}
+
+L’élargisseur étale un son mono entre la gauche et la droite, et garde les graves au centre. Placez-le en général à la fin de la chaîne. Un son déjà stéréo garde ses deux côtés.
+
+Pour en ajouter un, choisissez __Ajouter un élargisseur stéréo…__ dans le menu __Chaîne__.
+
+#### Préréglages de l’élargisseur {#prereglages-de-l-elargisseur}
+
+- __Léger élargissement.__ Ouvre un peu le son.
+- __Élargissement pour casque.__ L’ouvre nettement, pour jouer au casque.
+
+#### Réglages de l’élargisseur {#reglages-de-l-elargisseur}
+
+- __Largeur.__ L’étalement du son, de 0 à 100 %. À 0 %, il ne change pas.
+- __Fréquence de séparation.__ La limite entre les graves, qui restent au centre, et le reste, qui s’étale. Elle va de 32,5 à 520 Hz.
+
+### Pitch shifter {#pitch-shifter}
+
+Le pitch shifter change la hauteur de tout ce que vous jouez, accords compris. Il permet de jouer un demi-ton plus bas sans vous réaccorder, ou de doubler votre guitare à l’octave. Placez-le en général au début de la chaîne.
+
+Pour en ajouter un, choisissez __Ajouter un pitch shifter…__ dans le menu __Chaîne__. Sans préréglage, il ne transpose rien tant que vous n’avez pas changé __Transposition__.
+
+#### Préréglages du pitch shifter {#prereglages-du-pitch-shifter}
+
+Ces préréglages transposent la guitare. Vous n’entendez plus le son d’origine :
+
+- __Un demi-ton plus bas__
+- __Un ton plus bas__
+- __Octave en dessous__
+- __Octave au-dessus__
+
+Ces préréglages gardent votre guitare et ajoutent un second son, plus discret :
+
+- __Doublure à l’octave__
+- __Doublure à l’octave grave__, comme une pédale d’octave
+- __Doublure à la quinte__
+- __Doublure à la quarte__
+- __Doublure à la tierce majeure__
+- __Doublure à la tierce mineure__
+
+Une doublure garde toujours le même écart. Une tierce ne tombe donc juste que sur certaines notes de la gamme. Pour une voix qui suit la tonalité, prenez l’[harmoniseur](#harmoniseur).
+
+#### Réglages du pitch shifter {#reglages-du-pitch-shifter}
+
+- __Transposition.__ Le changement de hauteur, de -24 à 24 demi-tons. Douze demi-tons font une octave. __Page précédente__ et __Page suivante__ changent d’une octave. Vous pouvez taper une fraction de demi-ton, comme 0,1.
+- __Fenêtre d’analyse.__ La longueur de son que le bloc examine : 20, 30, 40 ou 60 ms. Une valeur longue suit mieux les notes graves, mais retarde plus le son.
+- __Mélange.__ Dose la guitare et le son transposé.
+- __Caler l’attaque pour la réécoute.__ Pour jouer en direct, laissez cette case décochée : le retard est plus court. Pour enregistrer dans un logiciel de musique, cochez-la : la note tombe en place à la réécoute. Elle est décochée au départ dans Namplivi, et cochée dans un logiciel de musique.
+
+### Harmoniseur {#harmoniseur}
+
+L’harmoniseur ajoute une seconde voix à vos solos, comme deux guitares qui jouent à la tierce. Vous lui indiquez la gamme du morceau, et il choisit pour chaque note la bonne harmonie.
+
+Pour en ajouter un, choisissez __Ajouter un harmoniseur…__ dans le menu __Chaîne__.
+
+#### Indiquer la tonalité à l’harmoniseur {#indiquer-la-tonalite-a-l-harmoniseur}
+
+1. Dans __Tonique__, choisissez la note qui donne son nom à la tonalité : __Mi__ pour un morceau en mi mineur. La liste ne contient que des dièses : pour si bémol, prenez __La dièse__. Vous pouvez aussi [jouer cette note](#regler-la-tonique-en-jouant-une-note).
+2. Dans __Gamme__, choisissez la gamme du morceau :
+   - __Majeure.__ Pour un morceau en majeur.
+   - __Mineure naturelle.__ Pour la plupart des morceaux en mineur. C’est la gamme de départ.
+   - __Dorienne.__ Une gamme mineure dont la sixième note est plus haute d’un demi-ton. En mi, le do devient un do dièse.
+   - __Mineure harmonique.__ Une gamme mineure dont la septième note est plus haute d’un demi-ton. En mi, le ré devient un ré dièse.
+
+En mi mineur naturel, avec une tierce au-dessus, un mi s’accompagne d’un sol et un sol s’accompagne d’un si.
+
+#### Régler la tonique en jouant une note {#regler-la-tonique-en-jouant-une-note}
+
+1. Sélectionnez l’harmoniseur. Démarrez le son avec **F5** s’il est arrêté.
+2. Choisissez __Régler la tonique en jouant une note__ dans le menu __Bloc__.
+3. Quand vous entendez « Jouez une note », jouez une seule note et laissez-la sonner.
+
+Namplivi dit la tonique retenue, par exemple « Tonique : La ». La gamme ne change pas : choisissez-la dans la liste. **Ctrl+Z** vous rend la tonique précédente.
+
+__Échap__ arrête l’écoute sans rien changer. Si Namplivi ne reconnaît aucune note en dix secondes, il le dit et la tonique reste la même.
+
+Dans [l’onglet d’une piste](#utiliser-le-plugin-dans-un-logiciel-de-musique), lancez la lecture ou l’écoute de la piste au lieu d’appuyer sur **F5**.
+
+La commande est grisée quand le son est arrêté et pendant une [coupure d’urgence](#couper-le-son-en-urgence). Elle l’est aussi quand l’harmoniseur est désactivé, ou quand la voie ou la section qui le contient l’est.
+
+#### Préréglages de l’harmoniseur {#prereglages-de-l-harmoniseur}
+
+- __Tierce au-dessus__ et __Tierce en dessous.__ L’harmonie classique à deux guitares.
+- __Tierce discrète au-dessus.__ La même, en retrait derrière la guitare.
+- __Sixte au-dessus__ et __Sixte en dessous.__ Une harmonie plus écartée.
+- __Quinte au-dessus.__ L’intervalle d’un power chord.
+- __Quarte en dessous.__ La même note que la quinte, une octave plus bas.
+
+Un préréglage change seulement l’intervalle, le sens et le mélange. Il ne touche pas aux autres réglages.
+
+#### Réglages de l’harmoniseur {#reglages-de-l-harmoniseur}
+
+Pour choisir la voix :
+
+- __Intervalle.__ L’écart entre votre note et la voix : __Tierce__, __Quarte__, __Quinte__ ou __Sixte__.
+- __Sens.__ Place la voix __Au-dessus__ ou __En dessous__.
+- __Mélange.__ Dose la guitare et la voix. À 100 %, vous entendez la voix seule.
+- __Note la plus grave.__ Les notes plus graves que celle-ci ne reçoivent pas de voix. Vous pouvez ainsi jouer un riff sans harmonie sur les cordes graves, puis un solo harmonisé. La liste va de **Sol dièse 1** à **Mi 6**. Le mi grave d’une guitare est **Mi 2**. Au départ, elle est sur **Sol dièse 1** : chaque note reconnue reçoit une voix. Si __Mélange__ est à 100 %, vous n’entendez rien sous la note choisie.
+
+Pour l’accorder avec votre guitare :
+
+- __Intervalles justes.__ Ajuste très finement l’écart entre la voix et votre note, pour que les deux se fondent. Sans cela, elles peuvent onduler légèrement quand vous tenez la note, comme deux cordes presque accordées. Cette case est décochée au départ : la voix prend alors les mêmes intervalles qu’une guitare accordée.
+- __Diapason du La 4.__ La hauteur du la sur lequel votre guitare est accordée, de 392 à 494 Hz. Gardez 440 Hz, sauf si votre la est à une autre fréquence, comme 432 Hz. L’harmoniseur peut sinon se tromper de note. Ce réglage est à part de celui de l’[accordeur](#personnaliser-l-accordeur).
+
+Pour changer le mouvement et le timbre de la voix :
+
+- __Glissement.__ Le temps que met la voix pour glisser d’une note à la suivante, de 0 à 1000 ms. À 0, la valeur de départ, elle change d’un coup. Après un silence, elle part directement sur sa note.
+- __Aigus de la voix.__ Les baisse ou les monte, de -12 à 12 dB. Une valeur négative rend la voix plus sombre, une valeur positive plus claire. À 0 dB, la valeur de départ, elle ne change pas. Ce réglage ne touche pas à votre guitare.
+- __Corriger les formants.__ Les *formants* sont les zones de fréquences qu’un instrument renforce, quelle que soit la note. Ils lui donnent son timbre. Une voix transposée devient plus mince vers l’aigu et plus sourde vers le grave. Cochez cette case pour qu’elle garde le timbre de votre guitare. Elle est décochée au départ.
+
+Pour placer l’harmoniseur après une distorsion :
+
+- __Détecter sur le son clair.__ L’harmoniseur reconnaît alors vos notes sur la guitare telle qu’elle entre dans la chaîne, avant tous les blocs. La voix, elle, est toujours faite avec le son qui arrive à l’harmoniseur. Cette case est décochée au départ.
+
+#### Rétablir les réglages de l’harmoniseur {#retablir-les-reglages-de-l-harmoniseur}
+
+La tonique, la gamme, le diapason et la note la plus grave dépendent du morceau. Si vous avez changé l’un d’eux, [__Rétablir les réglages__](#retablir-les-reglages) vous demande s’il faut les rétablir aussi :
+
+- __Non.__ Les garde et rétablit les autres réglages. C’est le choix par défaut.
+- __Oui.__ Les rétablit avec les autres : mi, mineure naturelle, 440 Hz et sol dièse 1.
+- __Annuler.__ Ne change rien. __Échap__ fait de même.
+
+#### Obtenir une voix juste {#obtenir-une-voix-juste}
+
+- Jouez une note à la fois. Un accord donne une voix fausse, ou pas de voix.
+- Placez l’harmoniseur avant la saturation, sur un son net. S’il est après, cochez __Détecter sur le son clair__.
+- Attendez-vous à un très léger retard sur tout le son, guitare comprise. La voix entre quand le bloc a reconnu la note, un peu plus tard dans les graves.
+- Une note hors de la gamme prend le même écart que la note de la gamme juste en dessous.
+
+Sur une basse accordée à 440 Hz, les notes plus graves que la quatrième case de la corde de mi ne sont pas reconnues.
+
+## Jouer plusieurs sons en parallèle {#jouer-plusieurs-sons-en-parallele}
+
+Vous pouvez mélanger deux amplis, ou garder votre guitare intacte à côté d’un effet. Une *section parallèle* partage le son entre plusieurs *voies* qui jouent en même temps, puis les réunit.
+
+Dans la chaîne, une section contient ses voies, et chaque voie contient ses blocs. __Droite__ ouvre une section ou une voie, __Gauche__ la ferme.
+
+### Ajouter un bloc en parallèle {#ajouter-un-bloc-en-parallele}
+
+1. Sélectionnez un bloc de la chaîne, par exemple votre ampli.
+2. Appuyez sur **Ctrl+Maj+B**, ou choisissez __Ajouter en parallèle…__ dans le menu __Chaîne__.
+3. Choisissez le type, le préréglage et le nom du nouveau bloc, puis activez __Valider__. Pour un bloc NAM ou une convolution, choisissez ensuite le fichier.
+
+Le bloc d’origine est maintenant dans une voie et le nouveau dans une autre.
+
+Pour ajouter une voie de plus, sélectionnez une voie, l’un de ses blocs ou la section, puis appuyez de nouveau sur **Ctrl+Maj+B**. Une section contient huit voies au plus. Une voie ne peut pas contenir de section.
+
+### Dupliquer un bloc en parallèle {#dupliquer-un-bloc-en-parallele}
+
+Pour jouer deux versions du même ampli, une à gauche et une à droite, sélectionnez le bloc et appuyez sur **Ctrl+D**, la commande __Dupliquer en parallèle__ du menu __Édition__. La copie arrive dans une nouvelle voie et devient l’élément sélectionné. Réglez ensuite le [panoramique de chaque voie](#regler-une-voie).
+
+Sur une voie, **Ctrl+D** copie la voie entière, avec ses blocs et ses réglages. Pour dupliquer une section, appuyez sur **Ctrl+C**, puis sur **Ctrl+V**.
+
+### Déplacer un bloc d’une voie à l’autre {#deplacer-un-bloc-d-une-voie-a-l-autre}
+
+- **Alt+Gauche** est la commande __Déplacer vers la voie précédente__.
+- **Alt+Droite** est la commande __Déplacer vers la voie suivante__.
+
+Le bloc arrive à la fin de l’autre voie. Une voie qui n’a plus de bloc disparaît. Quand il ne reste qu’une voie et que vous n’avez pas changé ses réglages, ses blocs reprennent leur place dans la chaîne.
+
+### Déplacer, copier et désactiver une voie {#deplacer-copier-et-desactiver-une-voie}
+
+Les commandes des blocs marchent aussi sur une voie et sur une section : [déplacer](#deplacer-un-bloc), [renommer](#renommer-un-bloc), [copier](#copier-un-bloc), [supprimer](#supprimer-un-bloc) et [désactiver](#desactiver-un-bloc).
+
+Pour coller une voie copiée, sélectionnez d’abord une voie : la copie arrive après elle. Vous pouvez ainsi mettre une voie dans une autre section. Une section se colle seulement dans la chaîne principale, hors de toute voie.
+
+Une voie désactivée ne se tait pas : le son la traverse sans passer par ses blocs. Pour la faire taire, cochez __Couper cette voie__. Une section désactivée laisse aussi passer le son, sans jouer ses voies.
+
+### Régler une voie {#regler-une-voie}
+
+Sélectionnez la voie et appuyez sur __Entrée__ pour aller à ses réglages :
+
+- __Volume de la voie.__ Son niveau dans le mélange, de -60 à 24 dB.
+- __Panoramique.__ Place la voie entre la gauche et la droite. Au centre, les deux côtés jouent à plein volume. Quand vous allez vers un côté, l’autre baisse jusqu’au silence.
+- __Couper cette voie.__ La fait taire sans la retirer.
+- __Écouter cette voie seule.__ Fait taire les autres voies de la section. Cochez cette case sur plusieurs voies pour les écouter ensemble.
+- __Inverser la polarité.__ Retourne le signal de la voie. Essayez cette case si deux voies ensemble sonnent creux ou plus faible qu’une seule.
+- __Retard de la voie.__ Décale la voie, de 0 à 250 ms. Quelques millisecondes entre une voie à gauche et une voie à droite élargissent le son.
+
+### Déplacer le panoramique depuis la chaîne {#deplacer-le-panoramique-depuis-la-chaine}
+
+Sur une voie ou l’un de ses blocs, sans ouvrir les réglages :
+
+- **Ctrl+Maj+Gauche**, la commande __Panoramique vers la gauche__, déplace la voie de 10 %.
+- **Ctrl+Maj+Droite**, la commande __Panoramique vers la droite__, la déplace de 10 % de l’autre côté.
+- **Ctrl+Maj+Origine**, la commande __Centrer le panoramique__, la remet au centre.
+
+### Donner le même niveau aux voies {#donner-le-meme-niveau-aux-voies}
+
+Un son plus fort paraît souvent meilleur. Pour bien comparer deux voies, mettez-les au même niveau.
+
+1. Démarrez le son avec **F5** s’il est arrêté.
+2. Sélectionnez une voie de la section.
+3. Appuyez sur **Ctrl+Maj+L**, la commande __Égaliser les niveaux des voies__ du menu __Bloc__. Sur une voie, __Tab__ mène aussi au bouton du même nom.
+4. Quand vous entendez « Jouez », jouez normalement pendant quelques secondes. Les silences ne comptent pas.
+
+Namplivi règle __Volume de la voie__ pour chacune et vous dit les valeurs. Il laisse de côté les voies coupées ou désactivées. __Échap__ arrête l’écoute, et **Ctrl+Z** annule le résultat.
+
+### Corriger deux voies qui sonnent creux ensemble {#corriger-deux-voies-qui-sonnent-creux-ensemble}
+
+Deux modèles peuvent répondre avec un léger décalage, ou en sens contraire. Mélangés, ils perdent alors du corps.
+
+Le réglage __Compenser les différences de retard et de polarité__ de la section corrige cela, et il est coché au départ. Namplivi mesure les modèles, retarde les voies les plus rapides et redresse celles qui sont inversées. Il rattrape aussi le retard d’un pitch shifter ou d’un harmoniseur placé dans une voie. Quand la mesure d’un modèle n’est pas nette, il n’y touche pas : essayez alors __Inverser la polarité__ sur l’une des voies.
+
+## Garder et retrouver vos sons {#garder-et-retrouver-vos-sons}
+
+Une chaîne enregistrée garde tout votre son. Un préréglage garde un seul bloc, pour le réutiliser dans d’autres chaînes.
+
+### Enregistrer et partager une chaîne {#enregistrer-et-partager-une-chaine}
+
+1. Appuyez sur **Ctrl+S**, ou choisissez __Enregistrer la chaîne__ dans le menu __Fichier__.
+2. La première fois, donnez un nom au fichier.
+
+Pour en garder une autre version, appuyez sur **Ctrl+Maj+S**, la commande __Enregistrer sous…__.
+
+Le fichier porte l’extension `.namplivi`. Il contient les blocs, leurs réglages, leurs modèles et leurs réponses impulsionnelles. Pour partager votre son, envoyez ce seul fichier : il s’ouvre sur n’importe quel ordinateur équipé de Namplivi. Vérifiez d’abord que la licence des modèles le permet.
+
+La configuration audio n’y est pas, car elle dépend de votre matériel.
+
+Quand vous enregistrez de nouveau une chaîne, la version précédente reste dans le même dossier, avec `.bak` à la fin de son nom. Pour la rouvrir, copiez ce fichier ailleurs et retirez `.bak` de son nom.
+
+### Ouvrir une chaîne {#ouvrir-une-chaine}
+
+1. Appuyez sur **Ctrl+O**, ou choisissez __Ouvrir une chaîne…__ dans le menu __Fichier__.
+2. Parcourez la liste. __Détails de la chaîne__ en donne les blocs, les modèles et la date.
+3. Activez __Ouvrir__.
+
+Cette fenêtre s’utilise comme [le navigateur de modèles](#trouver-un-modele-dans-vos-dossiers). La recherche regarde aussi dans les détails : tapez le nom d’un ampli pour trouver les chaînes qui l’utilisent.
+
+Cochez __Préécoute__ pour entendre une chaîne dès que vous vous arrêtez dessus. Cette case est décochée au départ. __Échap__ vous rend la chaîne ouverte, telle qu’elle était.
+
+### Passer d’une chaîne à l’autre {#passer-d-une-chaine-a-l-autre}
+
+- **Rouvrir une chaîne récente.** Dans le menu __Fichier__, ouvrez __Chaînes récentes__. Vous y trouvez les neuf dernières.
+- **Parcourir un dossier.** Dans le menu __Fichier__, choisissez __Chaîne suivante__ ou __Chaîne précédente__. Namplivi suit l’ordre alphabétique du dossier de la chaîne ouverte.
+
+Le son continue pendant que vous changez de chaîne. Pour un concert, rangez vos chaînes dans un même dossier et commencez leur nom par 01, 02, 03 : elles se suivent dans l’ordre des morceaux.
+
+Namplivi ne reçoit pas le MIDI : vous ne pouvez pas changer de son avec un pédalier MIDI.
+
+### Commencer une nouvelle chaîne {#commencer-une-nouvelle-chaine}
+
+Appuyez sur **Ctrl+N**, ou choisissez __Nouvelle chaîne__ dans le menu __Fichier__. La chaîne est vide et le son traverse Namplivi sans changer.
+
+Si la chaîne précédente a des modifications non enregistrées, Namplivi vous propose de les enregistrer. Il le propose aussi quand vous ouvrez une autre chaîne ou quand vous quittez Namplivi.
+
+### Partir des chaînes d’exemple {#partir-des-chaines-d-exemple}
+
+Namplivi est livré avec six chaînes d’exemple, dans le dossier `Documents\Namplivi\Chains\examples` :
+
+- Classic Riffs In Stereo
+- Contemplative 5150 lead
+- Hold down the bass end
+- Queen of Clean
+- The 80s called
+- Vintage Nashville Broadway
+
+Modifiez-les librement. Quand vous enregistrez, Namplivi vous demande un autre dossier et l’exemple reste intact.
+
+### Retrouver un fichier manquant {#retrouver-un-fichier-manquant}
+
+Si un modèle ou une réponse impulsionnelle n’est plus à sa place, Namplivi utilise la copie contenue dans la chaîne. S’il n’y en a pas, il cherche le fichier à côté de la chaîne, puis dans vos dossiers, même sous un autre nom.
+
+S’il ne trouve rien, la chaîne s’ouvre quand même et Namplivi nomme ce qui manque. Remettez le modèle dans votre dossier de modèles, ou la réponse impulsionnelle dans le sien, puis rouvrez la chaîne. Vous pouvez aussi [charger un autre modèle](#charger-un-modele-nam) dans le bloc.
+
+### Reprendre là où vous en étiez {#reprendre-la-ou-vous-en-etiez}
+
+Namplivi rouvre votre dernière chaîne à chaque démarrage. Si le son était en marche quand vous l’avez quitté, il repart. Si vous l’aviez arrêté avec **F5** ou coupé avec la [coupure d’urgence](#couper-le-son-en-urgence), il reste muet.
+
+Si Namplivi ou l’ordinateur s’est arrêté brusquement, votre chaîne revient avec ses modifications non enregistrées. Appuyez alors sur **F5** pour démarrer le son.
+
+### Enregistrer un bloc comme préréglage {#enregistrer-un-bloc-comme-prereglage}
+
+1. Sélectionnez le bloc.
+2. Choisissez __Enregistrer le bloc comme préréglage…__ dans le menu __Bloc__.
+3. Donnez un nom au fichier et enregistrez-le.
+
+Namplivi range les préréglages par type de bloc. Un préréglage garde les réglages du bloc et l’emplacement de son modèle ou de sa réponse impulsionnelle, mais pas ces fichiers. Pour partager un son complet, [enregistrez plutôt une chaîne](#enregistrer-et-partager-une-chaine).
+
+### Charger un préréglage dans un bloc {#charger-un-prereglage-dans-un-bloc}
+
+1. Sélectionnez un bloc du même type que le préréglage.
+2. Appuyez sur **Ctrl+P**, ou choisissez __Charger un préréglage…__ dans le menu __Bloc__.
+3. Parcourez la liste. Avec __Préécoute__, vous entendez chaque préréglage dans votre chaîne.
+4. Activez __Charger__.
+
+Le bloc prend les réglages du préréglage et garde son nom. Si le modèle du préréglage a été déplacé ou modifié, Namplivi le dit et charge le reste.
+
+### Ajouter un bloc depuis un préréglage {#ajouter-un-bloc-depuis-un-prereglage}
+
+1. Sélectionnez le bloc qui doit précéder le nouveau.
+2. Appuyez sur **Ctrl+Maj+A**, ou choisissez __Ajouter depuis un préréglage…__ dans le menu __Bloc__.
+3. Sélectionnez un préréglage, puis activez __Charger__.
+
+Le nouveau bloc porte le nom du préréglage.
+
+### Ouvrir vos dossiers {#ouvrir-vos-dossiers}
+
+Vos fichiers sont dans `Documents\Namplivi` : les chaînes dans `Chains`, les modèles dans `Models`, les réponses impulsionnelles dans `Impulse responses` et les préréglages dans `Presets`.
+
+Pour les copier, les renommer ou les supprimer, passez par __Ouvrir un dossier__, dans le menu __Fichier__ :
+
+- __Ouvrir le dossier Namplivi__
+- __Ouvrir le dossier des chaînes__
+- __Ouvrir le dossier des modèles__
+- __Ouvrir le dossier des réponses impulsionnelles__
+- __Ouvrir le dossier des préréglages__
+
+Si vos modèles sont rangés ailleurs, laissez-les où ils sont. Choisissez leur dossier dans le navigateur de modèles, qui s’y ouvrira la fois suivante.
+
+## Télécharger des sons sur TONE3000 {#telecharger-des-sons-sur-tone3000}
+
+TONE3000 est un site gratuit où des guitaristes partagent des modèles NAM et des réponses impulsionnelles. Depuis Namplivi, il faut un compte, gratuit lui aussi. Vous cherchez, écoutez et téléchargez sans quitter votre chaîne.
+
+### Vous connecter à TONE3000 {#vous-connecter-a-tone3000}
+
+1. Appuyez sur **Ctrl+Maj+T**, ou choisissez __Parcourir TONE3000…__ dans le menu __TONE3000__.
+2. Activez __Se connecter à TONE3000__. Votre navigateur s’ouvre.
+3. Connectez-vous ou créez un compte, puis revenez à Namplivi.
+
+Vous ne le faites qu’une fois. Namplivi retient la connexion.
+
+Si le navigateur ne revient pas à Namplivi, passez par un code :
+
+1. Activez __Se connecter par un code__.
+2. Activez __Ouvrir la page de connexion__. Le code y est déjà rempli. Pour le taper sur un autre appareil, lisez-le dans la fenêtre ou activez __Copier le code__.
+3. Confirmez sur le site. Namplivi se connecte ensuite de lui-même.
+
+Pour vous déconnecter, choisissez __Se déconnecter de TONE3000__ dans le menu __TONE3000__.
+
+### Chercher un son {#chercher-un-son}
+
+1. Dans la fenêtre TONE3000, allez à l’onglet __Recherche__. **Ctrl+Tab** passe d’un onglet à l’autre.
+2. Dans __Rechercher__, tapez un ampli, une pédale ou un créateur, puis appuyez sur __Entrée__.
+3. Parcourez la liste __Sons__. __Fiche du son__ donne le créateur, le matériel, la licence et la description du son sélectionné.
+
+Pour lire la page complète d’un son, activez __Ouvrir la page du son sur TONE3000__.
+
+Les autres onglets montrent :
+
+- __Favoris.__ Les sons que vous avez gardés.
+- __Tendances.__ Les sons populaires en ce moment.
+- __Nouveautés.__ Les plus récents.
+- __Mes téléchargements sur TONE3000.__ Ceux que vous avez déjà téléchargés avec votre compte.
+- __Mes sons.__ Ceux que vous avez publiés.
+
+### Préciser la recherche {#preciser-la-recherche}
+
+Un réglage grisé ne sert pas dans l’onglet ouvert. Namplivi retient vos choix.
+
+- __Type.__ __Modèles NAM__ au départ, __Réponses impulsionnelles__ ou __Tout__.
+- __Matériel.__ Tout est coché au départ. Décochez __Tout__ pour tout décocher d’un coup, puis cochez __Ampli et baffle__, __Tête d’ampli__, __Baffle__, __Pédale__, __Matériel de studio__, __Espace acoustique__ ou __Expérimental__. Appuyez sur __Entrée__ pour relancer la recherche. Si rien n’est coché, tous les sons sont affichés. Une tête d’ampli n’a pas de baffle : il faudra [ajouter un baffle](#ajouter-un-baffle).
+- __Architecture.__ La génération des modèles : __A2__ au départ, __A1__ ou __Personnalisée__. Si vous ne trouvez pas un son un peu ancien, essayez __A1__.
+- __Trier par.__ L’ordre des sons : __Pertinence__, __Tendance__, __Plus récents__ ou __Plus téléchargés__.
+- __Créateurs vérifiés seulement.__ Garde les créateurs vérifiés par TONE3000.
+- __Modèles calibrés seulement.__ Garde les modèles qui indiquent le niveau de leur enregistrement. Ils profitent du [niveau maximal de votre interface](#indiquer-le-niveau-maximal-de-votre-interface).
+
+### Garder un son en favori {#garder-un-son-en-favori}
+
+Dans la liste, sélectionnez le son et appuyez sur **Ctrl+D**. Appuyez de nouveau pour le retirer de vos favoris.
+
+### Écouter un son dans votre chaîne {#ecouter-un-son-dans-votre-chaine}
+
+1. Avant d’ouvrir TONE3000, sélectionnez dans votre chaîne le bloc à remplacer, par exemple votre ampli.
+2. Démarrez le son avec **F5** s’il est arrêté.
+3. Dans TONE3000, sélectionnez un son, puis activez __Écouter__.
+4. Jouez. Vous entendez le son à la place du bloc, avec vos effets.
+5. Activez __Arrêter l’écoute__, ou passez à un autre son.
+
+Si le bloc sélectionné ne prend pas ce type de fichier, par exemple un baffle sur un compresseur, vous entendez le son dans un nouveau bloc, juste après.
+
+Votre chaîne ne change pas et rien n’est gardé sur votre ordinateur.
+
+### Mettre un son dans votre chaîne {#mettre-un-son-dans-votre-chaine}
+
+Sélectionnez un son dans la liste, puis activez l’un de ces boutons :
+
+- __Charger dans le bloc sélectionné.__ Remplace le modèle ou la réponse impulsionnelle du bloc.
+- __Ajouter comme nouveau bloc.__ Ajoute un bloc après celui qui est sélectionné.
+
+Namplivi télécharge le son s’il le faut, puis ferme la fenêtre.
+
+Un son contient souvent plusieurs modèles, par exemple un ampli à différents réglages. Depuis la liste, Namplivi prend le premier de l’architecture choisie. Pour en choisir un autre, appuyez sur __Entrée__ sur le son, puis sélectionnez le modèle voulu dans __Modèles__. __Échap__ ramène à la liste.
+
+### Télécharger pour plus tard {#telecharger-pour-plus-tard}
+
+Sélectionnez un son, puis activez __Télécharger__. Vous obtenez tous ses modèles de l’architecture choisie.
+
+Pour en prendre seulement quelques-uns :
+
+1. Appuyez sur __Entrée__ sur le son. Les modèles que vous n’avez pas encore sont déjà cochés.
+2. Décochez ceux dont vous ne voulez pas, avec la **barre d’espace**.
+3. Activez le bouton __Télécharger__, qui dit combien de modèles il prend.
+
+__Échap__ annule un téléchargement en cours. Si un fichier n’a pas pu être téléchargé, le [__Journal__](#relire-les-annonces-dans-le-journal) dit pourquoi.
+
+Le bouton change si vous avez déjà une partie du son. __Télécharger les modèles manquants__ complète la collection. __Retélécharger__ remplace les fichiers, avec votre accord.
+
+Les fichiers vont dans vos dossiers de modèles et de réponses impulsionnelles, dans un sous-dossier qui porte le nom du créateur et du son. Vous les retrouvez quand vous [chargez un modèle](#charger-un-modele-nam) ou [ajoutez un baffle](#ajouter-un-baffle).
+
+### Supprimer un téléchargement {#supprimer-un-telechargement}
+
+1. Dans la fenêtre TONE3000, allez à l’onglet __Mes téléchargements sur TONE3000__.
+2. Sélectionnez le son et appuyez sur __Suppr__, ou choisissez __Supprimer le téléchargement__ dans le menu contextuel.
+
+Les fichiers vont dans la Corbeille. Si votre chaîne utilise ce son, Namplivi vous prévient d’abord et nomme les blocs concernés. Un bloc Convolution qui l’utilise est supprimé.
+
+Le son reste affiché : cette liste montre tout ce que votre compte a téléchargé, même ce qui n’est plus sur l’ordinateur.
+
+## Vous accorder {#vous-accorder}
+
+L’accordeur dit la note que vous jouez et de combien elle est trop haute ou trop basse. Il joue aussi une *note de référence* pour vous accorder à l’oreille. Il marche pour la guitare et pour la basse, jusqu’au si grave d’une cinq cordes.
+
+### Accorder une corde {#accorder-une-corde}
+
+1. Appuyez sur **Ctrl+T**, ou choisissez __Accordeur…__ dans le menu __Audio__. Le son démarre s’il était arrêté. La première fois, une explication s’affiche : __Échap__ la ferme.
+2. Jouez une corde. Namplivi dit la note la plus proche et l’écart, par exemple « La 2, 4 cents trop haut ». Un *cent* est un centième de demi-ton.
+3. Tournez la mécanique. Plus vous approchez, plus la note de référence s’enrichit : une octave apparaît, puis une seconde quand la corde est juste.
+4. Quand vous entendez les trois notes, passez à la corde suivante.
+5. Appuyez sur __Échap__ pour fermer l’accordeur.
+
+Au départ, vous entendez seulement la note de référence, sans votre guitare. Pour l’entendre aussi, changez __Ce qu’on entend__.
+
+### Choisir ce que dit l’accordeur {#choisir-ce-que-dit-l-accordeur}
+
+- __Note entendue.__ Affiche la dernière note et son écart.
+- __Dire la note.__ Ce bouton répète la dernière note.
+- __Dire les notes.__ Dit chaque note que vous jouez. Décochez cette case pour vous accorder seulement à l’oreille.
+- __Dire l’écart.__ Ajoute l’écart au nom de la note, et le redit quand il change.
+
+__Dire les notes__ et __Dire l’écart__ sont cochées au départ.
+
+### Personnaliser l’accordeur {#personnaliser-l-accordeur}
+
+- __Ce qu’on entend.__ Au choix : __Note de référence seule__, __Note de référence et guitare sans effets__ ou __Note de référence et chaîne__.
+- __Forme d’onde.__ Le timbre de la note de référence : __Carré__, __Dent de scie__, au départ, __Sinus__, le plus doux, ou __Triangle__.
+- __Diapason du La 4.__ La hauteur de référence, de 400 à 480 Hz. Gardez 440 Hz, sauf si les autres musiciens utilisent une autre valeur.
+- __Seuil de justesse.__ L’écart sous lequel une corde est dite juste, de 1 à 10 cents. La valeur de départ est 3.
+- __Tenue de note.__ Le temps qu’une note doit durer pour être prise en compte, de 50 à 500 ms. Montez cette valeur si l’accordeur change de note trop vite.
+
+Pour régler le son de la note de référence :
+
+- __Volume de la note de référence.__ Règle l’ensemble.
+- __Volume de la note de base.__ Règle la note elle-même.
+- __Volume de la première octave.__ Règle l’octave qui apparaît quand vous approchez.
+- __Volume de la deuxième octave.__ Règle celle qui apparaît quand la corde est juste.
+
+Namplivi garde ces réglages pour la fois suivante.
+
+### Vérifier la justesse le long du manche {#verifier-la-justesse-le-long-du-manche}
+
+Accordez la corde à vide, puis jouez-la à la douzième case. Si l’écart change, le pontet est à régler :
+
+- **La note est trop haute.** Éloignez le pontet du manche.
+- **La note est trop basse.** Rapprochez-le du manche.
+
+Réaccordez la corde après chaque réglage.
+
+## Régler les niveaux {#regler-les-niveaux}
+
+### Régler le niveau d’entrée {#regler-le-niveau-d-entree}
+
+1. Démarrez le son avec **F5** s’il est arrêté.
+2. Choisissez __Vérifier le niveau d’entrée__ dans le menu __Audio__. Un bouton du même nom se trouve dans les [réglages globaux](#parcourir-les-reglages-globaux).
+3. Quand vous entendez « Jouez fort », jouez aussi fort que sur scène.
+4. Écoutez le résultat, puis tournez le bouton de gain de votre interface si Namplivi vous le demande.
+5. Recommencez jusqu’à entendre que le niveau est correct.
+
+Namplivi écoute environ quatre secondes de jeu, sans compter les silences. Il ne change aucun réglage. __Échap__ l’arrête, et il s’arrête de lui-même si vous ne jouez pas.
+
+Le niveau est correct quand vos notes les plus fortes restent entre 3 et 20 dB sous la saturation.
+
+### Régler le volume général {#regler-le-volume-general}
+
+__Volume général__ règle le niveau de toute la chaîne, après le dernier bloc, de -60 à 24 dB. Vous le trouvez dans les [réglages globaux](#parcourir-les-reglages-globaux). Il est enregistré avec la chaîne.
+
+Deux touches le changent de 1 dB, où que vous soyez dans la fenêtre. Sur un clavier français de PC, **astérisque** le baisse et **dollar** le monte. Pour un autre clavier, consultez [Les touches qui dépendent de votre clavier](#les-touches-qui-dependent-de-votre-clavier).
+
+### Vérifier le niveau de sortie {#verifier-le-niveau-de-sortie}
+
+1. Démarrez le son avec **F5** s’il est arrêté.
+2. Choisissez __Vérifier le niveau de sortie__ dans le menu __Audio__. Sur un clavier français, vous pouvez aussi appuyer sur **ù**.
+3. Quand vous entendez « Jouez fort », jouez fort.
+
+Namplivi dit la marge qui reste avant la saturation, ou de combien la sortie la dépasse. Il ne change pas le volume.
+
+### Corriger une saturation en sortie {#corriger-une-saturation-en-sortie}
+
+Quand la sortie sature, Namplivi vous prévient, dit de combien et nomme la touche qui corrige. Sur un clavier français, c’est l’**accent circonflexe**. Vous pouvez aussi choisir __Corriger la saturation en sortie__ dans le menu __Audio__.
+
+Namplivi baisse alors __Volume général__ juste ce qu’il faut, plus 1 dB de marge. Le même jeu ne sature plus. Montez votre casque ou vos enceintes pour retrouver le volume perdu.
+
+Namplivi ne baisse jamais le volume sans votre demande. **Ctrl+Z** annule la correction.
+
+Pour une guitare moins saturée, c’est autre chose : baissez le [gain d’entrée du bloc NAM](#regler-un-bloc-nam).
+
+### Indiquer le niveau maximal de votre interface {#indiquer-le-niveau-maximal-de-votre-interface}
+
+Ce réglage est facultatif. Il permet à Namplivi de savoir à quel niveau réel joue votre guitare. Un modèle d’ampli sature alors à peu près autant que l’ampli d’origine.
+
+1. Cherchez dans la fiche technique de votre interface le niveau d’entrée maximal de l’entrée instrument, en dBu.
+2. Appuyez sur **F4** pour ouvrir la configuration audio.
+3. Tapez cette valeur, de -20 à 40, dans __Niveau d’entrée maximal en dBu__, puis activez __Appliquer__.
+4. Mettez le gain de l’interface à la position qu’indique la fiche, en général le minimum.
+
+La valeur n’est juste que pour cette position du gain. Si vous ne la connaissez pas, laissez le champ vide.
+
+Seuls les modèles qui indiquent leur niveau en profitent. Si une pédale et l’ampli qui la suit l’indiquent tous les deux, la pédale pousse l’ampli comme dans la réalité.
+
+Namplivi retient une valeur pour chaque interface.
+
+### Mesurer les niveaux d’un bloc NAM {#mesurer-les-niveaux-d-un-bloc-nam}
+
+Le relevé numérique mesure le niveau avant et après un modèle. Il sert surtout à comprendre un son trop faible ou trop fort.
+
+1. Sélectionnez un bloc NAM, le son en marche.
+2. Appuyez sur **Ctrl+L**, ou choisissez __Relevé numérique NAM…__ dans le menu __Bloc__.
+3. Activez __Relever deux secondes__, puis jouez.
+
+Vous lisez les niveaux à trois endroits : à l’entrée de Namplivi, à l’entrée du modèle et à la sortie du bloc. La *crête* est le niveau le plus fort, *RMS* le niveau moyen. Tous deux sont en [dBFS](#lire-les-unites) : plus le nombre approche de 0, plus le son est fort.
+
+__Annuler le relevé__ arrête la mesure et affiche les niveaux déjà mesurés. **Ctrl+L** passe de cette fenêtre à la chaîne et inversement.
+
+## Configurer l’audio {#configurer-l-audio}
+
+Appuyez sur **F4**, ou choisissez __Configuration audio…__ dans le menu __Audio__. Rien ne change tant que vous n’avez pas activé __Appliquer__.
+
+Sur un Mac, certains réglages diffèrent : consultez [Configurer l’audio sur Mac](#configurer-l-audio-sur-mac).
+
+### Choisir votre interface audio {#choisir-votre-interface-audio}
+
+- __Pilote ASIO.__ Votre interface.
+- __Panneau du pilote…__ Ouvre les réglages fournis par le fabricant.
+- __Canal d’entrée.__ L’entrée où la guitare est branchée.
+- __Périphérique de sortie.__ L’endroit où va le son. Gardez __Sorties du pilote ASIO__ pour jouer avec le moins de retard. Un périphérique de Windows, comme un casque Bluetooth ou USB, marche aussi, mais il ajoute du retard.
+- __Canal de sortie gauche__ et __Canal de sortie droite.__ Les sorties utilisées. Elles sont grisées avec un périphérique de Windows.
+- __Son test.__ Joue un son à gauche, puis à droite, pour vérifier vos choix avant de les appliquer.
+- __Actualiser les périphériques.__ Met les listes à jour quand vous venez de brancher une interface.
+
+Namplivi retient les réglages de chaque interface.
+
+### Réduire la latence, le retard entre vos doigts et le son {#reduire-la-latence-le-retard-entre-vos-doigts-et-le-son}
+
+- __Période demandée en échantillons.__ La quantité de son traitée à la fois. Une petite valeur réduit la latence, mais demande plus à l’ordinateur. Baissez-la peu à peu, jusqu’à ce que [le son craque](#le-son-craque), puis remontez d’un cran. Votre interface peut garder une autre période que celle demandée : [l’état audio](#lire-l-etat-audio) donne celle qui est utilisée.
+- __Fréquence en hertz.__ Choisissez de préférence 48000, la fréquence à laquelle joue Namplivi. Il convertit les autres.
+
+Certains blocs ajoutent aussi un retard : le [pitch shifter](#pitch-shifter), l’[harmoniseur](#harmoniseur) et, bien moins, un bloc NAM avec le [suréchantillonnage](#reduire-les-sons-parasites-d-une-forte-distorsion).
+
+### Réduire les sons parasites d’une forte distorsion {#reduire-les-sons-parasites-d-une-forte-distorsion}
+
+Une forte distorsion peut ajouter des sons étrangers aux notes que vous jouez. __Suréchantillonnage des modèles NAM__ les réduit, mais demande plus de calcul à l’ordinateur.
+
+- __Non.__ Le réglage de départ.
+- **2×**, **4×** ou **8×.** Plus la valeur est haute, moins il reste de sons parasites. Chaque bloc NAM demande à peu près autant de fois plus de calcul.
+
+Essayez **2×** d’abord. Revenez à une valeur plus petite si le son craque. Les modèles dont [les détails](#trouver-un-modele-dans-vos-dossiers) indiquent l’architecture LSTM n’en profitent pas.
+
+### Jouer sur un morceau ou vous enregistrer {#jouer-sur-un-morceau-ou-vous-enregistrer}
+
+Namplivi ne lit pas de morceaux et n’enregistre pas ce que vous jouez.
+
+- **Pour jouer sur un morceau.** Lancez-le dans une autre application. Si vous n’entendez pas les deux ensemble, choisissez un périphérique de Windows dans __Périphérique de sortie__.
+- **Pour vous enregistrer.** Utilisez [le plugin dans un logiciel de musique](#utiliser-le-plugin-dans-un-logiciel-de-musique).
+
+### Débrancher et rebrancher votre interface {#debrancher-et-rebrancher-votre-interface}
+
+Vous pouvez débrancher votre interface sans fermer Namplivi. Le son s’arrête, puis revient de lui-même quand vous la rebranchez, sauf pendant une [coupure d’urgence](#couper-le-son-en-urgence).
+
+### Lire l’état audio {#lire-l-etat-audio}
+
+Appuyez sur **Ctrl+I**, ou choisissez __État audio et modèle…__ dans le menu __Audio__. La fenêtre indique :
+
+- L’interface, la fréquence et la période utilisées, et si Namplivi convertit la fréquence.
+- La latence totale, en millisecondes.
+- Le niveau à l’entrée au moment où vous ouvrez la fenêtre, et le niveau le plus fort à la sortie.
+- La charge de l’ordinateur, puis celle de chaque bloc, du plus lourd au plus léger. Près de 100 %, le son risque de craquer.
+- Le nombre d’erreurs.
+- Le modèle du bloc sélectionné.
+
+Les valeurs ne bougent pas pendant que vous lisez. Pour les actualiser, fermez la fenêtre avec __Échap__, puis rouvrez-la.
+
+## Utiliser le plugin dans un logiciel de musique {#utiliser-le-plugin-dans-un-logiciel-de-musique}
+
+Avec le plugin Namplivi, vous enregistrez votre guitare dans un logiciel de musique. Vous construisez le son dans Namplivi, avec les mêmes commandes.
+
+Le plugin a été essayé avec REAPER, et avec GarageBand sur Mac.
+
+### Ajouter le plugin à une piste {#ajouter-le-plugin-a-une-piste}
+
+1. Dans votre logiciel de musique, ajoutez l’effet **Namplivi** à la piste de votre guitare. Sous Windows, c’est un plugin VST3.
+2. Ouvrez la fenêtre du plugin.
+3. Activez __Éditer dans Namplivi__.
+
+Namplivi s’ouvre sur un nouvel onglet, qui porte le nom de la piste, ou « Instance 1 » si elle n’en a pas. Vous y construisez la chaîne comme d’habitude. Chaque plugin a son propre onglet.
+
+La fenêtre du plugin contient aussi un champ __État__, qui donne le nom de la chaîne et dit si le plugin est relié à Namplivi. Un champ __Erreurs__ apparaît en cas de problème.
+
+### Passer d’un onglet à l’autre {#passer-d-un-onglet-a-l-autre}
+
+- **Ctrl+Tab** passe à l’__Onglet suivant__ et **Ctrl+Maj+Tab** à l’__Onglet précédent__.
+- **Ctrl+1** à **Ctrl+9** vont directement à un onglet, d’__Onglet 1__ à __Onglet 9__. Le premier est l’onglet local.
+- **Ctrl+F4**, la commande __Fermer l’onglet__, ferme l’onglet d’une piste. Le plugin continue de jouer. Pour rouvrir son onglet, activez de nouveau __Éditer dans Namplivi__.
+
+L’onglet local ne se ferme pas.
+
+### Choisir le mode d’entrée {#choisir-le-mode-d-entree}
+
+Une piste peut être en stéréo. Dans les [réglages globaux](#parcourir-les-reglages-globaux) de son onglet, __Mode d’entrée__ dit ce que la chaîne reçoit :
+
+- __Moyenne des deux canaux.__ Mélange la gauche et la droite.
+- __Gauche seul__ ou __Droite seul.__ Prend un seul côté. Choisissez celui de la guitare quand l’autre est vide.
+- __Double mono.__ Traite la gauche et la droite séparément, avec la même chaîne. Prenez-le si la piste contient deux sons différents.
+
+### Enregistrer votre son avec le morceau {#enregistrer-votre-son-avec-le-morceau}
+
+Votre logiciel de musique enregistre la chaîne avec le morceau. Pour la réutiliser ailleurs, appuyez sur **Ctrl+S** dans l’onglet de la piste : vous en gardez une copie dans un fichier.
+
+Dans cet onglet, **Ctrl+N** et **Ctrl+O** remplacent la chaîne sans vous proposer d’enregistrer. **Ctrl+Z** vous rend la précédente.
+
+### Automatiser le plugin {#automatiser-le-plugin}
+
+Votre logiciel de musique peut faire varier deux réglages du plugin au fil du morceau, chacun de -60 à 24 dB :
+
+- __Gain d’entrée.__ Le niveau de la guitare avant la chaîne.
+- __Volume de sortie.__ Le niveau après la chaîne.
+
+### Comprendre ce qui change dans l’onglet d’une piste {#comprendre-ce-qui-change-dans-l-onglet-d-une-piste}
+
+- **Démarrage du son.** Votre logiciel de musique s’en charge, et **F5** ne sert pas ici. Pour rendre le son après une coupure d’urgence, appuyez de nouveau sur **Ctrl+Maj+Espace**.
+- __Configuration audio.__ **F4** ne règle que le niveau d’entrée maximal et le suréchantillonnage. Ces deux réglages valent aussi pour l’onglet local.
+- __Accordeur.__ Il écoute la piste et joue sa note de référence dans la piste.
+- __Delay.__ Il suit [le tempo du morceau](#caler-les-echos-sur-le-tempo).
+- **Vérification des niveaux.** Lancez d’abord la lecture ou l’écoute de la piste si Namplivi vous le demande. Les [deux réglages du plugin](#automatiser-le-plugin) ne comptent pas : l’entrée est mesurée avant __Gain d’entrée__, la sortie avant __Volume de sortie__.
+- **Saturation.** Corrigez-la comme d’habitude, ou baissez la piste dans votre logiciel : le son redevient propre.
+- **Retard des blocs.** Votre logiciel compense le retard du pitch shifter et de l’harmoniseur à la réécoute.
+
+### Utiliser le plugin sans l’application {#utiliser-le-plugin-sans-l-application}
+
+Le plugin joue votre chaîne même quand Namplivi est fermé. Vous ouvrez Namplivi seulement pour modifier le son.
+
+Dans ce cas, la [coupure d’urgence](#couper-le-son-en-urgence) n’agit pas sur le plugin. Coupez le son depuis votre logiciel de musique.
+
+## Personnaliser et mettre à jour Namplivi {#personnaliser-et-mettre-a-jour-namplivi}
+
+### Changer de langue {#changer-de-langue}
+
+Dans le menu __Options__, ouvrez __Langue__ et choisissez une langue. Le changement est immédiat.
+
+Namplivi parle sept langues : **Deutsch**, **English**, **Español**, **Français**, **Italiano**, **Português (Brasil)** et **日本語** (japonais). La première fois, il prend celle de Windows, ou l’anglais s’il ne la parle pas.
+
+### Mettre à jour Namplivi {#mettre-a-jour-namplivi}
+
+Fermez d’abord votre logiciel de musique : l’application et le plugin doivent avoir la même version.
+
+Namplivi cherche une nouvelle version à chaque démarrage. Vous pouvez lire ses nouveautés, puis choisir __Oui__ pour l’installer. Namplivi se ferme, se met à jour et redémarre. Vos modifications non enregistrées sont conservées.
+
+Namplivi propose chaque version une seule fois, et jamais pendant que le son est en marche. Pour l’installer plus tard, choisissez __Rechercher les mises à jour…__ dans le menu __Aide__.
+
+### Connaître votre version {#connaitre-votre-version}
+
+Choisissez __À propos de Namplivi__ dans le menu __Aide__. Vous y trouvez la version, la licence et les composants utilisés.
+
+### Signaler un problème {#signaler-un-probleme}
+
+1. Dans le menu __Aide__, cochez __Journal détaillé__.
+2. Reproduisez le problème.
+3. Dans le menu __Aide__, choisissez __Ouvrir le dossier du journal de diagnostic__. Le fichier `namplivi.log` est sélectionné.
+4. Décrivez le problème, en anglais ou en français, sur la [page des problèmes de Namplivi](https://github.com/thyhellcat/namplivi/issues). Joignez le fichier.
+
+Ce fichier peut contenir des noms de dossiers et de fichiers de votre ordinateur. Relisez-le avant de le publier.
+
+### Désinstaller Namplivi {#desinstaller-namplivi}
+
+Désinstallez Namplivi depuis les paramètres de Windows, comme toute autre application. On vous demande si vous voulez aussi effacer ses réglages. __Oui__ efface en plus la copie de secours de votre dernière chaîne, et les modèles et réponses impulsionnelles que Namplivi a copiés depuis les chaînes ouvertes. Dans les deux cas, vos fichiers du dossier `Documents\Namplivi` sont conservés. Votre connexion à TONE3000 reste enregistrée sur l’ordinateur : pour l’effacer, [déconnectez-vous de TONE3000](#vous-connecter-a-tone3000) avant de désinstaller.
+
+Pour un Mac, consultez [Désinstaller Namplivi du Mac](#desinstaller-namplivi-du-mac).
+
+## Utiliser Namplivi sur Mac {#utiliser-namplivi-sur-mac}
+
+Namplivi marche de la même façon sur Mac et sous Windows. Ce chapitre réunit tout ce qui diffère.
+
+### Vérifier votre Mac {#verifier-votre-mac}
+
+Il vous faut :
+
+- **Un Mac avec une puce Apple.** Les Mac à processeur Intel ne sont pas pris en charge.
+- **macOS 11 ou une version plus récente.**
+- **Une interface audio.** Elle n’a pas besoin de pilote ASIO.
+- **VoiceOver.**
+
+### Installer Namplivi sur Mac {#installer-namplivi-sur-mac}
+
+1. Téléchargez `Namplivi.dmg` depuis la [page des versions de Namplivi](https://github.com/thyhellcat/namplivi/releases/latest), puis ouvrez-le.
+2. Copiez Namplivi dans le dossier **Applications**.
+3. Ouvrez Namplivi depuis ce dossier, pas depuis l’image disque. Ce premier démarrage installe aussi le plugin.
+4. Quand macOS demande l’accès au micro, acceptez. Votre guitare passe par cette autorisation, même avec une interface audio.
+
+Suivez maintenant [Jouer votre premier son](#jouer-votre-premier-son), avec deux différences. Dans la configuration audio, votre interface se choisit dans __Périphérique d’entrée__ au lieu de __Pilote ASIO__. Et la touche qui coupe le son en urgence est <!-- mute-chord-mac -->.
+
+### Utiliser les touches du Mac {#utiliser-les-touches-du-mac}
+
+Dans ce manuel, remplacez :
+
+- __Ctrl__ par __Commande__.
+- __Alt__ par __Option__.
+
+Quelques raccourcis utilisent la touche __Contrôle__, car macOS réserve déjà la version avec __Commande__ :
+
+- Coupure d’urgence : <!-- mute-chord-mac -->.
+- Choisir le modèle NAM d’un bloc : **Contrôle + M**.
+- Changer d’onglet : **Contrôle + Tab**.
+
+D’autres raccourcis sont différents :
+
+- Configuration audio : <!-- settings-chord-mac -->, comme les réglages des autres applications Mac. **F4** marche aussi.
+- Rétablir : **Maj + Commande + Z**.
+- Supprimer : la touche d’effacement, seule ou avec __Commande__.
+- Centrer le panoramique : aussi **Maj + Commande + Flèche vers le bas**.
+- Fermer un onglet : **Commande + W**.
+- Quitter : **Commande + Q**.
+
+La liste complète se trouve dans [Raccourcis sur Mac](#raccourcis-sur-mac).
+
+### Ouvrir les menus avec VoiceOver {#ouvrir-les-menus-avec-voiceover}
+
+Les touches de VoiceOver, notées VO, sont par défaut **Contrôle + Option**.
+
+- **La barre de menus.** Appuyez sur **VO + M**.
+- **Le menu contextuel.** Appuyez sur **VO + Maj + M** sur un élément de la chaîne.
+
+### Utiliser les touches de fonction {#utiliser-les-touches-de-fonction}
+
+Sur la plupart des claviers de Mac, les touches **F1** à **F12** règlent d’abord la luminosité ou le volume. Tenez la touche **Fn**, ou globe, pour vous en servir dans Namplivi : **Fn+F5** démarre le son.
+
+Pour ne plus tenir **Fn** :
+
+1. Ouvrez **Réglages Système**, puis **Clavier**.
+2. Activez **Raccourcis clavier…**, puis choisissez **Touches de fonction**.
+3. Activez **Utiliser les touches F1, F2 etc. comme des touches de fonction standard**.
+
+### Configurer l’audio sur Mac {#configurer-l-audio-sur-mac}
+
+Dans le menu **Namplivi**, choisissez __Réglages…__. La fenêtre est celle de Windows, à trois différences près :
+
+- __Périphérique d’entrée.__ Remplace le pilote ASIO. Choisissez votre interface audio.
+- __Périphérique de sortie.__ Se règle de lui-même sur votre interface quand vous la choisissez à l’entrée. Vous pouvez en choisir un autre, mais il ajoute du retard.
+- __Panneau du pilote…__ N’existe pas sur Mac.
+
+Les autres réglages sont décrits dans [Configurer l’audio](#configurer-l-audio).
+
+### Éviter un larsen avec le micro du Mac {#eviter-un-larsen-avec-le-micro-du-mac}
+
+Quand l’entrée est le micro du Mac et la sortie ses haut-parleurs, Namplivi demande confirmation avant de démarrer le son. Un larsen fort est probable. Branchez plutôt un casque ou une interface audio.
+
+### Garder la voix de VoiceOver dans les autres applications {#garder-la-voix-de-voiceover-dans-les-autres-applications}
+
+Quand une autre application est au premier plan, une voix du système peut dire les annonces de Namplivi à la place de VoiceOver. Pour garder VoiceOver :
+
+1. Ouvrez **Utilitaire VoiceOver**, puis **Général**.
+2. Cochez **Permettre à AppleScript de contrôler VoiceOver**.
+3. Si macOS demande si Namplivi peut contrôler VoiceOver, acceptez.
+
+### Utiliser le plugin sur Mac {#utiliser-le-plugin-sur-mac}
+
+Namplivi installe deux versions du plugin :
+
+- **Audio Unit.** Pour Logic, GarageBand et les autres logiciels qui utilisent ce format.
+- **VST3.** Pour REAPER et les autres logiciels qui utilisent ce format.
+
+Le plugin est mis à jour quand vous ouvrez l’application. Si votre logiciel de musique ne le trouve pas, ouvrez Namplivi une fois, puis redémarrez votre logiciel.
+
+### Trouver vos fichiers sur Mac {#trouver-vos-fichiers-sur-mac}
+
+Vos dossiers sont dans `~/Documents/Namplivi`, avec les mêmes noms que sous Windows : `Chains`, `Models`, `Impulse responses` et `Presets`.
+
+### Désinstaller Namplivi du Mac {#desinstaller-namplivi-du-mac}
+
+1. Mettez Namplivi à la Corbeille depuis le dossier **Applications**. La version Audio Unit du plugin part avec lui.
+2. Pour retirer aussi la version VST3, supprimez `~/Library/Audio/Plug-Ins/VST3/Namplivi.vst3`.
+3. Pour effacer aussi les réglages, supprimez le dossier `~/Library/Application Support/Namplivi`. Il contient en plus la copie de secours de votre dernière chaîne, et les modèles et réponses impulsionnelles copiés depuis les chaînes ouvertes.
+
+Vos chaînes et vos modèles restent dans `~/Documents/Namplivi`. Votre connexion à TONE3000 reste enregistrée sur le Mac : pour l’effacer, [déconnectez-vous de TONE3000](#vous-connecter-a-tone3000) avant de désinstaller.
+
+## Résoudre un problème {#resoudre-un-probleme}
+
+### Vous n’entendez rien {#vous-n-entendez-rien}
+
+Vérifiez dans l’ordre :
+
+1. **Le son est en marche.** Appuyez sur **Ctrl+I**. Si l’état indique __coupé ou arrêté__, fermez la fenêtre avec __Échap__, puis appuyez sur **F5**. Cette touche rend aussi le son après une [coupure d’urgence](#couper-le-son-en-urgence). Si l’état dit que Namplivi attend le retour du pilote ou du périphérique audio, rebranchez votre interface au lieu d’appuyer sur **F5** : le son revient de lui-même. Si le son ne démarre pas, le [__Journal__](#relire-les-annonces-dans-le-journal) dit souvent pourquoi.
+2. **Le son sort de votre matériel.** Vérifiez le volume du casque, des enceintes et de l’interface.
+3. **La sortie est la bonne.** Appuyez sur **F4**, puis activez __Son test__.
+4. **La guitare arrive.** Vérifiez le volume de la guitare et le câble, puis [vérifiez le niveau d’entrée](#regler-le-niveau-d-entree). Si rien n’est mesuré, changez __Canal d’entrée__.
+5. **La chaîne laisse passer le son.** Regardez __Volume général__ et le volume de chaque bloc. Un noise gate au seuil trop haut coupe aussi la guitare.
+
+Sur un Mac, vérifiez que Namplivi a accès au micro. Si vous l’avez refusé, Namplivi le dit et vous propose __Ouvrir les réglages__.
+
+### Le plugin reste muet {#le-plugin-reste-muet}
+
+Si Namplivi s’est fermé pendant une [coupure d’urgence](#couper-le-son-en-urgence), le plugin peut rester coupé. Activez __Éditer dans Namplivi__ dans la fenêtre du plugin. Si le son ne revient pas, appuyez sur **Ctrl+Maj+Espace**.
+
+### Vous entendez votre guitare deux fois {#vous-entendez-votre-guitare-deux-fois}
+
+Votre interface envoie peut-être aussi le son direct de la guitare vers le casque. Cherchez sur l’interface ou dans son logiciel un réglage d’écoute directe, souvent nommé Direct Monitor, et désactivez-le.
+
+### Le son craque {#le-son-craque}
+
+L’ordinateur n’a pas le temps de tout calculer. Essayez dans l’ordre :
+
+1. Augmentez [__Période demandée en échantillons__](#reduire-la-latence-le-retard-entre-vos-doigts-et-le-son).
+2. Mettez [__Suréchantillonnage des modèles NAM__](#reduire-les-sons-parasites-d-une-forte-distorsion) sur __Non__.
+3. Fermez les autres applications.
+4. Appuyez sur **Ctrl+I** pour trouver le bloc le plus lourd. Désactivez-le pour vérifier que le son s’améliore, puis supprimez-le ou [prenez une taille de modèle plus petite](#choisir-la-taille-d-un-modele).
+
+### Namplivi annonce un défaut audio {#namplivi-annonce-un-defaut-audio}
+
+Namplivi a rencontré une erreur et coupé la sortie. Appuyez sur **F5** pour rendre le son. Si le défaut revient, désactivez vos blocs un par un pour trouver celui qui le provoque, puis [signalez le problème](#signaler-un-probleme).
+
+### Le son est déformé {#le-son-est-deforme}
+
+- **À l’entrée.** [Vérifiez le niveau d’entrée](#regler-le-niveau-d-entree) et baissez le gain de l’interface si on vous le demande.
+- **À la sortie.** [Corrigez la saturation en sortie](#corriger-une-saturation-en-sortie).
+- **Dans un ampli.** Baissez son __Gain d’entrée__. Si le son est surtout dur et bourdonnant, [ajoutez un baffle](#ajouter-un-baffle).
+
+### Vous sentez un retard en jouant {#vous-sentez-un-retard-en-jouant}
+
+- [Réduisez la latence](#reduire-la-latence-le-retard-entre-vos-doigts-et-le-son).
+- Écoutez par les sorties de votre interface plutôt que par un casque sans fil.
+- Si vous utilisez un [pitch shifter](#pitch-shifter), décochez __Caler l’attaque pour la réécoute__.
+
+### Il y a du bruit quand vous ne jouez pas {#il-y-a-du-bruit-quand-vous-ne-jouez-pas}
+
+Ajoutez un [noise gate](#noise-gate) au début de la chaîne. Baissez aussi le gain de l’ampli, qui remonte le bruit.
+
+### Votre interface audio n’est pas dans la liste {#votre-interface-audio-n-est-pas-dans-la-liste}
+
+1. Vérifiez qu’elle est branchée et allumée.
+2. Sous Windows, installez le pilote ASIO de son fabricant.
+3. Dans la configuration audio, activez __Actualiser les périphériques__.
+
+Si elle est dans la liste mais ne démarre pas, fermez les autres applications qui l’utilisent.
+
+### Un modèle ne se charge pas {#un-modele-ne-se-charge-pas}
+
+- **Il indique une autre fréquence.** Namplivi joue seulement des modèles faits pour 48 000 Hz. Cherchez une autre version du même son.
+- **Le fichier est illisible.** Les détails du navigateur en donnent la raison. Téléchargez-le de nouveau.
+
+### Une chaîne ne s’ouvre pas {#une-chaine-ne-s-ouvre-pas}
+
+Namplivi en donne la raison et garde votre chaîne ouverte.
+
+- **Elle vient d’une version plus récente.** [Mettez Namplivi à jour](#mettre-a-jour-namplivi).
+- **Le fichier est endommagé.** Essayez sa copie `.bak`, comme l’explique [Enregistrer et partager une chaîne](#enregistrer-et-partager-une-chaine).
+- **Un modèle ne dit pas sa fréquence.** Acceptez de le jouer à 48 000 Hz. Sans votre accord, la chaîne ne s’ouvre pas.
+
+### Votre chaîne est trop longue {#votre-chaine-est-trop-longue}
+
+Namplivi peut jouer 32 éléments au plus, en comptant les blocs, les sections et les voies. Supprimez les blocs dont vous ne vous servez pas.
+
+Une chaîne peut contenir huit réponses impulsionnelles au plus, blocs désactivés compris.
+
+### Le plugin ne se relie pas à Namplivi {#le-plugin-ne-se-relie-pas-a-namplivi}
+
+L’application et le plugin doivent avoir la même version. Fermez votre logiciel de musique, [mettez Namplivi à jour](#mettre-a-jour-namplivi), puis rouvrez votre logiciel. Si cela ne suffit pas, réinstallez Namplivi, logiciel de musique fermé.
+
+### TONE3000 ne répond pas {#tone3000-ne-repond-pas}
+
+Vérifiez votre connexion Internet et l’heure de votre ordinateur. Si la session a pris fin, [reconnectez-vous à TONE3000](#vous-connecter-a-tone3000). Si TONE3000 reçoit trop de demandes, attendez une minute.
+
+### Un raccourci ne fait rien {#un-raccourci-ne-fait-rien}
+
+- **La commande n’agit pas à cet endroit.** Écoutez la raison que donne Namplivi, puis sélectionnez l’élément voulu.
+- **Vous êtes dans un champ de recherche.** Dans un navigateur de fichiers et dans la fenêtre TONE3000, les touches du volume général et de la sortie y tapent leur caractère. Allez à la liste, puis recommencez.
+- **Une autre application utilise le raccourci de la coupure d’urgence.** Le [__Journal__](#relire-les-annonces-dans-le-journal) l’indique. Choisissez alors __Coupure d’urgence__ dans le menu __Audio__, ou fermez l’autre application.
+
+## Les touches qui dépendent de votre clavier {#les-touches-qui-dependent-de-votre-clavier}
+
+Quatre commandes utilisent des touches dont le caractère change selon le clavier. Sur un clavier français ou belge, elles sont à droite de **P** et de **M**.
+
+Sur un clavier français de PC :
+
+- __Baisser le volume général__ : astérisque (`*`)
+- __Monter le volume général__ : dollar (`$`)
+- __Corriger la saturation en sortie__ : accent circonflexe (`^`)
+- __Vérifier le niveau de sortie__ : ù
+
+Sur un clavier belge de PC :
+
+- __Baisser le volume général__ : la lettre grecque mu (`µ`), à droite de ù
+- __Monter le volume général__ : dollar (`$`)
+- __Corriger la saturation en sortie__ : accent circonflexe (`^`)
+- __Vérifier le niveau de sortie__ : ù
+
+Sur un clavier Apple français ou belge :
+
+- __Baisser le volume général__ : accent grave (`` ` ``)
+- __Monter le volume général__ : dollar (`$`)
+- __Corriger la saturation en sortie__ : accent circonflexe (`^`)
+- __Vérifier le niveau de sortie__ : ù
+
+Sur un clavier américain :
+
+- __Baisser le volume général__ : antislash (`\`)
+- __Monter le volume général__ : crochet fermant (`]`)
+- __Corriger la saturation en sortie__ : crochet ouvrant (`[`)
+- __Vérifier le niveau de sortie__ : apostrophe (`'`)
+
+Sur un autre clavier, ce sont les touches placées au même endroit. Namplivi les nomme telles qu’elles sont sur le vôtre : appuyez sur **F1** sur __Volume général__.
+
+## Raccourcis sous Windows {#raccourcis-sous-windows}
+
+Ces tableaux suivent l’ordre des menus. Ils ne contiennent que les commandes qui ont un raccourci. Les touches du volume général et de la sortie changent selon le clavier : consultez [Les touches qui dépendent de votre clavier](#les-touches-qui-dependent-de-votre-clavier).
+
+<!-- shortcuts-windows -->
+
+## Raccourcis sur Mac {#raccourcis-sur-mac}
+
+Quand une commande a plusieurs raccourcis, une barre oblique les sépare. Ici aussi, [les touches du volume général et de la sortie](#les-touches-qui-dependent-de-votre-clavier) changent selon le clavier.
 
 <!-- shortcuts-mac -->
 
-## Les raccourcis
+## Lexique {#lexique}
 
-<!-- shortcuts -->
+- **ASIO.** Une technique qui relie une interface audio à Windows avec peu de retard.
+- **Baffle.** L’enceinte d’un ampli. Consultez [Ajouter un baffle](#ajouter-un-baffle).
+- **Bloc.** Un ampli ou un effet de votre chaîne. Consultez [Construire votre chaîne](#construire-votre-chaine).
+- **Cent.** Un centième de demi-ton. Consultez [Accorder une corde](#accorder-une-corde).
+- **Chaîne.** La suite de vos blocs, dans l’ordre où le son les traverse.
+- **Contourner.** Désactiver un bloc : le son le traverse sans changer. Consultez [Désactiver un bloc](#desactiver-un-bloc).
+- **Décibel (dB).** L’unité du niveau d’un son. Consultez [Lire les unités](#lire-les-unites).
+- **Gain.** De combien un signal est monté ou baissé. À l’entrée d’un ampli, plus de gain donne plus de saturation.
+- **Interface audio.** Le boîtier qui relie la guitare à l’ordinateur.
+- **Latence.** Le retard entre la corde et le son. Consultez [Réduire la latence](#reduire-la-latence-le-retard-entre-vos-doigts-et-le-son).
+- **Logiciel de musique.** Un logiciel pour enregistrer et mixer, comme REAPER.
+- **Modèle NAM.** Un fichier qui reproduit un ampli ou une pédale. Consultez [Jouer un ampli avec un bloc NAM](#jouer-un-ampli-avec-un-bloc-nam).
+- **Onglet local.** L’onglet de la chaîne que vous jouez dans Namplivi, sans logiciel de musique.
+- **Plugin.** La version de Namplivi qui s’ajoute à une piste. Consultez [Utiliser le plugin dans un logiciel de musique](#utiliser-le-plugin-dans-un-logiciel-de-musique).
+- **Préréglage.** Des réglages prêts à jouer pour un bloc.
+- **Réponse impulsionnelle.** L’empreinte sonore d’un baffle, d’une pièce ou d’un appareil.
+- **Saturation.** La déformation d’un son trop fort. Dans un ampli, elle est voulue. À l’entrée ou à la sortie de l’ordinateur, elle est à éviter.
+- **Section parallèle.** Un groupe de voies qui jouent en même temps. Consultez [Jouer plusieurs sons en parallèle](#jouer-plusieurs-sons-en-parallele).
+- **Suréchantillonnage.** Un calcul plus fin des modèles. Consultez [Réduire les sons parasites d’une forte distorsion](#reduire-les-sons-parasites-d-une-forte-distorsion).
+- **Voie.** L’une des branches d’une section parallèle.

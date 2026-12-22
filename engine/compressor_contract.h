@@ -27,7 +27,7 @@ inline CompressorParameterSlot compressorParameterSlot(std::string_view id) {
     if(id=="compressor.release.ms")return CompressorReleaseMs;
     if(id=="compressor.output.gain.db")return CompressorOutputGainDb;
     if(id=="compressor.mix.percent")return CompressorMixPercent;
-    throw std::invalid_argument(npl::tr("Unknown compressor parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown compressor setting."));
 }
 inline bool validCompressorParameters(const NodeParameters& values) noexcept {
     // DAZ can compare a positive subnormal as zero. The upper threshold bound
@@ -46,7 +46,7 @@ inline bool validCompressorPreparation(const PrepareSpec& spec) noexcept {
 }
 inline void admitCompressorPlanMemory(uint64_t& bytes) {
     if(bytes>CompressorMaximumPlanMemoryBytes-CompressorInstanceMemoryBytes)
-        throw std::invalid_argument(npl::tr("Compressor memory of the plan over budget."));
+        throw std::invalid_argument(npl::tr("This chain has too many compressors. Remove one."));
     bytes+=CompressorInstanceMemoryBytes;
 }
 struct CompressorMemoryBudget {uint64_t used=0;}; // One Engine; control thread only.
@@ -55,7 +55,7 @@ class CompressorMemoryLease {
 public:
     explicit CompressorMemoryLease(std::shared_ptr<CompressorMemoryBudget> owner):budget(std::move(owner)) {
         if(!budget || budget->used>CompressorMaximumLiveMemoryBytes-CompressorInstanceMemoryBytes)
-            throw std::invalid_argument(npl::tr("Memory of the compressors in flight over budget."));
+            throw std::invalid_argument(npl::tr("Too many compressors are loading at once. Try again."));
         budget->used+=CompressorInstanceMemoryBytes;
     }
     ~CompressorMemoryLease() {budget->used-=CompressorInstanceMemoryBytes;}
@@ -73,11 +73,11 @@ struct PreparedCompressor {
 template<class Factory> PreparedCompressor prepareCompressor(const PrepareSpec& spec,const NodeParameters& values,
     const std::shared_ptr<CompressorMemoryBudget>& budget,Factory factory) {
     if(!validCompressorPreparation(spec) || !validCompressorParameters(values))
-        throw std::invalid_argument(npl::tr("Invalid compressor preparation or parameters."));
+        throw std::invalid_argument(npl::tr("The compressor could not be prepared with these settings."));
     PreparedCompressor result;result.memory=std::make_shared<CompressorMemoryLease>(budget);
     result.processor=factory(spec,values);
     if(!result.processor || result.processor->latencyFrames()!=0)
-        throw std::invalid_argument(npl::tr("Compressor factory returned no processor or nonzero algorithmic latency."));
+        throw std::invalid_argument(npl::tr("The compressor could not be created, or it adds latency."));
     return result;
 }
 }

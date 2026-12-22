@@ -100,7 +100,7 @@ pub fn ask_text() -> String {
 
 /// What it says when no note was recognized long enough.
 pub fn none_text() -> String {
-    t("No note recognized: the tonic is unchanged. Play one note alone and let it ring.")
+    t("No note recognized. Try again with a single note, and let it ring.")
 }
 
 #[cfg(test)]

@@ -69,7 +69,7 @@ impl Labels {
 pub(super) fn help() -> String {
     fill(
         &t(
-            "Sign in to your TONE3000 account, then browse its tones: the tabs, the type, the gear, the architecture, the filter and the order choose what is shown. Enter on a tone opens it, to download its models; {0} adds it to the favorites or removes it. Escape goes back, then closes the window.",
+            "Finds NAM models and impulse responses on TONE3000, to try them in your chain, load them or download them. In the list of tones, Enter shows the models of a tone. {0} adds it to your favorites or removes it.",
         ),
         &[&favorite_key()],
     )
@@ -92,23 +92,25 @@ pub(super) fn delete_text() -> String {
 
 /// Why a download is not deleted while another runs.
 pub(super) fn under_way_text() -> String {
-    t("A download is under way.")
+    t("A download is in progress. Wait for it to finish, or press Escape to cancel it.")
 }
 
 pub(super) fn sign_in_help() -> String {
     t(
-        "Opens TONE3000's sign-in page in the browser; once signed in there, the browser comes back to Namplivi.",
+        "Opens TONE3000 in your browser, where you sign in or create an account. Come back to Namplivi afterwards.",
     )
 }
 
 pub(super) fn with_code_help() -> String {
     t(
-        "Gives a code to type on TONE3000's activation page, for when the browser cannot come back to Namplivi.",
+        "Gives you a code to type on the TONE3000 site. Use it when signing in through the browser does not work.",
     )
 }
 
 pub(super) fn code_help() -> String {
-    t("The code to type on TONE3000's activation page to sign in.")
+    t(
+        "Signs you in once it is typed on the TONE3000 site. You can also type it on your phone or another computer.",
+    )
 }
 
 pub(super) fn copy_code_help() -> String {
@@ -117,7 +119,7 @@ pub(super) fn copy_code_help() -> String {
 
 pub(super) fn open_page_help() -> String {
     t(
-        "Copies the code, then opens the activation page in the browser, with the code already filled in.",
+        "Copies the code, then opens the sign-in page in your browser. The code is already filled in there.",
     )
 }
 
@@ -126,7 +128,7 @@ pub(super) fn list_help() -> String {
     // TRANSLATORS: {0} and {1} are the shortcuts to the next and to the previous tab.
     fill(
         &t(
-            "Each tab is a list of tones of TONE3000. Left and Right go from one tab to the other; {0} and {1} do so from anywhere in the window.",
+            "Chooses which tones are shown, such as your favorites or the new ones. {0} and {1} go to the next and the previous tab from anywhere in the window.",
         ),
         &[
             &written(DialogKey::NextTab),
@@ -141,22 +143,22 @@ pub(super) fn kind_help() -> String {
 
 pub(super) fn gears_help() -> String {
     t(
-        "Shows only the tones of the checked categories of gear; All, or none checked, shows them all. Space checks a category, or on All every one of them; Enter asks for the list again.",
+        "Shows only the gear you check. To uncheck everything at once, uncheck All. When you have finished, press Enter to update the list.",
     )
 }
 
 pub(super) fn architecture_help() -> String {
-    t("Shows only the NAM models of this architecture.")
-}
-
-pub(super) fn filter_help() -> String {
     t(
-        "The text the list is filtered by; for a search, the words to look for, then Enter. Unavailable for a list that is not filtered.",
+        "Chooses the generation of NAM models to show. A2 is the most recent. If you cannot find an older tone, try A1.",
     )
 }
 
+pub(super) fn filter_help() -> String {
+    t("Type what you are looking for, such as an amp or a creator, then press Enter.")
+}
+
 pub(super) fn sort_help() -> String {
-    t("The order of a search's results.")
+    t("Chooses the order of the search results.")
 }
 
 pub(super) fn verified_help() -> String {
@@ -165,14 +167,14 @@ pub(super) fn verified_help() -> String {
 
 pub(super) fn calibrated_help() -> String {
     t(
-        "Shows only the tones that have a calibrated model, one that says the level it was captured at. For a search of models only.",
+        "Shows only the tones with a model that says the level it was captured at. If you have set the maximum input level of your audio interface, such a model distorts about as much as the original amp.",
     )
 }
 
 pub(super) fn tones_help() -> String {
     fill(
         &t(
-            "The tones of the list: Enter opens one, to download its models; {0} adds it to the favorites or removes it. In your downloads, {1} or the context menu deletes the files of the selected tone from this computer.",
+            "Enter shows the models of the tone, so that you can choose one. {0} adds the tone to your favorites or removes it. In your downloads, {1} deletes its files from this computer.",
         ),
         &[&favorite_key(), &delete_key()],
     )
@@ -180,12 +182,12 @@ pub(super) fn tones_help() -> String {
 
 pub(super) fn models_help() -> String {
     t(
-        "The models of the opened tone: Space checks the ones to download. Escape goes back to the tones.",
+        "Check the models to download. To listen to a model or load it, select it, checked or not. Escape goes back to the tones.",
     )
 }
 
 pub(super) fn sheet_help() -> String {
-    t("What TONE3000 says of the selected tone.")
+    t("What TONE3000 says about the selected tone.")
 }
 
 pub(super) fn open_on_site() -> String {
@@ -194,16 +196,18 @@ pub(super) fn open_on_site() -> String {
 }
 
 pub(super) fn open_on_site_help() -> String {
-    t("Opens the page of the tone on TONE3000's site, in the browser.")
+    t("Opens the page of the tone on the TONE3000 site, in your browser.")
 }
 
 pub(super) fn favorite_help() -> String {
-    t("Adds the opened tone to the favorites, or removes it from them.")
+    t(
+        "Adds the tone to the favorites of your TONE3000 account, or removes it. The Favorites tab shows them all.",
+    )
 }
 
 pub(super) fn download_help() -> String {
     t(
-        "Downloads the selected tone, or the checked models once it is opened, into the models folder; impulse responses go into theirs. A file already on the disk is replaced only if you agree. Escape cancels a download under way.",
+        "Downloads the models of the tone that have the chosen architecture, or only those you checked if you opened it. They go into your models folder or your impulse responses folder. Escape cancels a download in progress.",
     )
 }
 
@@ -219,7 +223,7 @@ pub(super) fn listen_text(listening: bool) -> String {
 
 pub(super) fn listen_help() -> String {
     t(
-        "Plays the tone in place of the block selected in the chain, or as a new block after it when it takes no such file. The chain does not change and nothing stays on the disk. The sound goes back to the chain when you press again, choose another tone or close the window. From the list, it plays the first model of the chosen architecture; with the tone opened, the model selected.",
+        "Tries the tone in place of the selected block, without changing your chain. If that block does not take this kind of file, you hear the tone in a new block after it. Press this button again to stop. From the list, you hear the first model of the chosen architecture; to try another one, open the tone with Enter.",
     )
 }
 
@@ -229,7 +233,7 @@ pub(super) fn load_text() -> String {
 
 pub(super) fn load_help() -> String {
     t(
-        "Puts the tone into the block selected in the chain, downloading it first if it is not on the disk, then closes the window. From the list, it takes the first model of the chosen architecture; with the tone opened, the model selected. Unavailable when the selected block takes no such file.",
+        "Puts the tone into the selected block of your chain, downloading it if needed, then closes the window. From the list, it takes the first model of the chosen architecture; to choose another one, open the tone with Enter.",
     )
 }
 
@@ -239,7 +243,7 @@ pub fn add_text() -> String {
 
 pub(super) fn add_help() -> String {
     t(
-        "Adds a block with the tone after the one selected in the chain, downloading it first if it is not on the disk, then closes the window. From the list, it takes the first model of the chosen architecture; with the tone opened, the model selected.",
+        "Adds a block with this tone after the selected block, downloading the tone if needed, then closes the window. From the list, it takes the first model of the chosen architecture; to choose another one, open the tone with Enter.",
     )
 }
 
@@ -259,7 +263,7 @@ pub(super) fn unreadable_text(file: &str, reason: &str) -> String {
 }
 
 pub(super) fn powered_help() -> String {
-    t("Opens TONE3000's site in the browser.")
+    t("Opens the TONE3000 site in your browser.")
 }
 
 /// What the dialog says without a session, as the refused sign-out does.

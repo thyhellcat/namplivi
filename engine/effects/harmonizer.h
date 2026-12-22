@@ -26,7 +26,7 @@ inline uint32_t harmonizerParameterSlot(std::string_view id) {
     if(id=="harmonizer.tone.db")return HarmonizerToneDb;
     if(id=="harmonizer.formants")return HarmonizerFormants;
     if(id=="harmonizer.detect.clean")return HarmonizerDetectClean;
-    throw std::invalid_argument(npl::tr("Unknown harmonizer parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown harmonizer setting."));
 }
 // The tonic is a note from C, 0, to B, 11; the interval its musical number, a third being 3; the
 // direction 0 above the note played, 1 below; the lowest note harmonized a MIDI number; just intervals 1, the

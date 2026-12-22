@@ -21,7 +21,7 @@ inline constexpr uint32_t MaximumManifestBytes=16u*1024*1024;
 struct PackageError : std::runtime_error { using std::runtime_error::runtime_error; };
 // Both throw PackageError: a damaged state, for `reason`, and one in a format this build does not read.
 [[noreturn]] void damaged(const std::string& reason);
-[[noreturn]] void unknownFormat(uint32_t format,uint32_t read);
+[[noreturn]] void unknownFormat();
 
 struct StateFile { std::string sha256; std::string_view bytes; };
 

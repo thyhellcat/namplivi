@@ -125,22 +125,18 @@ impl Players {
             match self.deleted.len() {
                 // TRANSLATORS: {0} is the name of a block.
                 1 => fill(
-                    &t(
-                        "This convolution block, which cannot do without its impulse response, will be deleted: {0}.",
-                    ),
+                    &t("This convolution block will be deleted: {0}."),
                     &[&names],
                 ),
                 // TRANSLATORS: {0} is the names of blocks, separated by commas.
                 _ => fill(
-                    &t(
-                        "These convolution blocks, which cannot do without their impulse responses, will be deleted: {0}.",
-                    ),
+                    &t("These convolution blocks will be deleted: {0}."),
                     &[&names],
                 ),
             }
         });
         let sentences: Vec<String> = [
-            Some(t("This download is still in the chain.")),
+            Some(t("This download is still in use.")),
             emptied,
             deleted,
             Some(t("Delete the download?")),
@@ -252,9 +248,9 @@ mod tests {
         with_locale("en", || {
             assert_eq!(
                 players.question().unwrap(),
-                "This download is still in the chain.\n\
+                "This download is still in use.\n\
                  These blocks will lose their files and keep their settings: amp, echo.\n\
-                 This convolution block, which cannot do without its impulse response, will be deleted: cab.\n\
+                 This convolution block will be deleted: cab.\n\
                  Delete the download?"
             );
         });

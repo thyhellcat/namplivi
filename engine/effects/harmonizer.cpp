@@ -70,7 +70,7 @@ double interval(int note,const NodeParameters& v) noexcept {
     return v[HarmonizerJust]!=0 ? harmonizerJustSemitones(number,semitones) : semitones;
 }
 PrepareSpec checked(const PrepareSpec& prepared,const NodeParameters& initial) {
-    if(!validHarmonizerParameters(initial))throw std::invalid_argument(npl::tr("Invalid harmonizer preparation."));
+    if(!validHarmonizerParameters(initial))throw std::invalid_argument(npl::tr("The harmonizer could not be prepared."));
     return prepared;
 }
 

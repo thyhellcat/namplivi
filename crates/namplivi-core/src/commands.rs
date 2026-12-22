@@ -791,7 +791,7 @@ impl Registry {
     pub fn label(&self, id: CommandId) -> String {
         match id {
             CommandId::RecentProject(place) => crate::text::fill(
-                &crate::text::t("Recent project: {0}"),
+                &crate::text::t("Recent chain: {0}"),
                 &[&self.recent_project(place)],
             ),
             _ => crate::text::command_label(id),
@@ -1367,7 +1367,7 @@ mod tests {
         crate::text::with_locale("fr", || {
             assert_eq!(
                 crate::text::plain(&registry.label(CommandId::RecentProject(2))),
-                "Projet récent : Rock & roll"
+                "Chaîne récente : Rock & roll"
             );
         });
 
@@ -1399,9 +1399,9 @@ mod tests {
             assert_eq!(
                 palette,
                 [
-                    "Projet récent : Live (Groupe A)",
-                    "Projet récent : Live (Rock & roll)",
-                    "Projet récent : Live"
+                    "Chaîne récente : Live (Groupe A)",
+                    "Chaîne récente : Live (Rock & roll)",
+                    "Chaîne récente : Live"
                 ]
             );
         });

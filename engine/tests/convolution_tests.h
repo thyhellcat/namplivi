@@ -105,7 +105,7 @@ void countsInTheIrBudget(const std::filesystem::path& folder) {
     plan.push_back(convolution(ir,Json::object(),"one more"));ok(namplivi_cancel(e.h,2));
     check(submit(e.h,plan,2)==NAMPLIVI_ERROR,"one IR more than the budget refused");
     const auto reason=lastError();
-    check(reason.find("("+std::to_string(namplivi::IrMaximumPlanCount)+" IRs)")!=std::string::npos,"the refusal names the budget in IRs");
+    check(reason.find("too many impulse responses: "+std::to_string(namplivi::IrMaximumPlanCount)+" at most")!=std::string::npos,"the refusal names the budget in IRs");
     Json bare=convolution(ir,Json::object());bare.erase("impulseResponse");ok(namplivi_cancel(e.h,3));
     check(submit(e.h,Json::array({bare}),3)==NAMPLIVI_ERROR,"a convolution without its IR refused");
 }
@@ -155,7 +155,7 @@ void aMissingResponse(const Json& manifest,const std::filesystem::path& folder) 
         const auto refused=[&](uint64_t engine,uint64_t revision,const char* what) {
             ok(namplivi_cancel(engine,revision));
             check(submit(engine,Json::array({chain(gone,false),after}),revision)==NAMPLIVI_ERROR,what);
-            check(lastError().find("IR not found: "+gone["path"].get<std::string>())==0,"the refusal names the file");
+            check(lastError().find("Impulse response not found: "+gone["path"].get<std::string>())==0,"the refusal names the file");
         };
         refused(e.h,2,"turning the block on is refused");
         Handle fresh;ok(namplivi_offline(fresh.h,Rate,128));refused(fresh.h,1,"an active block whose response is missing is refused");

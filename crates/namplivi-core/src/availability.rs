@@ -3,6 +3,7 @@
 //! reason when its shortcut or the menu still sends it.
 
 use crate::announcements::Announcement;
+use crate::audio::State;
 use crate::chain::{NodeKind, Processor};
 use crate::commands::CommandId;
 use crate::features::Features;
@@ -51,6 +52,8 @@ pub enum Hindrance {
     NoBlock,
     /// The selected block is not a NAM block.
     NotNam,
+    /// The selected block plays no impulse response, for the command that chooses one.
+    TakesNoImpulseResponse,
     /// The selected NAM block has no impulse response to take off.
     NoImpulseResponse,
     /// The selected block is not a delay, for a command on a delay.
@@ -114,6 +117,9 @@ pub enum Hindrance {
     NotClipping,
     /// A command that listens to the user playing, with the application's sound stopped.
     SoundStopped,
+    /// The same while the device lost is awaited: the sound comes back with it, and starting or
+    /// stopping it would end the wait.
+    DeviceAwaited,
     /// The same in the tab of an instance its DAW does not play.
     HostStopped,
     /// Checking the output's level while nothing of the output is heard.
@@ -130,13 +136,16 @@ impl Hindrance {
         match self {
             Hindrance::NoBlock => Some(t("Select a block of the chain.")),
             Hindrance::NotNam => Some(t("This block is not a NAM block.")),
+            Hindrance::TakesNoImpulseResponse => {
+                Some(t("This block does not take an impulse response."))
+            }
             Hindrance::NoImpulseResponse => Some(t("This block has no impulse response.")),
             Hindrance::NotDelay => Some(t("This block is not a delay.")),
             Hindrance::NoLoopModel => Some(t("This delay has no loop model.")),
             Hindrance::NotHarmonizer => Some(t("This block is not a harmonizer.")),
-            Hindrance::HarmonizerBypassed => {
-                Some(t("This harmonizer is bypassed: it recognizes no note."))
-            }
+            Hindrance::HarmonizerBypassed => Some(t(
+                "This harmonizer is bypassed, or its lane or section is. It must be active to recognize your note.",
+            )),
             Hindrance::AlreadyReset { preset: true } => {
                 Some(t("The block's settings are already those of its preset."))
             }
@@ -149,14 +158,14 @@ impl Hindrance {
             )),
             Hindrance::SectionBypassed => Some(t("This parallel section is bypassed.")),
             Hindrance::TooFewLanes => Some(t(
-                "This section has fewer than two lanes active and not muted: there is nothing to match.",
+                "Matching the levels takes at least two lanes that are active and not muted.",
             )),
-            Hindrance::NoLaneToPasteAfter => {
-                Some(t("Select a lane to paste the copied lane after it."))
-            }
-            Hindrance::SectionOffTheFirstLevel => {
-                Some(t("A section can only be pasted at the first level."))
-            }
+            Hindrance::NoLaneToPasteAfter => Some(t(
+                "To paste the copied lane, first select a lane. The copy goes after it.",
+            )),
+            Hindrance::SectionOffTheFirstLevel => Some(t(
+                "A parallel section cannot go inside another one. Select the one you are in, and the copy goes after it.",
+            )),
             Hindrance::NoRoomForALane => Some(fill(
                 &t("A parallel section has {0} lanes at most."),
                 &[&MAX_LANES.to_string()],
@@ -175,10 +184,10 @@ impl Hindrance {
             Hindrance::BlockInNoLane => Some(t("This block is not in a lane.")),
             Hindrance::NoBlockOfALane => Some(t("Select a block of a lane.")),
             Hindrance::NoProjectFile => Some(t(
-                "This chain does not come from a file: no project follows or precedes it.",
+                "This chain is not in a file. Save it or open one to go to the next or previous chain.",
             )),
-            Hindrance::FirstProject => Some(t("First project of the folder.")),
-            Hindrance::LastProject => Some(t("Last project of the folder.")),
+            Hindrance::FirstProject => Some(t("First chain of the folder.")),
+            Hindrance::LastProject => Some(t("Last chain of the folder.")),
             Hindrance::Remote => Some(remote_refusal_text()),
             Hindrance::Tab(error) => Some(error.text()),
             Hindrance::SignedOut => Some(t("Not signed in to TONE3000.")),
@@ -186,16 +195,21 @@ impl Hindrance {
                 Some(t("An update check is already under way."))
             }
             Hindrance::Update(_) => Some(t("This copy of Namplivi does not look for updates.")),
-            Hindrance::NoTuner => Some(t("The audio engine cannot run the tuner.")),
+            Hindrance::NoTuner => Some(t(
+                "The tuner cannot open: the audio engine is missing or too old. Reinstall Namplivi.",
+            )),
             Hindrance::NotClipping => Some(not_clipping_text()),
             Hindrance::SoundStopped => {
                 Some(t("Audio is stopped. Start it with F5, then try again."))
             }
+            Hindrance::DeviceAwaited => Some(t(
+                "The audio device is not responding. Check that it is connected and wait for the sound to come back, then try again.",
+            )),
             Hindrance::HostStopped => Some(t(
-                "The DAW is not playing this instance. Start playback in the DAW, then try again.",
+                "Your music software is not playing this track. Start playback there, then try again.",
             )),
             Hindrance::OutputCut => Some(cut_text()),
-            Hindrance::Previewing => Some(t("Preview in progress.")),
+            Hindrance::Previewing => Some(t("A preview is playing. Stop it, then try again.")),
             Hindrance::Chain | Hindrance::Feature => None,
         }
     }
@@ -206,9 +220,10 @@ impl Hindrance {
             Hindrance::NoBlock => Some(Announcement::NoBlock),
             Hindrance::NotNam => Some(Announcement::NotNam),
             Hindrance::NoImpulseResponse => Some(Announcement::NoImpulseResponse),
-            Hindrance::NotDelay | Hindrance::NotHarmonizer | Hindrance::HarmonizerBypassed => {
-                Some(Announcement::WrongBlock)
-            }
+            Hindrance::TakesNoImpulseResponse
+            | Hindrance::NotDelay
+            | Hindrance::NotHarmonizer
+            | Hindrance::HarmonizerBypassed => Some(Announcement::WrongBlock),
             Hindrance::NoLoopModel => Some(Announcement::NoLoopModel),
             Hindrance::NoLane
             | Hindrance::NoSection
@@ -235,6 +250,7 @@ impl Hindrance {
             Hindrance::NoTuner => Some(Announcement::NoTuner),
             Hindrance::NotClipping => Some(Announcement::OutputCorrected),
             Hindrance::SoundStopped
+            | Hindrance::DeviceAwaited
             | Hindrance::HostStopped
             | Hindrance::OutputCut
             | Hindrance::Previewing => Some(Announcement::NoSound),
@@ -311,9 +327,11 @@ impl<F: Clone> Situation<'_, F> {
                     .or(previewing),
             },
             CommandId::LoadModel => block(selected.is_some_and(|n| n.processor.takes_model())),
-            CommandId::ImpulseResponse => {
-                block(selected.is_some_and(|n| n.processor.takes_impulse_response()))
-            }
+            CommandId::ImpulseResponse => match selected {
+                None => Some(Hindrance::NoBlock),
+                Some(node) => (!node.processor.takes_impulse_response())
+                    .then_some(Hindrance::TakesNoImpulseResponse),
+            },
             CommandId::RemoveImpulseResponse => {
                 // A convolution block never loses its own response: only Ctrl+R replaces it.
                 let nam = selected.is_some_and(|n| n.processor == Processor::Nam);
@@ -358,6 +376,7 @@ impl<F: Clone> Situation<'_, F> {
     /// or cannot be told yet.
     pub fn no_sound(&self) -> Option<Hindrance> {
         (self.sound.retires() == Some(Change::Audio)).then_some(match self.sound {
+            Sound::Local(State::Waiting) => Hindrance::DeviceAwaited,
             Sound::Local(_) => Hindrance::SoundStopped,
             Sound::Instance(_) => Hindrance::HostStopped,
         })
@@ -402,7 +421,6 @@ fn refused_edit(session: &Session, id: CommandId) -> Hindrance {
 mod tests {
     use super::*;
     use crate::announcements::Verbosity;
-    use crate::audio::State;
     use crate::chain::{Chain, Node, NodeId};
     use crate::commands::Registry;
     use crate::impulse::ImpulseResponseAsset;
@@ -454,9 +472,14 @@ mod tests {
         session.select(Some(level));
         let tabs = local(session.clone());
         assert_eq!(hindrance(&tabs, CommandId::LoadModel), None);
-        for id in [CommandId::ImpulseResponse, CommandId::OpenNamMeter] {
-            assert_eq!(hindrance(&tabs, id), Some(Hindrance::NotNam), "{id:?}");
-        }
+        assert_eq!(
+            hindrance(&tabs, CommandId::ImpulseResponse),
+            Some(Hindrance::TakesNoImpulseResponse)
+        );
+        assert_eq!(
+            hindrance(&tabs, CommandId::OpenNamMeter),
+            Some(Hindrance::NotNam)
+        );
 
         session.select(None);
         let tabs = local(session.clone());
@@ -502,8 +525,11 @@ mod tests {
             let tabs = local(session.clone());
             for id in block_commands {
                 // A delay takes a loop model.
-                let expected = (!(effect == Processor::Delay && id == CommandId::LoadModel))
-                    .then_some(Hindrance::NotNam);
+                let expected = match id {
+                    CommandId::LoadModel if effect == Processor::Delay => None,
+                    CommandId::ImpulseResponse => Some(Hindrance::TakesNoImpulseResponse),
+                    _ => Some(Hindrance::NotNam),
+                };
                 assert_eq!(hindrance(&tabs, id), expected, "{id:?} {effect:?}");
             }
         }
@@ -830,7 +856,9 @@ mod tests {
         with_locale("en", || {
             assert_eq!(
                 Hindrance::NoTuner.refusal().as_deref(),
-                Some("The audio engine cannot run the tuner.")
+                Some(
+                    "The tuner cannot open: the audio engine is missing or too old. Reinstall Namplivi."
+                )
             );
         });
         assert_eq!(
@@ -970,7 +998,9 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 Hindrance::NoLaneToPasteAfter.refusal().as_deref(),
-                Some("Sélectionnez une voie pour coller la voie copiée après elle.")
+                Some(
+                    "Pour coller la voie copiée, sélectionnez d’abord une voie. La copie se place après elle."
+                )
             );
             assert_eq!(
                 Hindrance::NoRoomForALane.refusal().as_deref(),
@@ -1004,7 +1034,9 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 Hindrance::SectionOffTheFirstLevel.refusal().as_deref(),
-                Some("Une section ne se colle qu’au premier niveau.")
+                Some(
+                    "Une section parallèle ne peut pas aller dans une autre. Sélectionnez celle où vous êtes, et la copie se placera après elle."
+                )
             );
         });
     }
@@ -1044,10 +1076,10 @@ mod tests {
             for (hindrance, said) in [
                 (
                     Hindrance::NoProjectFile,
-                    "Cette chaîne ne vient pas d’un fichier : aucun projet ne la suit ni ne la précède.",
+                    "Cette chaîne n’est pas dans un fichier. Enregistrez-la ou ouvrez-en une pour passer à la chaîne suivante ou précédente.",
                 ),
-                (Hindrance::FirstProject, "Premier projet du dossier."),
-                (Hindrance::LastProject, "Dernier projet du dossier."),
+                (Hindrance::FirstProject, "Première chaîne du dossier."),
+                (Hindrance::LastProject, "Dernière chaîne du dossier."),
             ] {
                 assert_eq!(hindrance.refusal().as_deref(), Some(said));
             }
@@ -1071,9 +1103,13 @@ mod tests {
             };
             situation.hindrance(CommandId::CheckInputLevel)
         };
-        for state in [State::Stopped, State::Stopping, State::Waiting] {
+        for (state, hindrance) in [
+            (State::Stopped, Hindrance::SoundStopped),
+            (State::Stopping, Hindrance::SoundStopped),
+            (State::Waiting, Hindrance::DeviceAwaited),
+        ] {
             let refused = refusal(Sound::Local(state));
-            assert_eq!(refused, Some(Hindrance::SoundStopped), "{state:?}");
+            assert_eq!(refused, Some(hindrance), "{state:?}");
         }
         // The emergency mute cuts the output: the input is still heard.
         for state in [State::Starting, State::Running, State::Muted] {
@@ -1088,10 +1124,16 @@ mod tests {
         }
         with_locale("fr", || {
             assert_eq!(
-                [Hindrance::SoundStopped, Hindrance::HostStopped].map(|h| h.refusal().unwrap()),
+                [
+                    Hindrance::SoundStopped,
+                    Hindrance::DeviceAwaited,
+                    Hindrance::HostStopped
+                ]
+                .map(|h| h.refusal().unwrap()),
                 [
                     "L’audio est arrêté. Démarrez-le avec F5, puis recommencez.",
-                    "Le logiciel de MAO ne joue pas cette instance. Lancez la lecture dans le logiciel de MAO, puis recommencez.",
+                    "Le périphérique audio ne répond plus. Vérifiez qu’il est branché et attendez que le son revienne, puis recommencez.",
+                    "Votre logiciel de musique ne joue pas cette piste. Lancez-y la lecture, puis recommencez.",
                 ]
             );
         });
@@ -1226,7 +1268,7 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 Hindrance::Previewing.refusal().as_deref(),
-                Some("Préécoute en cours.")
+                Some("Une préécoute est en cours. Arrêtez-la, puis recommencez.")
             );
         });
         assert_eq!(
@@ -1369,6 +1411,10 @@ mod tests {
                 Some("This block is not a NAM block.")
             );
             assert_eq!(
+                Hindrance::TakesNoImpulseResponse.refusal().as_deref(),
+                Some("This block does not take an impulse response.")
+            );
+            assert_eq!(
                 Hindrance::Tab(TabError::LocalTab).refusal().as_deref(),
                 Some("The local tab does not close.")
             );
@@ -1453,7 +1499,7 @@ mod tests {
                     .map(|h| h.refusal().unwrap()),
                 [
                     "Ce bloc n’est pas un harmoniseur.",
-                    "Cet harmoniseur est contourné : il ne reconnaît aucune note.",
+                    "Cet harmoniseur est désactivé, ou bien sa voie ou sa section l’est. Il doit être actif pour reconnaître votre note.",
                 ]
             );
         });
@@ -1465,6 +1511,7 @@ mod tests {
         for hindrance in [
             Hindrance::NoBlock,
             Hindrance::NotNam,
+            Hindrance::TakesNoImpulseResponse,
             Hindrance::NoImpulseResponse,
             Hindrance::NotDelay,
             Hindrance::NoLoopModel,
@@ -1489,6 +1536,7 @@ mod tests {
             Hindrance::Update(UpdateState::Running),
             Hindrance::NoTuner,
             Hindrance::SoundStopped,
+            Hindrance::DeviceAwaited,
             Hindrance::HostStopped,
             Hindrance::OutputCut,
             Hindrance::Previewing,

@@ -14,7 +14,7 @@ struct WasapiOutput::State {
     std::string name;
 };
 WasapiOutput::WasapiOutput(const std::string& name) {
-    throw Reason(npl::tr("Configured output device absent: {0}. Choose another one in Audio configuration."),{name});
+    throw Reason(npl::tr("Output device not found: {0}. Connect it, or choose another one in Audio configuration."),{name});
 }
 WasapiOutput::~WasapiOutput()=default;
 void WasapiOutput::start(DriftFifo&,const std::atomic<bool>&,const OutputWake&) {}

@@ -200,11 +200,11 @@ fn a_preset_with_a_blocks_identity_an_unknown_field_or_an_unread_format_is_refus
     for (version, refusal) in [
         (
             0,
-            "This preset is in a format too old for this version of Namplivi, which no longer reads it.",
+            "This preset is too old: this version of Namplivi can no longer read it.",
         ),
         (
             3,
-            "This preset comes from a later version of Namplivi, whose format this one does not know.",
+            "This preset comes from a later version of Namplivi. Update Namplivi to use it.",
         ),
     ] {
         let edited = text.replacen("\"version\": 2", &format!("\"version\": {version}"), 1);
@@ -317,8 +317,8 @@ fn a_missing_or_changed_file_is_set_aside_and_the_rest_applies() {
     assert_eq!(
         said,
         [
-            "Le modèle du préréglage Tape.nam est absent ou a changé : il a été écarté.",
-            "La réponse impulsionnelle du préréglage Cab.wav est absente ou a changé : elle a été écartée.",
+            "Le modèle Tape.nam du préréglage a été laissé de côté : son fichier est introuvable ou a changé.",
+            "La réponse impulsionnelle Cab.wav du préréglage a été laissée de côté : son fichier est introuvable ou a changé.",
         ]
     );
 }
@@ -471,7 +471,7 @@ fn a_presets_model_of_another_rate_is_set_aside_and_said() {
     assert_eq!(
         said,
         [
-            "The preset's model Tape.nam declares 44100 Hz, not the chain's 48000 Hz: it was set aside."
+            "The preset's model Tape.nam was left out: it is made for 44100 Hz, and the chain runs at 48000 Hz."
         ]
     );
 }
@@ -491,7 +491,7 @@ fn a_presets_model_of_unknown_rate_needs_the_users_agreement() {
     let said = crate::text::with_locale("en", || refused.set_aside[0].text());
     assert_eq!(
         said,
-        "The preset's model Tape.nam does not declare its sample rate, which was not agreed to: it was set aside."
+        "The preset's model Tape.nam was left out, as you chose."
     );
 
     // Agreed once: it plays at the chain's rate, and the next time asks nothing.

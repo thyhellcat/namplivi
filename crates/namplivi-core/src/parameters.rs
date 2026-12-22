@@ -1501,17 +1501,17 @@ impl Descriptor {
         }
         if let Some(shelf) = shelf_of(self.id) {
             return match (shelf, EQUALIZER_FREQUENCY.contains(&self.id)) {
-                (Shelf::Low, true) => {
-                    t("Sets the frequency under which this shelf raises or lowers all the sound.")
-                }
-                (Shelf::High, true) => {
-                    t("Sets the frequency above which this shelf raises or lowers all the sound.")
-                }
+                (Shelf::Low, true) => t(
+                    "Sets where the low shelf ends. Its gain raises or lowers everything below this frequency.",
+                ),
+                (Shelf::High, true) => t(
+                    "Sets where the high shelf starts. Its gain raises or lowers everything above this frequency.",
+                ),
                 (Shelf::Low, false) => t(
-                    "Raises or lowers all the sound under this shelf's frequency; at 0 dB it is off.",
+                    "Raises or lowers everything below the low shelf's frequency. At 0 dB, nothing changes.",
                 ),
                 (Shelf::High, false) => t(
-                    "Raises or lowers all the sound above this shelf's frequency; at 0 dB it is off.",
+                    "Raises or lowers everything above the high shelf's frequency. At 0 dB, nothing changes.",
                 ),
             };
         }
@@ -1524,7 +1524,7 @@ impl Descriptor {
                 fill(
                     &t(
                         // TRANSLATORS: {0} and {1} are the keys that lower and raise it, {2} the change one press makes, as in "1 dB".
-                        "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, the {0} key lowers it and the {1} key raises it, by {2}.",
+                        "Sets the volume of the whole chain. Lower it if the output clips. From anywhere in the window, the {0} key lowers it and the {1} key raises it, by {2}.",
                     ),
                     &[
                         &key(CommandId::LowerVolume),
@@ -1533,243 +1533,239 @@ impl Descriptor {
                     ],
                 )
             }
-            (GAIN, Holder::Lane) => t("Sets the lane's level in the mix of its parallel section."),
-            (GAIN, Holder::Boost) => {
-                t("Sets how much the boost raises the level, to push what follows it.")
-            }
-            (GAIN, Holder::Block) => {
-                t("Sets how hard the signal drives the model: the more gain, the more saturation.")
-            }
-            (OUTPUT_GAIN, _) => t(
-                "Sets the block's level after the model and its impulse response, to match it with the other blocks.",
+            (GAIN, Holder::Lane) => t("Sets the volume of this lane compared with the others."),
+            (GAIN, Holder::Boost) => t(
+                "Sets how much louder the boost makes the sound. Before an amp, the higher it is, the more the amp distorts.",
             ),
-            (id, _) if id == MODEL_IN_FOLDER.id => t(
-                "Chooses the model among those of the same folder, in alphabetical order: each choice loads it.",
+            (GAIN, Holder::Block) => t(
+                "Sets the volume of the sound as it enters the model. The higher it is, the more the sound distorts.",
             ),
-            (TONE_BASS, _) => t("Raises or lowers the low frequencies of the model's sound."),
-            (TONE_MIDDLE, _) => t("Raises or lowers the middle frequencies of the model's sound."),
-            (TONE_TREBLE, _) => t("Raises or lowers the high frequencies of the model's sound."),
+            (OUTPUT_GAIN, _) => {
+                t("Sets the volume of the block without changing how much the model distorts.")
+            }
+            (id, _) if id == MODEL_IN_FOLDER.id => t("Loads another model from the same folder."),
+            (TONE_BASS, _) => t("Raises or lowers the lows. At 5, they do not change."),
+            (TONE_MIDDLE, _) => t("Raises or lowers the mids. At 5, they do not change."),
+            (TONE_TREBLE, _) => t("Raises or lowers the highs. At 5, they do not change."),
             (OUTPUT_MODE, _) => t(
-                "Raw plays the model at the level it was recorded at; Normalized brings its loudness to a common level, so that models can be compared. With the maximum input level set, a block that plays into another NAM model gives it its real level instead, in either mode, when both models declare their levels.",
+                "Normalized brings all models to about the same volume, so you can compare them. Raw keeps the level of the recording.",
             ),
             (NAM_MIX, _) => t(
-                "Sets the balance between the sound that enters the block, before its input gain, and the model's sound: at 0 % the input alone, at 100 % the model alone.",
+                "Blends the sound that enters the block with the sound of the model. At 100%, you hear only the model.",
             ),
             (BOOST_TYPE, _) => t(
-                "Sets the boost's character: Clean only raises the level; Treble cuts the bass and Middle stresses the middle frequencies, both saturating softly.",
+                "Changes the character of the boost. Clean only makes the sound louder. Treble cuts the lows, Middle brings out the mids, and both distort softly.",
             ),
             (DELAY_TIME, _) => t("Sets the time between a note and its echo."),
-            (DELAY_FEEDBACK, _) => t(
-                "Sets how much of each echo comes back as a new one: the more, the longer the repeats last.",
-            ),
-            (DELAY_MIX, _) => t(
-                "Sets the balance between the original sound and the echoes: at the minimum the original alone, at the maximum the echoes alone.",
-            ),
+            (DELAY_FEEDBACK, _) => {
+                t("Sets how long the echo keeps repeating. At 0%, you hear a single echo.")
+            }
+            (DELAY_MIX, _) => {
+                t("Blends the original sound with the echoes. At 100%, you hear only the echoes.")
+            }
             (DELAY_MODE, _) => t(
-                "Chooses how the echoes use the two sides: Normal leaves the sound where it is; Ping-pong sends the echoes from one side to the other; Offset delays one side a little more than the other.",
+                "Places the echoes between left and right. Normal leaves them where the sound is. Ping-pong sends them from side to side, and Offset plays each one a little earlier on one side.",
             ),
-            (DELAY_WIDTH, _) => t(
-                "Sets how far apart the echoes of the two sides sit, in Ping-pong and Offset: at the minimum they meet in the middle.",
-            ),
-            (DELAY_RIGHT_FIRST, _) => {
-                t("In Ping-pong, starts the echoes on the right instead of the left.")
+            (DELAY_WIDTH, _) => {
+                t("Spreads the echoes between left and right. At 0%, they meet in the center.")
             }
+            (DELAY_RIGHT_FIRST, _) => t("Starts the echoes on the right instead of the left."),
             (DELAY_SPREAD, _) => t(
-                "In Offset, sets how much later the echo of one side comes than the other's: a little widens the echo, more splits it in two.",
+                "Sets how much later the echo arrives on one side than on the other. A small value widens it, a large one splits it in two.",
             ),
-            (DELAY_RIGHT_AHEAD, _) => t(
-                "In Offset, makes the echo on the right come first instead of the one on the left.",
-            ),
+            (DELAY_RIGHT_AHEAD, _) => t("Plays the right echo before the left one."),
             (DELAY_SYNC, _) => t(
-                "Makes the time a note value at the tempo: the music software's when the delay plays in it, otherwise the delay's own.",
+                "Makes the echoes follow the tempo. You then choose a note value instead of a time.",
             ),
-            (DELAY_DIVISION, _) => {
-                t("Chooses the note value the echoes follow, synced to the tempo.")
-            }
-            (DELAY_TEMPO, _) => {
-                t("Sets the tempo the synced echoes follow when no music software gives its own.")
-            }
+            (DELAY_DIVISION, _) => t(
+                "Chooses the rhythm of the echoes. With a quarter note, you hear one on every beat.",
+            ),
+            (DELAY_TEMPO, _) => t(
+                "Sets the tempo of the echoes. In music software that gives its own tempo, the delay follows that one.",
+            ),
             (DELAY_LOW_CUT, _) => t(
-                "Removes the low frequencies under this one from the echoes, a little more at each repeat; at 20 Hz it is off.",
+                "Removes the lows below this frequency from the echoes, a little more at each repeat. Useful when the echoes muddy the sound. At 20 Hz, it removes nothing.",
             ),
             (DELAY_HIGH_CUT, _) => t(
-                "Removes the high frequencies over this one from the echoes, a little more at each repeat, as on a tape or an analog delay; at 20000 Hz it is off.",
+                "Removes the highs above this frequency from the echoes, a little more at each repeat. Lower it for darker echoes. At 20000 Hz, it removes nothing.",
             ),
-            (DELAY_LOW_FREQUENCY, _) => {
-                t("Sets where the echoes' low shelf starts: it acts under this frequency.")
+            (DELAY_LOW_FREQUENCY, _) => t(
+                "Sets where the low shelf of the echoes ends. Its gain raises or lowers the echoes below this frequency.",
+            ),
+            (DELAY_LOW_GAIN, _) => {
+                t("Raises or lowers the lows of the echoes, a little more at each repeat.")
             }
-            (DELAY_LOW_GAIN, _) => t(
-                "Raises or lowers the echoes' low frequencies, again at each repeat; at 0 dB it is off.",
+            (DELAY_MID_FREQUENCY, _) => t(
+                "Sets the center of the middle band of the echoes. Its gain raises or lowers the echoes around this frequency.",
             ),
-            (DELAY_MID_FREQUENCY, _) => t("Sets the center of the echoes' middle band."),
-            (DELAY_MID_GAIN, _) => t(
-                "Raises or lowers the echoes' middle frequencies, again at each repeat; at 0 dB it is off.",
-            ),
-            (DELAY_MID_Q, _) => {
-                t("Sets how narrow the middle band is: low is wide and gentle, high is narrow.")
+            (DELAY_MID_GAIN, _) => {
+                t("Raises or lowers the mids of the echoes, a little more at each repeat.")
             }
-            (DELAY_HIGH_FREQUENCY, _) => {
-                t("Sets where the echoes' high shelf starts: it acts over this frequency.")
-            }
-            (DELAY_HIGH_GAIN, _) => t(
-                "Raises or lowers the echoes' high frequencies, again at each repeat; at 0 dB it is off.",
+            (DELAY_MID_Q, _) => t(
+                "Sets how much of the sound around the middle band frequency changes. A low value affects a wide zone, a high one a narrow zone.",
             ),
+            (DELAY_HIGH_FREQUENCY, _) => t(
+                "Sets where the high shelf of the echoes starts. Its gain raises or lowers the echoes above this frequency.",
+            ),
+            (DELAY_HIGH_GAIN, _) => {
+                t("Raises or lowers the highs of the echoes, a little more at each repeat.")
+            }
             (DELAY_MODEL_DRIVE, _) => t(
-                "Sets how hard the echoes drive the delay's loop model, a NAM model they pass through at each repeat: the more, the more it saturates.",
+                "Sets the volume of the echoes as they enter the NAM model loaded in the delay. The higher it is, the more they distort.",
             ),
-            (DELAY_MODEL_LEVEL, _) => t(
-                "Raises or lowers the echoes after the loop model, which already plays them back at the level they went in.",
-            ),
+            (DELAY_MODEL_LEVEL, _) => {
+                t("Raises or lowers the echoes as they leave the NAM model loaded in the delay.")
+            }
             (REVERB_TYPE, _) => t(
-                "Chooses the character of the reverb: digital, a room, a plate, a spring or a concert hall.",
+                "Chooses the character of the reverb. Room and Hall sound like real places. Plate and Spring sound like the reverbs of studios and guitar amps.",
             ),
             (REVERB_DECAY, _) => t("Sets how long the reverb lasts."),
             (REVERB_DAMPING, _) => t(
-                "Sets how fast the high frequencies fade in the reverb: the more, the darker it sounds.",
+                "Sets how fast the highs fade in the reverb. The higher it is, the darker the reverb.",
             ),
-            (REVERB_MIX, _) => t("Sets the balance between the original sound and the reverb."),
-            (REVERB_WIDTH, _) => t(
-                "Sets how far the reverb spreads to the left and right: at the minimum it stays in the centre; the original sound does not move.",
-            ),
+            (REVERB_MIX, _) => {
+                t("Blends the original sound with the reverb. At 100%, you hear only the reverb.")
+            }
+            (REVERB_WIDTH, _) => {
+                t("Spreads the reverb between left and right. At 0%, it stays in the center.")
+            }
             (MODULATION_TYPE, _) => t(
-                "Chooses the effect: chorus, three-voice chorus, flanger, phaser, vibrato, or an optical, bias or harmonic tremolo; the settings that act change with it.",
+                "Chooses the effect. A chorus thickens the sound, a flanger or a phaser sweeps it. Vibrato bends the pitch of the notes, and a tremolo makes the volume pulse.",
             ),
-            (MODULATION_RATE, _) => t("Sets how fast the effect sweeps, in cycles per second."),
+            (MODULATION_RATE, _) => t("Sets how fast the effect moves."),
             (MODULATION_DEPTH, _) => {
-                t("Sets how far the effect sweeps: at the minimum it stays still.")
+                t("Sets how strong the movement of the effect is. At 0%, it does not move.")
             }
             (MODULATION_MIX, _) => t(
-                "Sets the balance between the original sound and the effect's: at the minimum the original alone.",
+                "Blends the original sound with the effect. A flanger or a phaser is strongest at 50%.",
             ),
             (MODULATION_FEEDBACK, _) => t(
-                "Sets how much of the flanger's or phaser's sound comes back into it, below 0 upside down: the more, the sharper its ring.",
+                "Sends the sound back into the effect. The further you go from 0, the more it resonates. A negative value gives another color.",
             ),
             (MODULATION_MANUAL, _) => t(
-                "Sets the flanger's delay at the middle of its sweep: short is high and metallic, long is low and hollow.",
+                "Moves the zone that the flanger sweeps. A short value sounds high and metallic, a long one lower and more hollow.",
             ),
-            (MODULATION_STAGES, _) => t(
-                "Chooses how many stages the phaser has: more stages, more notches and a thicker sweep.",
-            ),
+            (MODULATION_STAGES, _) => {
+                t("Sets how thick the phaser sounds. The more stages it has, the thicker it is.")
+            }
             (MODULATION_WIDTH, _) => t(
-                "Sets how far apart the chorus's voices sit to the left and right: at the minimum they meet in the middle.",
+                "Spreads the voices of the chorus between left and right. At 0%, they stay in the center.",
             ),
             (MODULATION_AGE, _) => t(
-                "Sets how worn the circuit is: the more, the darker and noisier its delay, and the more its sweep and its parts wander; at 0 it is clean.",
+                "Imitates the wear of old gear. The higher it is, the more uneven the movement. A chorus, a flanger or vibrato also gets darker and noisier.",
             ),
-            (MODULATION_DRIVE, _) => t(
-                "Sets how hard the sound drives the circuit: the more, the more it saturates, at about the same level.",
-            ),
+            (MODULATION_DRIVE, _) => t("Makes the effect distort, at about the same volume."),
             (MODULATION_COMPANDER, _) => t(
-                "Sets how much the circuit squashes the sound before its delay and expands it after: the more, the more the effect breathes and its hiss rises and falls with the playing.",
+                "Makes the effect breathe with your playing. The higher it is, the more the effect's background noise rises and falls with your notes.",
             ),
             (COMPRESSOR_TYPE, _) => t(
-                "Chooses between a pedal compressor, with a few simple settings, and a studio compressor, with all of them; the settings that follow change with it, and each type keeps its values.",
+                "Chooses the kind of compressor. Pedal has a few simple settings, Studio has them all.",
             ),
-            (PEDAL_SUSTAIN, _) => {
-                t("Sets how much the compressor evens out the level and holds the notes.")
-            }
+            (PEDAL_SUSTAIN, _) => t("Makes your notes last longer and evens out their volume."),
             (PEDAL_ATTACK, _) => {
-                t("Fast catches the start of each note; Slow lets the attack of the pick through.")
+                t("Fast softens the start of each note. Slow lets the attack of the pick through.")
             }
-            (PEDAL_MIX, _) | (COMPRESSOR_MIX, _) => {
-                t("Sets the balance between the original sound and the compressed one.")
-            }
+            (PEDAL_MIX, _) | (COMPRESSOR_MIX, _) => t(
+                "Blends the original sound with the compressed sound. At 100%, you hear only the compressed sound.",
+            ),
             (PEDAL_LEVEL, _) => t(
-                "Sets the compressor's output level, to make up for the level the compression takes away.",
+                "Raises or lowers the volume after the compression. Raise it if the effect makes your guitar too quiet.",
             ),
             (COMPRESSOR_THRESHOLD, _) => {
                 t("Sets the level above which the compressor starts lowering the sound.")
             }
             (COMPRESSOR_RATIO, _) => t(
-                "Sets how strongly the level over the threshold is reduced: at 4, 4 dB over the threshold come out as 1 dB.",
+                "Sets how strong the compression is. At 4, a sound 4 dB over the threshold comes out only 1 dB over it. At 1, nothing changes.",
             ),
-            (COMPRESSOR_ATTACK, _) => {
-                t("Sets how fast the compressor reacts once the level goes over the threshold.")
-            }
+            (COMPRESSOR_ATTACK, _) => t(
+                "Sets the time the compressor takes to react. A longer time lets the attack of the pick through.",
+            ),
             (COMPRESSOR_RELEASE, _) => t(
-                "Sets how fast the compressor lets go once the level falls back under the threshold.",
+                "Sets the time the compressor takes to stop acting once the sound gets quieter. If it is very short, you may hear the volume rise between notes.",
             ),
             (COMPRESSOR_OUTPUT_GAIN, _) => t(
-                "Raises or lowers the level after the compression, to make up for the level it takes away.",
+                "Raises or lowers the volume after the compression, to make up for what it takes away.",
             ),
             (GATE_THRESHOLD, _) => t(
-                "Sets the level the signal must reach for the gate to open; under it, the gate closes and silences the noise.",
+                "Sets the level at which the gate lets the sound through. Raise it until the noise disappears. Lower it if the ends of your notes are cut.",
             ),
             (GATE_RELEASE, _) => {
-                t("Sets how fast the gate closes once the signal falls under the threshold.")
+                t("Sets the time the sound takes to die away once the gate closes.")
             }
             (GATE_HOLD, _) => t(
-                "Sets how long the gate stays open after the signal falls under the threshold, so that the ends of notes are not cut.",
+                "Keeps the gate open a little longer after each note, so that its end is not cut.",
             ),
-            (GATE_RANGE, _) => t("Sets how much the gate lowers the sound while it is closed."),
-            (CONVOLUTION_LEVEL, _) => t(
-                "Raises or lowers the level of the impulse response alone; the original sound does not change.",
+            (GATE_RANGE, _) => t(
+                "Sets how much the closed gate lowers the noise. At the maximum, you practically no longer hear it.",
             ),
+            (CONVOLUTION_LEVEL, _) => {
+                t("Raises or lowers the impulse response. The original sound does not change.")
+            }
             (CONVOLUTION_MIX, _) => t(
-                "Sets the balance between the original sound and the impulse response: at the minimum the original alone, at the maximum the response alone.",
+                "Blends the original sound with the impulse response. For a cabinet, stay at 100%, otherwise you also hear the amp without its cabinet.",
             ),
-            (id, _) if EQUALIZER_FREQUENCY.contains(&id) => {
-                t("Sets the frequency this band raises or lowers the sound around.")
-            }
-            (id, _) if EQUALIZER_GAIN.contains(&id) => {
-                t("Raises or lowers the band; at 0 dB it is off.")
-            }
-            (id, _) if EQUALIZER_WIDTH.contains(&id) => {
-                t("Sets how narrow the band is: low is wide and gentle, high is narrow.")
-            }
-            (WIDENER_WIDTH, _) => t(
-                "Sets how far the sound spreads between left and right: at 0% it passes as it came.",
+            (id, _) if EQUALIZER_FREQUENCY.contains(&id) => t(
+                "Sets the center of the band. Its gain raises or lowers the sound around this frequency.",
             ),
-            (WIDENER_SPLIT, _) => t(
-                "Sets the frequency under which the sound stays in the centre; what is above it spreads.",
+            (id, _) if EQUALIZER_GAIN.contains(&id) => t(
+                "Raises or lowers the sound around the band's frequency. At 0 dB, nothing changes.",
             ),
+            (id, _) if EQUALIZER_WIDTH.contains(&id) => t(
+                "Sets how much of the sound the band changes. A low value reaches far around its frequency, a high value stays close to it.",
+            ),
+            (WIDENER_WIDTH, _) => {
+                t("Spreads the sound between left and right. At 0%, nothing changes.")
+            }
+            (WIDENER_SPLIT, _) => {
+                t("Leaves the lows where they are. Only what is above this frequency spreads.")
+            }
             (PITCH_SHIFT, _) => t(
-                "Sets how far the sound is transposed, down or up: 12 semitones make an octave. Part of a semitone can be typed.",
+                "Raises or lowers the pitch of everything you play. 12 semitones make an octave. You can type a fraction of a semitone, such as 0.1.",
             ),
             (PITCH_WINDOW, _) => t(
-                "Sets how much of the sound the block looks at to transpose it: a longer window follows low notes better and delays the sound more.",
+                "Chooses between precision and speed. A longer window follows low notes better, but the sound comes later.",
             ),
             (PITCH_MIX, _) => t(
-                "Sets the balance between the original sound and the transposed one: at the minimum the original alone, at the maximum the transposed one alone.",
+                "Blends the original sound with the transposed sound. At 100%, you hear only the transposed sound.",
             ),
             (PITCH_ALIGNED, _) => t(
-                "Unchecked, a note comes under your fingers as early as it can. Checked, it falls in time when you play back a take in your music software, but comes later while you play.",
+                "Check this box to record in your music software: your notes fall in time when you play the take back, but come later while you play. Uncheck it to play live: they come as early as possible.",
             ),
-            (HARMONIZER_TONIC, _) => t(
-                "Sets the note the scale of the song starts on: E for a song in E minor. The added voice stays in that scale.",
-            ),
+            (HARMONIZER_TONIC, _) => {
+                t("Chooses the note the scale of the song starts on: E for a song in E minor.")
+            }
             (HARMONIZER_SCALE, _) => {
-                t("Sets the scale of the song, which the added voice takes its notes from.")
+                t("Chooses the scale of the song. The added voice takes its notes from it.")
             }
             (HARMONIZER_INTERVAL, _) => t(
-                "Sets how far the added voice is from the note played, in notes of the scale, both counted: a third is two notes further. The number of semitones changes with the note.",
+                "Chooses how far the added voice is from your note, in the scale of the song. A third is the classic harmony of two guitars.",
             ),
             (HARMONIZER_DIRECTION, _) => {
-                t("Sets whether the added voice is higher or lower than the note played.")
+                t("Chooses whether the added voice is higher or lower than your note.")
             }
             (HARMONIZER_MIX, _) => t(
-                "Sets the balance between the original sound and the added voice: at the minimum the original alone, at the maximum the voice alone.",
+                "Blends the original sound with the added voice. At 100%, you hear only the added voice.",
             ),
             (HARMONIZER_REFERENCE, _) => t(
-                "Sets the frequency of the A your guitar is tuned to, so that the harmonizer recognizes the notes you play: 440 hertz in the usual tuning.",
+                "Sets the pitch of the A your guitar is tuned to, so that the harmonizer recognizes your notes. Keep 440 Hz unless you tune to another one, such as 432 Hz.",
             ),
             (HARMONIZER_JUST, _) => t(
-                "Checked, the added voice takes its interval pure, at 5/4 of the frequency of the note played for a major third, and blends with it without beating. Unchecked, it takes the interval of a tuned guitar.",
+                "Tunes the added voice very finely to your note, to avoid the slight wavering you can hear when a note rings. Unchecked, the voice takes the same intervals as a tuned guitar.",
             ),
             (HARMONIZER_LOWEST, _) => t(
-                "Sets the lowest note that gets a voice: under it, the original sound alone is heard, so that a riff on the low strings stays without harmony. At the lowest, every note gets one.",
+                "Chooses the lowest note that gets a voice. Lower notes stay without harmony, which suits a riff on the low strings.",
             ),
             (HARMONIZER_GLIDE, _) => t(
-                "Sets the time the added voice takes to slide from one note to the next; at 0 it jumps at once.",
+                "Sets the time the added voice takes to slide from one note to the next. At 0, it jumps at once.",
             ),
             (HARMONIZER_TONE, _) => t(
-                "Darkens the added voice below 0 dB and brightens it above, by lowering or raising its highs; the guitar does not change.",
+                "Raises or lowers the highs of the added voice, without touching your guitar. Above 0 dB, the voice is brighter. Below, it is darker.",
             ),
             (HARMONIZER_FORMANTS, _) => t(
-                "Checked, the added voice keeps the timbre of the guitar instead of growing thinner as it goes up or duller as it goes down.",
+                "Gives the added voice the timbre of your guitar. Without it, the voice sounds thinner when it is higher than your note, and duller when it is lower.",
             ),
             (HARMONIZER_DETECT_CLEAN, _) => t(
-                "Checked, the harmonizer recognizes the note on the guitar as it enters the chain, before any block, and still transposes the sound that reaches it: useful behind a distortion.",
+                "Recognizes your notes on the guitar alone, before any block of the chain. Check this box if the harmonizer comes after a distortion.",
             ),
             (PAN, _) => {
                 let written = |id: CommandId| {
@@ -1779,7 +1775,7 @@ impl Descriptor {
                 };
                 fill(
                     &t(
-                        "At the centre, both sides play at full volume. Towards one side, the other side gets quieter, down to silence at 100%. The lane's stereo sound is kept. {0} and {1} move it from the chain, {2} brings it back to the centre.",
+                        "Places the lane between left and right. The further you go to one side, the quieter the other side gets. From the chain, {0} and {1} move the lane, and {2} brings it back to the center.",
                     ),
                     &[
                         &written(CommandId::PanLeft),
@@ -1789,34 +1785,38 @@ impl Descriptor {
                 )
             }
             (INVERT, _) => t(
-                "Turns the lane's waveform upside down, for two lanes that cancel each other out.",
+                "Turns the lane's sound wave upside down. Try it if two lanes together sound hollow, or quieter than one alone.",
             ),
             (MUTE, _) => t("Silences this lane without removing it."),
-            (SOLO, _) => t("Silences the lanes of the section that are not in solo."),
-            (LANE_DELAY, _) => t("Delays the lane's sound, to shift it against the other lanes."),
+            (SOLO, _) => t(
+                "Silences the other lanes of the section. Check this box on several lanes to hear them together.",
+            ),
+            (LANE_DELAY, _) => t(
+                "Delays the lane's sound. A few milliseconds between a lane on the left and a lane on the right make the sound wider.",
+            ),
             (COMPENSATE, _) => t(
-                "Delays the faster lanes and turns the inverted ones the right way up, as measured on their models, so that the lanes of the section do not cancel each other out. A model whose delay or polarity is not clear is left as it is.",
+                "Keeps the lanes from sounding hollow together. Namplivi measures their models, delays the faster lanes and turns the inverted ones the right way up.",
             ),
             (TUNER_UNDER, _) => t(
-                "Chooses what you hear while the tuner runs: the reference tone alone, or with the dry guitar or the chain under it. The tuner always hears the guitar before the chain.",
+                "Chooses what you hear while you tune: the reference tone alone, or with your guitar, without effects or through the chain.",
             ),
-            (TUNER_WAVE, _) => t("Chooses the waveform of the tuner's reference tone."),
-            (TUNER_REFERENCE, _) => {
-                t("Sets the frequency of A4 that the tuner counts the notes from.")
-            }
+            (TUNER_WAVE, _) => t("Chooses the timbre of the reference tone. Sine is the softest."),
+            (TUNER_REFERENCE, _) => t(
+                "Sets the pitch of the A that all the notes are tuned from. Keep 440 Hz, unless the musicians you play with use another one.",
+            ),
             (TUNER_THRESHOLD, _) => t(
-                "Sets how close to its note the guitar must be for the tuner to call it in tune: within it, the tone two octaves up is heard whole.",
+                "Sets how close to its note a string must be for the tuner to call it in tune. The lower it is, the more precise your tuning.",
             ),
             (TUNER_HOLD, _) => t(
-                "Sets how long a new note must hold before the tuner takes it, so that the attack of a note does not move it.",
+                "Sets how long a note must last before the tuner takes it into account. Raise it if the tuner changes notes too fast.",
             ),
-            (TUNER_TONE, _) => t("Sets the level of the whole reference tone."),
-            (TUNER_BASE, _) => t("Sets the level of the reference tone at the note itself."),
+            (TUNER_TONE, _) => t("Sets the volume of the whole reference tone, octaves included."),
+            (TUNER_BASE, _) => t("Sets the volume of the note itself, without its octaves."),
             (TUNER_OCTAVE_ONE, _) => t(
-                "Sets the level of the octave above the note, which comes in as the guitar gets closer to it.",
+                "Sets the volume of the note one octave up, which comes in as your string gets close to its note.",
             ),
             (TUNER_OCTAVE_TWO, _) => t(
-                "Sets the level of the note two octaves above, which comes in once the guitar is nearly in tune.",
+                "Sets the volume of the note two octaves up, which comes in when your string is in tune.",
             ),
             (other, _) => other.to_string(),
         }
@@ -1943,8 +1943,8 @@ impl Descriptor {
             HARMONIZER_JUST => t("Just intervals"),
             // TRANSLATORS: The time a harmonizer's voice takes to slide from one note to the next.
             HARMONIZER_GLIDE => t("Glide"),
-            // TRANSLATORS: How dark or bright a harmonizer's added voice is, in decibels.
-            HARMONIZER_TONE => t("Voice tone"),
+            // TRANSLATORS: How much the highs of a harmonizer's added voice are raised or lowered, in decibels.
+            HARMONIZER_TONE => t("Voice treble"),
             // TRANSLATORS: A check box: the harmonizer's added voice keeps the timbre of the guitar.
             HARMONIZER_FORMANTS => t("Correct the formants"),
             // TRANSLATORS: A check box: the harmonizer recognizes the notes on the guitar's sound before any effect.
@@ -2145,8 +2145,12 @@ impl Descriptor {
 
     /// What is said when a typed value is refused: the limits, with the unit.
     pub fn refusal_text(&self) -> String {
+        let limits = match self.kind {
+            Kind::Whole => t("Type a whole number between {0} and {1}."),
+            _ => t("Type a value between {0} and {1}."),
+        };
         fill(
-            &t("Enter a value between {0} and {1}. The unit is optional."),
+            &limits,
             &[&self.format(self.minimum), &self.format(self.maximum)],
         )
     }
@@ -2257,7 +2261,7 @@ fn side_text(value: f64) -> String {
         t("{0}% right")
     } else {
         // TRANSLATORS: A lane's pan in the middle, between left and right.
-        return t("Centre");
+        return t("Center");
     };
     fill(&template, &[&decimal(percent(value))])
 }
@@ -2283,7 +2287,7 @@ fn squeezed(text: &str) -> String {
 /// are refused.
 fn parse_side(text: &str) -> Option<f64> {
     let text = squeezed(text);
-    if text == squeezed(&t("Centre")) {
+    if text == squeezed(&t("Center")) {
         return Some(0.0);
     }
     let written = |template: String| {
@@ -2388,7 +2392,7 @@ pub fn help_text(descriptor: &Descriptor, platform: Platform) -> String {
     let keys = match descriptor.kind {
         Kind::Continuous | Kind::Whole => fill(
             &t(
-                "Up and Down change the value by {0}; Page Up and Page Down by {1}. The limits go from {2} to {3}. Type an exact value, the unit optional, then Enter. Holding a key makes one change, undone in one step.",
+                "Up and Down change the value by {0}, Page Up and Page Down by {1}. It goes from {2} to {3}. You can also type a value, then press Enter.",
             ),
             &[
                 &step(descriptor.fine),
@@ -2410,16 +2414,14 @@ pub fn help_text(descriptor: &Descriptor, platform: Platform) -> String {
     };
     if descriptor.holder == Holder::Chain {
         let around = fill(
-            &t(
-                "Each change can be undone: {0} and {1} undo and redo it when no typed text waits. Escape goes to the chain.",
-            ),
+            &t("{0} undoes a change, {1} redoes it. Escape goes to the chain."),
             &[&written(CommandId::Undo), &written(CommandId::Redo)],
         );
         return format!("{keys} {around}");
     }
     let around = fill(
         &t(
-            "Each change can be undone: {0} and {1} undo and redo it when no typed text waits. Tab and {2}: the other settings, then the journal or the chain. Escape goes back to the block.",
+            "{0} undoes a change, {1} redoes it. Tab and {2} go to the other settings, Escape goes back to the chain.",
         ),
         &[
             &written(CommandId::Undo),
@@ -2438,7 +2440,7 @@ pub fn compact_help(descriptor: &Descriptor, values: &Parameters, platform: Plat
         Kind::Continuous | Kind::Whole => {
             fill(
                 &t(
-                    "{0}, from {1} to {2}. Up and Down change it by {3}, Page Up and Page Down by {4}; Home and End go to its limits.",
+                    "{0}, from {1} to {2}. Up and Down change the value by {3}, Page Up and Page Down by {4}. Home and End go to its limits.",
                 ),
                 &[
                     &name,
@@ -2448,20 +2450,18 @@ pub fn compact_help(descriptor: &Descriptor, values: &Parameters, platform: Plat
                     &step_text(descriptor, descriptor.coarse),
                 ],
             ) + " "
-                + &t("Typing a number, or Enter, opens a field for its value.")
+                + &t("To type a value, just start writing it, or press Enter.")
         }
-        Kind::Boolean => fill(&t("{0}. Up ticks it, Down clears it."), &[&name]),
+        Kind::Boolean => fill(&t("{0}. Up checks the box, Down unchecks it."), &[&name]),
         Kind::Choice(_) | Kind::FolderModel => fill(
-            &t(
-                "{0}. Up and Down go through its values; Home and End go to the first and the last.",
-            ),
+            &t("{0}. Up and Down choose a value, Home and End go to the first and the last."),
             &[&name],
         ),
     };
     format!(
         "{} {keys} {}",
         descriptor.purpose(platform),
-        t("Left and Right: the other settings. Escape goes back to the block.")
+        t("Left and Right go to the other settings, Escape goes back to the chain.")
     )
 }
 
@@ -2471,7 +2471,7 @@ pub fn normalized_refusal(has_model: bool) -> Option<String> {
     (!has_model).then(|| {
         fill(
             &t("Normalized is unavailable: {0}"),
-            &[&t("No NAM model is set on this block.")],
+            &[&t("This block has no NAM model.")],
         )
     })
 }
@@ -2580,7 +2580,7 @@ mod tests {
         });
         with_locale("en", || {
             assert_eq!(pan().label(), "Pan");
-            assert_eq!(pan().format(0.0), "Centre");
+            assert_eq!(pan().format(0.0), "Center");
             assert_eq!(pan().format(-0.3), "30% left");
             assert_eq!(pan().format(1.0), "100% right");
             assert_eq!(pan().format(0.125), "12.5% right");
@@ -2611,7 +2611,7 @@ mod tests {
             }
             assert_eq!(
                 pan().refusal_text(),
-                "Saisissez une valeur comprise entre 100 % à gauche et 100 % à droite. L’unité est facultative."
+                "Tapez une valeur entre 100 % à gauche et 100 % à droite."
             );
         });
         with_locale("en", || {
@@ -2621,7 +2621,7 @@ mod tests {
                 ("25 R", 0.25),
                 ("r25", 0.25),
                 ("12.5% left", -0.125),
-                ("centre", 0.0),
+                ("center", 0.0),
             ] {
                 assert_eq!(pan().parse(typed), Ok(value), "{typed:?}");
             }
@@ -2635,10 +2635,10 @@ mod tests {
             let help = setting_help(pan(), &Parameters::default(), Platform::Windows);
             assert!(
                 help.starts_with(
-                    "Au centre, les deux côtés jouent à plein volume. Vers un côté, l’autre côté baisse, jusqu’au silence à 100 %. \
-                     Le son stéréo de la voie est conservé. Ctrl+Maj+gauche et Ctrl+Maj+droite le déplacent depuis la chaîne, \
-                     Ctrl+Maj+Origine le remet au centre. Panoramique. Haut et Bas changent la valeur de 1 % ; \
-                     Page précédente et Page suivante de 10 %. Les limites vont de 100 % à gauche à 100 % à droite."
+                    "Place la voie entre la gauche et la droite. Plus vous allez d’un côté, plus l’autre baisse. \
+                     Depuis la chaîne, Ctrl+Maj+Gauche et Ctrl+Maj+Droite déplacent la voie, et \
+                     Ctrl+Maj+Origine la remet au centre. Panoramique. Haut et Bas changent la valeur de 1 %, \
+                     Page précédente et Page suivante de 10 %. Elle va de 100 % à gauche à 100 % à droite."
                 ),
                 "{help}"
             );
@@ -2658,7 +2658,7 @@ mod tests {
             );
         });
         with_locale("en", || {
-            assert_eq!(pan_result_text("Lane 2", 0.0, true), "Lane 2: Centre.");
+            assert_eq!(pan_result_text("Lane 2", 0.0, true), "Lane 2: Center.");
         });
     }
 
@@ -2951,7 +2951,7 @@ mod tests {
             told("en"),
             expected(&[
                 ("Glide, milliseconds", "0 ms"),
-                ("Voice tone, decibels", "0 dB"),
+                ("Voice treble, decibels", "0 dB"),
                 ("Correct the formants", "0"),
                 ("Detect on the clean sound", "0"),
             ])
@@ -2960,7 +2960,7 @@ mod tests {
             told("fr"),
             expected(&[
                 ("Glissement, millisecondes", "0 ms"),
-                ("Tonalité de la voix, décibels", "0 dB"),
+                ("Aigus de la voix, décibels", "0 dB"),
                 ("Corriger les formants", "0"),
                 ("Détecter sur le son clair", "0"),
             ])
@@ -3282,9 +3282,12 @@ mod tests {
             [
                 (
                     n,
-                    "Sets the frequency this band raises or lowers the sound around.",
+                    "Sets the center of the band. Its gain raises or lowers the sound around this frequency.",
                 ),
-                (hz, "Raises or lowers the band; at 0 dB it is off."),
+                (
+                    hz,
+                    "Raises or lowers the sound around the band's frequency. At 0 dB, nothing changes.",
+                ),
             ]
         };
         assert_eq!(
@@ -3293,11 +3296,11 @@ mod tests {
                 [
                     (
                         "Frequency, low shelf",
-                        "Sets the frequency under which this shelf raises or lowers all the sound.",
+                        "Sets where the low shelf ends. Its gain raises or lowers everything below this frequency.",
                     ),
                     (
                         "Gain, low shelf 100 Hz",
-                        "Raises or lowers all the sound under this shelf's frequency; at 0 dB it is off.",
+                        "Raises or lowers everything below the low shelf's frequency. At 0 dB, nothing changes.",
                     ),
                 ],
                 bell("Frequency, band 2", "Gain, band 250 Hz"),
@@ -3307,11 +3310,11 @@ mod tests {
                 [
                     (
                         "Frequency, high shelf",
-                        "Sets the frequency above which this shelf raises or lowers all the sound.",
+                        "Sets where the high shelf starts. Its gain raises or lowers everything above this frequency.",
                     ),
                     (
                         "Gain, high shelf 8000 Hz",
-                        "Raises or lowers all the sound above this shelf's frequency; at 0 dB it is off.",
+                        "Raises or lowers everything above the high shelf's frequency. At 0 dB, nothing changes.",
                     ),
                 ],
             ])
@@ -3320,11 +3323,11 @@ mod tests {
             [
                 (
                     n,
-                    "Règle la fréquence autour de laquelle cette bande renforce ou atténue le son.",
+                    "Règle le centre de la bande. Son gain monte ou baisse le son autour de cette fréquence.",
                 ),
                 (
                     hz,
-                    "Renforce ou atténue la bande ; à 0 dB, elle est sans effet.",
+                    "Monte ou baisse le son autour de la fréquence de la bande. À 0 dB, rien ne change.",
                 ),
             ]
         };
@@ -3334,11 +3337,11 @@ mod tests {
                 [
                     (
                         "Fréquence, plateau grave",
-                        "Règle la fréquence sous laquelle ce plateau monte ou baisse tout le son.",
+                        "Règle jusqu’où va le plateau grave. Son gain monte ou baisse tout ce qui est sous cette fréquence.",
                     ),
                     (
                         "Gain, plateau grave 100 Hz",
-                        "Monte ou baisse tout le son sous la fréquence de ce plateau ; à 0 dB, il est sans effet.",
+                        "Monte ou baisse tout ce qui est sous la fréquence du plateau grave. À 0 dB, rien ne change.",
                     ),
                 ],
                 cloche("Fréquence, bande 2", "Gain, bande 250 Hz"),
@@ -3348,11 +3351,11 @@ mod tests {
                 [
                     (
                         "Fréquence, plateau aigu",
-                        "Règle la fréquence au-dessus de laquelle ce plateau monte ou baisse tout le son.",
+                        "Règle où commence le plateau aigu. Son gain monte ou baisse tout ce qui est au-dessus de cette fréquence.",
                     ),
                     (
                         "Gain, plateau aigu 8000 Hz",
-                        "Monte ou baisse tout le son au-dessus de la fréquence de ce plateau ; à 0 dB, il est sans effet.",
+                        "Monte ou baisse tout ce qui est au-dessus de la fréquence du plateau aigu. À 0 dB, rien ne change.",
                     ),
                 ],
             ])
@@ -3596,6 +3599,10 @@ mod tests {
         assert_eq!(spread.kind, Kind::Whole);
         assert_eq!(spread.parse("35 ms"), Ok(35.0));
         assert_eq!(spread.parse("20.5"), Err(Refused));
+        assert_eq!(
+            with_locale("fr", || spread.refusal_text()),
+            "Tapez un nombre entier entre 0 ms et 1000 ms."
+        );
         assert_eq!(spread.parse("1001"), Err(Refused));
         assert_eq!(spread.step(20.0, 1, false), 21.0);
         assert_eq!(spread.step(20.0, -1, true), 10.0);
@@ -4183,7 +4190,7 @@ mod tests {
             assert_eq!(threshold.parse("-20 dBFS"), Ok(-20.0));
             assert_eq!(
                 threshold.refusal_text(),
-                "Saisissez une valeur comprise entre -60 dBFS et 0 dBFS. L’unité est facultative."
+                "Tapez une valeur entre -60 dBFS et 0 dBFS."
             );
         });
     }
@@ -4276,7 +4283,7 @@ mod tests {
             assert_eq!(gain.parse(""), Err(Refused));
             assert_eq!(
                 gain.refusal_text(),
-                "Saisissez une valeur comprise entre -40 dB et 40 dB. L’unité est facultative."
+                "Tapez une valeur entre -40 dB et 40 dB."
             );
         });
     }
@@ -4298,12 +4305,12 @@ mod tests {
             let help = setting_help(nam(OUTPUT_GAIN), &Parameters::default(), Platform::Windows);
             assert!(
                 help.contains(
-                    ". Volume de sortie, décibels. Haut et Bas changent la valeur de 0,1 dB ; Page précédente et Page suivante de 1 dB. \
-                     Les limites vont de -40 dB à 40 dB."
+                    ". Volume de sortie, décibels. Haut et Bas changent la valeur de 0,1 dB, Page précédente et Page suivante de 1 dB. \
+                     Elle va de -40 dB à 40 dB."
                 ),
                 "{help}"
             );
-            assert!(help.ends_with("Échap revient au bloc."), "{help}");
+            assert!(help.ends_with("Échap ramène à la chaîne."), "{help}");
             assert!(!help.contains("F6"), "{help}");
             let mute = find(&Node::lane("A", vec![]), MUTE).unwrap();
             assert!(help_text(mute, Platform::Windows).starts_with("Espace"));
@@ -4395,22 +4402,22 @@ mod tests {
         with_locale("fr", || {
             assert_eq!(
                 compact_help(nam(OUTPUT_GAIN), &Parameters::default(), Platform::Windows),
-                "Règle le niveau du bloc après le modèle et sa réponse impulsionnelle, pour l’accorder aux autres blocs. \
-                 Volume de sortie, de -40 dB à 40 dB. Haut et Bas le changent de 0,1 dB, Page précédente et Page suivante de 1 dB ; \
-                 Origine et Fin le mettent à ses limites. Taper un nombre, ou Entrée, ouvre un champ pour sa valeur. \
-                 Gauche et Droite : les autres réglages. Échap ramène au bloc."
+                "Règle le volume du bloc sans changer la saturation du modèle. \
+                 Volume de sortie, de -40 dB à 40 dB. Haut et Bas changent la valeur de 0,1 dB, Page précédente et Page suivante de 1 dB. \
+                 Origine et Fin la mettent à ses limites. Pour taper une valeur, commencez à l’écrire ou appuyez sur Entrée. \
+                 Gauche et Droite mènent aux autres réglages, Échap ramène à la chaîne."
             );
             let mute = LANE.iter().find(|d| d.id == MUTE).unwrap();
             assert!(
                 compact_help(mute, &Parameters::default(), Platform::Windows).ends_with(
-                    "Couper cette voie. Haut le coche, Bas le décoche. Gauche et Droite : les autres réglages. Échap ramène au bloc."
+                    "Couper cette voie. Haut coche la case, Bas la décoche. Gauche et Droite mènent aux autres réglages, Échap ramène à la chaîne."
                 ),
                 "{}",
                 compact_help(mute, &Parameters::default(), Platform::Windows)
             );
             assert!(
                 compact_help(nam(OUTPUT_MODE), &Parameters::default(), Platform::Windows).contains(
-                    "Mode de sortie NAM. Haut et Bas parcourent ses valeurs ; Origine et Fin vont à la première et à la dernière."
+                    "Mode de sortie NAM. Haut et Bas choisissent une valeur, Origine et Fin mènent à la première et à la dernière."
                 ),
                 "{}",
                 compact_help(nam(OUTPUT_MODE), &Parameters::default(), Platform::Windows)
@@ -4423,7 +4430,7 @@ mod tests {
         with_locale("en", || {
             assert_eq!(
                 normalized_refusal(false).as_deref(),
-                Some("Normalized is unavailable: No NAM model is set on this block.")
+                Some("Normalized is unavailable: This block has no NAM model.")
             );
             assert_eq!(normalized_refusal(true), None);
         });
@@ -4440,19 +4447,19 @@ mod tests {
                 "{windows}"
             );
             assert!(
-                windows.contains("Ctrl+Z and Ctrl+Y undo and redo it"),
+                windows.contains("Ctrl+Z undoes a change, Ctrl+Y redoes it"),
                 "{windows}"
             );
             assert!(
-                mac.starts_with("Up and Down choose a value. Each change"),
+                mac.starts_with("Up and Down choose a value. Command-Z"),
                 "{mac}"
             );
             assert!(
-                mac.contains("Command-Z and Shift-Command-Z undo and redo it"),
+                mac.contains("Command-Z undoes a change, Shift-Command-Z redoes it"),
                 "{mac}"
             );
             assert!(
-                mac.contains("Tab and Shift-Tab: the other settings"),
+                mac.contains("Tab and Shift-Tab go to the other settings"),
                 "{mac}"
             );
             let pan = setting_help(
@@ -4461,7 +4468,9 @@ mod tests {
                 Platform::Mac,
             );
             assert!(
-                pan.contains("Shift-Command-Left Arrow and Shift-Command-Right Arrow move it"),
+                pan.contains(
+                    "Shift-Command-Left Arrow and Shift-Command-Right Arrow move the lane"
+                ),
                 "{pan}"
             );
         });

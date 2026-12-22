@@ -58,9 +58,7 @@ pub fn feedback_is_likely(input: DeviceFacts, output: DeviceFacts) -> bool {
 
 /// Asked before a start that [`feedback_is_likely`] on.
 pub fn feedback_question() -> String {
-    t(
-        "The computer's microphone and speakers are chosen together: a loud feedback is likely. Start anyway?",
-    )
+    t("The computer's microphone will pick up its speakers: loud feedback is likely. Start anyway?")
 }
 
 /// The question's check box.
@@ -136,12 +134,12 @@ mod tests {
         crate::text::with_locale("fr", || {
             assert_eq!(
                 refused_text(),
-                "macOS refuse à Namplivi l’accès à l’entrée audio : votre guitare ne peut pas être entendue. Autorisez Namplivi dans les réglages de confidentialité, puis redémarrez le son."
+                "macOS refuse à Namplivi l’accès à l’entrée audio : vous n’entendrez pas votre guitare. Autorisez Namplivi dans les réglages de confidentialité, puis redémarrez le son."
             );
             assert_eq!(open_settings_label(), "Ouvrir les réglages");
             assert_eq!(
                 feedback_question(),
-                "Le micro et les haut-parleurs de l’ordinateur sont choisis ensemble : un larsen fort est probable. Démarrer quand même ?"
+                "Le micro de l’ordinateur va capter ses haut-parleurs : un larsen fort est probable. Démarrer quand même ?"
             );
             assert_eq!(
                 never_ask_label(),

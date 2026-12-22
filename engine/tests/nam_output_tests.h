@@ -99,9 +99,9 @@ void native(const Json& base) {
     normalized("upper",40);normalized("lower",-40);
     for(const char* name:{"null","absent","metadata-null"})normalized(name,0);
     for(const auto& [name,reason]:std::vector<std::pair<const char*,const char*>>{
-        {"silent","Normalization unavailable: the model is silent on the reference recording."},
-        {"too-quiet","Normalization correction out of range (-60 to +60 dB)."},
-        {"too-loud","Normalization correction out of range (-60 to +60 dB)."}}) {
+        {"silent","This model stayed silent when Namplivi tested it."},
+        {"too-quiet","This model is much too loud or much too quiet to be corrected."},
+        {"too-loud","This model is much too loud or much too quiet to be corrected."}}) {
         auto block=node(asset(manifest,name));block["parameters"]={{"nam.output.mode",1},{"nam.output.gain.db",-6.020599913279624}};
         load(e.h,Json::array({block}),++revision);ok(namplivi_mute(e.h,0));
         const double gain=Json::parse(std::ifstream(fromUtf8(block["model"]["path"].get<std::string>())))["weights"][0];

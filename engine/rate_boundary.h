@@ -43,7 +43,7 @@ public:
         outer=outerRate;
         if(outerRate==ChainSampleRate) {totalDelay=innerDelay;return;}
         if(!(std::isfinite(outerRate) && outerRate>=8000 && outerRate<=192000 && outerRate==std::floor(outerRate)))
-            throw std::runtime_error(npl::tr("Audio sample rate not an integer: the resampling boundary needs an integer rate."));
+            throw std::runtime_error(npl::tr("The sample rate must be a whole number of hertz."));
         boundaryLatency=measured(outerRate,0);
         totalDelay=measured(outerRate,innerDelay);
         container=std::make_unique<Container>(ChainSampleRate);

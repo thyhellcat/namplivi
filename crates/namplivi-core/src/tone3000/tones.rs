@@ -809,7 +809,8 @@ impl Tone {
         let title = self.title.clone().unwrap_or_else(|| unknown.clone());
         let creator = self.creator_text().unwrap_or_else(|| t("creator unknown"));
         let count = match (self.count(architecture), self.is("ir")) {
-            (None, _) => t("number of models unknown"),
+            (None, false) => t("number of models unknown"),
+            (None, true) => t("number of impulse responses unknown"),
             (Some(0), false) => t("no models"),
             (Some(1), false) => t("1 model"),
             (Some(n), false) => fill(&t("{0} models"), &[&n.to_string()]),

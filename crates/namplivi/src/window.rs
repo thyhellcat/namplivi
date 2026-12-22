@@ -973,7 +973,7 @@ impl MainWindow {
             &[&language_name(&window.language.borrow())],
         ));
         if window.fake_voice {
-            window.journal(&fill(&t("Speech channel: {0}."), &[FAKE_VOICE]));
+            window.journal(&fill(&t("Announcements spoken by: {0}."), &[FAKE_VOICE]));
         }
         window.refresh_speech();
         let start = window.reopen(&startup.moves, startup.no_first_launch);
@@ -2044,7 +2044,7 @@ impl MainWindow {
                 let selected = self.session.borrow().selection();
                 let opened = self.session.borrow().clone();
                 // Against the chain as it is then: an instance's host may change it meanwhile.
-                self.ask_name(&t("Rename block"), &before, move |name| {
+                self.ask_name(&t("Rename"), &before, move |name| {
                     crate::with_window(|w| w.session.borrow().check_rename(name))
                         .unwrap_or_else(|| opened.check_rename(name))
                 })
@@ -2309,7 +2309,7 @@ impl MainWindow {
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let text = chosen_text(&file, &asset, info.sample_rate, info.sizes.len());
+        let text = chosen_text(&file, &asset, info.sizes.len());
         if self
             .session
             .borrow_mut()
@@ -3023,11 +3023,7 @@ impl MainWindow {
         validate: impl Fn(&str) -> Result<String, NameError> + 'static,
     ) -> Option<String> {
         self.ask_text(title, &name_label_text(), initial, move |name| {
-            validate(name).map_err(|_| {
-                t(
-                    "Enter a name with 1 to 120 characters, no line breaks, and different from the other names at this level of the chain.",
-                )
-            })
+            validate(name).map_err(NameError::text)
         })
     }
 
@@ -3311,13 +3307,13 @@ impl MainWindow {
             None => Err(t("Namplivi has no data folder.")),
             Some(folder) => {
                 let path = folder.join(manual::file_name(&language));
-                std::fs::write(&path, manual::page(&language, self.registry.platform()))
+                std::fs::write(&path, manual::page(&language))
                     .map_err(|e| e.to_string())
                     .and_then(|()| {
                         if platform::open_in_browser(&path.display().to_string()) {
                             Ok(())
                         } else {
-                            Err(t("Windows did not open the browser."))
+                            Err(t("your web browser did not start."))
                         }
                     })
             }
@@ -3326,7 +3322,7 @@ impl MainWindow {
             app_log::write(LogKind::Error, &format!("manual not opened: {reason}"));
             self.announce(
                 Announcement::ManualNotOpened,
-                &fill(&t("The manual did not open: {0}"), &[&reason]),
+                &manual::not_opened_text(&reason),
                 Priority::Urgent,
             );
         }
@@ -3352,7 +3348,7 @@ impl MainWindow {
             match outcome {
                 Outcome::Installed(format) => self.journal(&fill(
                     // TRANSLATORS: {0} is the plugin's format, VST3 or Audio Unit, never translated.
-                    &t("{0} plugin installed for your audio applications."),
+                    &t("{0} plugin installed for your music software."),
                     &[format.name()],
                 )),
                 Outcome::Updated(format) => self.journal(&fill(
@@ -3372,7 +3368,7 @@ impl MainWindow {
                 ),
                 Outcome::PathNotRecorded => self.announce(
                     Announcement::PluginsNotInstalled,
-                    &t("The plugin may not find Namplivi: its location could not be recorded."),
+                    &t("The plugin may not be able to open Namplivi. If so, open Namplivi first, then go back to the plugin."),
                     Priority::Urgent,
                 ),
             }
@@ -3591,8 +3587,8 @@ impl MainWindow {
     fn refresh_speech(&self) {
         let changed = self.voice.borrow_mut().as_mut().and_then(Voice::refresh);
         if let Some(name) = changed {
-            let name = name.unwrap_or_else(|| t("no reader available"));
-            self.journal(&fill(&t("Speech channel: {0}."), &[&name]));
+            let name = name.unwrap_or_else(|| t("no screen reader"));
+            self.journal(&fill(&t("Announcements spoken by: {0}."), &[&name]));
         }
     }
 
@@ -3925,7 +3921,7 @@ fn chain_label_text() -> String {
 }
 
 pub fn name_label_text() -> String {
-    t("Block &name (1 to 120 characters)")
+    t("&Name (1 to 120 characters)")
 }
 
 fn lock_sound(sound: &Mutex<SoundSettings>) -> std::sync::MutexGuard<'_, SoundSettings> {
@@ -4016,7 +4012,7 @@ pub(crate) fn show_text(
             crate::help_keys::register(dialog, help::text_window_that_enter_closes_help)
         }
         TextHelp::SaidOnly => crate::help_keys::register_said_only(dialog, || {
-            t("The help just heard, followed by every command, to read again. Escape closes it.")
+            t("The help you just heard, then the help of every command.")
         }),
     };
     let panel = Panel::builder(&dialog).build();

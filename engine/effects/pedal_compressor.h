@@ -24,7 +24,7 @@ inline PedalCompressorParameterSlot pedalCompressorParameterSlot(std::string_vie
     if(id=="pedal.compressor.attack")return PedalAttack;
     if(id=="pedal.compressor.mix.percent")return PedalMixPercent;
     if(id=="pedal.compressor.level.db")return PedalLevelDb;
-    throw std::invalid_argument(npl::tr("Unknown pedal compressor parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown pedal compressor setting."));
 }
 inline bool validPedalCompressorParameters(const NodeParameters& values) noexcept {
     constexpr double minimum[]{0,0,0,-24},maximum[]{10,1,100,24};

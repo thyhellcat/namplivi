@@ -97,7 +97,7 @@ static CHAIN: &[Term] = &[
     term(
         &["bypass", "bypassed", "Bypass"],
         [
-            &["contourner", "contourné"],
+            &["contourner", "contourné", "désactivé"],
             &["Bypass"],
             &["omit"],
             &["bypass"],
@@ -179,7 +179,7 @@ static SOUND: &[Term] = &[
         &["level", "levels"],
         [
             &["niveau"],
-            &["Pegel", "Ebene"],
+            &["Pegel", "Ebene", "stufe"],
             &["nivel"],
             &["livell"],
             &["レベル"],

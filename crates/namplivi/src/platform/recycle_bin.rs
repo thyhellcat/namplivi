@@ -166,7 +166,7 @@ pub fn take(folder: &Path, owner: *mut c_void) -> Result<(), String> {
     };
     let result = delete(&path, owner, &sink);
     if sink.no_bin.get() {
-        return Err(t("there is no Recycle Bin there"));
+        return Err(t("the Recycle Bin cannot take it"));
     }
     match result {
         Ok(()) if !path.exists() => Ok(()),

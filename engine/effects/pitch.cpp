@@ -139,7 +139,7 @@ class Pitch final : public ProcessingNode {
     static PrepareSpec checked(const PrepareSpec& prepared,const NodeParameters& initial) {
         if(!std::isfinite(prepared.sampleRate) || prepared.sampleRate<8000 || prepared.sampleRate>192000 || prepared.maxBlockFrames<32
             || prepared.maxBlockFrames>MaxBlockFrames || prepared.channels<1 || prepared.channels>2 || !validPitchParameters(initial))
-            throw std::invalid_argument(npl::tr("Invalid pitch preparation."));
+            throw std::invalid_argument(npl::tr("The pitch shifter could not be prepared."));
         return prepared;
     }
     static double longestFadeMs(double shift) noexcept {return std::abs(1-shift)*FadeLongestMs;}

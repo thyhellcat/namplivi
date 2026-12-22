@@ -1,547 +1,1676 @@
 # Namplivi manual
 
-Namplivi is a guitar pedalboard built on Neural Amp Modeler. You control it entirely from the keyboard, with a screen reader. The last chapter gives all the shortcuts.
+Namplivi is a guitar pedalboard for your computer. Plug in your guitar, choose an amp, add your effects and play. You do everything from the keyboard, with your screen reader.
 
-## Before you start
+New to Namplivi? Start with [Getting started](#bien-demarrer), then read [Building your chain](#construire-votre-chaine). Keep the other chapters for the day you need them.
 
-Namplivi requires 64-bit Windows 11, on a processor that supports AVX2 instructions, an ASIO driver and a screen reader. Windows 10 should work, but has not been tried. You can download the installer from the [releases page](https://github.com/thyhellcat/namplivi/releases/latest). On a Mac, download the disk image Namplivi.dmg from the same page, drag Namplivi into the Applications folder, then launch it once; the chapter “Namplivi on a Mac” says what it requires.
+On a Mac? Read [Using Namplivi on a Mac](#utiliser-namplivi-sur-mac) first. The keys in this manual are the Windows ones.
 
-## The emergency mute
+Something wrong? Go to [Solving a problem](#resoudre-un-probleme).
 
-Feedback, or a model much louder than the previous one, can come out very loud in headphones or speakers.
+## Getting started {#bien-demarrer}
 
-Ctrl+Shift+Space cuts the sound at once, with no fade, even when Namplivi does not have the focus. The mute applies to the local tab and to every plugin instance linked to the application. On a Mac, the mute is <!-- mute-chord-mac -->.
+### Check your equipment {#verifier-votre-materiel}
 
-Pressing it again brings the sound back. For 1.5 seconds after the last press, a press only cuts: key repeat does not bring the sound back by mistake. F5 also brings the sound back.
+On Windows, you need:
 
-On a Mac, from another application, the emergency mute may be announced by a system voice instead of VoiceOver. To have VoiceOver announce it, open VoiceOver Utility, General, and check “Allow VoiceOver to be controlled with AppleScript”.
+- **A computer with 64-bit Windows 11.** Its processor must support AVX2 instructions. Almost all Intel processors released since 2013 and AMD processors since 2015 do, except some Celeron and Pentium models. Windows 10 has not been tried.
+- **An audio interface.** This is the box you plug your guitar into. Use its instrument input if it has one.
+- **An ASIO driver.** This is the software that connects the interface to the computer with little delay. It usually comes from the maker of the interface.
+- **A screen reader.**
 
-## First sound
+If you do not have an audio interface, or if yours has no ASIO driver, you can try FlexASIO or ASIO4ALL. Neither driver has been tried with Namplivi.
 
-1. Start Namplivi.
-2. At the first launch, the audio configuration opens by itself, already filled in. Check the ASIO driver (on a Mac, the input device), the input channel of your guitar and the output device, then choose “Apply”: the sound starts. If you closed it without applying, F5 opens it again; F4 opens it at any time. A short welcome message then says the essentials; Help, Welcome message shows it again.
-3. Play: the example chain Queen of Clean is already open.
-4. For another sound, Ctrl+M on a NAM block opens the NAM model browser. Choose a model, then “Load”. Ctrl+B adds a block.
-5. F5 stops the sound. Pressing F5 again starts it.
+For a Mac, see [Check your Mac](#verifier-votre-mac).
 
-If nothing comes out, Ctrl+I shows the audio status.
+### Install Namplivi on Windows {#installer-namplivi-sous-windows}
 
-To set the gain of your audio interface, choose Audio, Check the input level, or the button of the same name in the global settings, while the sound plays. Namplivi says “Play hard”, listens to a few seconds of playing without counting the silences, then says whether the input clips before Namplivi, or is too loud, right or too quiet, and how far its peak is below clipping. It changes no setting. Escape stops the listening.
+1. Download `namplivi_setup.exe` from the [Namplivi releases page](https://github.com/thyhellcat/namplivi/releases/latest).
+2. Open the file. If Windows blocks it, choose **More info**, then **Run anyway**.
+3. Follow the steps. You can add a shortcut to the desktop.
 
-## Finding your way
+The installer sets up the application and the [plugin for your music software](#utiliser-le-plugin-dans-un-logiciel-de-musique). If your computer is missing a Microsoft component, the installer downloads it.
 
-### The window
+For a Mac, see [Install Namplivi on a Mac](#installer-namplivi-sur-mac).
 
-The main window holds the chain tree, the settings pane of the selected element, the “Keyboard help” button, the tabs and the global settings, above the tree. Tab and Shift+Tab move from one to the next: from the tree, Shift+Tab reaches the global settings. Enter on a block goes to its settings, Escape goes back to the block.
+### Play your first sound {#jouer-votre-premier-son}
 
-The global settings are, in Tab's order, the “Check the input level”, “Tuner”, “Audio and model status” and “NAM numeric meter” buttons, the “Input mode” list, in a track's tab only, then the general volume. Each button does what its command does in the menus. On Windows its shortcut is in its name, as in “Tuner (Ctrl+T)”; on a Mac, VoiceOver says it after the name. When the command cannot act, for example the numeric meter while no NAM block is selected, the button is unavailable, and pressing it says why.
+1. Learn this shortcut first: **Ctrl+Shift+Space** mutes the sound at once, in case of feedback or a sound that is too loud.
+2. Plug your guitar and your headphones or speakers into the audio interface. Turn the headphones or speakers down.
+3. Open Namplivi. The __Audio configuration__ window opens, already filled in.
+4. Check three settings: __ASIO driver__ is your interface, __Input channel__ is the jack your guitar is plugged into, and __Output device__ is where the sound goes.
+5. Activate __Apply__. The sound starts.
+6. A welcome message sums up the most useful commands. Press __Escape__ to close it.
+7. Play, then slowly turn up your headphones or speakers.
 
-The general volume, in the global settings, acts on the whole chain, after its last block, from -60 to +24 dB, 0 at the start. Lowering it ends the clipping of the output. It does not change the tuner. Type it in its field, or move it by 1 dB from anywhere in the window: on an American keyboard, the backslash key (\\) lowers it and the close square bracket key (]) raises it. These two keys are known by their place: on another keyboard, they are the keys at the same place, and the help names them as that keyboard does. It is saved with the chain, and Ctrl+Z, Command-Z on a Mac, undoes it. In a track's tab it comes before the plugin's Output volume, which Namplivi does not change.
+An example chain, Queen of Clean, is already open. It has an amp with a clean sound and a reverb.
 
-When the output clips, one key puts it right: on an American keyboard, the open square bracket key ([); on another keyboard, it is the key at the same place, which the help names as that keyboard does. Namplivi never lowers the volume by itself: the key, or Audio, Correct the output clipping, lowers the general volume of the tab shown by as much as the output went over since the last correction, the last check of the output level or the last change to the chain, plus 1 dB, and says by how much. If nothing clipped, nothing changes and Namplivi says so. The same playing then no longer clips; turn up your headphones or speakers to get the lost volume back. Ctrl+Z, Command-Z on a Mac, undoes it. In a text field, this key types its character. Namplivi names this key only when it works at that moment: Namplivi in front, on the tab that clips.
+**F5** stops the sound, and starts it again. In the __Audio__ menu, this command is called __Start or stop audio__. If you closed the audio configuration without applying it, **F5** opens it again.
 
-To know the margin of the output, press the key that checks it, while the sound plays: on an American keyboard, the apostrophe key ('); on another keyboard, it is the key at the same place, which the help names as that keyboard does. Audio, Check the output level does the same. Namplivi says “Play hard”, listens to a few seconds of playing, then says how far the peak is below clipping, or by how much the output clips and which key corrects it. It does not change the volume. After an overshoot, the key that corrects lowers the volume by the overshoot it told, plus 1 dB. Escape stops the listening. In a text field, this key types its character.
+If you hear nothing, see [You hear nothing](#vous-n-entendez-rien).
 
-Alt opens the menu bar. The Applications key or Shift+F10 opens the context menu of the selected element, with three submenus: Block, Edit and Chain.
+### Mute the sound in an emergency {#couper-le-son-en-urgence}
 
-A command that cannot act where you are is grayed out in the menus. Its shortcut says why it refuses.
+Feedback, or an amp much louder than the one before, can really hurt your ears.
 
-### The chain tree
+Press **Ctrl+Shift+Space**: the sound stops at once, even when another application is in front. The Namplivi plugins linked to the application go silent too.
 
-The chain is a tree. The blocks are at the first level, and the sound goes through them from top to bottom. The arrow keys move through the chain; Right and Left expand and collapse a parallel section.
+To bring the sound back, wait two seconds, then press **Ctrl+Shift+Space** again. If you press it several times in a row, the sound stays muted. **F5** brings it back too.
 
-Each block has a check box: checked, the block plays; unchecked, it lets the sound through unchanged. Space checks or unchecks it. Sections and lanes also have a check box.
+If you close Namplivi while it is muted, it is still muted the next time you open it. Namplivi tells you so.
 
-### F1
+### Go further {#aller-plus-loin}
 
-F1 works everywhere: in the main window and in every dialog.
+- [Set the input level](#regler-le-niveau-d-entree), so that the amp responds well to your playing.
+- [Load a NAM model](#charger-un-modele-nam), to change amps.
+- [Open a chain](#ouvrir-une-chaine), to hear the other examples.
 
-One press speaks the help for the element that has the focus: for a block, its type and its shortcuts; for a setting, its limits, its unit and the keys that change it; for a button, what it does.
+## Getting to know the window {#decouvrir-la-fenetre}
 
-Two quick presses open this help in a window, followed by the list of all commands, with their shortcuts and whether they are available where you are. Escape closes the window.
+You spend most of your time in the *chain*: the list of your amps and effects. The rest of the window is there to adjust them.
 
-Ctrl+F1 opens this manual in your web browser, from the main window and from every dialog.
+### Move from one area to another {#passer-d-une-zone-a-l-autre}
 
-### The search palette
+__Tab__ and **Shift+Tab** move from one area to another:
 
-Ctrl+Shift+P, or Help, Search palette, opens the search palette. Type a few words: it finds the commands whose name or help contains them. All the words must be found; capital letters and accents do not matter. Down or Tab goes to the results, Enter runs the chosen command, F1 speaks its help, Escape closes the palette.
+- **The chain.** Your amps and effects, in the order the sound goes through them.
+- **The settings.** Those of the item selected in the chain. For a block, the [__Reset the settings__](#retablir-les-reglages) button comes last.
+- **The Keyboard help button.** It opens [the help](#obtenir-de-l-aide).
+- **The tabs.** The first one, the local tab, holds the chain you play in Namplivi. The others appear when you use [the plugin](#utiliser-le-plugin-dans-un-logiciel-de-musique).
+- **The global settings.** They come just before the chain. From the chain, **Shift+Tab** takes you there.
 
-A first character changes what it searches for:
+From the chain, __Enter__ takes you to the settings of the selected block. __Escape__ takes you back to the chain.
 
-- `@`: a block in the chain, which the palette selects;
-- `#`: a setting of the selected block, where the palette puts the focus;
-- `?`: the help of a command, without running it;
-- `>`, or nothing: the commands.
+### Explore the global settings {#parcourir-les-reglages-globaux}
 
-### Announcements and the Journal
+The global settings apply to the whole chain. In __Tab__ order, they are:
 
-At the Minimal level, the starting one, Namplivi announces failures, audio incidents, the emergency mute and the reason a command refuses to act. The Normal level also announces the chosen model or impulse response, opening and saving a chain, undo and redo, and starting and stopping the audio. The Options, Announcement level submenu chooses the level. At both levels, Namplivi says when the input or the output of the local tab or of a linked instance clips, with the tab's name. For the input, it says it at most once every five seconds. For the output, it says by how much and, when the key that corrects it works at that moment, names it, then says it again only when the overshoot is at least 1 dB worse than what it last said, or for the first one after a correction or a change to the chain. Options, Announce clipping silences it; the Journal still keeps it. It also silences the plugin linked to no application.
+- __Check the input level.__ Tells you whether your guitar comes in too loud or too quiet. See [Set the input level](#regler-le-niveau-d-entree).
+- __Tuner.__ Opens [the tuner](#vous-accorder).
+- __Audio and model status.__ Opens [the information about the sound](#lire-l-etat-audio).
+- __NAM numeric meter.__ Measures [the levels of a NAM block](#mesurer-les-niveaux-d-un-bloc-nam).
+- __Input mode.__ Only in a track's tab. See [Choose the input mode](#choisir-le-mode-d-entree).
+- __General volume.__ Sets [the volume of the whole chain](#regler-le-volume-general).
 
-Ctrl+J, or Help, Journal, opens the Journal: the list of the last 500 events since Namplivi started. Enter opens the text of an event. Escape takes you back to where you were.
+### Find a command {#trouver-une-commande}
 
-## Building a chain
+- **In the menu bar.** Press __Alt__. Every command is there, except those that turn off a block, switch tabs, close a tab and move the general volume.
+- **In the context menu.** On an item of the chain, press the **Application** key or **Shift+F10**. It gives you the __Block__, __Edit__ and __Chain__ menus.
+- **In the search palette.** Type a word to find a command without knowing which menu it is in.
 
-### Add a block
+An unavailable command cannot be used where you are. Its shortcut usually tells you why.
 
-Ctrl+B opens the “Add a block” dialog. Choose the type, one of that type's supplied presets in the “Preset” list if you want one, then the name, which follows the type, then the preset chosen, as long as you do not change it. The block goes after the selected element, at the end of the selected lane, or at the end of the chain if nothing is selected.
+### Search with the palette {#chercher-avec-la-palette}
 
-A NAM block then opens the NAM model browser, where the block, still empty, is heard where it will go. The block is added with the model you load, under the file's name if you kept the proposed name. Escape adds nothing. The same goes for a NAM block added in parallel.
+1. Press **Ctrl+Shift+P**, or choose __Search palette…__ in the __Help__ menu.
+2. Type one or more words. Capital letters and accents do not matter.
+3. Press __Down__ to go to the results.
+4. Press __Enter__ to run the command, or **F1** to hear what it does.
 
-Each effect also has its own direct shortcut, which opens the same dialog with the type already chosen: Ctrl+Shift+O for a boost, Ctrl+Shift+D for a delay, Ctrl+Shift+R for a reverb, Ctrl+Shift+M for a modulation, Ctrl+Shift+C for a compressor, Ctrl+Shift+G for a noise gate, Ctrl+Shift+E for an equalizer. “Add a convolution…”, in the Chain menu, opens the impulse response browser directly. “Add a stereo widener…”, “Add a pitch shifter…” and “Add a harmonizer…”, in the same menu, have no shortcut.
+The palette also finds a block or a setting. Start with one of these characters:
 
-### Rename and move
+- `@` finds a block in the chain and selects it.
+- `#` finds a setting of the selected block and takes you to it.
+- `?` shows the help of a command without running it.
 
-F2 renames the selected element. Two neighboring elements cannot have the same name. When a name is already taken, adding, pasting and duplicating a lane add “(2)”, “(3)”.
+### Get help {#obtenir-de-l-aide}
 
-Alt+Up and Alt+Down move the element before or after its neighbor. At the end, Namplivi says that it goes no further.
+- **On the item you are on.** Press **F1**, the __Keyboard help__ command. For a setting, you hear its limits, its unit and its keys. For a block, you hear its type and its shortcuts.
+- **On all the commands.** Press **F1** twice, quickly. A window shows the same help, then the list of all the commands with their shortcuts. __Escape__ closes it.
+- **In this manual.** Press **Ctrl+F1**, the __Manual__ command. It opens in your browser.
+- **To go over the basics again.** Choose __Welcome message__ in the __Help__ menu.
 
-### Delete, copy, paste
+**F1** and **Ctrl+F1** also work in most dialog boxes.
 
-Delete deletes the selected element, without asking: Ctrl+Z brings it back. The focus goes to the next element, otherwise to the previous one, otherwise to the parent.
+### Choose what Namplivi announces {#choisir-ce-que-namplivi-annonce}
 
-Ctrl+X cuts, Ctrl+C copies, Ctrl+V pastes. This clipboard belongs to the chain, not to the system.
+In the __Options__ menu, open __Announcement level__ and choose a level:
 
-With the focus on a lane, these keys act on the lane, with its blocks and its settings. A copied lane is pasted after the selected lane, and nowhere else. Alt+Up and Alt+Down move a lane within its section; to take it to another section, cut it and paste it there. A section can only be pasted at the first level.
+- __Minimal.__ You hear the essentials: failures, sound problems, the emergency mute and the reason a command does not work. This is the default level.
+- __Normal.__ You also hear when something succeeds: a model loaded, a chain opened or saved, an undo, the sound starting.
 
-### Undo and redo
+Namplivi also warns you when the sound *clips*, that is, when it is too loud and becomes distorted at the input or the output. To stop hearing this warning, uncheck __Announce clipping__ in the __Options__ menu. To fix the clipping, see [Correct clipping at the output](#corriger-une-saturation-en-sortie).
 
-Ctrl+Z undoes, Ctrl+Y redoes. Each change to the chain and each change of a setting is one step. A key held down makes a single step. Each tab has its own history.
+### Read announcements again in the Journal {#relire-les-annonces-dans-le-journal}
 
-## NAM models
+If you missed an announcement, open the Journal. It keeps the last 500 events since Namplivi was opened, even those that were not announced.
 
-A NAM model is a `.nam` file that reproduces the sound of a real amp or pedal.
+1. Press **Ctrl+J**, or choose __Journal__ in the __Help__ menu. You land on the most recent event.
+2. Move through the list with the arrow keys.
+3. Press __Enter__ to read the full text of an event, and to copy it.
+4. Press __Escape__ to go back to where you were.
 
-Namplivi comes with seven amplifier models, in the `examples` subfolder of `Documents\Namplivi\Models` (`~/Documents/Namplivi/Models` on a Mac). The Model setting of a block that plays one of them offers the others. At each start, Namplivi puts back those that are missing or changed; it touches none of your own files.
+## Building your chain {#construire-votre-chaine}
 
-### Choose a model
+You build your sound the way you build a pedalboard. Each *block* is an amp or an effect. The *chain* is all your blocks in a row. Your guitar goes into the first one, passes through each of them and comes out of the last.
 
-Ctrl+M, on a NAM block, opens the NAM model browser. It shows the models of the folder and its subfolders. It opens in the last folder read, otherwise in the models folder. The focus is on the list, on the block's own model when it is there, otherwise on the first. A folder that takes a while to read is announced.
+The order changes the sound. A delay after a distorted amp repeats a distorted sound. A delay before that amp sends its echoes into the distortion.
 
-The browser holds, in order:
+In the chain, __Up__ and __Down__ move from one block to another. The block you are on is the selected block. The commands in this chapter apply to it.
 
-- the folder, which you can type and then confirm with Enter, and the “Choose a folder…” and “Refresh” buttons;
-- the search, which looks for all the typed words in the names of files and folders and in the details of the models, ignoring capital letters and accents;
-- the tree of the computer's folders, from its drives down, to choose the folder without typing it: the arrow keys read nothing; leaving the tree on another folder reads it, and Enter reads it and goes to the list. A whole drive is read by Enter alone;
-- the list of models, where “/” separates the folders;
-- the details of the selected model: its name, its author, its architecture, the expected sample rate, the levels it declares. What the file does not say is “Unknown”;
-- the size to load, only for a model that offers several; the most powerful one is chosen in advance;
-- the “Preview” and “Listen alone” check boxes;
-- the “Open a file…”, “Load” and “Cancel” buttons.
+### Choose a type of block {#choisir-un-type-de-bloc}
 
-Ctrl+L goes to the folder, Ctrl+F to the search, Ctrl+R reads the folder again. Down, from the search, goes to the list. The arrow keys move through the models without loading them. Enter or “Load” loads the selected model, Escape closes the browser without changing anything.
+Namplivi has twelve types of blocks.
 
-Ctrl+M on a Boost block turns it into a NAM block, which keeps its gain.
+For the amp sound and the tone:
 
-### Preview
+- __[NAM](#jouer-un-ampli-avec-un-bloc-nam).__ Reproduces a real amp or pedal from a file.
+- __[Convolution](#convolution).__ Adds the sound of a cabinet or a room from a file.
+- __[Equalizer](#egaliseur).__ Raises or lowers the lows, the mids and the highs.
 
-“Preview” is checked at the start: the model selected in the list plays at once in place of the block's model. “Listen alone” plays the block without the rest of the chain. Namplivi remembers both choices. A preview goes neither into undo nor into the saved chain.
+For level and dynamics:
 
-### A model's sample rate
+- __[Boost](#boost).__ Raises the level, for example to push an amp.
+- __[Compressor](#compresseur).__ Brings loud and quiet notes closer together and makes them last longer.
+- __[Noise gate](#noise-gate).__ Cuts the noise when you are not playing.
 
-The chain runs at 48 kHz. A model that declares another sample rate is refused.
+For space:
 
-A model that does not declare its sample rate asks for your consent before it is loaded at 48 kHz. Namplivi remembers your consent for that file. In the browser, the preview plays it without asking; loading it is what asks.
+- __[Delay](#delay).__ Repeats what you play, like an echo.
+- __[Reverb](#reverberation).__ Puts your guitar in a room or a hall.
+- __[Stereo widener](#elargisseur-stereo).__ Spreads the sound between left and right.
 
-### Raw or Normalized
+For movement and pitch:
 
-The “NAM output mode” setting of a NAM block has two values. Raw plays the model at the level it was recorded at. Normalized brings its perceived loudness to a common level, to compare models.
+- __[Modulation](#modulation).__ Adds a chorus, a flanger, a phaser, a vibrato or a tremolo.
+- __[Pitch shifter](#pitch-shifter).__ Transposes the sound down or up.
+- __[Harmonizer](#harmoniseur).__ Adds a second voice in the key of the song.
 
-When you load a model, the block starts in Raw if the model's file says it is a pedal, and in Normalized otherwise. Once you choose Raw or Normalized by hand on this block, it keeps that mode whatever model you load next. Normalized works even for a model that does not declare its perceived loudness: Namplivi measures it by playing a guitar recording through the model. It is unavailable when the block has no model, when the measurement fails, or when the correction would exceed 60 dB.
+### Add a block {#ajouter-un-bloc}
 
-### A pedal before the amp
+1. In the chain, select the block that the new one should follow.
+2. Press **Ctrl+B**, or choose __Add a block…__ in the __Chain__ menu.
+3. In __Type__, choose a type of block.
+4. In __Preset__, choose a sound to start from. Keep __Custom settings__ to start from the default settings.
+5. Give the block a name or keep the suggested one.
+6. Activate __OK__.
 
-A pedal model starts in Raw by itself: in Normalized, its output level would change, and the amp after it would no longer be driven as it would be by the real pedal. Not every file says what gear it captures: if a pedal starts in Normalized, switch its block to Raw. The details of the model browser give the gear type.
+The new block is selected. To put it at the start of the chain, press **Alt+Up** until it is the first one.
 
-## Impulse responses
+Two types need a file:
 
-An impulse response is a WAV file that gives the sound the color of a cabinet or a room.
+- __NAM.__ The model browser opens right away. Choose [a NAM model](#charger-un-modele-nam) there, for example an amp.
+- __Convolution.__ A browser opens here too, to choose the file of the cabinet or the room.
 
-Ctrl+R, on a NAM block, opens the impulse response browser. You move through it like the model browser. The chosen response plays after the block's model: it is usually a cabinet. “Listen alone” lets you hear the response behind the block's model, without the rest of the chain; it is grayed out when no model is loaded before the response.
+When the sound is running, you hear each file at the place the block will have in the chain. Activate __Load__: the block is added with its file. It takes the name of the file, unless you changed the suggested name. __Escape__ closes the browser without adding a block.
 
-Ctrl+R again on the same block replaces its response; Ctrl+Z brings back the old one. Ctrl+Shift+I removes the response from a NAM block.
+To use a block you have already saved, see [Add a block from a preset](#ajouter-un-bloc-depuis-un-prereglage).
 
-A Convolution block plays only an impulse response, for example a room or a reverb. “Add a convolution…”, in the Chain menu, opens the browser, then adds the block under the file's name. Ctrl+R replaces its response; it always keeps one. Its Mix starts at 100 % for a cabinet and at 25 % for a room: Namplivi recognizes a cabinet by the fact that almost all its energy arrives within the first 100 milliseconds.
+### Go to the settings of a block {#aller-aux-reglages-d-un-bloc}
 
-Namplivi accepts WAV files in 16, 24 or 32-bit PCM or 32-bit float, mono or stereo, from 8 to 192 kHz, of 32 MiB at most and of 20 seconds at most once the silence at the end is removed.
+1. Select the block and press __Enter__.
+2. Change the settings. You hear the result as soon as a value changes.
+3. Press __Escape__ to go back to the block.
 
-## Block settings
+All the ways to change a value are in [Adjusting a block](#regler-un-bloc).
 
-### Change a setting
+### Turn off a block {#desactiver-un-bloc}
 
-The settings pane shows a field for each number, a check box for each switch and a list for each choice.
+To compare your sound with and without an effect, select the block and press the **Space bar**. Its box becomes unchecked and the sound goes through it unchanged. Press it again to turn the block back on: it has kept its settings.
 
-In a field, Up and Down change the value by a small step, Page Up and Page Down by a large step. You can also type a value, the unit optional, then Enter. Space checks a check box. Alt+Down opens a list. Escape takes you back to the block.
+In the palette and the shortcut tables, this command is called __Bypass / enable__.
 
-A setting that has no effect in the chosen mode is grayed out and keeps its value.
+### Move a block {#deplacer-un-bloc}
 
-After the last setting, the “Reset the settings” button puts back the values of the preset chosen in the block's Preset list, or, on Custom settings and for a block without that list, the values the block starts with: 0 dB on every band of an equalizer, for example. The block's name, its model or impulse response and its check box do not change, and Ctrl+Z gives the settings back. The same command is in the Block menu, the block's context menu and the search palette; it is unavailable when the settings are already those it would put back. On a harmonizer whose tonic, scale, reference pitch or lowest note is no longer at its start, the command first asks whether to reset these song settings too: Yes resets them with the others, No, the default, keeps them, and Cancel or Escape changes nothing.
+**Alt+Up** moves the block before the previous one, **Alt+Down** after the next one. In the __Block__ menu, these commands are called __Move up__ and __Move down__.
 
-### Compact settings
+### Rename a block {#renommer-un-bloc}
 
-Compact settings show the block's settings on a single row, in place of the pane. Ctrl+E, or the “Compact settings” check box in the Options menu, switches between the two views for the whole application.
+1. Select the block and press **F2**, the __Rename…__ command.
+2. Type a name of 1 to 120 characters, then activate __OK__.
 
-Tab, from the chain, goes to the row. Left and Right choose the setting. Up and Down change the value by a small step, Page Up and Page Down by a large step, Home and End set it to its limits. On a number, Enter opens a field to type the value. Typing a digit, a minus sign or the decimal separator opens it too, with that character already written. Escape takes you back to the block. Tab from the row goes to the “Reset the settings” button.
+Two blocks in the chain cannot have the same name, unless they are in different [lanes](#jouer-plusieurs-sons-en-parallele). When you add or paste a block and its name is already taken, Namplivi adds a number to it.
 
-### The NAM block
+### Copy a block {#copier-un-bloc}
 
-- Input gain: how hard the signal drives the model; more gain gives more saturation.
-- Output volume: the block's level after the model and its impulse response, to match it to the other blocks.
-- Bass, Middle, Treble: the block's equalizer, always active and with no check box. At 5, they leave the sound as it is.
-- Model, when the block has one: the models of the same folder, in alphabetical order. Choosing one loads it at once, and Ctrl+Z gives the one before back. This is the quickest way to compare the captures of a tone.
-- NAM output mode: Raw or Normalized.
-- Input / model mix: how much of the sound that enters the block, as it was before the input gain, is heard beside the model's. At 100 %, where it starts, the model plays alone; at 50 %, both play whole; at 0 %, the block gives its input back unchanged.
+1. Select the block. Press **Ctrl+C** to copy it or **Ctrl+X** to cut it.
+2. Select the block it should follow.
+3. Press **Ctrl+V** to paste it.
 
-### Boost
+The copy keeps the settings and the model of the block. You can also paste it in another tab.
 
-- Preset: Clean boost, Treble booster or Middle push set the type and the gain at once; changing one of them makes it Custom settings again.
-- Type: Clean only raises the level; Treble cuts the low end and Middle brings out the mids, both with a gentle saturation.
-- Input gain: how much the boost raises the level, to push what follows it.
+Paste the block before you open another chain, because Namplivi then forgets what you copied. To use a block in another chain, [save it as a preset](#enregistrer-un-bloc-comme-prereglage).
 
-### Delay
+### Delete a block {#supprimer-un-bloc}
 
-- Mode: Normal leaves the sound where it is; Ping-pong sends the echoes from one side to the other; Offset delays one side a little more than the other.
-- Time: the time between a note and its echo.
-- Feedback: the part of each echo that comes back as a new echo; the larger it is, the longer the repeats last.
-- Mix: the balance between the original sound and the echoes.
-- Width, in Ping-pong and Offset: the separation of the echoes between the two sides.
-- First echo on the right, in Ping-pong: the echoes start from the right.
-- Spread, in Offset: how much later the echo on one side arrives than the echo on the other; a little widens the echo, more doubles it.
-- Right side ahead, in Offset: the echo on the right arrives first.
-- Preset: sets the mode, time, feedback and EQ at once for a known sound, such as Slapback or Tape echo; changing one of them makes it Custom settings again.
-- Sync to tempo: the time becomes a note value, chosen in Note value. In music software the plugin follows the software's tempo; elsewhere the delay follows its own Tempo.
-- Repeats low cut and Repeats high cut: remove the lows and the highs from the echoes, a little more at each repeat, as a tape or an analog delay does.
-- Low shelf, Middle band and High shelf: raise or lower the echoes' lows, mids and highs, each with its frequency; the middle band also has its width (Q). At 0 dB a band is off.
-- A NAM model on a delay: Ctrl+M, the same shortcut as for a NAM block, sets a model in the delay's loop. The first echo and every repeat pass through it, as through a tape machine or an analog circuit; the original sound never does, and a bypassed delay plays no model. “Remove the delay's loop model”, in the Block menu, takes it off.
-- Loop model drive and Loop model level: how hard the echoes drive the model, then their level after it. The model is played back at the level of what goes into it, followed as it plays, so the echoes are never louder than your guitar.
+Press __Delete__, the shortcut for the __Delete__ command. **Ctrl+Z** brings the block back.
 
-With a loop model, the shortest time is one audio block.
+### Undo a change {#annuler-une-modification}
 
-### Reverb
+**Ctrl+Z** undoes and **Ctrl+Y** redoes. Press **Ctrl+Z** several times to go further back.
 
-- Preset: sets the type, decay, damping, mix and width at once for a known sound, such as Small room or Surf spring; changing one of them makes it Custom settings again.
-- Type: Digital, Room, Plate, Spring or Hall, a concert hall.
-- Decay: the length of the reverb.
-- High-frequency damping: the stronger it is, the darker the reverb sounds.
-- Mix: the balance between the original sound and the reverb.
-- Width: how far the reverb spreads to the left and right; the original sound does not move.
+You can undo changes to the chain as well as changes to the settings. When you hold down a key to run through a value, the whole movement is undone in one step. Each tab keeps its own steps.
 
-### Modulation
+## Adjusting a block {#regler-un-bloc}
 
-Ctrl+Shift+M adds one. Its Type chooses the effect; the settings it does not use stay unavailable and keep their values. Both choruses, the flanger and the vibrato copy a bucket-brigade delay, with its compander, its limited bandwidth and its hiss; the phaser copies a chain of all-pass stages; the tremolos copy a lamp and a photoresistor (optical), a power stage whose bias swings (bias), or a crossover whose lows and highs swing against each other (harmonic). Both choruses always play in stereo.
+All blocks are adjusted in the same way. In almost every effect, the first setting is the __Preset__ list, with sounds that are ready to play.
 
-- Preset: Slow chorus, Slow phaser or Amp tremolo set the type and every setting but the width at once; changing one of them makes it Custom settings again.
-- Type: Chorus, Three-voice chorus, Flanger, Phaser, Vibrato, Optical tremolo, Bias tremolo or Harmonic tremolo.
-- Rate: how fast the effect sweeps, in hertz.
-- Depth: how far it sweeps; at 0 it stays still.
-- Mix, for both choruses, the flanger and the phaser: the balance between the original sound and the effect's.
-- Feedback, for the flanger and phaser: how much of the effect's sound comes back into it; below 0 it comes back upside down.
-- Manual, for the flanger: its delay at the middle of the sweep.
-- Stages, for the phaser: 4, 6, 8 or 12.
-- Width, for both choruses: how far apart the voices sit to the left and right.
-- Age: the wear of the circuit, darker, noisier and wandering more as it rises; at 0 it is clean.
-- Drive: how hard the sound drives the circuit into saturation, at about the same level.
-- Compander, for both choruses, the flanger and the vibrato: how much the circuit squashes the sound before its delay and expands it after, so that the effect breathes with the playing.
+### Change a value {#changer-une-valeur}
 
-### Compressor
+For a number:
 
-The Type chooses between a Pedal compressor, with a few simple settings, and a Studio compressor. Each type keeps its values when you switch to the other.
+- __Up__ and __Down__ change it by a small step.
+- __Page Up__ and __Page Down__ change it by a large step.
+- You can also type a value, then press __Enter__ or __Tab__. The unit is optional. __Escape__ discards what you typed.
 
-- Preset: sets the type and its settings at once. Light, Sustain, Squash, Limiter and Steady bass are of the type Studio, and leave its mix as it is; Even rhythm and Long sustain are of the type Pedal. The other type goes back to its default values. Changing one of these settings, or the type, makes it Custom settings again.
+For a list, press __Up__ or __Down__. **Alt+Down** opens it.
 
-In Pedal:
+For a check box, press the **Space bar**.
 
-- Sustain: how much the compressor evens out the level and holds the notes.
-- Attack: Fast catches the start of each note; Slow lets the pick attack through.
-- Mix: the balance between the original sound and the compressed sound.
-- Level: the output level, to make up for what the compression takes away.
+To hear the limits of a setting, press **F1**. Namplivi also gives its steps and its unit.
 
-In Studio:
+### Understand the units {#lire-les-unites}
 
-- Threshold: the level above which the compressor turns the sound down.
-- Ratio: the strength of the reduction; at 4, 4 dB above the threshold come out as 1 dB.
-- Attack: how fast the compressor reacts.
-- Release: how fast it lets go.
-- Output gain: the level after the compression.
-- Mix: the balance between the original sound and the compressed sound.
+- **Decibels (dB).** Measure a level. At 0 dB, nothing changes. A positive value turns the sound up, a negative value turns it down.
+- **Decibels full scale (dBFS).** Measure a level against the highest possible one, which is 0. The more negative the value, the quieter the sound. The thresholds of the compressor and the noise gate use them.
+- **Milliseconds (ms).** Measure a length of time. 1000 ms is one second.
+- **Hertz (Hz).** Measure a frequency, that is, how low or high a sound is. In a modulation, they measure a speed: 1 Hz is one back-and-forth per second.
+- **Beats per minute.** Measure a tempo, in the delay.
+- **Percent (%).** Measures a share, such as how much of an effect is in the sound.
 
-### Noise gate
+### Balance an effect with Mix {#doser-un-effet-avec-melange}
 
-- Preset: Gentle gate or Tight gate set the threshold, the release, the hold and the range at once; changing one of them makes it Custom settings again.
-- Threshold: the level the signal must reach for the gate to open; below it, the gate closes and silences the noise.
-- Release: how fast the gate closes.
-- Hold: how long the gate stays open, so as not to cut the end of the notes.
-- Range: how much the gate turns the sound down when it is closed.
+Many blocks have a __Mix__ setting. At 0%, you hear only the original sound. At 100%, you hear only the effect.
 
-### Convolution
+In most blocks, both sounds play at full level at 50%. Below that, the effect gets quieter. Above it, the original sound does. The [modulation](#modulation) is an exception: one goes down as the other goes up.
 
-- Level: the level of the impulse response alone.
-- Mix: the balance between the original sound and the response.
+### Understand an unavailable setting {#comprendre-un-reglage-grise}
 
-### Equalizer
+An unavailable setting has no use in the mode you chose. __Tab__ skips it. Its value is kept for when you change modes. For example, the time of a delay is unavailable when its echoes follow the tempo.
 
-Six bands, all flat at first: an equalizer left flat does not change the sound. The first is the low shelf, which raises or lowers everything under its frequency; the last is the high shelf, everything above its own; the four bands between them, what is around theirs. The settings of a band or a shelf are named after its current frequency: “Gain, band 850 Hz”, “Gain, low shelf 120 Hz”.
+### Reset the settings {#retablir-les-reglages}
 
-- Preset: More presence, Tighter bass or Solo middles set all the bands at once; changing one of them makes it Custom settings again.
-- Frequency, low shelf, band 2 to 5 and high shelf: from 20 to 20000 Hz.
-- Gain: from -15 to +15 dB; at 0 dB, the band or the shelf is off.
-- Width, for the four middle bands: low, the band is wide and gentle; high, narrow.
+To start again from settings you know, select the block and choose __Reset the settings__ in the __Block__ menu. The button of the same name comes right after the last setting of the block.
 
-### Stereo widener
+The result depends on the __Preset__ list:
 
-It makes a mono sound wide: what is above its split frequency comes a little later on the right, by a delay that wanders slowly, and the lows stay in the centre. It is usually the last block of the chain. A sound already in stereo keeps its two sides.
+- **The list is on Custom settings, or the block does not have this list.** The settings go back to their default values. In an equalizer, for example, each zone goes back to 0 dB. __Type__ goes back too: a modulation becomes a chorus again.
+- **The list is on a preset.** The block keeps the values of that preset. The settings that the preset does not include go back to their default values.
 
-- Preset: Slight widening or Headphone widening set the width and the split frequency at once; changing one of them makes it Custom settings again.
-- Width: from 0 to 100%; at 0%, the sound passes as it came.
-- Split frequency: from 32.5 to 520 Hz; under it, the sound stays in the centre.
+The list changes to __Custom settings__ as soon as you change a value of the preset. To get that preset back, choose it again in the list. To get back a preset you saved yourself, [load it again](#charger-un-prereglage-dans-un-bloc).
 
-### Pitch shifter
+The block keeps its name, its model or its impulse response, and it stays on or off. A NAM block that has a model also keeps its __NAM output mode__. **Ctrl+Z** brings your settings back.
 
-It transposes the sound by up to two octaves, down or up. It is usually the first block of the chain. It delays the sound, as does a harmonizer, and a NAM block, much less, when the NAM model oversampling is on: your music software is told its delay and makes up for it, and a parallel section waits for it.
+For a harmonizer, Namplivi may first ask you a question: see [Reset the settings of the harmonizer](#retablir-les-reglages-de-l-harmoniseur).
 
-- Preset: sets the transposition, the analysis window and the mix at once for a known interval, such as Octave below or Fifth doubling; changing one of them makes it Custom settings again. A transposition plays alone; a doubling keeps the guitar and adds its interval to every note, above it except the Low octave doubling, which adds the octave under it like an octave pedal: a fixed interval that follows no key, so a third is right on only some notes of a scale.
-- Transposition: from -24 to 24 semitones; Up and Down change a semitone, Page Up and Page Down an octave, and a decimal value can be typed.
-- Analysis window: 20, 30, 40 or 60 ms; longer, it follows low notes better and delays the sound more.
-- Mix: the balance between the original sound and the transposed one.
-- Align the attack for playback: unchecked, a note comes under your fingers as early as it can; checked, it falls in time when you play back a take, but comes later while you play. Music software usually records the raw guitar and passes the take through the plugin again at each playback, moving the track forward by the delay the block declares: a note that came sooner than that delay would then be ahead of the other tracks. The box starts checked in the plugin and unchecked in the local tab, where nothing makes up for the delay. Once you change it, your choice is saved with the chain and follows it everywhere.
+### Use the compact settings {#utiliser-les-reglages-compacts}
 
-### Harmonizer
+The compact settings replace all the fields of a block with a single control. You move from one setting to another with the arrow keys, without __Tab__.
 
-It adds a second voice to what you play, at an interval that follows the key of the song: in E minor, a third above E is G, three semitones higher, and a third above F sharp is A, three semitones too, but above G it is B, four semitones higher. It delays the sound as much as a new pitch shifter does; your music software is told its delay and makes up for it, and a parallel section waits for it.
+To switch views, press **Ctrl+E**, or check __Compact settings__ in the __Options__ menu. This choice applies to the whole application.
 
-- Preset: sets the interval, the direction and the mix at once, such as Third above for twin guitars or Fifth above for a power chord; changing one of them makes it Custom settings again. Quiet third above keeps the voice behind the guitar. The tonic and the scale stay those of the song.
-- Tonic: the note the key is named after, E at the start.
-- Scale: Major, Natural minor, Dorian or Harmonic minor, natural minor at the start.
-- Interval: Third, Fourth, Fifth or Sixth, counted in notes of the scale.
-- Direction: the voice Above or Below the note played.
-- Mix: the balance between the original sound and the added voice. At 100% only the voice is heard.
-- Lowest note: under it, a note gets no voice and the original sound plays alone, so that a riff on the low strings stays without harmony; at 100% of mix nothing is heard. G sharp 1 at the start, the lowest it recognizes with the reference pitch at 440 Hz: every note gets a voice.
-- Just intervals: checked, the voice takes the pure ratio of its interval, 5/4 for a major third, 3/2 for a fifth, and blends with the note played without beating; unchecked at the start, it takes the intervals of a tuned guitar.
-- Reference pitch of A4: the frequency of the A your guitar is tuned to, from 392 to 494 Hz, 440 Hz at the start. Set it to your tuning, 432 or 415 Hz for instance, and the harmonizer recognizes your notes.
-- Glide: from 0 to 1000 ms, the time the voice takes to slide from one note to the next; at 0, where it starts, it jumps at once. A note played after a rest starts on its own voice.
-- Voice tone: from -12 to 12 dB, darkens the voice below 0, where it starts, and brightens it above, by lowering or raising its highs; the guitar does not change.
-- Correct the formants: checked, the voice keeps the timbre of the guitar instead of growing thinner as it goes up or duller as it goes down; unchecked at the start.
-- Detect on the clean sound: checked, the harmonizer recognizes the note on the guitar as it enters the chain, before any block, while it still transposes the sound that reaches it; behind a distortion the note is recognized as soon as without it. A block before it that delays the sound, such as a pitch shifter, does not shift the note recognized; in a parallel lane too, the note is that of the chain's input. Unchecked at the start.
+1. Select a block and press __Tab__ to go to the control.
+2. Choose a setting with __Left__ and __Right__. Settings that have no use in the mode you chose do not appear.
+3. Change its value:
+   - __Up__ and __Down__ change it by a small step. In a list, they change the choice. For a check box, __Up__ checks it and __Down__ unchecks it.
+   - __Page Up__ and __Page Down__ change it by a large step.
+   - __Home__ and __End__ set it to its limits.
+   - To type a number, just start typing it, or press __Enter__.
+4. Press __Escape__ to go back to the block.
 
-“Set the tonic by playing a note”, in the Block menu, gives the selected harmonizer the tonic of the note you play, in place of choosing it in the list: play one note and let it ring, the harmonizer says the tonic it took. Ctrl+Z gives back the one before; Escape stops the listening and changes nothing. Without a note recognized within ten seconds, nothing changes. The command needs the sound running, and is unavailable on a harmonizer bypassed, during the emergency mute and while a file is being tried.
+From this control, __Tab__ takes you to the [__Reset the settings__](#retablir-les-reglages) button.
 
-It follows one note at a time: a chord has no voice of its own, or a wrong one. The voice comes a moment after the attack, the time to recognize the note, a little longer for low notes. It recognizes notes above 50 Hz: with the reference pitch at 440 Hz, the lowest is G sharp 1, at 52 Hz, well under a guitar's low E; lower, and as long as no note is recognized, only the original sound plays, and at 100% of mix nothing is heard. A note outside the scale takes the interval of the scale note just under it.
+## Playing an amp with a NAM block {#jouer-un-ampli-avec-un-bloc-nam}
 
-## Playing in parallel
+NAM stands for Neural Amp Modeler. A *NAM model* is a `.nam` file that reproduces the sound of a real amp or pedal. Someone recorded the gear with its knobs in a given position, and the model plays that position back.
 
-A parallel section splits the sound between several lanes, which play at the same time. Its lanes are at the second level of the tree, and their blocks at the third.
+Some models contain only the amp. Others also contain its *cabinet*, that is, its speaker. A distorted amp without a cabinet sounds harsh and buzzy: [add a cabinet to it](#ajouter-un-baffle).
 
-Ctrl+Shift+B opens the “Add a block in parallel” dialog. On a block at the first level, it creates a “Parallel” section with two lanes: the original block in the first, the new one in the second. On a lane or a block in a lane, it adds a lane after that one; on a section, a last lane. A section has eight lanes at most, and a lane does not contain a section.
+### Try the supplied models {#essayer-les-modeles-fournis}
 
-Ctrl+D, Command-D on a Mac, duplicates in parallel: the copy of the selected block goes in a new lane beside its own, and takes the focus. On a block at the first level, the block and its copy form a “Parallel” section, each in its own lane. On a lane, the copy is the whole lane, with its blocks and its settings. A section is not duplicated in parallel: copy it, then paste it. Ctrl+Z undoes it all in one step.
+Namplivi comes with seven models:
 
-Alt+Left and Alt+Right move a block to the end of the previous or next lane. A lane that is emptied disappears. A section left with one lane gives its blocks back to the chain, if neither the section nor that lane is bypassed or adjusted. All of this is undone in one step.
+- Fender Deluxe Reverb
+- Marshall JCM800 Clean
+- Peavey 5150
+- RiffSmith Clean
+- RiffSmith Distorted
+- RiffSmith Bass Clean
+- RiffSmith Bass Distorted
 
-The settings of a lane:
+To move from one to another, go to the settings of a block that plays one of them and change __Model__. Each choice loads the model at once. You can compare the models of any folder in the same way.
 
-- Lane volume: its level in the section's mix.
-- Pan: at the center, both sides play at full volume; toward one side, the other goes down, until silence at 100 %. From the chain, Ctrl+Shift+Left and Ctrl+Shift+Right move it, Ctrl+Shift+Home puts it back at the center.
-- Invert polarity: flips the lane's waveform.
-- Mute this lane: silences it without removing it.
-- Solo this lane: silences the other lanes of the section.
-- Lane delay: shifts its sound in time against the other lanes.
+They are in `Documents\Namplivi\Models\examples`. Each time it starts, Namplivi puts back those you changed or deleted.
 
-The section's setting, “Compensate delay and polarity differences”, checked at the start, delays the fastest lanes and turns the inverted ones the right way up, as measured on their models, so that they do not cancel each other out. A model whose delay or polarity is not clear is left as it is. “Invert polarity” on a lane is added to this correction.
+### Load a NAM model {#charger-un-modele-nam}
 
-Ctrl+Shift+L gives the lanes of a section the same level: Namplivi says “Play”, listens to a few seconds of playing, then sets the volume of each lane to bring them all to their mean level, and says the volumes. Muted and bypassed lanes stay as they are. The command acts on the section that holds the selection; on a lane, Tab first reaches its button, “Match the lanes”. The sound must be playing. Escape stops the listening, and Ctrl+Z undoes the result in one step.
+When you [add a NAM block](#ajouter-un-bloc), the model browser opens by itself. To change the model of a block that is already in the chain:
 
-## The tuner
+1. Select the NAM block.
+2. Press **Ctrl+M**, or choose __Choose the block's NAM model…__ in the __Block__ menu. The model browser opens on the list.
+3. Move through the models with the arrow keys. You hear each one in place of the block's own.
+4. Press __Enter__, or activate __Load__. __Escape__ closes without changing anything.
 
-Ctrl+T, Command-T on a Mac, opens the tuner in a dialog; the tuner runs until the dialog closes, and the audio starts if it was stopped. The tuner always listens to the guitar before the chain. It hears a bass too, down to the low B of a five-string. By default you hear only the reference tone, without your guitar.
+To find more models, [download some from TONE3000](#telecharger-des-sons-sur-tone3000).
 
-Play a string. The tuner says the nearest note and plays it for as long as the string rings: this is the reference note. Turn the tuning peg until your string sounds like it. The closer you get, the richer the sound: a note one octave up comes in as you get close, then another, two octaves up, once the string is in tune. When you hear all three, the string is in tune.
+### Find a model in your folders {#trouver-un-modele-dans-vos-dossiers}
 
-This explanation opens by itself the first time you open the tuner. F1 pressed twice in its dialog opens it again.
+The browser shows the models of a folder and its subfolders. It opens again on the last folder you used.
 
-The dialog holds:
+- **Search by word.** Press **Ctrl+F**, then type words from the name, the folder or the details of the model. __Down__ takes you back to the list.
+- **Change folders.** Press **Ctrl+L**, type the path of the folder, then press __Enter__. You can also activate __Choose a folder…__, or go through __Folder tree__, just before the list, and press __Enter__ on the right folder. Leaving the tree with __Tab__ does the same, except for a whole drive.
+- **Read the folder again.** If you have just added files to it, press **Ctrl+R** or activate __Refresh__.
+- **Open a single file.** Activate __Open a file…__.
 
-- Note heard: the note and how far the guitar is from it, for example “A 2, 4 cents sharp”;
-- Say the note: says it now;
-- Say notes, checked at the start: each note you play is said once its pitch has settled, then its deviation again when it changes;
-- Say the deviation, checked at the start: unchecked, only the name of the note is said;
-- What you hear: the reference tone only (at the start), the reference tone and the dry guitar, or the reference tone and the chain;
-- the waveform of the reference tone: square, sawtooth (at the start), sine or triangle;
-- the reference pitch of A4, from 400 to 480 Hz, 440 Hz at the start;
-- the in-tune threshold, from 1 to 10 cents, 3 at the start;
-- the note hold, from 50 to 500 ms, 100 at the start: how long a new note must hold before the tuner takes it;
-- the volumes of the reference tone, of its base note and of its two octaves.
+__Model details__ shows what its author wrote: the name, the type of gear, the levels. __Unknown__ means that the file does not say.
 
-Each setting applies at once and is kept for the next time. To set the intonation, tune the open string, then play it at the 12th fret: the deviation says which way to move the saddle.
+### Listen to a model before loading it {#ecouter-un-modele-avant-de-le-charger}
 
-## Saving and opening a chain
+- __Preview.__ Plays the selected model as soon as you stop on it. It is checked by default.
+- __Listen alone.__ During the preview, plays the block without the rest of the chain. You hear the amp without your effects.
 
-Ctrl+S saves the chain; the first time, Namplivi asks where. Ctrl+Shift+S saves it to another file. Ctrl+O opens a saved chain. Ctrl+N empties the chain. Chain files have the `.namplivi` extension and go by default to `Documents\Namplivi\Chains`, on a Mac `~/Documents/Namplivi/Chains`.
+Namplivi remembers both choices. Nothing changes in your chain until you load the model.
 
-Namplivi comes with example chains to start from, in the `examples` subfolder of the chains folder. They play the example models. Namplivi puts them back at each start and never saves anything in this subfolder: Ctrl+S on an example, or the question about its changes, asks where to save your version, among your chains.
+### Choose the size of a model {#choisir-la-taille-d-un-modele}
 
-Ctrl+O opens the chain picker, with the focus on the list. It works like the model browser: folder, search, tree, list, details. The details of the selected chain give its blocks in order, with the lanes of the parallel sections, the models and impulse responses it plays, those that are not found, and the date the file was modified. The search also looks in these details: a model's name finds the chains that play it. Enter opens the selected chain, Escape leaves yours as it is. A damaged file is in the list with the reason; it does not open. “Open a file…” goes through the system's dialog. The “Preview” check box, unchecked at first, plays the selected chain in place of yours as soon as the arrow keys stop on it; Escape gives yours back. A chain that cannot play says why in its details.
+Some files contain a model in several sizes. The __Model size to load__ list then appears. By default, the fullest one is chosen. A lighter size takes less computing power and does not sound quite as good. Use it if [the sound crackles](#le-son-craque).
 
-File, Recent projects lists the nine chains last opened or saved, the latest first; a digit opens one. File, Next project and Previous project go through the chains of the open one's folder, in alphabetical order, and stop at its ends.
+### Load a model that does not say its sample rate {#charger-un-modele-qui-ne-dit-pas-sa-frequence}
 
-The file keeps the chain, its names and its settings, and a copy of its models and impulse responses: it opens on any computer, even if you move or erase these files. If a model or an impulse response cannot be found when you save, Namplivi saves the rest and names what is missing; it goes in at the next save once it is back. The file does not keep the audio configuration, which belongs to the computer. When a save changes the file, the previous version becomes a `.bak` file. If nothing is left of the saved chain, Ctrl+S asks where to save, so as not to replace it.
+A model is made for one sample rate, that is, a number of measurements of the sound per second. Namplivi plays at 48,000 Hz.
 
-When a chain opens, a file still in its place is played from there; otherwise Namplivi puts the chain's copy in a folder of its own. If the chain holds no copy, Namplivi looks for the file beside the chain, then in your folder of models or of impulse responses, even under another name. It names what it does not find, with the blocks concerned; the rest of the chain opens. If a model does not declare its sample rate, Namplivi asks for your consent, even if the chain's author gave theirs; without it, the chain is not opened.
+- **The model gives another sample rate.** Namplivi refuses it: its tone would be wrong.
+- **The model gives none.** Namplivi asks if you agree and remembers it for that file. Most of the time, you can accept. If the sound seems too dark or too shrill, try another model.
 
-A damaged file is refused, and the open chain does not change. Earlier versions of Namplivi do not open the chains this version saves; this version opens theirs.
+If you were adding a NAM block, a refused model adds no block.
 
-Before Ctrl+N, Ctrl+O or closing Namplivi, if the chain has unsaved changes, Namplivi asks whether to save them. In a track's tab, Ctrl+N and Ctrl+O ask nothing: Ctrl+Z undoes. During an update, Namplivi asks nothing: it sets the changes aside and gives them back at the next start.
+### Adjust a NAM block {#regler-un-bloc-nam}
 
-At launch, Namplivi reopens the chain you had open when you closed it. If the sound was on, it starts again by itself; stopped with F5, it stays stopped; under the emergency mute, it comes back muted. If Namplivi stopped unexpectedly, it restores your chain with its unsaved changes and says so; the sound then waits for F5. With no chain to reopen, it opens the example chain Queen of Clean, as at the first launch.
+- __Input gain.__ Pushes your guitar into the amp, from -60 to 24 dB. The higher it is, the more the amp distorts.
+- __Output volume.__ Sets the level of the block, from -40 to 40 dB, without changing its distortion.
+- __Bass__, __Middle__ and __Treble.__ Change the tone, from 0 to 10. At 5, they leave the sound as it is.
+- __Model.__ Loads another model from the same folder. This setting appears when the block has a model.
+- __NAM output mode.__ See [Choose between Raw and Normalized](#choisir-entre-brut-et-normalise).
+- __Input / model mix.__ Adds the sound that enters the block to that of the model. At 100%, the default value, you hear only the model. Lower it to keep some of the direct sound, as is often done with a bass.
 
-## Block presets
+### Choose between Raw and Normalized {#choisir-entre-brut-et-normalise}
 
-A preset keeps the sound of one block: its settings, and its model or its impulse response. In the Block menu, “Save block as preset…” opens the system's save dialog, in the folder of the block's type and with the block's name: change them as you like; it asks before replacing a file. “Load preset…” (Ctrl+P) opens the same browser as the NAM models, on the presets of the selected block's type, then on the last folder a preset was loaded from. The details give each preset's type of block, and the model or the impulse response it loads; Preview lets you hear it in the chain. The preset you choose replaces the block's settings: the block keeps its name and stays active or bypassed. A preset of another type of block is refused. “Add from preset…” (Ctrl+Shift+A) opens the browser on the presets folder, whose subfolders are the types of block, and adds the preset you choose as a new active block, named after it, where Ctrl+B would add one. Ctrl+Z undoes a load or an addition in one step.
+Models were not all recorded at the same level. __NAM output mode__ gives you the choice:
 
-A preset does not contain its model or its impulse response, only where they are and their fingerprint. If one of them has moved or changed, the rest of the preset applies, and Namplivi says which file was set aside.
+- __Normalized.__ Brings all models to about the same volume. You can compare amps without the loudest one seeming the best.
+- __Raw.__ Plays the model at the level of the recording.
 
-Namplivi comes with presets of its own. Those of the effects are in the Preset list of each block, first of its settings; saving a block as a preset keeps the one it is on.
+When you load a model, Namplivi chooses __Raw__ for a pedal and __Normalized__ for everything else. If you change this setting, the block keeps your choice for the next models.
 
-Presets go to `Documents\Namplivi\Presets` (`~/Documents/Namplivi/Presets` on a Mac), one folder per type of block. In the File menu, Open a folder, Open the presets folder opens it, to rename, delete or copy presets.
+__Normalized__ is unavailable when the block has no model, or when Namplivi cannot measure the volume of the model.
 
-## TONE3000
+### Put a pedal in front of an amp {#placer-une-pedale-devant-un-ampli}
 
-TONE3000 is a free website of models and impulse responses. It requires an account, also free. Ctrl+Shift+T opens Namplivi's TONE3000 window.
+1. [Add a NAM block](#ajouter-un-bloc) before the one with the amp. The model browser opens.
+2. Load a pedal model.
+3. Make sure that __NAM output mode__ is on __Raw__. Not all files say that they contain a pedal.
 
-### Sign in
+In __Raw__, the pedal pushes the amp the way its author set it. For even more faithful levels, see [Enter the maximum level of your interface](#indiquer-le-niveau-maximal-de-votre-interface).
 
-“Sign in to TONE3000” opens your browser; once you are signed in, it sends you back to Namplivi. If that does not work, “Sign in with a code” shows a code to type on TONE3000's sign-in page: “Copy the code” copies it, “Open the sign-in page” copies it and opens the page, with the code already filled in. Namplivi keeps the sign-in in the Windows Credential Manager, or on a Mac in your login keychain. TONE3000, Sign out of TONE3000 forgets it.
+### Add a cabinet {#ajouter-un-baffle}
 
-### Search
+An *impulse response* is a WAV file that contains the sonic fingerprint of a cabinet, a room or a piece of gear. It is often called an IR. A NAM block can play one right after its model.
 
-- Tabs, a list each: Search, Favorites, Trending, New, My downloads on TONE3000 or My tones, those you published there. Left and Right on the tabs, or Ctrl+Tab and Ctrl+Shift+Tab from anywhere in the window, go from one to the other.
-- Type: NAM models, Impulse responses or All.
-- Gear: check boxes for All, which checks or clears every other, Amp and cabinet, Amp head, Cabinet, Pedal, Outboard, Acoustic space, Experimental. Space checks, Enter reloads the list. No box checked counts as all.
-- Architecture: A2, A1 or Custom.
-- Filter, in Search, Favorites, My downloads and My tones: some words, then Enter.
-- Sort by, in Search only: Relevance, Trending first, Newest or Most downloaded.
-- Verified creators only: the tones of the creators TONE3000 verified.
-- Calibrated models only, when searching for models: the tones with a model that says the level it was captured at.
+1. Select the NAM block.
+2. Press **Ctrl+R**, or choose __Choose an impulse response…__ in the __Block__ menu.
+3. Move through the list. This window works like [the model browser](#trouver-un-modele-dans-vos-dossiers). Here, __Listen alone__ plays the response with the model of the block.
+4. Activate __Load__.
 
-The “Tones” list gives the results, and “Tone details” the details of the selected tone: creator, brands, tags, license, number of models, description. “Open the tone's page on TONE3000” opens its page in the browser. Ctrl+D adds the tone to your favorites or removes it.
+If you have no cabinets, [download some from TONE3000](#telecharger-des-sons-sur-tone3000), with the type __Impulse responses__.
 
-### Download
+Press **Ctrl+R** again to change cabinets. **Ctrl+Shift+I**, the __Remove the impulse response__ command, gives you back the amp alone.
 
-From the list, the button after the tone details downloads the selected tone without opening it. “Download” takes the whole tone, “Download the missing models” only what is not on your disk, and “Download again” replaces everything, once you agree.
+Do not add a cabinet to a model that already contains one. The type of gear, in the model details, often tells you.
 
-Enter opens a tone. Check the models you want with Space, then choose the download button, which says what it will take. A model already downloaded is marked “already downloaded”. An already downloaded model is replaced only if you agree. Escape cancels a download in progress, then goes back, then closes the window.
+To adjust the cabinet separately, or to use one for several amps, add a [__Convolution__](#convolution) block instead.
 
-Models go to your models folder, impulse responses to your impulse responses folder, each tone in its own folder named “Creator - Title”.
+### Use your own impulse responses {#utiliser-vos-propres-reponses-impulsionnelles}
 
-### Listen and load
+Namplivi accepts mono or stereo WAV files, from 8 to 192 kHz, in 16, 24 or 32 bits. A file must be no larger than 32 MB and no longer than 20 seconds, not counting the silence at the end.
 
-“Listen” plays the selected tone in place of the block selected in your chain. The chain does not change and nothing stays on your disk. The button becomes “Stop listening”; another tone chosen, or the window closed, stops it too.
+Put them in `Documents\Namplivi\Impulse responses` to find them easily.
 
-“Load into the selected block” and “Add as a new block” put the tone into your chain, downloading it first if it is not on your disk, then close the window. From the list, these three buttons take the first model of the chosen architecture; in an opened tone, the model you are on.
+## Adding effects {#ajouter-des-effets}
 
-### Delete a download
+For each effect, start from a preset close to what you have in mind, then adjust it. The __Preset__ list shows __Custom settings__ as soon as you change a value of the preset.
 
-In My downloads on TONE3000, Delete, or the context menu, sends the files of the selected tone to the Recycle Bin, or to the Trash on a Mac. If your chain still uses them, Namplivi asks first, and names the blocks: they lose their file, and a convolution block is deleted. The tone stays in this list, which is your account's.
+Effects can go in any order you like. Here is a common starting point:
 
-## The plugin in music software
+1. Noise gate, compressor, pitch shifter
+2. Boost or pedal
+3. Amp and cabinet
+4. Equalizer, modulation, delay, reverb
 
-On Windows, the installer puts the VST3 plugin in the Windows VST3 folder. On a Mac, the application installs the VST3 plugin in your VST3 folder each time it starts, if it is missing or differs from its own, and carries an Audio Unit version 3, which macOS finds in it: Logic and GarageBand load only the Audio Unit. Add the Namplivi effect to a track in your music software.
+### Boost {#boost}
 
-The plugin window has an “Edit in Namplivi” button. It starts the application if it is not open, and opens a tab in it for this track. The tab bears the track's name, followed by the name of the music software if it gives one; if the software does not name the track, the tab is called “Instance 1”, “Instance 2”. In this tab, you build the chain as in the local tab.
+The boost raises the level, for example for a solo. Before an amp, it makes the amp distort more. After it, it mostly raises the volume.
 
-Ctrl+Tab and Ctrl+Shift+Tab move from one tab to the other, Ctrl+1 to Ctrl+9 go to a tab by its position. Ctrl+F4 closes a track's tab; the local tab does not close.
+To add one, press **Ctrl+Shift+O** or choose __Add a boost…__ in the __Chain__ menu.
 
-A track's tab has an “Input mode” setting, among the global settings: Average of both channels, Left only, Right only or Dual mono.
+#### Boost presets {#prereglages-du-boost}
 
-The music software starts the audio and manages the devices: F5 is not used in this tab, and F4 sets only your interface's maximum input level and the NAM model oversampling there. It can automate two of the plugin's settings, Input gain and Output volume. The chain is saved with the music software's project; in this tab, Ctrl+S saves a copy of it to a file.
+- __Clean boost.__ Raises the whole sound by 5 dB.
+- __Treble booster.__ Lowers the lows and raises the highs by 9 dB.
+- __Middle push.__ Raises the mids by 7 dB and lowers the lows and the highs a little.
 
-In a track's tab, Ctrl+T opens the same tuner, which runs in the plugin: it listens to the track's input and plays its reference tone in the track. It stops when the dialog closes or the link to the application ends, and plays no reference tone in an offline export.
+#### Boost settings {#reglages-du-boost}
 
-An instance that is linked to no application has no emergency mute: use the commands of your music software instead.
+- __Type.__ Changes the character of the boost. __Clean__ only raises the level. __Treble__ cuts the lows. __Middle__ strengthens the mids. These last two distort gently.
+- __Input gain.__ Turns the sound up or down, from -60 to 24 dB. A new boost starts at 6 dB.
 
-When its output goes over the maximum level, the plugin does not cut the sound: turn the track down in your music software, and the sound is intact. If the instance is linked to no application, the plugin says through your screen reader by how much the output is over, then says it again only when the overshoot is at least 1 dB worse; its window keeps it in the “Errors” field. Options, Announce clipping, in Namplivi silences this announcement too, at once in the instances already open. On a Mac, macOS asks once whether Namplivi may control VoiceOver: the Audio Unit needs it to speak. The VST3 plugin speaks in the name of your music software: from behind another application, you hear it only if that software has this permission.
+#### Replace a boost with a pedal model {#remplacer-un-boost-par-le-modele-d-une-pedale}
 
-The application and the plugin must be the same version. On Windows, the installer sets up both together; if your music software is using the plugin, the installer asks you to close it; on a Mac, the application brings its plugins up to date when it starts.
+To play a real pedal in place of the boost, select it, press **Ctrl+M** and load a model. The boost becomes a [NAM block](#regler-un-bloc-nam) and keeps its gain. **Ctrl+Z** brings the boost back.
 
-## Application settings
+### Compressor {#compresseur}
 
-### Audio
+The compressor turns down loud notes to bring them closer to quiet ones. Your playing becomes more even and the notes last longer. It often goes at the start of the chain, before the amp.
 
-F4 opens the audio configuration:
+To add one, press **Ctrl+Shift+C** or choose __Add a compressor…__ in the __Chain__ menu.
 
-- ASIO driver, and the “Driver control panel…” button, which opens the driver's settings;
-- Maximum input level in dBu, optional: see below;
-- Sample rate in hertz; the chain always runs at 48 kHz and Namplivi converts the other sample rates;
-- Requested period in samples;
-- Input channel;
-- Output device: the outputs of the ASIO driver, or a Windows device, which adds latency;
-- Left output channel and Right output channel;
-- the “Test sound” button, which plays a short sound on the left, then on the right, with the choices shown, applied or not;
-- NAM model oversampling: see below;
-- the “Refresh devices”, “Apply” and “Cancel” buttons.
+#### Compressor presets {#prereglages-du-compresseur}
 
-Namplivi keeps this configuration for the next starts. If the driver disappears, for example when the interface is unplugged, Namplivi reopens it by itself when it comes back. It also remembers the sample rate, the period and the channels last used with each device, and sets them again when you choose that device again.
+To smooth your playing:
 
-The maximum input level lets Namplivi drive a NAM model as it was when it was captured. Your interface's data sheet gives it for the instrument input, usually with the gain at its minimum; it holds for that position of the gain knob only. Namplivi then sets the level before each model that declares its own; when several NAM blocks follow one another, only the first is set this way, unless the one before passes on its real level. A NAM block followed by another one does so, in Raw or Normalized mode, when its model declares its output level and the next model its input level: it then plays at that real level instead of its mode's, and the next model is driven as in reality. Otherwise a block in Raw mode plays at the level it was recorded at. The last NAM block keeps its mode. This level is remembered for each interface, and the instances of the plugin use it too. If you do not know it, leave the field empty and set your level with your interface's gain knob.
+- __Light.__ Softens a clean sound without being noticed.
+- __Even rhythm.__ Evens out a rhythm part and lets the pick attack through.
+- __Steady bass.__ Holds a bass line at a constant level.
 
-NAM model oversampling computes the models at 2, 4 or 8 times the chain's rate. A strong distortion makes very high frequencies that the normal rate cannot hold: they come back lower, as wrong notes. The higher the number, the fewer remain, but the processor works about as many times more for each NAM block; if the sound breaks up, choose a lower number. Models of the LSTM type stay at the normal rate. The instances of the plugin use this setting too. By default, it is “No”.
+To transform your playing:
 
-Ctrl+I opens the “Audio and model status” window: the actual driver, sample rate and period, the total latency, the peak of the input, that of the output below clipping or above it, the load, the load of each block from the highest to the lowest, the errors and the model of the selected block. Escape closes it.
+- __Sustain.__ Makes the notes last.
+- __Long sustain.__ Makes them last even longer, much as a pedal does.
+- __Squash.__ Flattens the attack hard, as in funk or country.
+- __Limiter.__ Holds back only the loudest peaks.
 
-Ctrl+L opens the numeric meter of the selected NAM block. “Measure two seconds” measures the levels at Namplivi's input, at the model's input and at the block's output. In the local tab, the audio must be started; in a track's tab, your music software must be playing.
+A preset also chooses the type: __Pedal__ for __Even rhythm__ and __Long sustain__, __Studio__ for the others.
 
-### Language
+#### Choose the type of compressor {#choisir-le-type-de-compresseur}
 
-Namplivi speaks German, English, Spanish, French, Italian, Japanese and Brazilian Portuguese. On Windows, it takes the language of Windows, or English if Windows uses another one. On a Mac, it takes the first of the preferred languages set in macOS that it speaks, or English if it speaks none of them. The Options, Language submenu changes it at once, and Namplivi remembers your choice.
+- __Pedal.__ Four simple settings. This is the default type.
+- __Studio.__ All the settings of a studio compressor.
 
-### Folders
+The settings shown change with __Type__. Each type keeps its values when you switch to the other.
 
-Namplivi keeps your files in the Namplivi folder of your documents: chains in `Documents\Namplivi\Chains`, models in `Documents\Namplivi\Models`, impulse responses in `Documents\Namplivi\Impulse responses` and block presets in `Documents\Namplivi\Presets`; on a Mac, in the same folders under `~/Documents/Namplivi`. Downloads from TONE3000 go there too. For files kept elsewhere, choose another folder in the browser that loads them: it opens there next time. The File menu's Open a folder submenu opens, in the Explorer or the Finder, the Namplivi folder, then the chains, models, impulse responses and presets folders; a missing folder is made first.
+#### Settings of the Pedal type {#reglages-du-type-pedale}
 
-### Updates
+- __Sustain.__ Sets how much the sound is compressed, from 0 to 10. The higher it is, the longer the notes last.
+- __Attack.__ __Fast__ holds back the start of the notes. __Slow__ lets the pick attack through.
+- __Mix.__ Balances the original sound and the compressed sound.
+- __Level.__ Turns the result up or down by up to 24 dB. Raise it if the effect makes the guitar too quiet.
 
-At startup, Namplivi looks for a newer version and offers it to you if it finds one. Help, Check for updates… does the same search at any time. If you accept, Namplivi downloads the version, checks its signature, closes, installs it and restarts.
+#### Settings of the Studio type {#reglages-du-type-studio}
 
-### Report a problem
+- __Threshold.__ The level above which the compressor acts, from -60 to 0 dBFS. The lower it is, the more often the compressor acts.
+- __Ratio.__ The strength of the compression, from 1 to 20. At 4, a sound that goes over the threshold by 4 dB goes over it by only 1 dB. At 1, nothing changes.
+- __Attack.__ The time the compressor takes to react, from 0.1 to 100 ms. A longer value lets the pick attack through.
+- __Release.__ The time it takes to stop, from 10 to 2000 ms. With a very short value, you may hear the volume come back up between notes.
+- __Output gain.__ Turns the result up or down by up to 24 dB, to make up for the lost level.
+- __Mix.__ Balances the original sound and the compressed sound. The presets leave it alone.
 
-Report a problem in Namplivi's [Issues](https://github.com/thyhellcat/namplivi/issues). Attach the `namplivi.log` file: Help, Open the log folder opens its folder, with the file selected. Before you reproduce the problem, check Help, Detailed journal: the file will say more.
+### Noise gate {#noise-gate}
 
-## Namplivi on a Mac
+The noise gate silences hiss and hum when you pause, and opens as soon as you play. It is best at the start of the chain: a distorted amp brings up the noise, which is then harder to tell from your notes.
 
-Namplivi also runs on macOS 11 or later, on a Mac with an Apple Silicon processor. Macs with an Intel processor are not supported. The sound goes through Core Audio, the speech through VoiceOver.
+To add one, press **Ctrl+Shift+G** or choose __Add a noise gate…__ in the __Chain__ menu.
 
-Elsewhere in this manual, the keys are those of Windows. On a Mac, Command replaces Ctrl and Option replaces Alt; where Command would take a macOS shortcut, Namplivi takes the Control key. The next chapter gives the Mac's keys.
+#### Noise gate presets {#prereglages-du-noise-gate}
 
-### Audio configuration on a Mac
+- __Gentle gate.__ Closes slowly and lowers the noise without removing it. It suits a clean sound.
+- __Tight gate.__ Closes fast and cuts almost everything, for sharp stops with a distorted sound.
 
-“Settings…”, in the Namplivi menu, opens the audio configuration, as do <!-- settings-chord-mac --> and F4:
+#### Noise gate settings {#reglages-du-noise-gate}
 
-- Input device: the one the guitar comes in on, for example your audio interface. The list shows only the devices that record;
-- Maximum input level in dBu, optional, as on Windows;
-- Output device: the one the sound goes to. Choosing the input sets it to the same device when that device plays; you can choose another one afterwards;
-- Sample rate in hertz and Requested period in samples, as on Windows;
-- Input channel, among the input device's channels;
-- Left output channel and Right output channel, among the output device's channels;
-- the “Test sound” button, which plays a short sound on the left, then on the right, with the choices shown, applied or not;
-- NAM model oversampling, as on Windows;
-- the “Refresh devices”, “Apply” and “Cancel” buttons.
+- __Threshold.__ The level above which the sound gets through, from -100 to 0 dBFS. Raise it until the noise disappears. If the ends of your notes are cut off, lower it.
+- __Hold.__ Keeps the gate open for a moment after the note, from 0 to 200 ms.
+- __Release.__ The time the sound then takes to fade out, from 5 to 500 ms.
+- __Range.__ How much the noise is lowered, from 20 to 80 dB. At 80 dB, it is practically gone.
 
-An output device other than the input one adds latency; Namplivi keeps the two in step. A single interface for input and output gives the shortest latency.
+### Equalizer {#egaliseur}
 
-The first time Namplivi opens an input device, macOS asks for access to the microphone. Allow it: without this access, the guitar's sound does not come in. If you refused it, the sound does not start: Namplivi says why and “Open settings” opens the privacy page of System Settings. Allow Namplivi there; macOS may then offer to quit Namplivi, which is not needed. Then start the sound again.
+The equalizer corrects the tone: it can remove excess lows, add clarity or bring out a solo. After the amp, it changes the final sound. Before the amp, it changes the way the amp distorts.
 
-If the input is the Mac's own microphone and the output its own speakers, Namplivi asks before starting the sound, since a loud feedback is likely. With headphones in the Mac's socket, or an audio interface, it asks nothing.
+To add one, press **Ctrl+Shift+E** or choose __Add an equalizer…__ in the __Chain__ menu.
 
-### Function keys
+#### Equalizer presets {#prereglages-de-l-egaliseur}
 
-Namplivi uses the function keys: F1 for help, F2 to rename, F4 for the audio configuration, F5 to start the sound. On most Mac keyboards, these keys first set the brightness, the volume or the playback. Hold the Fn key, or globe, while pressing F1 to get F1.
+- __More presence.__ Raises the highs and lowers the bottom of the sound a little.
+- __Tighter bass.__ Removes some lows and adds a touch of mids.
+- __Solo middles.__ Brings the guitar out among the other instruments.
 
-To stop holding Fn, open System Settings, Keyboard, Keyboard Shortcuts…, Function Keys, and turn on “Use F1, F2, etc. keys as standard function keys”. Fn then gives the brightness and the volume.
+#### Equalizer settings {#reglages-de-l-egaliseur}
 
-## Shortcuts on a Mac
+The equalizer divides the sound into six zones, from low to high: a low shelf, bands 2 to 5 and a high shelf. The low shelf acts on everything below its frequency, the high shelf on everything above its own. A band acts around its frequency.
 
-The Mac's keys, menu by menu:
+- **Frequency.** Places the zone, from 20 to 20000 Hz. By default, the zones are at 100, 250, 650, 1600, 3500 and 8000 Hz.
+- **Gain.** Raises or lowers the zone by up to 15 dB. At 0 dB, the default value, it changes nothing.
+- __Width.__ For the four bands only, from 0.1 to 10. A low value affects a wide zone, a high value a narrow one.
+
+Each field names its zone. For band 2, they are __Frequency, band 2__, __Gain, band 250 Hz__ and __Width, band 250 Hz__. The last two names follow the frequency you choose.
+
+#### Find an unpleasant frequency {#trouver-une-frequence-genante}
+
+1. First turn down your headphones or speakers.
+2. Turn up the gain of a band by a lot.
+3. Play while you move its frequency, until the problem stands out.
+4. Lower the gain of that band below 0 dB.
+
+### Modulation {#modulation}
+
+Modulation sets the sound in motion. A single block brings together eight effects: two choruses, a flanger, a phaser, a vibrato and three tremolos.
+
+To add one, press **Ctrl+Shift+M** or choose __Add a modulation…__ in the __Chain__ menu.
+
+#### Modulation presets {#prereglages-de-la-modulation}
+
+- __Slow chorus.__ Gently thickens a clean sound.
+- __Slow phaser.__ Makes the tone swirl little by little.
+- __Amp tremolo.__ Makes the volume pulse, as on some old amps.
+
+#### Choose the modulation effect {#choisir-l-effet-de-modulation}
+
+In __Type__, choose an effect:
+
+- __Chorus.__ Adds a slightly detuned copy of the sound, as if two guitars were playing together.
+- __Three-voice chorus.__ The same idea, with a wider and denser sound.
+- __Flanger.__ Sweeps the sound with a metallic whoosh.
+- __Phaser.__ Sweeps the sound with a softer, swirling effect.
+- __Vibrato.__ Makes the pitch of the notes waver.
+- __Optical tremolo.__ Makes the volume rise and fall.
+- __Bias tremolo.__ Also makes the volume rise and fall, like a tube amp that distorts slightly.
+- __Harmonic tremolo.__ Makes the lows and the highs rise and fall in opposite directions.
+
+Both choruses are always in stereo.
+
+#### Settings shared by all modulations {#reglages-communs-a-toutes-les-modulations}
+
+- __Rate.__ The speed of the movement, from 0.05 to 10 Hz.
+- __Depth.__ The size of the movement, from 0 to 100%.
+- __Age.__ Imitates the wear of old gear, from 0 to 100%. The higher it is, the more uneven the movement becomes. The choruses, the flanger and the vibrato also become darker and noisier. At 0%, the effect is clean.
+
+#### Settings for certain modulations {#reglages-propres-a-certaines-modulations}
+
+A setting that the chosen effect does not use is unavailable.
+
+- __Mix.__ Balances the original sound and the effect, for the choruses, the flanger and the phaser. At 50%, the movement of the flanger and the phaser is at its strongest.
+- __Feedback.__ Sends the sound back into the effect, from -95 to 95%, for the flanger and the phaser. The further you go from 0, the more the effect resonates. A negative value gives a different color.
+- __Manual.__ The range the flanger sweeps, from 0.2 to 10 ms. A short value sounds high and metallic, a long value lower and more hollow.
+- __Stages.__ The thickness of the phaser: __4 stages__, __6 stages__, __8 stages__ or __12 stages__.
+- __Width.__ Spreads the voices of the choruses between left and right. At 0%, they stay in the center. The presets leave it alone.
+- __Drive.__ Pushes the sound into the effect to make it distort, at about the same volume. It works on every type except __Optical tremolo__ and __Harmonic tremolo__.
+- __Compander.__ Makes the effect breathe with your playing, for the choruses, the flanger and the vibrato. The higher it is, the more the background noise of the effect rises and falls with your notes.
+
+### Delay {#delay}
+
+The delay repeats what you play: a single short echo to thicken the sound, a rhythm in time with the song or long washes behind a solo. It is best after the amp, so that the echoes stay clear.
+
+To add one, press **Ctrl+Shift+D** or choose __Add a delay…__ in the __Chain__ menu.
+
+#### Delay presets {#prereglages-du-delay}
+
+Free echoes:
+
+- __Slapback.__ A short, almost single echo, right after the note. It thickens the sound, as often heard in rockabilly and country.
+- __Tape echo.__ Darkened repeats, with the mids up front.
+- __Old tape echo.__ The same idea, darker and more spaced out.
+- __Analog.__ The darkest repeats on the list. They blend in behind the guitar.
+- __Ambient.__ Many long echoes, spread in stereo, for washes of sound.
+- __Discreet solo delay.__ A few echoes in the background, to make a solo bigger without crowding it.
+
+Echoes in time with the tempo. After choosing one, set [the tempo of your song](#caler-les-echos-sur-le-tempo):
+
+- __Quarter notes.__ One echo on every beat.
+- __Dotted eighths.__ One echo every three sixteenth notes. Play steady eighth notes: the echoes fall between your notes.
+- __Wide dotted eighths.__ The same rhythm, from side to side.
+- __Ping-pong eighths.__ One echo on every eighth note, from side to side.
+
+A preset does not change the tempo, the fine stereo settings or those of the NAM model for the echoes.
+
+#### Set the time and the number of echoes {#regler-la-duree-et-le-nombre-des-echos}
+
+- __Time.__ The time between a note and its echo, from 1 to 2000 ms. Around 100 ms, the echo follows the note very closely. From 300 ms, you hear it clearly apart. A new delay starts at 400 ms.
+- __Feedback.__ The part of each echo that goes back in to make another one, from 0 to 95%. At 0%, you hear a single echo. The higher it is, the longer the repeats last. The default value is 25%.
+- __Mix.__ Balances the guitar and the echoes. The default value, 25%, keeps the guitar in front.
+
+#### Match the echoes to the tempo {#caler-les-echos-sur-le-tempo}
+
+1. Check __Sync to tempo__. __Time__ becomes unavailable.
+2. In __Note value__, choose a rhythm, from the whole note to the thirty-second note. Dotted values and triplets are also in the list.
+3. In __Tempo__, type the tempo of the song, from 20 to 300 beats per minute.
+
+In music software, the delay follows the tempo of the software. The __Tempo__ setting is used only when the software does not give one.
+
+The time of an echo never goes over 2 seconds. At a tempo of 60, a whole note would last 4 seconds, so it is shortened.
+
+#### Place the echoes in stereo {#placer-les-echos-en-stereo}
+
+__Mode__ sets how the echoes fill the left and the right:
+
+- __Normal.__ The echoes stay where the original sound is.
+- __Ping-pong.__ The echoes go from side to side, starting on the left.
+- __Offset.__ Each echo comes a little earlier on one side than on the other. The left is ahead.
+
+Other settings refine the mode you chose:
+
+- __Width.__ Moves the echoes apart toward the two sides, in __Ping-pong__ and __Offset__. At 100%, they go all the way out. At 0%, they meet in the center.
+- __First echo on the right.__ Makes the echoes start from the right, in __Ping-pong__.
+- __Spread.__ How far one side is behind the other on the first echo, from 0 to 1000 ms, in __Offset__. It grows with each repeat. A small value, such as the default 20 ms, widens the echo. A large value splits it in two.
+- __Right side ahead.__ Makes the echo on the right come first, in __Offset__.
+
+#### Change the tone of the echoes {#changer-le-timbre-des-echos}
+
+These settings act only on the echoes. Their effect builds up with each repeat: the third echo is changed more than the first.
+
+Start with these two. They are often enough to blend the echoes in behind the guitar:
+
+- __Repeats high cut.__ Removes the highs above the frequency you choose, from 1000 to 20000 Hz. Try 4000 Hz for dark echoes. At 20000 Hz, it is off.
+- __Repeats low cut.__ Removes the lows below the frequency you choose, from 20 to 1000 Hz. Try 150 Hz if the echoes muddy the sound. At 20 Hz, it is off.
+
+To go further, you can raise or lower three zones by up to 12 dB. At 0 dB, a zone changes nothing.
+
+- **The lows.** __Low shelf gain__ acts below __Low shelf frequency__, from 50 to 500 Hz.
+- **The mids.** __Middle band gain__ acts around __Middle band frequency__, from 200 to 5000 Hz. __Middle band width (Q)__ goes from 0.3 to 4: a low value affects a wide zone, a high value a narrow one.
+- **The highs.** __High shelf gain__ acts above __High shelf frequency__, from 1000 to 10000 Hz.
+
+Be careful if __Feedback__ is already high: a zone you raise gains level with each repeat, and the echoes may never die out. If that happens, lower __Feedback__ or the gain of that zone.
+
+#### Send the echoes through a NAM model {#faire-passer-les-echos-dans-un-modele-nam}
+
+The echoes can go through an amp or pedal model. They distort a little more with each repeat. Your guitar does not go through it.
+
+1. Select the delay and press **Ctrl+M**.
+2. Select a model, then activate __Load__.
+
+Two settings then become available, from -24 to 24 dB. The “loop model” is the one you have just loaded in the delay.
+
+- __Loop model drive.__ Pushes the echoes into the model. The higher it is, the more they distort.
+- __Loop model level.__ Turns the echoes up or down as they leave the model.
+
+To go back to echoes without a model, choose __Remove the delay's loop model__ in the __Block__ menu.
+
+### Reverb {#reverberation}
+
+Reverb gives your guitar space, from a small room to an immense wash. It often goes last.
+
+To add one, press **Ctrl+Shift+R** or choose __Add a reverb…__ in the __Chain__ menu.
+
+#### Reverb presets {#prereglages-de-la-reverberation}
+
+For a subtle background:
+
+- __Small room.__ A short, natural room.
+- __Amp spring.__ A brief spring, like the one in many amps.
+- __Short plate.__ A brief reverb, for rhythm playing.
+
+For a space that stands out more:
+
+- __Surf spring.__ A very strong spring, as in surf music.
+- __Large plate.__ A long, dense reverb.
+- __Hall.__ A concert hall.
+- __Ambient wash.__ A very long reverb, as loud as the guitar.
+
+#### Reverb settings {#reglages-de-la-reverberation}
+
+- __Type.__ The space or the gear it imitates: __Digital__, __Room__, __Plate__, __Spring__ or __Hall__.
+- __Decay.__ How long it lasts, from 0 to 100%. For a very long reverb, use the __Digital__ or __Plate__ type.
+- __High-frequency damping.__ How fast the highs die out, from 0 to 100%. The higher it is, the darker the reverb becomes.
+- __Mix.__ Balances the guitar and the reverb. The default value is 25%.
+- __Width.__ Spreads the reverb between left and right. At 0%, it stays in the center. Your guitar does not move.
+
+### Convolution {#convolution}
+
+A Convolution block plays an [impulse response](#ajouter-un-baffle), the sonic fingerprint of a cabinet, a room or a piece of gear. Use it to place and adjust a cabinet separately, or to get the acoustics of a real place. It is the only effect without presets.
+
+#### Add a convolution {#ajouter-une-convolution}
+
+1. Select the block it should follow. For a cabinet, that is the amp.
+2. Choose __Add a convolution…__ in the __Chain__ menu.
+3. Select a file, then activate __Load__. The block takes the name of the file.
+
+In this window, __Listen alone__ plays the response behind the amp that comes before it, without the rest of the chain. With no amp before it, this check box is unavailable and you hear the whole chain.
+
+To change files, select the block and press **Ctrl+R**.
+
+#### Convolution settings {#reglages-de-la-convolution}
+
+- __Level.__ Turns the impulse response up or down by up to 24 dB. The original sound does not change.
+- __Mix.__ Balances the original sound and the response. For a cabinet, Namplivi starts at 100%: keep this value, otherwise you also hear the amp without a cabinet. For a room, it starts at 25%.
+
+### Stereo widener {#elargisseur-stereo}
+
+The widener spreads a mono sound between left and right, and keeps the lows in the center. It usually goes at the end of the chain. A sound that is already in stereo keeps its two sides.
+
+To add one, choose __Add a stereo widener…__ in the __Chain__ menu.
+
+#### Widener presets {#prereglages-de-l-elargisseur}
+
+- __Slight widening.__ Opens up the sound a little.
+- __Headphone widening.__ Opens it up a lot, for playing with headphones.
+
+#### Widener settings {#reglages-de-l-elargisseur}
+
+- __Width.__ How far the sound spreads, from 0 to 100%. At 0%, it does not change.
+- __Split frequency.__ The limit between the lows, which stay in the center, and the rest, which spreads. It goes from 32.5 to 520 Hz.
+
+### Pitch shifter {#pitch-shifter}
+
+The pitch shifter changes the pitch of everything you play, chords included. With it, you can play a half step lower without retuning, or double your guitar at the octave. It usually goes at the start of the chain.
+
+To add one, choose __Add a pitch shifter…__ in the __Chain__ menu. Without a preset, it transposes nothing until you change __Transposition__.
+
+#### Pitch shifter presets {#prereglages-du-pitch-shifter}
+
+These presets transpose the guitar. You no longer hear the original sound:
+
+- __Half step down__
+- __Whole step down__
+- __Octave below__
+- __Octave above__
+
+These presets keep your guitar and add a second, quieter sound:
+
+- __Octave doubling__
+- __Low octave doubling__, like an octave pedal
+- __Fifth doubling__
+- __Fourth doubling__
+- __Major third doubling__
+- __Minor third doubling__
+
+These doublings always keep the same interval. A third is therefore right on only some notes of the scale. For a voice that follows the key, use the [harmonizer](#harmoniseur).
+
+#### Pitch shifter settings {#reglages-du-pitch-shifter}
+
+- __Transposition.__ The change of pitch, from -24 to 24 semitones. Twelve semitones make an octave. __Page Up__ and __Page Down__ change it by an octave. You can type a fraction of a semitone, such as 0.1.
+- __Analysis window.__ The length of sound the block examines: 20, 30, 40 or 60 ms. A long value follows low notes better, but delays the sound more.
+- __Mix.__ Balances the guitar and the transposed sound.
+- __Align the attack for playback.__ To play live, leave this box unchecked: the delay is shorter. To record in music software, check it: the note falls in time when you play the recording back. By default, it is unchecked in Namplivi and checked in music software.
+
+### Harmonizer {#harmoniseur}
+
+The harmonizer adds a second voice to your solos, like two guitars playing in thirds. You tell it the scale of the song, and it chooses the right harmony for each note.
+
+To add one, choose __Add a harmonizer…__ in the __Chain__ menu.
+
+#### Tell the harmonizer the key {#indiquer-la-tonalite-a-l-harmoniseur}
+
+1. In __Tonic__, choose the note the key is named after: __E__ for a song in E minor. The list has only sharps: for B flat, choose __A sharp__. You can also [play that note](#regler-la-tonique-en-jouant-une-note).
+2. In __Scale__, choose the scale of the song:
+   - __Major.__ For a song in a major key.
+   - __Natural minor.__ For most songs in a minor key. This is the default scale.
+   - __Dorian.__ A minor scale whose sixth note is a half step higher. In E, C becomes C sharp.
+   - __Harmonic minor.__ A minor scale whose seventh note is a half step higher. In E, D becomes D sharp.
+
+In E natural minor, with a third above, an E comes with a G and a G comes with a B.
+
+#### Set the tonic by playing a note {#regler-la-tonique-en-jouant-une-note}
+
+1. Select the harmonizer. Start the sound with **F5** if it is stopped.
+2. Choose __Set the tonic by playing a note__ in the __Block__ menu.
+3. When you hear “Play a note”, play a single note and let it ring.
+
+Namplivi says the tonic it took, for example “Tonic: A”. The scale does not change: choose it in the list. **Ctrl+Z** brings back the previous tonic.
+
+__Escape__ stops the listening without changing anything. If Namplivi recognizes no note within ten seconds, it says so and the tonic stays the same.
+
+In [a track's tab](#utiliser-le-plugin-dans-un-logiciel-de-musique), start playback or turn on monitoring for the track instead of pressing **F5**.
+
+The command is unavailable when the sound is stopped and during an [emergency mute](#couper-le-son-en-urgence). It is also unavailable when the harmonizer is off, or when the lane or section that contains it is off.
+
+#### Harmonizer presets {#prereglages-de-l-harmoniseur}
+
+- __Third above__ and __Third below.__ The classic twin-guitar harmony.
+- __Quiet third above.__ The same, in the background behind the guitar.
+- __Sixth above__ and __Sixth below.__ A wider harmony.
+- __Fifth above.__ The interval of a power chord.
+- __Fourth below.__ The same note as the fifth, an octave lower.
+
+A preset changes only the interval, the direction and the mix. It leaves the other settings alone.
+
+#### Harmonizer settings {#reglages-de-l-harmoniseur}
+
+To choose the voice:
+
+- __Interval.__ The distance between your note and the voice: __Third__, __Fourth__, __Fifth__ or __Sixth__.
+- __Direction.__ Puts the voice __Above__ or __Below__.
+- __Mix.__ Balances the guitar and the voice. At 100%, you hear only the voice.
+- __Lowest note.__ Notes lower than this one get no voice. This lets you play a riff without harmony on the low strings, then a harmonized solo. The list goes from **G sharp 1** to **E 6**. The low E of a guitar is **E 2**. By default, the list is on **G sharp 1**: every note recognized gets a voice. If __Mix__ is at 100%, you hear nothing below the note you choose.
+
+To tune it to your guitar:
+
+- __Just intervals.__ Very finely adjusts the distance between the voice and your note, so that the two blend. Without this, they may waver slightly when you hold the note, like two strings almost in tune. This box is unchecked by default: the voice then uses the same intervals as a tuned guitar.
+- __Reference pitch of A4.__ The pitch of the A your guitar is tuned to, from 392 to 494 Hz. Keep 440 Hz, unless your A is at another frequency, such as 432 Hz. Otherwise, the harmonizer may take one note for another. This setting is separate from the one in the [tuner](#personnaliser-l-accordeur).
+
+To change the movement and the tone of the voice:
+
+- __Glide.__ The time the voice takes to slide from one note to the next, from 0 to 1000 ms. At 0, the default value, it changes at once. After a silence, it starts right on its note.
+- __Voice treble.__ Lowers or raises the highs of the voice, from -12 to 12 dB. A negative value makes the voice darker, a positive value brighter. At 0 dB, the default value, it does not change. This setting does not affect your guitar.
+- __Correct the formants.__ *Formants* are the frequency ranges that an instrument strengthens, whatever the note. They give it its tone. A transposed voice becomes thinner as it goes up and duller as it goes down. Check this box so that it keeps the tone of your guitar. It is unchecked by default.
+
+To put the harmonizer after a distortion:
+
+- __Detect on the clean sound.__ The harmonizer then recognizes your notes on the guitar as it enters the chain, before all the blocks. The voice itself is always made from the sound that reaches the harmonizer. This box is unchecked by default.
+
+#### Reset the settings of the harmonizer {#retablir-les-reglages-de-l-harmoniseur}
+
+The tonic, the scale, the reference pitch and the lowest note depend on the song. If you changed one of them, [__Reset the settings__](#retablir-les-reglages) asks you whether to reset them too:
+
+- __No.__ Keeps them and resets the other settings. This is the default choice.
+- __Yes.__ Resets them with the others: E, natural minor, 440 Hz and G sharp 1.
+- __Cancel.__ Changes nothing. __Escape__ does the same.
+
+#### Get a voice that is in tune {#obtenir-une-voix-juste}
+
+- Play one note at a time. With a chord, the voice is out of tune, or there is no voice.
+- Put the harmonizer before the distortion, on a clean sound. If it comes after, check __Detect on the clean sound__.
+- Expect a very slight delay on the whole sound, guitar included. The voice comes in once the block has recognized the note, a little later for low notes.
+- A note outside the scale takes the same interval as the scale note just below it.
+
+On a bass tuned to 440 Hz, notes lower than the fourth fret of the E string are not recognized.
+
+## Playing several sounds in parallel {#jouer-plusieurs-sons-en-parallele}
+
+You can blend two amps, or keep your guitar untouched alongside an effect. A *parallel section* splits the sound between several *lanes* that play at the same time, then brings them back together.
+
+In the chain, a section contains its lanes, and each lane contains its blocks. __Right__ opens a section or a lane, __Left__ closes it.
+
+### Add a block in parallel {#ajouter-un-bloc-en-parallele}
+
+1. Select a block in the chain, for example your amp.
+2. Press **Ctrl+Shift+B**, or choose __Add in parallel…__ in the __Chain__ menu.
+3. Choose the type, preset and name of the new block, then activate __OK__. For a NAM block or a convolution, choose the file next.
+
+The original block is now in one lane and the new one in another.
+
+To add one more lane, select a lane, one of its blocks or the section, then press **Ctrl+Shift+B** again. A section holds up to eight lanes. A lane cannot contain a section.
+
+### Duplicate a block in parallel {#dupliquer-un-bloc-en-parallele}
+
+To play two versions of the same amp, one on the left and one on the right, select the block and press **Ctrl+D**, the __Duplicate in parallel__ command in the __Edit__ menu. The copy goes into a new lane and becomes the selected item. Then set the [pan of each lane](#regler-une-voie).
+
+On a lane, **Ctrl+D** copies the whole lane, with its blocks and settings. To duplicate a section, press **Ctrl+C**, then **Ctrl+V**.
+
+### Move a block from one lane to another {#deplacer-un-bloc-d-une-voie-a-l-autre}
+
+- **Alt+Left** is the __Move to previous lane__ command.
+- **Alt+Right** is the __Move to next lane__ command.
+
+The block goes to the end of the other lane. A lane with no blocks left disappears. When only one lane remains and you have not changed its settings, its blocks go back to their place in the chain.
+
+### Move, copy and turn off a lane {#deplacer-copier-et-desactiver-une-voie}
+
+The commands for blocks also work on a lane and on a section: [move](#deplacer-un-bloc), [rename](#renommer-un-bloc), [copy](#copier-un-bloc), [delete](#supprimer-un-bloc) and [turn off](#desactiver-un-bloc).
+
+To paste a lane you copied, select a lane first: the copy goes after it. This is also how you put a lane in another section. A section can only be pasted in the main chain, outside any lane.
+
+A lane that is off is not silent: the sound goes through it without passing through its blocks. To silence it, check __Mute this lane__. A section that is off also lets the sound through, without playing its lanes.
+
+### Adjust a lane {#regler-une-voie}
+
+Select the lane and press __Enter__ to go to its settings:
+
+- __Lane volume.__ Its level in the mix, from -60 to 24 dB.
+- __Pan.__ Places the lane between left and right. In the center, both sides play at full volume. As you move toward one side, the other fades down to silence.
+- __Mute this lane.__ Silences it without removing it.
+- __Solo this lane.__ Silences the other lanes of the section. Check this box on several lanes to hear them together.
+- __Invert polarity.__ Flips the lane's signal. Try this box if two lanes together sound hollow, or quieter than one alone.
+- __Lane delay.__ Shifts the lane in time, from 0 to 250 ms. A few milliseconds between a lane on the left and a lane on the right widen the sound.
+
+### Move the pan from the chain {#deplacer-le-panoramique-depuis-la-chaine}
+
+On a lane or one of its blocks, without opening the settings:
+
+- **Ctrl+Shift+Left**, the __Pan left__ command, moves the lane by 10%.
+- **Ctrl+Shift+Right**, the __Pan right__ command, moves it by 10% the other way.
+- **Ctrl+Shift+Home**, the __Center pan__ command, puts it back in the center.
+
+### Bring the lanes to the same level {#donner-le-meme-niveau-aux-voies}
+
+A louder sound often seems better. To compare two lanes fairly, bring them to the same level.
+
+1. Start the sound with **F5** if it is stopped.
+2. Select a lane of the section.
+3. Press **Ctrl+Shift+L**, the __Match the lane levels__ command in the __Block__ menu. On a lane, __Tab__ also takes you to the button of the same name.
+4. When you hear “Play”, play normally for a few seconds. Silences do not count.
+
+Namplivi sets __Lane volume__ for each one and tells you the values. It leaves out the lanes that are muted or off. __Escape__ stops the listening, and **Ctrl+Z** undoes the result.
+
+### Fix two lanes that sound hollow together {#corriger-deux-voies-qui-sonnent-creux-ensemble}
+
+Two models may respond slightly out of time, or with opposite polarity. Blended together, they then sound thin.
+
+The section's __Compensate delay and polarity differences__ setting fixes this, and it is checked by default. Namplivi measures the models, delays the fastest lanes and flips the ones that are inverted. It also makes up for the delay of a pitch shifter or a harmonizer placed in a lane. When the measurement of a model is not clear, it leaves that model alone: in that case, try __Invert polarity__ on one of the lanes.
+
+## Saving and finding your sounds {#garder-et-retrouver-vos-sons}
+
+A saved chain keeps your whole sound. A preset keeps a single block, to use again in other chains.
+
+### Save and share a chain {#enregistrer-et-partager-une-chaine}
+
+1. Press **Ctrl+S**, or choose __Save the chain__ in the __File__ menu.
+2. The first time, give the file a name.
+
+To keep another version, press **Ctrl+Shift+S**, the __Save as…__ command.
+
+The file has the extension `.namplivi`. It contains the blocks, their settings, their models and their impulse responses. To share your sound, send this one file: it opens on any computer that has Namplivi. First check that the license of the models allows it.
+
+The audio configuration is not in it, because it depends on your equipment.
+
+When you save a chain again, the previous version stays in the same folder, with `.bak` at the end of its name. To open it again, copy that file somewhere else and remove `.bak` from its name.
+
+### Open a chain {#ouvrir-une-chaine}
+
+1. Press **Ctrl+O**, or choose __Open a chain…__ in the __File__ menu.
+2. Move through the list. __Chain details__ gives the blocks, the models and the date of the chain.
+3. Activate __Open__.
+
+This window works like [the model browser](#trouver-un-modele-dans-vos-dossiers). The search also looks in the details: type the name of an amp to find the chains that use it.
+
+Check __Preview__ to hear a chain as soon as you stop on it. This box is unchecked by default. __Escape__ gives you back the chain that was open, just as it was.
+
+### Switch from one chain to another {#passer-d-une-chaine-a-l-autre}
+
+- **Reopen a recent chain.** In the __File__ menu, open __Recent chains__. It lists the last nine.
+- **Go through a folder.** In the __File__ menu, choose __Next chain__ or __Previous chain__. Namplivi follows the alphabetical order of the folder that holds the open chain.
+
+The sound keeps playing while you change chains. For a gig, put your chains in one folder and start their names with 01, 02, 03: they follow each other in the order of the songs.
+
+Namplivi does not receive MIDI: you cannot change sounds with a MIDI foot controller.
+
+### Start a new chain {#commencer-une-nouvelle-chaine}
+
+Press **Ctrl+N**, or choose __New chain__ in the __File__ menu. The chain is empty and the sound goes through Namplivi unchanged.
+
+If the previous chain has unsaved changes, Namplivi offers to save them. It also does so when you open another chain or quit Namplivi.
+
+### Start from the example chains {#partir-des-chaines-d-exemple}
+
+Namplivi comes with six example chains, in the folder `Documents\Namplivi\Chains\examples`:
+
+- Classic Riffs In Stereo
+- Contemplative 5150 lead
+- Hold down the bass end
+- Queen of Clean
+- The 80s called
+- Vintage Nashville Broadway
+
+Change them as you like. When you save, Namplivi asks you for another folder and the example stays intact.
+
+### Recover a missing file {#retrouver-un-fichier-manquant}
+
+If a model or an impulse response is no longer where it was, Namplivi uses the copy inside the chain. If there is none, it looks for the file next to the chain, then in your folders, even under another name.
+
+If it finds nothing, the chain still opens and Namplivi names what is missing. Put the model back in your models folder, or the impulse response back in its own, then open the chain again. You can also [load another model](#charger-un-modele-nam) in the block.
+
+### Pick up where you left off {#reprendre-la-ou-vous-en-etiez}
+
+Namplivi reopens your last chain every time it starts. If the sound was running when you quit, it starts again. If you had stopped it with **F5** or muted it with the [emergency mute](#couper-le-son-en-urgence), it stays silent.
+
+If Namplivi or the computer stopped abruptly, your chain comes back with its unsaved changes. Press **F5** to start the sound.
+
+### Save a block as a preset {#enregistrer-un-bloc-comme-prereglage}
+
+1. Select the block.
+2. Choose __Save block as preset…__ in the __Block__ menu.
+3. Name the file and save it.
+
+Namplivi sorts presets by type of block. A preset keeps the settings of the block and the location of its model or impulse response, but not those files. To share a complete sound, [save a chain instead](#enregistrer-et-partager-une-chaine).
+
+### Load a preset into a block {#charger-un-prereglage-dans-un-bloc}
+
+1. Select a block of the same type as the preset.
+2. Press **Ctrl+P**, or choose __Load preset…__ in the __Block__ menu.
+3. Move through the list. With __Preview__, you hear each preset in your chain.
+4. Activate __Load__.
+
+The block takes the settings of the preset and keeps its name. If the preset's model has been moved or changed, Namplivi says so and loads the rest.
+
+### Add a block from a preset {#ajouter-un-bloc-depuis-un-prereglage}
+
+1. Select the block that the new one should follow.
+2. Press **Ctrl+Shift+A**, or choose __Add from preset…__ in the __Block__ menu.
+3. Select a preset, then activate __Load__.
+
+The new block takes the name of the preset.
+
+### Open your folders {#ouvrir-vos-dossiers}
+
+Your files are in `Documents\Namplivi`: the chains in `Chains`, the models in `Models`, the impulse responses in `Impulse responses` and the presets in `Presets`.
+
+To copy, rename or delete them, go to __Open a folder__, in the __File__ menu:
+
+- __Open the Namplivi folder__
+- __Open the chains folder__
+- __Open the models folder__
+- __Open the impulse responses folder__
+- __Open the presets folder__
+
+If you keep your models somewhere else, leave them where they are. Choose their folder in the model browser, which will open there the next time.
+
+## Downloading tones from TONE3000 {#telecharger-des-sons-sur-tone3000}
+
+TONE3000 is a free site where guitarists share tones: NAM models and impulse responses. To use it from Namplivi, you need an account, which is free too. You search, listen and download without leaving your chain.
+
+### Sign in to TONE3000 {#vous-connecter-a-tone3000}
+
+1. Press **Ctrl+Shift+T**, or choose __Browse TONE3000…__ in the __TONE3000__ menu.
+2. Activate __Sign in to TONE3000__. Your browser opens.
+3. Sign in or create an account, then go back to Namplivi.
+
+You only do this once. Namplivi remembers that you are signed in.
+
+If the browser does not take you back to Namplivi, use a code:
+
+1. Activate __Sign in with a code__.
+2. Activate __Open the sign-in page__. The code is already filled in there. To type it on another device, read it in the window or activate __Copy the code__.
+3. Confirm on the site. Namplivi then signs in by itself.
+
+To sign out, choose __Sign out of TONE3000__ in the __TONE3000__ menu.
+
+### Search for a tone {#chercher-un-son}
+
+1. In the TONE3000 window, go to the __Search__ tab. **Ctrl+Tab** moves from one tab to the next.
+2. In __Search__, type an amp, a pedal or a creator, then press __Enter__.
+3. Move through the __Tones__ list. __Tone details__ gives the creator, the gear, the license and the description of the selected tone.
+
+To read the full page of a tone, activate __Open the tone's page on TONE3000__.
+
+The other tabs show:
+
+- __Favorites.__ The tones you have added to your favorites.
+- __Trending.__ The tones that are popular right now.
+- __New.__ The most recent ones.
+- __My downloads on TONE3000.__ The ones you have already downloaded with your account.
+- __My tones.__ The ones you have published.
+
+### Narrow the search {#preciser-la-recherche}
+
+A setting that is unavailable has no use in the open tab. Namplivi remembers your choices.
+
+- __Type.__ __NAM models__ by default, __Impulse responses__ or __All__.
+- __Gear.__ Everything is checked by default. Uncheck __All__ to uncheck everything at once, then check __Amp and cabinet__, __Amp head__, __Cabinet__, __Pedal__, __Outboard__, __Acoustic space__ or __Experimental__. Press __Enter__ to run the search again. If nothing is checked, all tones are shown. An amp head has no cabinet: you will need to [add a cabinet](#ajouter-un-baffle).
+- __Architecture.__ The generation of the models: __A2__ by default, __A1__ or __Custom__. If you cannot find a tone that is a little older, try __A1__.
+- __Sort by.__ The order of the tones: __Relevance__, __Trending first__, __Newest__ or __Most downloaded__.
+- __Verified creators only.__ Shows only the creators verified by TONE3000.
+- __Calibrated models only.__ Shows only the models that state the level they were recorded at. They benefit from the [maximum level of your interface](#indiquer-le-niveau-maximal-de-votre-interface).
+
+### Add a tone to your favorites {#garder-un-son-en-favori}
+
+In the list, select the tone and press **Ctrl+D**. Press it again to remove the tone from your favorites.
+
+### Listen to a tone in your chain {#ecouter-un-son-dans-votre-chaine}
+
+1. Before you open TONE3000, select the block to replace in your chain, for example your amp.
+2. Start the sound with **F5** if it is stopped.
+3. In TONE3000, select a tone, then activate __Listen__.
+4. Play. You hear the tone in place of the block, with your effects.
+5. Activate __Stop listening__, or move to another tone.
+
+If the selected block does not take this type of file, for example a cabinet on a compressor, you hear the tone in a new block, just after it.
+
+Your chain does not change and nothing is kept on your computer.
+
+### Put a tone in your chain {#mettre-un-son-dans-votre-chaine}
+
+Select a tone in the list, then activate one of these buttons:
+
+- __Load into the selected block.__ Replaces the block's model or impulse response.
+- __Add as a new block.__ Adds a block after the selected one.
+
+Namplivi downloads the tone if needed, then closes the window.
+
+A tone often contains several models, for example one amp at different settings. From the list, Namplivi takes the first one of the chosen architecture. To choose another, press __Enter__ on the tone, then select the model you want in __Models__. __Escape__ takes you back to the list.
+
+### Download for later {#telecharger-pour-plus-tard}
+
+Select a tone, then activate __Download__. You get all its models of the chosen architecture.
+
+To take only a few of them:
+
+1. Press __Enter__ on the tone. The models you do not have yet are already checked.
+2. Uncheck the ones you do not want, with the **Space bar**.
+3. Activate the __Download__ button, which says how many models it will take.
+
+__Escape__ cancels a download in progress. If a file could not be downloaded, the [__Journal__](#relire-les-annonces-dans-le-journal) says why.
+
+The button changes if you already have part of the tone. __Download the missing models__ completes the collection. __Download again__ replaces the files, once you agree.
+
+The files go to your models and impulse responses folders, in a subfolder named after the creator and the tone. You will find them there when you [load a model](#charger-un-modele-nam) or [add a cabinet](#ajouter-un-baffle).
+
+### Delete a download {#supprimer-un-telechargement}
+
+1. In the TONE3000 window, go to the __My downloads on TONE3000__ tab.
+2. Select the tone and press __Delete__, or choose __Delete the download__ in the context menu.
+
+The files go to the Recycle Bin. If your chain uses this tone, Namplivi warns you first and names the blocks concerned. A Convolution block that uses it is deleted.
+
+The tone stays in the list: this list shows everything your account has downloaded, even what is no longer on the computer.
+
+## Tuning up {#vous-accorder}
+
+The tuner says which note you are playing and how sharp or flat it is. It also plays a *reference tone*, so you can tune by ear. It works for guitar and for bass, down to the low B of a five-string.
+
+### Tune a string {#accorder-une-corde}
+
+1. Press **Ctrl+T**, or choose __Tuner…__ in the __Audio__ menu. The sound starts if it was stopped. The first time, an explanation appears: __Escape__ closes it.
+2. Play a string. Namplivi says the nearest note and how far off you are, for example “A 2, 4 cents sharp”. A *cent* is one hundredth of a semitone.
+3. Turn the tuning peg. The closer you get, the fuller the reference tone becomes: one octave appears, then a second when the string is in tune.
+4. When you hear all three notes, move on to the next string.
+5. Press __Escape__ to close the tuner.
+
+By default, you hear only the reference tone, without your guitar. To hear your guitar too, change __What you hear__.
+
+### Choose what the tuner says {#choisir-ce-que-dit-l-accordeur}
+
+- __Note heard.__ Shows the last note and how far off it is.
+- __Say the note.__ This button repeats the last note.
+- __Say notes.__ Says each note you play. Uncheck this box to tune by ear only.
+- __Say the deviation.__ Adds how far off you are to the name of the note, and says it again when it changes.
+
+__Say notes__ and __Say the deviation__ are checked by default.
+
+### Customize the tuner {#personnaliser-l-accordeur}
+
+- __What you hear.__ Choose __Reference tone only__, __Reference tone and dry guitar__ or __Reference tone and chain__.
+- __Waveform.__ The character of the reference tone: __Square__, __Sawtooth__ (the default), __Sine__ (the softest) or __Triangle__.
+- __Reference pitch of A4.__ The pitch everything is tuned to, from 400 to 480 Hz. Keep 440 Hz, unless the other musicians use another value.
+- __In-tune threshold.__ How close a string must be to count as in tune, from 1 to 10 cents. The default value is 3.
+- __Note hold.__ How long a note must last before the tuner counts it, from 50 to 500 ms. Turn this up if the tuner changes notes too quickly.
+
+To adjust the sound of the reference tone:
+
+- __Reference tone volume.__ Sets the whole tone.
+- __Base note volume.__ Sets the note itself.
+- __First octave volume.__ Sets the octave that appears as you get close.
+- __Second octave volume.__ Sets the one that appears when the string is in tune.
+
+Namplivi keeps these settings for the next time.
+
+### Check the intonation along the neck {#verifier-la-justesse-le-long-du-manche}
+
+Tune the open string, then play it at the twelfth fret. If the deviation changes, the bridge saddle needs adjusting:
+
+- **The note is sharp.** Move the saddle away from the neck.
+- **The note is flat.** Move it toward the neck.
+
+Tune the string again after each adjustment.
+
+## Setting the levels {#regler-les-niveaux}
+
+### Set the input level {#regler-le-niveau-d-entree}
+
+1. Start the sound with **F5** if it is stopped.
+2. Choose __Check the input level__ in the __Audio__ menu. There is a button of the same name in the [global settings](#parcourir-les-reglages-globaux).
+3. When you hear “Play hard”, play as hard as you do on stage.
+4. Listen to the result, then turn the gain knob of your interface if Namplivi asks you to.
+5. Repeat until you hear that the level is right.
+
+Namplivi listens to about four seconds of playing, not counting silences. It does not change any setting. __Escape__ stops it, and it stops by itself if you do not play.
+
+The level is right when your loudest notes stay between 3 and 20 dB below clipping.
+
+### Set the general volume {#regler-le-volume-general}
+
+__General volume__ sets the level of the whole chain, after the last block, from -60 to 24 dB. It is in the [global settings](#parcourir-les-reglages-globaux) and is saved with the chain.
+
+Two keys change it by 1 dB, wherever you are in the window. On an American keyboard, **backslash** lowers it and **close square bracket** raises it. For another keyboard, see [Keys that depend on your keyboard](#les-touches-qui-dependent-de-votre-clavier).
+
+### Check the output level {#verifier-le-niveau-de-sortie}
+
+1. Start the sound with **F5** if it is stopped.
+2. Choose __Check the output level__ in the __Audio__ menu. On an American keyboard, you can also press **apostrophe**.
+3. When you hear “Play hard”, play hard.
+
+Namplivi says how much room is left before clipping, or by how much the output goes over. It does not change the volume.
+
+### Correct clipping at the output {#corriger-une-saturation-en-sortie}
+
+When the output clips, Namplivi warns you, says by how much and names the key that corrects it. On an American keyboard, it is **open square bracket**. You can also choose __Correct the output clipping__ in the __Audio__ menu.
+
+Namplivi then lowers __General volume__ by just what is needed, plus 1 dB to spare. The same playing no longer clips. Turn up your headphones or speakers to get the lost volume back.
+
+Namplivi never lowers the volume unless you ask. **Ctrl+Z** undoes the correction.
+
+Making your guitar less distorted is another matter: turn down the [input gain of the NAM block](#regler-un-bloc-nam).
+
+### Enter the maximum level of your interface {#indiquer-le-niveau-maximal-de-votre-interface}
+
+This setting is optional. It tells Namplivi how strong your guitar's signal really is. An amp model then distorts about as much as the original amp.
+
+1. In the specifications of your interface, look for the maximum input level of the instrument input, in dBu.
+2. Press **F4** to open the audio configuration.
+3. Type this value, from -20 to 40, in __Maximum input level in dBu__, then activate __Apply__.
+4. Set the gain of the interface to the position the specifications give, usually the minimum.
+
+The value is only right for that position of the gain. If you do not know it, leave the field empty.
+
+Only the models that state their level benefit from it. If a pedal and the amp after it both state it, the pedal pushes the amp as it would in real life.
+
+Namplivi remembers one value for each interface.
+
+### Measure the levels of a NAM block {#mesurer-les-niveaux-d-un-bloc-nam}
+
+The numeric meter measures the level before and after a model. It mostly helps you understand why a sound is too quiet or too loud.
+
+1. Select a NAM block, with the sound running.
+2. Press **Ctrl+L**, or choose __NAM numeric meter…__ in the __Block__ menu.
+3. Activate __Measure two seconds__, then play.
+
+You read the levels in three places: at the input of Namplivi, at the input of the model and at the output of the block. The *peak* is the loudest level, *RMS* the average level. Both are in [dBFS](#lire-les-unites): the closer the number gets to 0, the louder the sound.
+
+__Cancel measurement__ stops the measurement and shows the levels measured so far. **Ctrl+L** moves from this window to the chain and back.
+
+## Setting up the audio {#configurer-l-audio}
+
+Press **F4**, or choose __Audio configuration…__ in the __Audio__ menu. Nothing changes until you activate __Apply__.
+
+On a Mac, some settings are different: see [Set up the audio on a Mac](#configurer-l-audio-sur-mac).
+
+### Choose your audio interface {#choisir-votre-interface-audio}
+
+- __ASIO driver.__ Your interface.
+- __Driver control panel…__ Opens the settings provided by the manufacturer.
+- __Input channel.__ The input the guitar is plugged into.
+- __Output device.__ Where the sound goes. Keep __ASIO driver outputs__ to play with the least delay. A Windows device, such as Bluetooth or USB headphones, works too, but it adds delay.
+- __Left output channel__ and __Right output channel.__ The outputs used. They are unavailable with a Windows device.
+- __Test sound.__ Plays a sound on the left, then on the right, to check your choices before you apply them.
+- __Refresh devices.__ Updates the lists when you have just plugged in an interface.
+
+Namplivi remembers the settings of each interface.
+
+### Reduce latency, the delay between your fingers and the sound {#reduire-la-latence-le-retard-entre-vos-doigts-et-le-son}
+
+- __Requested period in samples.__ How much sound is processed at a time. A small value reduces latency, but asks more of the computer. Lower it little by little until [the sound crackles](#le-son-craque), then go back up one step. Your interface may keep a period other than the one you requested: [the audio status](#lire-l-etat-audio) gives the one in use.
+- __Sample rate in hertz.__ If you can, choose 48000, the rate Namplivi plays at. It converts any other rate.
+
+Some blocks also add a delay: the [pitch shifter](#pitch-shifter), the [harmonizer](#harmoniseur) and, much less, a NAM block with [oversampling](#reduire-les-sons-parasites-d-une-forte-distorsion).
+
+### Reduce the unwanted sounds of heavy distortion {#reduire-les-sons-parasites-d-une-forte-distorsion}
+
+Heavy distortion can add sounds that do not belong to the notes you play. __NAM model oversampling__ reduces them, but takes more computing power.
+
+- __No.__ The default.
+- **2×**, **4×** or **8×.** The higher the value, the fewer unwanted sounds remain. The work for each NAM block is multiplied by about the same number.
+
+Try **2×** first. Go back to a smaller value if the sound crackles. Models whose [details](#trouver-un-modele-dans-vos-dossiers) give the LSTM architecture do not benefit from it.
+
+### Play along with a song or record yourself {#jouer-sur-un-morceau-ou-vous-enregistrer}
+
+Namplivi does not play songs and does not record what you play.
+
+- **To play along with a song.** Start it in another application. If you do not hear both together, choose a Windows device in __Output device__.
+- **To record yourself.** Use [the plugin in music software](#utiliser-le-plugin-dans-un-logiciel-de-musique).
+
+### Unplug your interface and plug it back in {#debrancher-et-rebrancher-votre-interface}
+
+You can unplug your interface without closing Namplivi. The sound stops, then comes back by itself when you plug it in again, except during an [emergency mute](#couper-le-son-en-urgence).
+
+### Read the audio status {#lire-l-etat-audio}
+
+Press **Ctrl+I**, or choose __Audio and model status…__ in the __Audio__ menu. The window gives:
+
+- The interface, the sample rate and the period in use, and whether Namplivi converts the sample rate.
+- The total latency, in milliseconds.
+- The input level at the moment you open the window, and the loudest level at the output.
+- The load on the computer, then the load of each block, from the heaviest to the lightest. Near 100%, the sound may crackle.
+- The number of errors.
+- The model of the selected block.
+
+The values do not move while you read. To update them, close the window with __Escape__, then open it again.
+
+## Using the plugin in music software {#utiliser-le-plugin-dans-un-logiciel-de-musique}
+
+With the Namplivi plugin, you record your guitar in music software. You build the sound in Namplivi, with the same commands.
+
+The plugin has been tried with REAPER, and with GarageBand on a Mac.
+
+### Add the plugin to a track {#ajouter-le-plugin-a-une-piste}
+
+1. In your music software, add the **Namplivi** effect to your guitar track. On Windows, it is a VST3 plugin.
+2. Open the plugin's window.
+3. Activate __Edit in Namplivi__.
+
+Namplivi opens on a new tab, which has the name of the track, or “Instance 1” if the track has no name. You build the chain there as usual. Each plugin has its own tab.
+
+The plugin's window also contains a __State__ field, which gives the name of the chain and says whether the plugin is linked to Namplivi. An __Errors__ field appears if there is a problem.
+
+### Move from one tab to another {#passer-d-un-onglet-a-l-autre}
+
+- **Ctrl+Tab** goes to the __Next tab__ and **Ctrl+Shift+Tab** to the __Previous tab__.
+- **Ctrl+1** to **Ctrl+9** go straight to a tab, from __Tab 1__ to __Tab 9__. The first one is the local tab.
+- **Ctrl+F4**, the __Close tab__ command, closes a track's tab. The plugin keeps playing. To reopen its tab, activate __Edit in Namplivi__ again.
+
+The local tab cannot be closed.
+
+### Choose the input mode {#choisir-le-mode-d-entree}
+
+A track can be in stereo. In the [global settings](#parcourir-les-reglages-globaux) of its tab, __Input mode__ says what the chain receives:
+
+- __Average of both channels.__ Mixes the left and the right.
+- __Left only__ or __Right only.__ Takes one side. Choose the side the guitar is on when the other is empty.
+- __Dual mono.__ Processes the left and the right separately, with the same chain. Use it if the track contains two different sounds.
+
+### Save your sound with the song {#enregistrer-votre-son-avec-le-morceau}
+
+Your music software saves the chain with the song. To use it somewhere else, press **Ctrl+S** in the track's tab: this keeps a copy of it in a file.
+
+In this tab, **Ctrl+N** and **Ctrl+O** replace the chain without offering to save it. **Ctrl+Z** gives you back the previous one.
+
+### Automate the plugin {#automatiser-le-plugin}
+
+Your music software can change two settings of the plugin over the course of the song, each from -60 to 24 dB:
+
+- __Input gain.__ The level of the guitar before the chain.
+- __Output volume.__ The level after the chain.
+
+### Know what changes in a track's tab {#comprendre-ce-qui-change-dans-l-onglet-d-une-piste}
+
+- **Starting the sound.** Your music software takes care of it, and **F5** has no use here. To bring the sound back after an emergency mute, press **Ctrl+Shift+Space** again.
+- __Audio configuration.__ **F4** only sets the maximum input level and the oversampling. These two settings also apply to the local tab.
+- __Tuner.__ It listens to the track and plays its reference tone in the track.
+- __Delay.__ It follows [the tempo of the song](#caler-les-echos-sur-le-tempo).
+- **Checking the levels.** First start playback or turn on monitoring for the track if Namplivi asks you to. The plugin's [two settings](#automatiser-le-plugin) do not count: the input is measured before __Input gain__, the output before __Output volume__.
+- **Clipping.** Correct it as usual, or turn down the track in your music software: the sound is clean again.
+- **Delay of the blocks.** On playback, your music software makes up for the delay of the pitch shifter and the harmonizer.
+
+### Use the plugin without the application {#utiliser-le-plugin-sans-l-application}
+
+The plugin plays your chain even when Namplivi is closed. You open Namplivi only to change the sound.
+
+When Namplivi is closed, the [emergency mute](#couper-le-son-en-urgence) does not affect the plugin. Mute the sound from your music software.
+
+## Customizing and updating Namplivi {#personnaliser-et-mettre-a-jour-namplivi}
+
+### Change the language {#changer-de-langue}
+
+In the __Options__ menu, open __Language__ and choose a language. It changes right away.
+
+Namplivi speaks seven languages: **Deutsch**, **English**, **Español**, **Français**, **Italiano**, **Português (Brasil)** and **日本語** (Japanese). The first time, it takes the language of Windows, or English if it does not speak that one.
+
+### Update Namplivi {#mettre-a-jour-namplivi}
+
+Close your music software first: the application and the plugin must have the same version.
+
+Namplivi looks for a new version every time it starts. You can read what is new, then choose __Yes__ to install it. Namplivi closes, updates itself and restarts. Your unsaved changes are kept.
+
+Namplivi offers each version only once, and never while the sound is running. To install it later, choose __Check for updates…__ in the __Help__ menu.
+
+### Find your version {#connaitre-votre-version}
+
+Choose __About Namplivi__ in the __Help__ menu. It gives the version, the license and the components used.
+
+### Report a problem {#signaler-un-probleme}
+
+1. In the __Help__ menu, check __Detailed journal__.
+2. Make the problem happen again.
+3. In the __Help__ menu, choose __Open the log folder__. The file `namplivi.log` is selected.
+4. Describe the problem, in English or in French, on the [Namplivi issues page](https://github.com/thyhellcat/namplivi/issues). Attach the file.
+
+This file may contain names of folders and files on your computer. Read it through before you publish it.
+
+### Uninstall Namplivi {#desinstaller-namplivi}
+
+Uninstall Namplivi from the Windows settings, like any other application. The uninstaller asks whether you also want to erase its settings. __Yes__ also erases the backup of your last chain, and the models and impulse responses that Namplivi copied from the chains you opened. Either way, your files in the folder `Documents\Namplivi` are kept. Your TONE3000 sign-in stays on the computer: to erase it, [sign out of TONE3000](#vous-connecter-a-tone3000) before you uninstall.
+
+For a Mac, see [Uninstall Namplivi from the Mac](#desinstaller-namplivi-du-mac).
+
+## Using Namplivi on a Mac {#utiliser-namplivi-sur-mac}
+
+Namplivi works the same way on a Mac and on Windows. This chapter brings together everything that differs.
+
+### Check your Mac {#verifier-votre-mac}
+
+You need:
+
+- **A Mac with an Apple chip.** Macs with an Intel processor are not supported.
+- **macOS 11 or later.**
+- **An audio interface.** It does not need an ASIO driver.
+- **VoiceOver.**
+
+### Install Namplivi on a Mac {#installer-namplivi-sur-mac}
+
+1. Download `Namplivi.dmg` from the [Namplivi releases page](https://github.com/thyhellcat/namplivi/releases/latest), then open it.
+2. Copy Namplivi to the **Applications** folder.
+3. Open Namplivi from that folder, not from the disk image. This first start also installs the plugin.
+4. When macOS asks for access to the microphone, accept. Your guitar needs this permission, even with an audio interface.
+
+Now follow [Play your first sound](#jouer-votre-premier-son), with two differences. In the audio configuration, you choose your interface in __Input device__ instead of __ASIO driver__. And the key for the emergency mute is <!-- mute-chord-mac -->.
+
+### Use the Mac's keys {#utiliser-les-touches-du-mac}
+
+In this manual, replace:
+
+- __Ctrl__ with __Command__.
+- __Alt__ with __Option__.
+
+A few shortcuts use the __Control__ key, because macOS already uses the one with __Command__:
+
+- Emergency mute: <!-- mute-chord-mac -->.
+- Choose the NAM model of a block: **Control-M**.
+- Change tabs: **Control-Tab**.
+
+Other shortcuts are different:
+
+- Audio configuration: <!-- settings-chord-mac -->, like the settings of other Mac applications. **F4** works too.
+- Redo: **Shift-Command-Z**.
+- Delete: the Delete key, alone or with __Command__.
+- Center the pan: also **Shift-Command-Down Arrow**.
+- Close a tab: **Command-W**.
+- Quit: **Command-Q**.
+
+The full list is in [Shortcuts on a Mac](#raccourcis-sur-mac).
+
+### Open the menus with VoiceOver {#ouvrir-les-menus-avec-voiceover}
+
+The VoiceOver keys, written VO, are **Control-Option** by default.
+
+- **The menu bar.** Press **VO-M**.
+- **The context menu.** Press **VO-Shift-M** on an item of the chain.
+
+### Use the function keys {#utiliser-les-touches-de-fonction}
+
+On most Mac keyboards, the keys **F1** to **F12** control the brightness or the volume by default. Hold the **Fn** key, or globe, to use them in Namplivi: **Fn-F5** starts the sound.
+
+To stop having to hold **Fn**:
+
+1. Open **System Settings**, then **Keyboard**.
+2. Activate **Keyboard Shortcuts…**, then choose **Function Keys**.
+3. Turn on **Use F1, F2, etc. keys as standard function keys**.
+
+### Set up the audio on a Mac {#configurer-l-audio-sur-mac}
+
+In the **Namplivi** menu, choose __Settings…__. The window is the same as on Windows, with three differences:
+
+- __Input device.__ Replaces the ASIO driver. Choose your audio interface.
+- __Output device.__ Sets itself to your interface when you choose it for the input. You can choose another device, but it adds delay.
+- __Driver control panel…__ Does not exist on a Mac.
+
+The other settings are described in [Setting up the audio](#configurer-l-audio).
+
+### Avoid feedback with the Mac's microphone {#eviter-un-larsen-avec-le-micro-du-mac}
+
+When the input is the Mac's microphone and the output its speakers, Namplivi asks you to confirm before it starts the sound. Loud feedback is likely. Plug in headphones or an audio interface instead.
+
+### Keep VoiceOver speaking in other applications {#garder-la-voix-de-voiceover-dans-les-autres-applications}
+
+When another application is in front, a system voice may speak Namplivi's announcements instead of VoiceOver. To keep VoiceOver:
+
+1. Open **VoiceOver Utility**, then **General**.
+2. Check **Allow VoiceOver to be controlled with AppleScript**.
+3. If macOS asks whether Namplivi can control VoiceOver, accept.
+
+### Use the plugin on a Mac {#utiliser-le-plugin-sur-mac}
+
+Namplivi installs two versions of the plugin:
+
+- **Audio Unit.** For Logic, GarageBand and other software that uses this format.
+- **VST3.** For REAPER and other software that uses this format.
+
+The plugin is updated when you open the application. If your music software does not find it, open Namplivi once, then restart your music software.
+
+### Find your files on a Mac {#trouver-vos-fichiers-sur-mac}
+
+Your folders are in `~/Documents/Namplivi`, with the same names as on Windows: `Chains`, `Models`, `Impulse responses` and `Presets`.
+
+### Uninstall Namplivi from the Mac {#desinstaller-namplivi-du-mac}
+
+1. Move Namplivi to the Trash from the **Applications** folder. The Audio Unit version of the plugin goes with it.
+2. To remove the VST3 version too, delete `~/Library/Audio/Plug-Ins/VST3/Namplivi.vst3`.
+3. To erase the settings too, delete the folder `~/Library/Application Support/Namplivi`. It also contains the backup of your last chain, and the models and impulse responses copied from the chains you opened.
+
+Your chains and models stay in `~/Documents/Namplivi`. Your TONE3000 sign-in stays on the Mac: to erase it, [sign out of TONE3000](#vous-connecter-a-tone3000) before you uninstall.
+
+## Solving a problem {#resoudre-un-probleme}
+
+### You hear nothing {#vous-n-entendez-rien}
+
+Check in this order:
+
+1. **The sound is running.** Press **Ctrl+I**. If the status says __muted or stopped__, close the window with __Escape__, then press **F5**. This key also brings the sound back after an [emergency mute](#couper-le-son-en-urgence). If the status says that Namplivi is waiting for the audio driver or device to come back, reconnect your interface instead of pressing **F5**: the sound comes back by itself. If the sound does not start, the [__Journal__](#relire-les-annonces-dans-le-journal) often says why.
+2. **The sound comes out of your equipment.** Check the volume of the headphones, the speakers and the interface.
+3. **The output is the right one.** Press **F4**, then activate __Test sound__.
+4. **The guitar is coming in.** Check the volume of the guitar and the cable, then [check the input level](#regler-le-niveau-d-entree). If nothing is measured, change __Input channel__.
+5. **The chain lets the sound through.** Check __General volume__ and the volume of each block. A noise gate with its threshold too high also cuts the guitar.
+
+On a Mac, check that Namplivi has access to the microphone. If you refused it, Namplivi says so and offers __Open settings__.
+
+### The plugin stays silent {#le-plugin-reste-muet}
+
+If Namplivi closed during an [emergency mute](#couper-le-son-en-urgence), the plugin may stay muted. Activate __Edit in Namplivi__ in the plugin's window. If the sound does not come back, press **Ctrl+Shift+Space**.
+
+### You hear your guitar twice {#vous-entendez-votre-guitare-deux-fois}
+
+Your interface may also be sending the direct sound of the guitar to the headphones. On the interface or in its software, look for a direct monitoring setting, often called Direct Monitor, and turn it off.
+
+### The sound crackles {#le-son-craque}
+
+The computer does not have time to process everything. Try these in order:
+
+1. Increase [__Requested period in samples__](#reduire-la-latence-le-retard-entre-vos-doigts-et-le-son).
+2. Set [__NAM model oversampling__](#reduire-les-sons-parasites-d-une-forte-distorsion) to __No__.
+3. Close the other applications.
+4. Press **Ctrl+I** to find the heaviest block. Turn it off to check that the sound improves, then delete it or [use a smaller model size](#choisir-la-taille-d-un-modele).
+
+### Namplivi announces an audio fault {#namplivi-annonce-un-defaut-audio}
+
+Namplivi ran into an error and muted the output. Press **F5** to bring the sound back. If the fault returns, turn off your blocks one by one to find the one that causes it, then [report the problem](#signaler-un-probleme).
+
+### The sound is distorted {#le-son-est-deforme}
+
+- **At the input.** [Check the input level](#regler-le-niveau-d-entree) and turn down the gain of the interface if you are asked to.
+- **At the output.** [Correct the clipping at the output](#corriger-une-saturation-en-sortie).
+- **In an amp.** Turn down its __Input gain__. If the sound is mostly harsh and buzzy, [add a cabinet](#ajouter-un-baffle).
+
+### You feel a delay when you play {#vous-sentez-un-retard-en-jouant}
+
+- [Reduce the latency](#reduire-la-latence-le-retard-entre-vos-doigts-et-le-son).
+- Listen through the outputs of your interface rather than through wireless headphones.
+- If you use a [pitch shifter](#pitch-shifter), uncheck __Align the attack for playback__.
+
+### There is noise when you are not playing {#il-y-a-du-bruit-quand-vous-ne-jouez-pas}
+
+Add a [noise gate](#noise-gate) at the start of the chain. Also turn down the gain of the amp, which brings up the noise.
+
+### Your audio interface is not in the list {#votre-interface-audio-n-est-pas-dans-la-liste}
+
+1. Check that it is plugged in and turned on.
+2. On Windows, install the ASIO driver from its manufacturer.
+3. In the audio configuration, activate __Refresh devices__.
+
+If it is in the list but does not start, close the other applications that are using it.
+
+### A model does not load {#un-modele-ne-se-charge-pas}
+
+- **It states another sample rate.** Namplivi only plays models made for 48,000 Hz. Look for another version of the same tone.
+- **The file cannot be read.** The details in the browser give the reason. Download it again.
+
+### A chain does not open {#une-chaine-ne-s-ouvre-pas}
+
+Namplivi gives the reason and keeps your chain open.
+
+- **It comes from a newer version.** [Update Namplivi](#mettre-a-jour-namplivi).
+- **The file is damaged.** Try its `.bak` copy, as explained in [Save and share a chain](#enregistrer-et-partager-une-chaine).
+- **A model does not say its sample rate.** Agree to play it at 48,000 Hz. Unless you agree, the chain does not open.
+
+### Your chain is too long {#votre-chaine-est-trop-longue}
+
+Namplivi can play up to 32 items, counting blocks, sections and lanes. Delete the blocks you are not using.
+
+A chain can contain up to eight impulse responses, including those in blocks that are off.
+
+### The plugin does not link to Namplivi {#le-plugin-ne-se-relie-pas-a-namplivi}
+
+The application and the plugin must have the same version. Close your music software, [update Namplivi](#mettre-a-jour-namplivi), then reopen your music software. If that is not enough, reinstall Namplivi with your music software closed.
+
+### TONE3000 does not respond {#tone3000-ne-repond-pas}
+
+Check your Internet connection and the time on your computer. If the session has ended, [sign in to TONE3000 again](#vous-connecter-a-tone3000). If TONE3000 is getting too many requests, wait a minute.
+
+### A shortcut does nothing {#un-raccourci-ne-fait-rien}
+
+- **The command does not work in that place.** Listen to the reason Namplivi gives, then select the right item.
+- **You are in a search field.** In a file browser and in the TONE3000 window, the keys for the general volume and the output type their own character there. Go to the list, then try again.
+- **Another application uses the emergency mute shortcut.** The [__Journal__](#relire-les-annonces-dans-le-journal) says so. In that case, choose __Emergency mute__ in the __Audio__ menu, or close the other application.
+
+## Keys that depend on your keyboard {#les-touches-qui-dependent-de-votre-clavier}
+
+Four commands use keys whose character changes with the keyboard. On an American keyboard, they are to the right of **P** and of the semicolon.
+
+On an American keyboard:
+
+- __Lower the general volume__: backslash (`\`)
+- __Raise the general volume__: close square bracket (`]`)
+- __Correct the output clipping__: open square bracket (`[`)
+- __Check the output level__: apostrophe (`'`)
+
+On a French PC keyboard:
+
+- __Lower the general volume__: asterisk (`*`)
+- __Raise the general volume__: dollar (`$`)
+- __Correct the output clipping__: circumflex accent (`^`)
+- __Check the output level__: ù
+
+On a Belgian PC keyboard:
+
+- __Lower the general volume__: the Greek letter mu (`µ`), to the right of ù
+- __Raise the general volume__: dollar (`$`)
+- __Correct the output clipping__: circumflex accent (`^`)
+- __Check the output level__: ù
+
+On a French or Belgian Apple keyboard:
+
+- __Lower the general volume__: grave accent (`` ` ``)
+- __Raise the general volume__: dollar (`$`)
+- __Correct the output clipping__: circumflex accent (`^`)
+- __Check the output level__: ù
+
+On another keyboard, they are the keys in the same places. Namplivi names them as they are on yours: press **F1** on __General volume__.
+
+## Shortcuts on Windows {#raccourcis-sous-windows}
+
+These tables follow the order of the menus. They only contain the commands that have a shortcut. The keys for the general volume and the output change with the keyboard: see [Keys that depend on your keyboard](#les-touches-qui-dependent-de-votre-clavier).
+
+<!-- shortcuts-windows -->
+
+## Shortcuts on a Mac {#raccourcis-sur-mac}
+
+When a command has several shortcuts, a slash separates them. Here too, [the keys for the general volume and the output](#les-touches-qui-dependent-de-votre-clavier) change with the keyboard.
 
 <!-- shortcuts-mac -->
 
-## Shortcuts
+## Glossary {#lexique}
 
-<!-- shortcuts -->
+- **ASIO.** A technology that connects an audio interface to Windows with little delay.
+- **Cabinet.** The speaker box of an amp. See [Add a cabinet](#ajouter-un-baffle).
+- **Block.** An amp or an effect in your chain. See [Building your chain](#construire-votre-chaine).
+- **Cent.** One hundredth of a semitone. See [Tune a string](#accorder-une-corde).
+- **Chain.** Your blocks one after another, in the order the sound goes through them.
+- **Bypass.** To turn a block off: the sound goes through it unchanged. See [Turn off a block](#desactiver-un-bloc).
+- **Decibel (dB).** The unit for the level of a sound. See [Understand the units](#lire-les-unites).
+- **Gain.** How much a signal is turned up or down. At the input of an amp, more gain gives more distortion.
+- **Audio interface.** The box that connects the guitar to the computer.
+- **Latency.** The delay between the string and the sound. See [Reduce latency](#reduire-la-latence-le-retard-entre-vos-doigts-et-le-son).
+- **Music software.** Software for recording and mixing, such as REAPER.
+- **NAM model.** A file that reproduces an amp or a pedal. See [Playing an amp with a NAM block](#jouer-un-ampli-avec-un-bloc-nam).
+- **Local tab.** The tab of the chain you play in Namplivi, without music software.
+- **Plugin.** The version of Namplivi that you add to a track. See [Using the plugin in music software](#utiliser-le-plugin-dans-un-logiciel-de-musique).
+- **Preset.** Ready-to-play settings for a block.
+- **Impulse response.** The sonic fingerprint of a cabinet, a room or a piece of gear.
+- **Distortion and clipping.** What happens to a sound that is too loud. In an amp, it is called distortion, and it is wanted. At the input or output of the computer, it is called clipping, and it is to be avoided.
+- **Parallel section.** A group of lanes that play at the same time. See [Playing several sounds in parallel](#jouer-plusieurs-sons-en-parallele).
+- **Oversampling.** A finer calculation of the models. See [Reduce the unwanted sounds of heavy distortion](#reduire-les-sons-parasites-d-une-forte-distorsion).
+- **Lane.** One of the branches of a parallel section.

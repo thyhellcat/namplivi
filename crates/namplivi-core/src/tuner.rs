@@ -177,7 +177,7 @@ pub fn setting_help(descriptor: &Descriptor) -> String {
     let keys = match descriptor.kind {
         Kind::Continuous | Kind::Whole => fill(
             &t(
-                "Up and Down change the value by {0}; Page Up and Page Down by {1}. The limits go from {2} to {3}, {4} by default. Type an exact value, the unit optional, then Enter or Tab. A value is applied as soon as it is accepted.",
+                "Up and Down change the value by {0}, Page Up and Page Down by {1}. It goes from {2} to {3}, {4} by default. You can also type a value, then press Enter or Tab.",
             ),
             &[
                 &descriptor.format(descriptor.fine),
@@ -188,7 +188,7 @@ pub fn setting_help(descriptor: &Descriptor) -> String {
             ],
         ),
         _ => fill(
-            &t("Up and Down choose a value, {0} by default; it is applied at once."),
+            &t("Up and Down choose a value, {0} by default."),
             &[&descriptor.choice_label(descriptor.default)],
         ),
     };
@@ -345,7 +345,7 @@ impl Deviation {
 /// where the deviation is said to be in tune.
 pub fn explanation() -> String {
     t(
-        "Play a string. The tuner says the nearest note and plays it for as long as the string rings: this is the reference note. Turn the tuning peg until your string sounds like it. The closer you get, the richer the sound: a note one octave up comes in as you get close, then another, two octaves up, once the string is in tune. When you hear all three, the string is in tune.",
+        "Play a string. The tuner says the nearest note and plays it for as long as the string rings: this is the reference tone. Turn the tuning peg until your string sounds like it. As you get close, the same note joins in one octave higher. When a third joins in, two octaves higher, the string is in tune.",
     )
 }
 
@@ -778,7 +778,7 @@ mod tests {
         with_locale("en", || {
             assert_eq!(
                 setting_help(descriptor(TUNER_REFERENCE)),
-                "Sets the frequency of A4 that the tuner counts the notes from. Reference pitch of A4, hertz. Up and Down change the value by 0.1 Hz; Page Up and Page Down by 1 Hz. The limits go from 400 Hz to 480 Hz, 440 Hz by default. Type an exact value, the unit optional, then Enter or Tab. A value is applied as soon as it is accepted."
+                "Sets the pitch of the A that all the notes are tuned from. Keep 440 Hz, unless the musicians you play with use another one. Reference pitch of A4, hertz. Up and Down change the value by 0.1 Hz, Page Up and Page Down by 1 Hz. It goes from 400 Hz to 480 Hz, 440 Hz by default. You can also type a value, then press Enter or Tab."
             );
             let threshold = setting_help(descriptor(TUNER_THRESHOLD));
             assert!(
@@ -787,9 +787,7 @@ mod tests {
             );
             let wave = setting_help(descriptor(TUNER_WAVE));
             assert!(
-                wave.ends_with(
-                    "Waveform. Up and Down choose a value, Sawtooth by default; it is applied at once."
-                ),
+                wave.ends_with("Waveform. Up and Down choose a value, Sawtooth by default."),
                 "{wave}"
             );
         });

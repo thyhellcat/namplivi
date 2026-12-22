@@ -81,7 +81,7 @@ Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [Messages]
 ; Inno Setup's French text for the last page names icons on the desktop, where there may be none.
-fr.FinishedLabel=L’assistant a terminé l’installation de [name] sur votre ordinateur. L’application peut être lancée à l’aide des raccourcis installés.
+fr.FinishedLabel=[name] est installé sur votre ordinateur. Vous le trouverez dans le menu Démarrer.
 
 [CustomMessages]
 ; The installer's own texts, outside Namplivi's catalogues: one block per language, in the order of
@@ -89,126 +89,126 @@ fr.FinishedLabel=L’assistant a terminé l’installation de [name] sur votre o
 ; blocks, never to some of them alone.
 
 ; English
-en.RunningAskInstall=Namplivi is running. To install, Setup has to close it, as File, Exit does: if the chain has unsaved changes, Namplivi asks first whether to save them.%n%nClose Namplivi and install?
-en.RunningAskUninstall=Namplivi is running. To uninstall it, it has to be closed first, as File, Exit does: if the chain has unsaved changes, Namplivi asks first whether to save them.%n%nClose Namplivi and uninstall it?
-en.RunningDialog=Namplivi was not closed: one of its dialogs is waiting for an answer. Answer it, or quit Namplivi with File, Exit, then try again.
-en.RunningKept=Namplivi was not closed: its question about the unsaved changes was cancelled. Quit Namplivi with File, Exit, then try again.
-en.RunningNotClosed=Namplivi could not be closed. Quit it with File, Exit, then try again.
-en.RuntimeTitle=Microsoft's Visual C++ runtime
-en.RuntimeDownloading=Namplivi needs a recent Visual C++ runtime from Microsoft, which this computer does not have. The installer is downloading it from Microsoft.
-en.RuntimeInstalling=The installer is installing Microsoft's Visual C++ runtime.
-en.RuntimeNotDownloaded=Namplivi needs a recent Visual C++ runtime from Microsoft, which this computer does not have, and the installer could not download it from Microsoft.%n%n%1%n%nNothing was installed. With this computer connected to the Internet, the installation can be started again.
-en.RuntimeRefused=The file received for Microsoft's Visual C++ runtime is not signed by Microsoft. The installer deleted it without running it.%n%nNothing was installed.
-en.RuntimeFailed=The installation of Microsoft's Visual C++ runtime failed, with code %2. %1%n%nNothing was installed.
-en.EraseTheUsersFiles=Also erase Namplivi's settings and the sample rates you agreed to for models, the chain it kept from your last session, and the models and impulse responses it copied from the chains you opened?%n%nYes erases them. No keeps them for a later installation of Namplivi. Your files in Documents\Namplivi are kept either way.
+en.RunningAskInstall=Namplivi is open and has to be closed first. If your chain has unsaved changes, Namplivi will ask whether to save them.%n%nClose Namplivi and install?
+en.RunningAskUninstall=Namplivi is open and has to be closed first. If your chain has unsaved changes, Namplivi will ask whether to save them.%n%nClose Namplivi and uninstall it?
+en.RunningDialog=Namplivi was not closed: one of its dialogs is waiting for an answer. Answer it, then try again.
+en.RunningKept=Namplivi was not closed: your chain still has unsaved changes. Save it, or quit Namplivi without saving, then try again.
+en.RunningNotClosed=Namplivi could not be closed. Choose Exit in its File menu, then try again.
+en.RuntimeTitle=Microsoft's Visual C++ component
+en.RuntimeDownloading=Namplivi needs this component, which is missing or too old on this computer. It is being downloaded from Microsoft.
+en.RuntimeInstalling=This component is being installed.
+en.RuntimeNotDownloaded=Namplivi needs Microsoft's Visual C++ component, which could not be downloaded.%n%n%1%n%nNothing was installed. Check this computer's Internet connection, then start the installation again.
+en.RuntimeRefused=The file downloaded for Microsoft's Visual C++ component is not signed by Microsoft. For your safety, it was not opened.%n%nNothing was installed. Start the installation again later.
+en.RuntimeFailed=Microsoft's Visual C++ component could not be installed, error %2. %1%n%nNothing was installed.
+en.EraseTheUsersFiles=Your files in Documents\Namplivi will be kept. Namplivi also has its settings, any backup of your last chain, and copies of the models and impulse responses that came inside the chains you opened. Keep all this if you plan to reinstall Namplivi.%n%nErase these settings and copies too?
 en.NoAVX2=This processor does not support the AVX2 instructions Namplivi needs. Namplivi cannot run on this computer.
 en.PluginHeld=The Namplivi plugin is in use by another program. Save your work and close your music software, then choose Retry.
 en.PluginHeldRetry=Retry
 en.PluginHeldCancel=Cancel
 
 ; French
-fr.RunningAskInstall=Namplivi est en cours d’exécution. Pour installer, il faut le fermer, comme le fait Fichier, Quitter : si la chaîne a des modifications non enregistrées, Namplivi demande d’abord s’il faut les enregistrer.%n%nFermer Namplivi et installer ?
-fr.RunningAskUninstall=Namplivi est en cours d’exécution. Pour le désinstaller, il faut d’abord le fermer, comme le fait Fichier, Quitter : si la chaîne a des modifications non enregistrées, Namplivi demande d’abord s’il faut les enregistrer.%n%nFermer Namplivi et le désinstaller ?
-fr.RunningDialog=Namplivi n’a pas été fermé : une de ses boîtes de dialogue attend une réponse. Répondez-y, ou quittez Namplivi par Fichier, Quitter, puis recommencez.
-fr.RunningKept=Namplivi n’a pas été fermé : sa question sur les modifications non enregistrées a été annulée. Quittez Namplivi par Fichier, Quitter, puis recommencez.
-fr.RunningNotClosed=Namplivi n’a pas pu être fermé. Quittez-le par Fichier, Quitter, puis recommencez.
-fr.RuntimeTitle=Le runtime Visual C++ de Microsoft
-fr.RuntimeDownloading=Namplivi a besoin d’un runtime Visual C++ récent de Microsoft, que cet ordinateur n’a pas. L’installeur le télécharge chez Microsoft.
-fr.RuntimeInstalling=L’installeur installe le runtime Visual C++ de Microsoft.
-fr.RuntimeNotDownloaded=Namplivi a besoin d’un runtime Visual C++ récent de Microsoft, que cet ordinateur n’a pas, et l’installeur n’a pas pu le télécharger chez Microsoft.%n%n%1%n%nRien n’a été installé. Une fois cet ordinateur connecté à Internet, l’installation peut être relancée.
-fr.RuntimeRefused=Le fichier reçu pour le runtime Visual C++ de Microsoft n’est pas signé par Microsoft. L’installeur l’a effacé sans le lancer.%n%nRien n’a été installé.
-fr.RuntimeFailed=L’installation du runtime Visual C++ de Microsoft a échoué, avec le code %2. %1%n%nRien n’a été installé.
-fr.EraseTheUsersFiles=Effacer aussi les réglages de Namplivi et les fréquences d’échantillonnage acceptées pour des modèles, la chaîne gardée de votre dernière session, et les modèles et réponses impulsionnelles qu’il a copiés des chaînes ouvertes ?%n%nOui les efface. Non les garde pour une prochaine installation de Namplivi. Vos fichiers dans Documents\Namplivi sont gardés dans les deux cas.
+fr.RunningAskInstall=Namplivi est ouvert, il faut d’abord le fermer. Si votre chaîne a des modifications non enregistrées, il vous demandera s’il faut les enregistrer.%n%nFermer Namplivi et installer ?
+fr.RunningAskUninstall=Namplivi est ouvert, il faut d’abord le fermer. Si votre chaîne a des modifications non enregistrées, il vous demandera s’il faut les enregistrer.%n%nFermer Namplivi et le désinstaller ?
+fr.RunningDialog=Namplivi n’a pas été fermé : une de ses boîtes de dialogue attend une réponse. Répondez-y, puis recommencez.
+fr.RunningKept=Namplivi n’a pas été fermé : votre chaîne a encore des modifications non enregistrées. Enregistrez-la, ou quittez Namplivi sans enregistrer, puis recommencez.
+fr.RunningNotClosed=Namplivi n’a pas pu être fermé. Choisissez Quitter dans son menu Fichier, puis recommencez.
+fr.RuntimeTitle=Composant Visual C++ de Microsoft
+fr.RuntimeDownloading=Namplivi a besoin de ce composant, absent ou trop ancien sur cet ordinateur. Il est en cours de téléchargement depuis le site de Microsoft.
+fr.RuntimeInstalling=Ce composant est en cours d’installation.
+fr.RuntimeNotDownloaded=Namplivi a besoin du composant Visual C++ de Microsoft, qui n’a pas pu être téléchargé.%n%n%1%n%nRien n’a été installé. Vérifiez la connexion Internet de cet ordinateur, puis relancez l’installation.
+fr.RuntimeRefused=Le fichier téléchargé pour le composant Visual C++ de Microsoft n’est pas signé par Microsoft. Par sécurité, il n’a pas été ouvert.%n%nRien n’a été installé. Relancez l’installation plus tard.
+fr.RuntimeFailed=Le composant Visual C++ de Microsoft n’a pas pu être installé, erreur %2. %1%n%nRien n’a été installé.
+fr.EraseTheUsersFiles=Vos fichiers du dossier Documents\Namplivi seront conservés. Namplivi garde aussi ses réglages, une copie de secours de votre dernière chaîne s’il y en a une, et une copie des modèles et réponses impulsionnelles contenus dans les chaînes que vous avez ouvertes. Conservez le tout si vous comptez réinstaller Namplivi.%n%nEffacer aussi ces réglages et ces copies ?
 fr.NoAVX2=Ce processeur ne gère pas les instructions AVX2, dont Namplivi a besoin. Namplivi ne peut pas fonctionner sur cet ordinateur.
-fr.PluginHeld=Le plugin Namplivi est utilisé par un autre logiciel. Enregistrez votre travail et fermez votre logiciel de MAO, puis choisissez Réessayer.
+fr.PluginHeld=Un autre logiciel utilise le plugin Namplivi. Enregistrez votre travail et fermez votre logiciel de musique, puis activez Réessayer.
 fr.PluginHeldRetry=Réessayer
 fr.PluginHeldCancel=Annuler
 
 ; German
-de.RunningAskInstall=Namplivi wird gerade ausgeführt. Für die Installation muss es geschlossen werden, wie mit Datei, Beenden: Hat die Kette ungespeicherte Änderungen, fragt Namplivi zuerst, ob sie gespeichert werden sollen.%n%nNamplivi schließen und installieren?
-de.RunningAskUninstall=Namplivi wird gerade ausgeführt. Für die Deinstallation muss es zuerst geschlossen werden, wie mit Datei, Beenden: Hat die Kette ungespeicherte Änderungen, fragt Namplivi zuerst, ob sie gespeichert werden sollen.%n%nNamplivi schließen und deinstallieren?
-de.RunningDialog=Namplivi wurde nicht geschlossen: Einer seiner Dialoge wartet auf eine Antwort. Beantworten Sie ihn oder beenden Sie Namplivi mit Datei, Beenden, und versuchen Sie es dann erneut.
-de.RunningKept=Namplivi wurde nicht geschlossen: Seine Frage zu den ungespeicherten Änderungen wurde abgebrochen. Beenden Sie Namplivi mit Datei, Beenden, und versuchen Sie es dann erneut.
-de.RunningNotClosed=Namplivi konnte nicht geschlossen werden. Beenden Sie es mit Datei, Beenden, und versuchen Sie es dann erneut.
-de.RuntimeTitle=Die Visual C++-Laufzeit von Microsoft
-de.RuntimeDownloading=Namplivi braucht eine aktuelle Visual C++-Laufzeit von Microsoft, die dieser Computer nicht hat. Das Installationsprogramm lädt sie bei Microsoft herunter.
-de.RuntimeInstalling=Das Installationsprogramm installiert die Visual C++-Laufzeit von Microsoft.
-de.RuntimeNotDownloaded=Namplivi braucht eine aktuelle Visual C++-Laufzeit von Microsoft, die dieser Computer nicht hat, und das Installationsprogramm konnte sie nicht bei Microsoft herunterladen.%n%n%1%n%nEs wurde nichts installiert. Sobald dieser Computer mit dem Internet verbunden ist, kann die Installation erneut gestartet werden.
-de.RuntimeRefused=Die für die Visual C++-Laufzeit von Microsoft erhaltene Datei ist nicht von Microsoft signiert. Das Installationsprogramm hat sie gelöscht, ohne sie auszuführen.%n%nEs wurde nichts installiert.
-de.RuntimeFailed=Die Installation der Visual C++-Laufzeit von Microsoft ist fehlgeschlagen, mit dem Code %2. %1%n%nEs wurde nichts installiert.
-de.EraseTheUsersFiles=Auch die Einstellungen von Namplivi, die für Modelle akzeptierten Abtastraten, die aus Ihrer letzten Sitzung behaltene Kette und die aus geöffneten Ketten kopierten Modelle und Impulsantworten löschen?%n%nJa löscht sie. Nein behält sie für eine spätere Installation von Namplivi. Ihre Dateien in Dokumente\Namplivi bleiben in beiden Fällen erhalten.
+de.RunningAskInstall=Namplivi ist geöffnet und muss zuerst geschlossen werden. Wenn Ihre Kette nicht gespeicherte Änderungen hat, fragt Namplivi, ob sie gespeichert werden sollen.%n%nNamplivi schließen und installieren?
+de.RunningAskUninstall=Namplivi ist geöffnet und muss zuerst geschlossen werden. Wenn Ihre Kette nicht gespeicherte Änderungen hat, fragt Namplivi, ob sie gespeichert werden sollen.%n%nNamplivi schließen und deinstallieren?
+de.RunningDialog=Namplivi wurde nicht geschlossen: Einer seiner Dialoge wartet auf eine Antwort. Beantworten Sie ihn und versuchen Sie es erneut.
+de.RunningKept=Namplivi wurde nicht geschlossen: Ihre Kette hat noch nicht gespeicherte Änderungen. Speichern Sie die Kette oder beenden Sie Namplivi, ohne zu speichern, und versuchen Sie es dann erneut.
+de.RunningNotClosed=Namplivi konnte nicht geschlossen werden. Wählen Sie im Menü „Datei“ von Namplivi „Beenden“ und versuchen Sie es dann erneut.
+de.RuntimeTitle=Visual C++-Komponente von Microsoft
+de.RuntimeDownloading=Namplivi braucht diese Komponente, die auf diesem Computer fehlt oder zu alt ist. Sie wird gerade von Microsoft heruntergeladen.
+de.RuntimeInstalling=Diese Komponente wird gerade installiert.
+de.RuntimeNotDownloaded=Namplivi braucht die Visual C++-Komponente von Microsoft, die nicht heruntergeladen werden konnte.%n%n%1%n%nEs wurde nichts installiert. Prüfen Sie die Internetverbindung dieses Computers und starten Sie die Installation dann erneut.
+de.RuntimeRefused=Die für die Visual C++-Komponente von Microsoft heruntergeladene Datei ist nicht von Microsoft signiert. Zur Sicherheit wurde sie nicht geöffnet.%n%nEs wurde nichts installiert. Starten Sie die Installation später erneut.
+de.RuntimeFailed=Die Visual C++-Komponente von Microsoft konnte nicht installiert werden, Fehler %2. %1%n%nEs wurde nichts installiert.
+de.EraseTheUsersFiles=Ihre Dateien in Dokumente\Namplivi bleiben erhalten. Namplivi hat außerdem seine Einstellungen, gegebenenfalls eine Sicherung Ihrer letzten Kette und Kopien der Modelle und Impulsantworten aus den Ketten, die Sie geöffnet haben. Behalten Sie alles, wenn Sie Namplivi wieder installieren möchten.%n%nAuch diese Einstellungen und Kopien löschen?
 de.NoAVX2=Dieser Prozessor unterstützt die AVX2-Befehle nicht, die Namplivi benötigt. Namplivi kann auf diesem Computer nicht ausgeführt werden.
-de.PluginHeld=Das Namplivi-Plugin wird von einem anderen Programm verwendet. Speichern Sie Ihre Arbeit und schließen Sie Ihre Musiksoftware, und wählen Sie dann Wiederholen.
+de.PluginHeld=Das Namplivi-Plugin wird von einem anderen Programm verwendet. Speichern Sie Ihre Arbeit und schließen Sie Ihre Musiksoftware, und wählen Sie dann „Wiederholen“.
 de.PluginHeldRetry=Wiederholen
 de.PluginHeldCancel=Abbrechen
 
 ; Spanish
-es.RunningAskInstall=Namplivi se está ejecutando. Para instalar, hay que cerrarlo, como hace Archivo, Salir: si la cadena tiene cambios sin guardar, Namplivi pregunta antes si hay que guardarlos.%n%n¿Cerrar Namplivi e instalar?
-es.RunningAskUninstall=Namplivi se está ejecutando. Para desinstalarlo, primero hay que cerrarlo, como hace Archivo, Salir: si la cadena tiene cambios sin guardar, Namplivi pregunta antes si hay que guardarlos.%n%n¿Cerrar Namplivi y desinstalarlo?
-es.RunningDialog=Namplivi no se ha cerrado: uno de sus cuadros de diálogo espera una respuesta. Respóndalo, o salga de Namplivi con Archivo, Salir, y vuelva a intentarlo.
-es.RunningKept=Namplivi no se ha cerrado: se canceló su pregunta sobre los cambios sin guardar. Salga de Namplivi con Archivo, Salir, y vuelva a intentarlo.
-es.RunningNotClosed=No se ha podido cerrar Namplivi. Salga de él con Archivo, Salir, y vuelva a intentarlo.
-es.RuntimeTitle=El runtime de Visual C++ de Microsoft
-es.RuntimeDownloading=Namplivi necesita un runtime de Visual C++ reciente de Microsoft, que este equipo no tiene. El instalador lo está descargando de Microsoft.
-es.RuntimeInstalling=El instalador está instalando el runtime de Visual C++ de Microsoft.
-es.RuntimeNotDownloaded=Namplivi necesita un runtime de Visual C++ reciente de Microsoft, que este equipo no tiene, y el instalador no pudo descargarlo de Microsoft.%n%n%1%n%nNo se instaló nada. Con este equipo conectado a Internet, la instalación puede iniciarse de nuevo.
-es.RuntimeRefused=El archivo recibido para el runtime de Visual C++ de Microsoft no está firmado por Microsoft. El instalador lo eliminó sin ejecutarlo.%n%nNo se instaló nada.
-es.RuntimeFailed=Falló la instalación del runtime de Visual C++ de Microsoft, con el código %2. %1%n%nNo se instaló nada.
-es.EraseTheUsersFiles=¿Borrar también los ajustes de Namplivi, las frecuencias de muestreo aceptadas para modelos, la cadena que conservó de su última sesión y los modelos y respuestas al impulso que copió de las cadenas abiertas?%n%nSí los borra. No los conserva para una próxima instalación de Namplivi. Sus archivos en Documentos\Namplivi se conservan en ambos casos.
+es.RunningAskInstall=Namplivi está abierto y antes hay que cerrarlo. Si su cadena tiene cambios sin guardar, Namplivi le preguntará si quiere guardarlos.%n%n¿Desea cerrar Namplivi e instalar?
+es.RunningAskUninstall=Namplivi está abierto y antes hay que cerrarlo. Si su cadena tiene cambios sin guardar, Namplivi le preguntará si quiere guardarlos.%n%n¿Desea cerrar Namplivi y desinstalarlo?
+es.RunningDialog=Namplivi no se cerró: uno de sus cuadros de diálogo espera una respuesta. Respóndalo y vuelva a intentarlo.
+es.RunningKept=Namplivi no se cerró: su cadena todavía tiene cambios sin guardar. Guárdela, o salga de Namplivi sin guardar, y vuelva a intentarlo.
+es.RunningNotClosed=No se pudo cerrar Namplivi. Elija Salir en su menú Archivo y vuelva a intentarlo.
+es.RuntimeTitle=Componente Visual C++ de Microsoft
+es.RuntimeDownloading=Namplivi necesita este componente, que falta o es demasiado antiguo en este equipo. Se está descargando de Microsoft.
+es.RuntimeInstalling=Se está instalando este componente.
+es.RuntimeNotDownloaded=Namplivi necesita el componente Visual C++ de Microsoft, que no se pudo descargar.%n%n%1%n%nNo se instaló nada. Compruebe la conexión a Internet de este equipo y vuelva a iniciar la instalación.
+es.RuntimeRefused=El archivo descargado para el componente Visual C++ de Microsoft no está firmado por Microsoft. Por seguridad, no se abrió.%n%nNo se instaló nada. Vuelva a iniciar la instalación más tarde.
+es.RuntimeFailed=No se pudo instalar el componente Visual C++ de Microsoft, error %2. %1%n%nNo se instaló nada.
+es.EraseTheUsersFiles=Sus archivos de Documentos\Namplivi se conservarán. Namplivi guarda además sus ajustes, la copia de seguridad de su última cadena, si la hay, y copias de los modelos y respuestas al impulso incluidos en las cadenas que ha abierto. Consérvelo todo si piensa volver a instalar Namplivi.%n%n¿Desea borrar también estos ajustes y copias?
 es.NoAVX2=Este procesador no admite las instrucciones AVX2 que Namplivi necesita. Namplivi no puede funcionar en este equipo.
-es.PluginHeld=Otro programa está usando el plugin de Namplivi. Guarde su trabajo y cierre su programa de música; después, elija Reintentar.
+es.PluginHeld=Otro programa está usando el plugin de Namplivi. Guarde su trabajo y cierre su programa de música; después, pulse Reintentar.
 es.PluginHeldRetry=Reintentar
 es.PluginHeldCancel=Cancelar
 
 ; Italian
-it.RunningAskInstall=Namplivi è in esecuzione. Per installare bisogna chiuderlo, come fa File, Esci: se la catena ha modifiche non salvate, Namplivi chiede prima se salvarle.%n%nChiudere Namplivi e installare?
-it.RunningAskUninstall=Namplivi è in esecuzione. Per disinstallarlo bisogna prima chiuderlo, come fa File, Esci: se la catena ha modifiche non salvate, Namplivi chiede prima se salvarle.%n%nChiudere Namplivi e disinstallarlo?
-it.RunningDialog=Namplivi non è stato chiuso: una delle sue finestre di dialogo attende una risposta. Rispondi, oppure esci da Namplivi con File, Esci, poi riprova.
-it.RunningKept=Namplivi non è stato chiuso: la sua domanda sulle modifiche non salvate è stata annullata. Esci da Namplivi con File, Esci, poi riprova.
-it.RunningNotClosed=Non è stato possibile chiudere Namplivi. Esci da Namplivi con File, Esci, poi riprova.
-it.RuntimeTitle=Il runtime di Visual C++ di Microsoft
-it.RuntimeDownloading=Namplivi ha bisogno di un runtime di Visual C++ recente di Microsoft, che questo computer non ha. Il programma di installazione lo sta scaricando da Microsoft.
-it.RuntimeInstalling=Il programma di installazione sta installando il runtime di Visual C++ di Microsoft.
-it.RuntimeNotDownloaded=Namplivi ha bisogno di un runtime di Visual C++ recente di Microsoft, che questo computer non ha, e il programma di installazione non è riuscito a scaricarlo da Microsoft.%n%n%1%n%nNon è stato installato nulla. Con questo computer connesso a Internet, l’installazione può essere avviata di nuovo.
-it.RuntimeRefused=Il file ricevuto per il runtime di Visual C++ di Microsoft non è firmato da Microsoft. Il programma di installazione lo ha eliminato senza eseguirlo.%n%nNon è stato installato nulla.
-it.RuntimeFailed=L’installazione del runtime di Visual C++ di Microsoft non è riuscita, con il codice %2. %1%n%nNon è stato installato nulla.
-it.EraseTheUsersFiles=Cancellare anche le impostazioni di Namplivi, le frequenze di campionamento accettate per i modelli, la catena conservata dalla tua ultima sessione e i modelli e le risposte all’impulso copiati dalle catene aperte?%n%nSì le cancella. No le conserva per una prossima installazione di Namplivi. I tuoi file in Documenti\Namplivi vengono conservati in entrambi i casi.
+it.RunningAskInstall=Namplivi è aperto e bisogna prima chiuderlo. Se la tua catena ha modifiche non salvate, Namplivi ti chiederà se salvarle.%n%nChiudere Namplivi e installare?
+it.RunningAskUninstall=Namplivi è aperto e bisogna prima chiuderlo. Se la tua catena ha modifiche non salvate, Namplivi ti chiederà se salvarle.%n%nChiudere Namplivi e disinstallarlo?
+it.RunningDialog=Namplivi non è stato chiuso: una delle sue finestre di dialogo attende una risposta. Rispondi, poi riprova.
+it.RunningKept=Namplivi non è stato chiuso: la tua catena ha ancora modifiche non salvate. Salvala, oppure esci da Namplivi senza salvare, poi riprova.
+it.RunningNotClosed=Non è stato possibile chiudere Namplivi. Scegli Esci nel suo menu File, poi riprova.
+it.RuntimeTitle=Componente Visual C++ di Microsoft
+it.RuntimeDownloading=Namplivi ha bisogno di questo componente, che su questo computer manca o è troppo vecchio. È in corso il download da Microsoft.
+it.RuntimeInstalling=È in corso l’installazione di questo componente.
+it.RuntimeNotDownloaded=Namplivi ha bisogno del componente Visual C++ di Microsoft, che non è stato possibile scaricare.%n%n%1%n%nNon è stato installato nulla. Controlla la connessione a Internet di questo computer, poi avvia di nuovo l’installazione.
+it.RuntimeRefused=Il file scaricato per il componente Visual C++ di Microsoft non è firmato da Microsoft. Per sicurezza non è stato aperto.%n%nNon è stato installato nulla. Avvia di nuovo l’installazione più tardi.
+it.RuntimeFailed=Non è stato possibile installare il componente Visual C++ di Microsoft, errore %2. %1%n%nNon è stato installato nulla.
+it.EraseTheUsersFiles=I tuoi file in Documenti\Namplivi verranno conservati. Namplivi ha anche le sue impostazioni, l’eventuale copia di sicurezza della tua ultima catena e le copie dei modelli e delle risposte all’impulso contenuti nelle catene che hai aperto. Conserva tutto se pensi di reinstallare Namplivi.%n%nCancellare anche queste impostazioni e queste copie?
 it.NoAVX2=Questo processore non supporta le istruzioni AVX2 di cui Namplivi ha bisogno. Namplivi non può funzionare su questo computer.
-it.PluginHeld=Il plugin di Namplivi è usato da un altro programma. Salva il tuo lavoro e chiudi il tuo software musicale, poi scegli Riprova.
+it.PluginHeld=Il plugin di Namplivi è usato da un altro programma. Salva il tuo lavoro e chiudi il tuo software musicale, poi premi Riprova.
 it.PluginHeldRetry=Riprova
 it.PluginHeldCancel=Annulla
 
 ; Portuguese of Brazil
-pt_BR.RunningAskInstall=O Namplivi está em execução. Para instalar, é preciso fechá-lo, como faz Arquivo, Sair: se a cadeia tiver alterações não salvas, o Namplivi pergunta antes se deve salvá-las.%n%nFechar o Namplivi e instalar?
-pt_BR.RunningAskUninstall=O Namplivi está em execução. Para desinstalá-lo, é preciso fechá-lo primeiro, como faz Arquivo, Sair: se a cadeia tiver alterações não salvas, o Namplivi pergunta antes se deve salvá-las.%n%nFechar o Namplivi e desinstalá-lo?
-pt_BR.RunningDialog=O Namplivi não foi fechado: uma de suas caixas de diálogo aguarda uma resposta. Responda a ela, ou saia do Namplivi com Arquivo, Sair, e tente novamente.
-pt_BR.RunningKept=O Namplivi não foi fechado: sua pergunta sobre as alterações não salvas foi cancelada. Saia do Namplivi com Arquivo, Sair, e tente novamente.
-pt_BR.RunningNotClosed=Não foi possível fechar o Namplivi. Saia dele com Arquivo, Sair, e tente novamente.
-pt_BR.RuntimeTitle=O runtime do Visual C++ da Microsoft
-pt_BR.RuntimeDownloading=O Namplivi precisa de um runtime recente do Visual C++ da Microsoft, que este computador não tem. O instalador está baixando o runtime da Microsoft.
-pt_BR.RuntimeInstalling=O instalador está instalando o runtime do Visual C++ da Microsoft.
-pt_BR.RuntimeNotDownloaded=O Namplivi precisa de um runtime recente do Visual C++ da Microsoft, que este computador não tem, e o instalador não conseguiu baixá-lo da Microsoft.%n%n%1%n%nNada foi instalado. Com este computador conectado à Internet, a instalação pode ser iniciada de novo.
-pt_BR.RuntimeRefused=O arquivo recebido para o runtime do Visual C++ da Microsoft não está assinado pela Microsoft. O instalador o excluiu sem executá-lo.%n%nNada foi instalado.
-pt_BR.RuntimeFailed=A instalação do runtime do Visual C++ da Microsoft falhou, com o código %2. %1%n%nNada foi instalado.
-pt_BR.EraseTheUsersFiles=Apagar também as configurações do Namplivi, as taxas de amostragem aceitas para modelos, a cadeia que guardou da sua última sessão e os modelos e respostas ao impulso que ele copiou das cadeias abertas?%n%nSim as apaga. Não as mantém para uma próxima instalação do Namplivi. Seus arquivos em Documentos\Namplivi são mantidos nos dois casos.
+pt_BR.RunningAskInstall=O Namplivi está aberto e precisa ser fechado primeiro. Se a sua cadeia tiver alterações não salvas, o Namplivi perguntará se deve salvá-las.%n%nFechar o Namplivi e instalar?
+pt_BR.RunningAskUninstall=O Namplivi está aberto e precisa ser fechado primeiro. Se a sua cadeia tiver alterações não salvas, o Namplivi perguntará se deve salvá-las.%n%nFechar o Namplivi e desinstalá-lo?
+pt_BR.RunningDialog=O Namplivi não foi fechado: uma de suas caixas de diálogo aguarda uma resposta. Responda a ela e tente novamente.
+pt_BR.RunningKept=O Namplivi não foi fechado: sua cadeia ainda tem alterações não salvas. Salve-a, ou saia do Namplivi sem salvar, e tente novamente.
+pt_BR.RunningNotClosed=Não foi possível fechar o Namplivi. Escolha Sair no menu Arquivo dele e tente novamente.
+pt_BR.RuntimeTitle=Componente Visual C++ da Microsoft
+pt_BR.RuntimeDownloading=O Namplivi precisa deste componente, que falta ou é antigo demais neste computador. Ele está sendo baixado da Microsoft.
+pt_BR.RuntimeInstalling=Este componente está sendo instalado.
+pt_BR.RuntimeNotDownloaded=O Namplivi precisa do componente Visual C++ da Microsoft, que não pôde ser baixado.%n%n%1%n%nNada foi instalado. Verifique a conexão deste computador com a Internet e inicie a instalação novamente.
+pt_BR.RuntimeRefused=O arquivo baixado para o componente Visual C++ da Microsoft não está assinado pela Microsoft. Por segurança, ele não foi aberto.%n%nNada foi instalado. Inicie a instalação novamente mais tarde.
+pt_BR.RuntimeFailed=Não foi possível instalar o componente Visual C++ da Microsoft, erro %2. %1%n%nNada foi instalado.
+pt_BR.EraseTheUsersFiles=Seus arquivos em Documentos\Namplivi serão mantidos. O Namplivi também guarda seus ajustes, um backup da sua última cadeia, se houver, e cópias dos modelos e respostas ao impulso contidos nas cadeias que você abriu. Mantenha tudo se pretende reinstalar o Namplivi.%n%nApagar também esses ajustes e essas cópias?
 pt_BR.NoAVX2=Este processador não oferece suporte às instruções AVX2 de que o Namplivi precisa. O Namplivi não pode ser executado neste computador.
-pt_BR.PluginHeld=O plugin do Namplivi está sendo usado por outro programa. Salve seu trabalho e feche seu software de música; depois, escolha Repetir.
+pt_BR.PluginHeld=O plugin do Namplivi está sendo usado por outro programa. Salve seu trabalho e feche seu software de música; depois, pressione Repetir.
 pt_BR.PluginHeldRetry=Repetir
 pt_BR.PluginHeldCancel=Cancelar
 
 ; Japanese
-ja.RunningAskInstall=Namplivi が実行中です。インストールするには、「ファイル」、「終了」と同じように Namplivi を閉じる必要があります。チェーンに保存されていない変更がある場合は、Namplivi が先に保存するかどうかを確認します。%n%nNamplivi を閉じてインストールしますか?
-ja.RunningAskUninstall=Namplivi が実行中です。アンインストールするには、先に「ファイル」、「終了」と同じように Namplivi を閉じる必要があります。チェーンに保存されていない変更がある場合は、Namplivi が先に保存するかどうかを確認します。%n%nNamplivi を閉じてアンインストールしますか?
-ja.RunningDialog=Namplivi は閉じられませんでした。Namplivi のダイアログが応答を待っています。ダイアログに応答するか、「ファイル」、「終了」で Namplivi を終了してから、もう一度お試しください。
-ja.RunningKept=Namplivi は閉じられませんでした。保存されていない変更についての確認がキャンセルされました。「ファイル」、「終了」で Namplivi を終了してから、もう一度お試しください。
-ja.RunningNotClosed=Namplivi を閉じられませんでした。「ファイル」、「終了」で Namplivi を終了してから、もう一度お試しください。
-ja.RuntimeTitle=Microsoft の Visual C++ ランタイム
-ja.RuntimeDownloading=Namplivi には Microsoft の新しい Visual C++ ランタイムが必要ですが、このコンピューターにはありません。インストーラーが Microsoft からダウンロードしています。
-ja.RuntimeInstalling=インストーラーが Microsoft の Visual C++ ランタイムをインストールしています。
-ja.RuntimeNotDownloaded=Namplivi には Microsoft の新しい Visual C++ ランタイムが必要ですが、このコンピューターにはなく、インストーラーは Microsoft からダウンロードできませんでした。%n%n%1%n%n何もインストールされていません。このコンピューターをインターネットに接続すると、インストールをやり直せます。
-ja.RuntimeRefused=Microsoft の Visual C++ ランタイムとして受け取ったファイルは、Microsoft の署名がありません。インストーラーは実行せずに削除しました。%n%n何もインストールされていません。
-ja.RuntimeFailed=Microsoft の Visual C++ ランタイムのインストールに失敗しました (コード %2)。%1%n%n何もインストールされていません。
-ja.EraseTheUsersFiles=Namplivi の設定、モデルに対して承認したサンプルレート、前回のセッションから残しているチェーン、開いたチェーンからコピーしたモデルとインパルスレスポンスも削除しますか?%n%n「はい」で削除します。「いいえ」で、次に Namplivi をインストールするときのために保持します。「ドキュメント\Namplivi」のファイルはどちらの場合も保持されます。
+ja.RunningAskInstall=Namplivi が開いているため、先に閉じる必要があります。チェーンに保存されていない変更がある場合は、保存するかどうかを Namplivi が確認します。%n%nNamplivi を閉じてインストールしますか？
+ja.RunningAskUninstall=Namplivi が開いているため、先に閉じる必要があります。チェーンに保存されていない変更がある場合は、保存するかどうかを Namplivi が確認します。%n%nNamplivi を閉じてアンインストールしますか？
+ja.RunningDialog=Namplivi は閉じられませんでした。Namplivi のダイアログが応答を待っています。応答してから、もう一度お試しください。
+ja.RunningKept=Namplivi は閉じられませんでした。チェーンに保存されていない変更が残っています。チェーンを保存するか、保存せずに Namplivi を終了してから、もう一度お試しください。
+ja.RunningNotClosed=Namplivi を閉じられませんでした。Namplivi の「ファイル」メニューで「終了」を選んでから、もう一度お試しください。
+ja.RuntimeTitle=Microsoft の Visual C++ コンポーネント
+ja.RuntimeDownloading=Namplivi にはこのコンポーネントが必要ですが、このコンピューターにはないか、古すぎます。Microsoft からダウンロードしています。
+ja.RuntimeInstalling=このコンポーネントをインストールしています。
+ja.RuntimeNotDownloaded=Namplivi に必要な Microsoft の Visual C++ コンポーネントをダウンロードできませんでした。%n%n%1%n%n何もインストールされていません。このコンピューターのインターネット接続を確認してから、インストールをやり直してください。
+ja.RuntimeRefused=Microsoft の Visual C++ コンポーネントとしてダウンロードしたファイルに、Microsoft の署名がありません。安全のため、ファイルは開いていません。%n%n何もインストールされていません。後でインストールをやり直してください。
+ja.RuntimeFailed=Microsoft の Visual C++ コンポーネントをインストールできませんでした。エラー %2。%1%n%n何もインストールされていません。
+ja.EraseTheUsersFiles=「ドキュメント\Namplivi」のファイルは残ります。Namplivi はほかに、設定、前回のチェーンのバックアップ（ある場合）、開いたチェーンに含まれていたモデルとインパルスレスポンスのコピーを保存しています。Namplivi を再インストールする予定がある場合は、すべて残しておいてください。%n%nこれらの設定とコピーも削除しますか？
 ja.NoAVX2=このプロセッサーは、Namplivi に必要な AVX2 命令に対応していません。Namplivi はこのコンピューターでは動作しません。
 ja.PluginHeld=Namplivi プラグインは別のソフトが使用中です。作業を保存して音楽ソフトを終了してから、「再試行」を選んでください。
 ja.PluginHeldRetry=再試行

@@ -228,7 +228,7 @@ std::optional<std::string> Processor::sentence() {
     overshoot.read({l.outputPeak,outputVolume->load(std::memory_order_relaxed),l.playedSeconds,emergency.load(std::memory_order_relaxed)});
     const auto decibels=[](double value) {return decimal(juce::String(value,1).toStdString(),decimalPattern())+" dB";};
     const auto over=overshoot.over();
-    const auto shown=over ? utf8(fill(tr("The output is over by {0}."),{decibels(*over)})) : juce::String();
+    const auto shown=over ? utf8(fill(tr("The output clips by {0}."),{decibels(*over)})) : juce::String();
     if(shown!=status().overshoot)setStatus([&](Status& s) {s.overshoot=shown;});
     const auto next=overshoot.toAnnounce();
     // With the application's option to announce clipping off, no overshoot counts as announced. It is
@@ -240,8 +240,8 @@ std::optional<std::string> Processor::sentence() {
     }
     // Linked, the application announces it.
     if(!next || link.linked())return std::nullopt;
-    if(name.isEmpty())return fill(tr("Namplivi: the output is over by {0}."),{decibels(*next)});
-    return fill(tr("Namplivi, {0}: the output is over by {1}."),{name.toStdString(),decibels(*next)});
+    if(name.isEmpty())return fill(tr("Namplivi: the output clips by {0}."),{decibels(*next)});
+    return fill(tr("Namplivi, {0}: the output clips by {1}."),{name.toStdString(),decibels(*next)});
 }
 
 void Processor::editRequested() { link.edit(); }

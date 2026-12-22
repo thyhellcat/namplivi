@@ -185,7 +185,7 @@ public:
                 cancel(checkCancelled);std::fill_n(tier.work.get(),n,Complex{});
                 for(uint32_t i=0;i<b;++i){const uint32_t offset=2*b+partition*b+i;if(offset<shape.end)tier.work[i].re=coefficients[size_t(c)*layout.frames+offset];}
                 transform(tier.work.get(),n,tier.twiddles.get(),false);
-                for(uint32_t i=0;i<bins;++i)if(!finite(tier.work[i]))throw std::invalid_argument(npl::tr("IR coefficients outside the convolution's numeric range."));
+                for(uint32_t i=0;i<bins;++i)if(!finite(tier.work[i]))throw std::invalid_argument(npl::tr("The values of the impulse response are too large to be played."));
                 std::copy_n(tier.work.get(),bins,tier.kernel.get()+(size_t(c)*p+partition)*bins);
             }
         }
@@ -229,17 +229,17 @@ public:
 };
 Layout checkedLayout(const PrepareSpec& spec,const ImpulseResponseData& source){
     require(std::isfinite(spec.sampleRate)&&spec.sampleRate>=8000&&spec.sampleRate<=192000&&spec.maxBlockFrames>=32
-        &&spec.maxBlockFrames<=MaxBlockFrames&&spec.channels>=1&&spec.channels<=2,npl::tr("Invalid IR preparation."));
+        &&spec.maxBlockFrames<=MaxBlockFrames&&spec.channels>=1&&spec.channels<=2,npl::tr("The impulse response could not be prepared."));
     require(source.sampleRate>=8000&&source.sampleRate<=192000&&source.channels>=1&&source.channels<=spec.channels
-        &&irFramesAdmitted(source.frames,source.sampleRate),npl::tr("IR source out of range."));
-    for(uint32_t c=0;c<source.channels;++c)if(source.samples[c].size()!=source.frames)throw std::invalid_argument(npl::tr("Inconsistent IR coefficient size."));
+        &&irFramesAdmitted(source.frames,source.sampleRate),npl::tr("The impulse response cannot be used: its sample rate, its channels or its length are out of range."));
+    for(uint32_t c=0;c<source.channels;++c)if(source.samples[c].size()!=source.frames)throw std::invalid_argument(npl::tr("A channel of the impulse response does not have the expected length."));
     Layout result;result.channels=spec.channels;result.kernels=source.channels;
     // A converted response keeps the kernel's ringing after its last source frame: cut at the
     // source's duration, a response whose sound ends at its last frame would lose part of it.
     const double ratio=double(source.sampleRate)/spec.sampleRate,radius=KernelCrossings/std::min(1.,1/ratio);
     double frames=std::ceil(double(source.frames)/ratio);
     if(source.sampleRate!=spec.sampleRate)frames=std::max(frames,std::ceil((double(source.frames)-1+radius)/ratio));
-    require(frames>=1&&frames<=double(IrMaximumSeconds)*IrMaximumRate+MaximumKernelTail,npl::tr("Converted IR out of range."));result.frames=static_cast<uint32_t>(frames);
+    require(frames>=1&&frames<=double(IrMaximumSeconds)*IrMaximumRate+MaximumKernelTail,npl::tr("The impulse response is too long once converted to 48 kHz."));result.frames=static_cast<uint32_t>(frames);
     const std::array<uint32_t,3> blocks{128,1024,8192},ends{2048,16384,result.frames};
     // All dimensions have been bounded above before multiplication. This is the
     // maximum simultaneously requested heap payload, including conversion and
@@ -255,7 +255,7 @@ Layout checkedLayout(const PrepareSpec& spec,const ImpulseResponseData& source){
     }
     // Reserve a further 64 KiB for bounded control stack/allocator bookkeeping;
     // process working buffers themselves are already included exactly above.
-    require(result.bytes<=IrDspMemoryBytes-65536,npl::tr("IR preparation memory over budget."));
+    require(result.bytes<=IrDspMemoryBytes-65536,npl::tr("The impulse response needs too much memory."));
     return result;
 }
 std::unique_ptr<float[]> convert(const PrepareSpec& spec,const ImpulseResponseData& source,const Layout& layout,const std::function<void()>& checkCancelled){
@@ -284,7 +284,7 @@ std::unique_ptr<float[]> convert(const PrepareSpec& spec,const ImpulseResponseDa
             for(uint32_t c=0;c<source.channels;++c)sum[c]+=source.samples[c][i]*weight;
         }
         for(uint32_t c=0;c<source.channels;++c){const double value=ratio*sum[c];
-            if(!(std::isfinite(value)&&std::abs(value)<=std::numeric_limits<float>::max()))throw std::invalid_argument(npl::tr("IR conversion outside the numeric range."));
+            if(!(std::isfinite(value)&&std::abs(value)<=std::numeric_limits<float>::max()))throw std::invalid_argument(npl::tr("The values of the impulse response become too large once converted to 48 kHz."));
             result[size_t(c)*layout.frames+m]=static_cast<float>(value);}
     }
     return result;
@@ -294,7 +294,7 @@ std::unique_ptr<ProcessingNode> createNamIr(const PrepareSpec& spec,const Impuls
     cancel(checkCancelled);const auto layout=checkedLayout(spec,source);
     // Validate caller-provided finite samples and cancellation before DSP allocation.
     for(uint32_t i=0;i<source.frames;++i){if(i%4096==0)cancel(checkCancelled);for(uint32_t c=0;c<source.channels;++c)
-        if(!std::isfinite(source.samples[c][i]))throw std::invalid_argument(npl::tr("IR coefficient not finite."));}
+        if(!std::isfinite(source.samples[c][i]))throw std::invalid_argument(npl::tr("The impulse response contains a value that is not a usable number."));}
     auto coefficients=convert(spec,source,layout,checkCancelled);
     auto result=std::make_unique<IrProcessor>(spec,layout,coefficients.get(),checkCancelled);
     cancel(checkCancelled);return result;

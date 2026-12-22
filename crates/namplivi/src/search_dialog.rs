@@ -26,7 +26,7 @@ const POLL_MS: i32 = 50;
 /// What F1 says in the dialog.
 fn help() -> String {
     t(
-        "Namplivi looks for the chain's files beside it, then in your folders of models and impulse responses. The button stops the search: the chain opens with what was found, and the files still missing are named.",
+        "Namplivi looks beside the chain, then in your folders of models and impulse responses. If you stop the search, the chain opens anyway and Namplivi tells you which files are missing.",
     )
 }
 

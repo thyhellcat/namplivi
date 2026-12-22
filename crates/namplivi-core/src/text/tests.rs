@@ -581,14 +581,18 @@ fn the_meter_command_help_names_the_way_back_to_the_main_window() {
         command_help(CommandId::OpenNamMeter, crate::platform::Platform::Windows)
     });
     assert!(
-        english.contains("From the meter, the same command goes back to the main window"),
+        english.contains(
+            "The same command goes back and forth between that window and the main window"
+        ),
         "{english}"
     );
     let french = with_locale("fr", || {
         command_help(CommandId::OpenNamMeter, crate::platform::Platform::Windows)
     });
     assert!(
-        french.contains("Depuis le relevé, la même commande ramène à la fenêtre principale"),
+        french.contains(
+            "La même commande passe de cette fenêtre à la fenêtre principale, et inversement"
+        ),
         "{french}"
     );
 }
@@ -612,15 +616,15 @@ fn the_help_of_each_announcement_level_says_what_it_announces() {
     assert_eq!(
         help("en"),
         [
-            "Announce only the essentials. The journal keeps everything.",
-            "Announce every result.",
+            "Announces only the essentials, such as failures, sound problems and why a command did nothing. The journal keeps everything.",
+            "Also announces what went well, such as a model loaded, a chain saved or the sound started.",
         ]
     );
     assert_eq!(
         help("fr"),
         [
-            "Annoncer seulement l’essentiel. Le Journal garde tout.",
-            "Annoncer tous les résultats.",
+            "Annonce seulement l’essentiel, comme les échecs, les problèmes de son et la raison pour laquelle une commande n’a rien fait. Le Journal garde tout.",
+            "Annonce aussi ce qui a réussi, comme un modèle chargé, une chaîne enregistrée ou le son démarré.",
         ]
     );
 }
@@ -713,7 +717,7 @@ fn wxwidgets_names_the_keys_of_an_accelerator_as_namplivi_does() {
             assert_eq!(read, names, "{language}");
             if language == "fr" {
                 assert!(names.contains(&("Shift", "Maj".to_string())), "{names:?}");
-                assert!(names.contains(&("Up", "haut".to_string())), "{names:?}");
+                assert!(names.contains(&("Up", "Haut".to_string())), "{names:?}");
                 assert_eq!(translate("Delete"), "Supprimer");
                 assert_eq!(translate("Up"), "Haut");
             }
@@ -732,15 +736,15 @@ fn the_help_of_open_and_save_names_the_chain_and_not_the_audio_configuration() {
     assert_eq!(
         help("en"),
         [
-            "Open a saved chain, after protecting unsaved changes. The audio configuration does not change; audio that was playing goes on through the opened chain.",
-            "Save the chain: its blocks, their settings, their models and their impulse responses, in one file that opens on any computer. The audio configuration is not saved there. A .bak copy protects the previous save.",
+            "Opens a saved chain in place of the current one. Namplivi first offers to save your changes. In a track's tab, it does not ask, but Undo brings the old chain back.",
+            "Saves the chain in a single file, with its models and impulse responses. That file opens on any computer that has Namplivi.",
         ]
     );
     assert_eq!(
         help("fr"),
         [
-            "Ouvrir une chaîne enregistrée, après protection des modifications non enregistrées. La configuration audio ne change pas ; l’audio qui jouait continue avec la chaîne ouverte.",
-            "Enregistrer la chaîne : ses blocs, leurs réglages, leurs modèles et leurs réponses impulsionnelles, dans un seul fichier qui s’ouvre sur n’importe quel ordinateur. La configuration audio n’y est pas enregistrée. Une copie .bak protège la sauvegarde précédente.",
+            "Ouvre une chaîne enregistrée à la place de la chaîne actuelle. Namplivi vous propose d’abord d’enregistrer vos modifications. Dans l’onglet d’une piste, il ne le propose pas, mais la commande Annuler rend l’ancienne chaîne.",
+            "Enregistre la chaîne dans un seul fichier, avec ses modèles et ses réponses impulsionnelles. Ce fichier s’ouvre sur tout ordinateur où Namplivi est installé.",
         ]
     );
 }
@@ -782,7 +786,7 @@ fn the_folder_commands_name_the_finder_on_the_mac_and_the_explorer_under_windows
             CommandId::OpenLogFolder,
             Platform::Mac
         )),
-        "Ouvrir le dossier du journal de diagnostic dans le Finder, le journal sélectionné, pour l’envoyer avec un rapport d’anomalie."
+        "Ouvre le dossier du journal de diagnostic dans le Finder, avec ce journal sélectionné. Joignez-le quand vous signalez un problème."
     );
 }
 
@@ -815,21 +819,21 @@ fn the_help_of_the_five_folder_commands_in_english_and_in_french() {
     assert_eq!(
         help("en"),
         [
-            "Open the Namplivi folder of your documents in the Explorer: it holds the folders of the chains, the models, the impulse responses and the presets.",
-            "Open the chains folder in the Explorer: opening or saving a chain starts there when nothing closer is known.",
-            "Open the models folder in the Explorer: the model browser starts there when it has read no other folder, and the models downloaded from TONE3000 go there, one folder per tone.",
-            "Open the impulse responses folder in the Explorer: choosing an impulse response starts there when nothing closer is known, and the impulse responses downloaded from TONE3000 go there, one folder per tone.",
-            "Open the presets folder in the Explorer: one folder per type of block, where presets are renamed, deleted or copied.",
+            "Opens the Namplivi folder of your documents in the Explorer. It holds your chains, your models, your impulse responses and your presets.",
+            "Opens the folder of your chains in the Explorer, where you can copy, rename or delete them.",
+            "Opens the folder of your models in the Explorer. The models you download from TONE3000 go there, in one folder per tone.",
+            "Opens the folder of your impulse responses in the Explorer. The ones you download from TONE3000 go there, in one folder per tone.",
+            "Opens the folder of your presets in the Explorer, where you can copy, rename or delete them. Each type of block has its own folder.",
         ]
     );
     assert_eq!(
         help("fr"),
         [
-            "Ouvrir le dossier Namplivi de vos documents dans l’Explorateur : il contient les dossiers des chaînes, des modèles, des réponses impulsionnelles et des préréglages.",
-            "Ouvrir le dossier des chaînes dans l’Explorateur : l’ouverture ou l’enregistrement d’une chaîne y commence quand rien de plus proche n’est connu.",
-            "Ouvrir le dossier des modèles dans l’Explorateur : le navigateur de modèles y commence quand il n’a lu aucun autre dossier, et les modèles téléchargés de TONE3000 y vont, un dossier par son.",
-            "Ouvrir le dossier des réponses impulsionnelles dans l’Explorateur : le choix d’une réponse impulsionnelle y commence quand rien de plus proche n’est connu, et les réponses impulsionnelles téléchargées de TONE3000 y vont, un dossier par son.",
-            "Ouvrir le dossier des préréglages dans l’Explorateur : un dossier par type de bloc, où les préréglages se renomment, se suppriment ou se copient.",
+            "Ouvre le dossier Namplivi de vos documents dans l’Explorateur. Il contient vos chaînes, vos modèles, vos réponses impulsionnelles et vos préréglages.",
+            "Ouvre le dossier de vos chaînes dans l’Explorateur, pour les copier, les renommer ou les supprimer.",
+            "Ouvre le dossier de vos modèles dans l’Explorateur. Les modèles que vous téléchargez sur TONE3000 y sont rangés, un dossier par son.",
+            "Ouvre le dossier de vos réponses impulsionnelles dans l’Explorateur. Celles que vous téléchargez sur TONE3000 y sont rangées, un dossier par son.",
+            "Ouvre le dossier de vos préréglages dans l’Explorateur, pour les copier, les renommer ou les supprimer. Chaque type de bloc a son dossier.",
         ]
     );
     let registry = Registry::standard(2, Platform::Windows);

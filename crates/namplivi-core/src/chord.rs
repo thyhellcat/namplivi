@@ -570,7 +570,7 @@ mod tests {
                 chord("Ctrl+Shift+P").written(Platform::Windows),
                 "Ctrl+Maj+P"
             );
-            assert_eq!(chord("Alt+Up").written(Platform::Windows), "Alt+haut");
+            assert_eq!(chord("Alt+Up").written(Platform::Windows), "Alt+Haut");
             assert_eq!(chord("F12").accelerator(), "F12");
         });
         crate::text::with_locale("en", || {
@@ -621,7 +621,7 @@ mod tests {
             (
                 "Ctrl+Shift+]",
                 "Shift-Command-Right Bracket",
-                "Maj + Commande + Crochet droit",
+                "Maj + Commande + Crochet fermant",
             ),
             ("Back", "Delete", "Suppr"),
             ("Ctrl+Back", "Command-Delete", "Commande + Suppr"),

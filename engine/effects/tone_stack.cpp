@@ -97,7 +97,7 @@ public:
         if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000
            || spec.maxBlockFrames<32 || spec.maxBlockFrames>MaxBlockFrames
            || spec.channels<1 || spec.channels>2 || !valid(initial))
-            throw std::invalid_argument(npl::tr("Invalid NAM tone stack preparation."));
+            throw std::invalid_argument(npl::tr("The tone controls of the NAM block could not be prepared."));
         duration=static_cast<uint32_t>(std::ceil(.005*spec.sampleRate));
         mix=mixTarget=initial[ToneEnabled];
         for(uint32_t i=0;i<bands.size();++i) {

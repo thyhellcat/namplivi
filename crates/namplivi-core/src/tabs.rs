@@ -226,19 +226,17 @@ pub fn held_by_the_daw(id: CommandId) -> bool {
 
 /// What a command of the local audio says in a remote tab.
 pub fn remote_refusal_text() -> String {
-    t(
-        "The DAW holds this instance's sound: starting, stopping and audio devices are set in the DAW.",
-    )
+    t("In a track's tab, your music software starts and stops the sound.")
 }
 
 /// What the application says when a project opened in a remote tab replaced its instance's chain.
 pub fn remote_opened_text() -> String {
-    t("Chain opened in the instance.")
+    t("Chain opened in the plugin.")
 }
 
 /// What the application says when an instance disappears and its tab closes.
 pub fn instance_closed_text(name: &str) -> String {
-    fill(&t("Instance closed: {0}."), &[name])
+    fill(&t("Plugin closed: {0}."), &[name])
 }
 
 /// A change of tab: the tab left, the tab now current, and where the focus goes in it, `None`
@@ -900,7 +898,7 @@ mod tests {
         assert_eq!(roots(tab), ["Clean"]);
         assert_eq!(
             with_locale("fr", remote_opened_text),
-            "Chaîne ouverte dans l’instance."
+            "Chaîne ouverte dans le plugin."
         );
         assert_eq!(
             tab.session().selected().map(|n| n.name.as_str()),
@@ -931,7 +929,7 @@ mod tests {
             assert_eq!(
                 remote_refusal(CommandId::AudioToggle).as_deref(),
                 Some(
-                    "Le logiciel de MAO tient le son de cette instance : le démarrage, l’arrêt et les périphériques audio se règlent dans le logiciel de MAO."
+                    "Dans l’onglet d’une piste, c’est votre logiciel de musique qui démarre et arrête le son."
                 )
             );
         });
@@ -982,7 +980,7 @@ mod tests {
         // An instance without a tab, its tab already closed by Ctrl+F4, closes nothing.
         assert!(tabs.close_instance(&instance("a")).is_none());
         let said = with_locale("fr", || instance_closed_text("Guitare solo (REAPER)"));
-        assert_eq!(said, "Instance fermée : Guitare solo (REAPER).");
+        assert_eq!(said, "Plugin fermé : Guitare solo (REAPER).");
     }
 
     #[test]

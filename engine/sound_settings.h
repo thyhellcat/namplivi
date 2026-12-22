@@ -16,7 +16,7 @@ struct SoundSettings {
 // Throws std::invalid_argument on a value out of its bounds. A key this engine does not know is a
 // later version's: it is left aside.
 inline SoundSettings soundSettings(const nlohmann::json& json) {
-    const auto refuse=[] {throw std::invalid_argument(npl::tr("Invalid sound settings."));};
+    const auto refuse=[] {throw std::invalid_argument(npl::tr("A sound setting is out of range."));};
     if(!json.is_object())refuse();
     SoundSettings result;
     if(const auto found=json.find("inputMaximumDbu");found!=json.end() && !found->is_null()) {

@@ -151,7 +151,7 @@ impl SignIn {
             move |_| {
                 me.copy_code();
                 if !platform::open_in_browser(&me.page.borrow()) {
-                    (me.on)(&Outcome::Failed(Error::NoBrowser));
+                    (me.on)(&Outcome::Failed(Error::NoBrowserForCode));
                 }
             }
         });
@@ -164,7 +164,7 @@ impl SignIn {
     fn with_browser(&self) {
         self.controls.sign_in.hide_code();
         self.controls.status.set_label(&t(
-            "Sign in in the browser that opened, then come back to Namplivi.",
+            "Sign in or create an account in your browser, then come back to Namplivi.",
         ));
         self.controls.panel.layout();
         let (number, cancel) = self.flow.next();

@@ -43,7 +43,7 @@ pub struct JournalWindow {
 /// What F1 says in the Journal.
 fn help() -> String {
     let help = t(
-        "Arrows, Home and End: browse the events. Enter opens the full text, to select and copy; Escape closes it and comes back to the journal. Escape in the journal closes its window and comes back where you were. The last 500 events are kept while Namplivi runs; nothing of them is kept after closing.",
+        "The last 500 events since Namplivi was opened, the newest at the end. Enter opens an event, to read it in full or copy it.",
     );
     with_close_window(help, crate::platform::current())
 }

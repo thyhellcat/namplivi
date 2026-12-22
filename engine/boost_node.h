@@ -24,7 +24,7 @@ class BoostNode final : public ProcessingNode {
         if(!std::isfinite(prepared.sampleRate) || prepared.sampleRate<8000 || prepared.sampleRate>192000
            || prepared.maxBlockFrames<32 || prepared.maxBlockFrames>MaxBlockFrames || prepared.channels<1 || prepared.channels>2
            || !std::isfinite(initial[BoostGainDb]) || initial[BoostGainDb]< -60 || initial[BoostGainDb]>24
-           || !validBoostType(initial[BoostTypeIndex]))throw std::invalid_argument(npl::tr("Invalid gain preparation."));
+           || !validBoostType(initial[BoostTypeIndex]))throw std::invalid_argument(npl::tr("The gain or the boost could not be prepared."));
         return prepared;
     }
     struct Channel {

@@ -135,7 +135,7 @@ impl Matching {
 
 /// The button that runs the command, the first control after the chain on a lane.
 pub fn button_text() -> String {
-    t("Match the lanes")
+    t("Match the lane levels")
 }
 
 /// What the command asks as it starts to listen.

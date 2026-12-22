@@ -253,10 +253,11 @@ fn missing(models: &[Model], present: &[bool]) -> Vec<Model> {
 
 /// What the file of a tone of `files` at `path` says about itself, or why it cannot be read.
 pub(super) fn read(files: Files, path: &std::path::Path) -> Result<Facts, String> {
-    match files {
+    let read = match files {
         Files::Models => crate::nam_file::inspect(path).map(Facts::Model),
         Files::ImpulseResponses => crate::ir_file::inspect(path).map(Facts::Response),
-    }
+    };
+    read.map_err(|error| error.text())
 }
 
 pub(super) struct Downloader {

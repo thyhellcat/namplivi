@@ -88,7 +88,7 @@ public:
     Equalizer(const PrepareSpec& prepared,const NodeParameters& initial):spec(prepared) {
         if(!std::isfinite(spec.sampleRate) || spec.sampleRate<8000 || spec.sampleRate>192000 || spec.maxBlockFrames<32
             || spec.maxBlockFrames>MaxBlockFrames || spec.channels<1 || spec.channels>2 || !validEqualizerParameters(initial))
-            throw std::invalid_argument(npl::tr("Invalid equaliser preparation."));
+            throw std::invalid_argument(npl::tr("The equalizer could not be prepared."));
         ramp=static_cast<uint32_t>(std::ceil(.005*spec.sampleRate));
         for(uint32_t i=0;i<EqualizerBands;++i) {read(bands[i],i,initial);bands[i].running=bands[i].db!=0;}
     }

@@ -13,7 +13,7 @@ inline uint32_t pitchParameterSlot(std::string_view id) {
     if(id=="pitch.window.ms")return PitchWindowMs;
     if(id=="pitch.mix.percent")return PitchMixPercent;
     if(id=="pitch.attack.aligned")return PitchAttackAligned;
-    throw std::invalid_argument(npl::tr("Unknown pitch parameter identifier."));
+    throw std::invalid_argument(npl::tr("Unknown pitch shifter setting."));
 }
 inline bool validPitchParameters(const NodeParameters& values) noexcept {
     const double window=values[PitchWindowMs];

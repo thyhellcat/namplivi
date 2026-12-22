@@ -166,7 +166,7 @@ fn a_file_not_found_stops_no_save_is_named_and_goes_in_once_it_is_back() {
     with_locale("en", || {
         assert_eq!(
             saved_without_text(Path::new("song.namplivi"), &missing),
-            "Chain saved: song.namplivi. Not found or changed, so not saved with it: Lead.nam."
+            "Chain saved: song.namplivi. These files are missing or have changed, so they were not saved with it: Lead.nam."
         );
     });
     // The settings and the place of the file are kept.
@@ -227,7 +227,7 @@ fn a_damaged_copy_of_a_file_refuses_the_project_and_names_the_file() {
     with_locale("en", || {
         assert_eq!(
             refused_text(&error),
-            "Project not opened: this file is damaged: its copy of Room.wav is not the one that was saved. The open chain is unchanged."
+            "Chain not opened. This file is damaged: its copy of Room.wav has changed since it was saved."
         );
     });
 

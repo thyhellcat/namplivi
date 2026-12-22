@@ -83,7 +83,7 @@ pub fn block_help(
             ))
         })
         .collect();
-    let mut help = fill(&t("Block {0}, of type {1}."), &[name, kind]);
+    let mut help = fill(&t("{0}, of type {1}."), &[name, kind]);
     if !keys.is_empty() {
         help.push(' ');
         help.push_str(&fill(&t("Its keys: {0}."), &[&keys.join(", ")]));
@@ -219,12 +219,12 @@ mod tests {
             block_help(&registry, "ampli", "NAM", |id| id != CommandId::MoveDown)
         });
         assert!(
-            help.starts_with("Bloc ampli, de type NAM. Ses touches : "),
+            help.starts_with("ampli, de type NAM. Ses touches : "),
             "{help}"
         );
         for key in [
             "Contourner / réactiver — Espace",
-            "Déplacer vers le haut — Alt+haut",
+            "Déplacer vers le haut — Alt+Haut",
             "Supprimer — Suppr",
         ] {
             assert!(help.contains(key), "{key} in {help}");
@@ -257,8 +257,8 @@ mod tests {
         assert_eq!(
             help,
             "Chaîne vide. Tab : la chaîne.\n\n\
-             Aide clavier — F1 / Maj+F1. Disponible. Afficher les touches et les commandes disponibles là où vous êtes. Texte sélectionnable et copiable.\n\n\
-             Quitter. Indisponible. Fermer Namplivi."
+             Aide clavier — F1 / Maj+F1. Disponible. Affiche l’aide de l’endroit où vous êtes, puis toutes les commandes avec leur raccourci. Pour entendre seulement l’aide de cet endroit, appuyez une fois sur F1.\n\n\
+             Quitter. Indisponible. Ferme Namplivi."
         );
     }
 
@@ -269,13 +269,9 @@ mod tests {
         assert!(
             help.contains(
                 "Coupure d’urgence — Ctrl+Maj+Espace, aussi hors de la fenêtre. Disponible. \
-                 Couper tout de suite, sans fondu, le son de l’onglet local et de chaque instance \
-                 du plugin reliée à Namplivi, depuis Namplivi ou depuis n’importe quelle \
-                 application. Utilisée de nouveau moins d’une seconde et demie après la dernière \
-                 fois, elle ne peut que couper. Ensuite, elle rend le son. Pendant trois dixièmes \
-                 de seconde après le retour du son, elle ne fait rien. La maintenir enfoncée revient \
-                 à l’utiliser encore et encore. F5 rend aussi le son, à l’onglet local et à chaque \
-                 instance reliée."
+                 Coupe tout de suite le son de Namplivi et des plugins qui lui sont reliés, même \
+                 depuis une autre application. Pour rendre le son, attendez deux secondes et \
+                 recommencez, ou appuyez sur F5 dans Namplivi."
             ),
             "{help}"
         );

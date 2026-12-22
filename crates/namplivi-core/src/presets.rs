@@ -88,13 +88,13 @@ impl PresetError {
                 &t("The preset could not be read: {0}"),
                 &[&system_words(error)],
             ),
-            PresetError::TooLarge => t("The preset exceeds the size limit of 1 MB."),
-            PresetError::TooOld => t(
-                "This preset is in a format too old for this version of Namplivi, which no longer reads it.",
-            ),
-            PresetError::LaterVersion => t(
-                "This preset comes from a later version of Namplivi, whose format this one does not know.",
-            ),
+            PresetError::TooLarge => t("This file is too big for a preset: it is over 1 MB."),
+            PresetError::TooOld => {
+                t("This preset is too old: this version of Namplivi can no longer read it.")
+            }
+            PresetError::LaterVersion => {
+                t("This preset comes from a later version of Namplivi. Update Namplivi to use it.")
+            }
             PresetError::Damaged(_) => t("This file is damaged or is not a Namplivi preset."),
             PresetError::Write(error) => {
                 fill(&t("The preset was not saved: {0}"), &[&system_words(error)])
@@ -107,7 +107,7 @@ impl From<ProjectError> for PresetError {
     fn from(error: ProjectError) -> PresetError {
         match error {
             ProjectError::Read(e) => PresetError::Read(e),
-            ProjectError::TooLarge => PresetError::TooLarge,
+            ProjectError::TooLarge | ProjectError::TooLargeToSave => PresetError::TooLarge,
             ProjectError::TooOld => PresetError::TooOld,
             ProjectError::LaterVersion => PresetError::LaterVersion,
             // A preset holds no file: no reading of one gives the two last.
@@ -307,23 +307,21 @@ impl SetAside {
         match (self.resource, self.why) {
             (Resource::Model, Why::OtherRate(rate)) => fill(
                 &t(
-                    "The preset's model {0} declares {1} Hz, not the chain's {2} Hz: it was set aside.",
+                    "The preset's model {0} was left out: it is made for {1} Hz, and the chain runs at {2} Hz.",
                 ),
                 &[&file, &decimal(rate), &CHAIN_SAMPLE_RATE.to_string()],
             ),
             (Resource::Model, Why::RateNotAgreed) => fill(
-                &t(
-                    "The preset's model {0} does not declare its sample rate, which was not agreed to: it was set aside.",
-                ),
+                &t("The preset's model {0} was left out, as you chose."),
                 &[&file],
             ),
             (Resource::Model, _) => fill(
-                &t("The preset's model {0} is missing or has changed: it was set aside."),
+                &t("The preset's model {0} was left out: its file is missing or has changed."),
                 &[&file],
             ),
             (Resource::ImpulseResponse, _) => fill(
                 &t(
-                    "The preset's impulse response {0} is missing or has changed: it was set aside.",
+                    "The preset's impulse response {0} was left out: its file is missing or has changed.",
                 ),
                 &[&file],
             ),
@@ -480,7 +478,7 @@ pub fn loaded_text(name: &str) -> String {
 /// A preset of the type `processor`, another than the selected block's.
 pub fn other_type_text(processor: Processor) -> String {
     fill(
-        &t("This preset is for a block of the type {0}: the chain is unchanged."),
+        &t("This preset is for another type of block: {0}."),
         &[&type_label(processor)],
     )
 }
@@ -488,16 +486,14 @@ pub fn other_type_text(processor: Processor) -> String {
 /// A preset of a type of block the engine does not play adds nothing.
 pub fn unplayable_text(processor: Processor) -> String {
     fill(
-        &t("The audio engine cannot play a block of the type {0}: the chain is unchanged."),
+        &t("The audio engine cannot play this type of block: {0}."),
         &[&type_label(processor)],
     )
 }
 
 /// A convolution preset whose impulse response is set aside adds nothing.
 pub fn no_convolution_text() -> String {
-    t(
-        "The preset's impulse response is missing or has changed: a convolution block cannot play without one, and none was added.",
-    )
+    t("This preset cannot be added: the file of its impulse response is missing or has changed.")
 }
 
 #[cfg(test)]
