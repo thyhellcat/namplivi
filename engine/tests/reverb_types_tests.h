@@ -198,7 +198,7 @@ void monoInputGivesStereo(const Json& manifest) {
     for(double width:{0.,100.}) {
         auto after=node(asset(manifest,"half-scale"));
         Handle e;ok(namplivi_offline(e.h,Rate,128));load(e.h,Json::array({widened(0,width,50),after}),1);
-        render(e.h,std::vector<float>(2048,.2f));nammetertest::start(e.h);render(e.h,std::vector<float>(96128,.2f));
+        render(e.h,std::vector<float>(2048,.2f));nammetertest::start(e.h);render(e.h,std::vector<float>(240128,.2f));
         const auto result=nammetertest::poll(e.h);
         check(result["state"]==3 && result["taps"][1]["channels"].size()==2,"the model after the reverb receives two channels");
     }

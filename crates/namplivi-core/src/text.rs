@@ -546,7 +546,7 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
             "Puts all the settings of a block in a single control, instead of one field each. In it, Left and Right choose the setting, Up and Down change it. Use this command again to go back to the fields.",
         ),
         CommandId::AudioStatus => t(
-            "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. To refresh the values, close the window and open it again.",
+            "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. The values stay up to date.",
         ),
         CommandId::EmergencyMute => t(
             "Mutes Namplivi and the plugins linked to it at once, even from another application. To bring the sound back, wait two seconds and do it again, or press F5 in Namplivi.",

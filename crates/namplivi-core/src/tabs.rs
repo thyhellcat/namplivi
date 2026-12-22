@@ -213,13 +213,14 @@ impl<F> Tab<F> {
     }
 }
 
-/// Why a command of the local audio is refused in a remote tab: the DAW holds that instance's
-/// sound. `None` for any other command.
+/// Why a command of the local audio is refused in a remote tab, unless the emergency mute holds the
+/// instance: the DAW holds that instance's sound. `None` for any other command.
 pub fn remote_refusal(id: CommandId) -> Option<String> {
     held_by_the_daw(id).then(remote_refusal_text)
 }
 
-/// Whether `id` is a command of the local audio, which a remote tab refuses.
+/// Whether `id` is a command of the local audio, which a remote tab refuses unless the emergency mute
+/// holds its instance.
 pub fn held_by_the_daw(id: CommandId) -> bool {
     id == CommandId::AudioToggle
 }
@@ -921,6 +922,33 @@ mod tests {
         );
         assert!(tab.session_mut().redo());
         assert_eq!(roots(tab), ["Clean"]);
+    }
+
+    #[test]
+    fn a_block_copied_in_a_remote_tab_pastes_after_another_chain_is_opened_or_made_there() {
+        let path = Path::new("Clean.namplivi");
+        let clean = Chain::new(vec![Node::block("Clean")]).unwrap();
+        for opened in [&["Clean"][..], &[]] {
+            let mut tabs = three_tabs();
+            tabs.next(None);
+            let tab = tabs.current_mut();
+            tab.session_mut().add("Drive").unwrap();
+            let drive = tab.session().selection();
+            assert!(tab.session_mut().copy());
+
+            if opened.is_empty() {
+                tab.new_chain();
+            } else {
+                let chain = clean.clone();
+                tab.open_copy(path, Project { chain });
+            }
+            assert_eq!(roots(tab), opened);
+            assert!(tab.session_mut().paste());
+            assert_eq!(roots(tab), [opened, &["Drive"]].concat());
+            assert_ne!(tab.session().selection(), drive, "a new identifier");
+            assert!(tab.session_mut().undo());
+            assert_eq!(roots(tab), opened, "one step takes the copy back");
+        }
     }
 
     #[test]

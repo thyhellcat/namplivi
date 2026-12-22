@@ -48,9 +48,9 @@ pub trait Contract: Send + Sync {
     /// does not tell.
     fn harmonizer_note(&self, block: NodeId) -> Option<i32>;
 
-    /// What each block of the chain that plays costs; empty when none plays or the engine does not
-    /// tell.
-    fn block_costs(&self) -> Vec<BlockCost>;
+    /// What each block of the chain that plays costs, empty when none plays; `None` while it cannot be
+    /// read.
+    fn block_costs(&self) -> Option<Vec<BlockCost>>;
 
     /// The device's rate, the chain's and the resampling boundary between them, as they stand
     /// since the device opened; `None` before it opened.
@@ -59,7 +59,7 @@ pub trait Contract: Send + Sync {
     /// The parameter telemetry of the plan last published; `None` on an error.
     fn parameter_poll(&self) -> Option<ParameterTelemetry>;
 
-    /// Asks for two seconds of measurement of the block `node`, for the plan published at
+    /// Asks for five seconds of measurement of the block `node`, for the plan published at
     /// `revision` with the parameters of `sequence`; the request's id. [`Failure::Cancelled`]: the
     /// engine plays another publication by now.
     fn meter_start(&self, node: &str, revision: u64, sequence: u64) -> Result<u64, Failure>;

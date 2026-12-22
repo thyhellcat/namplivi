@@ -134,7 +134,6 @@ pub(super) fn bind(
     };
     #[cfg(target_os = "macos")]
     let open: Rc<dyn Fn()> = {
-        platform::say_the_choice_once(list.get_handle());
         let (in_force, name) = (in_force.clone(), name.clone());
         Rc::new(move || {
             if !values().is_empty() {

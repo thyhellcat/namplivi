@@ -6,9 +6,9 @@
 //! change of selection, chain or audio state is retired: its terminal result stays readable, with
 //! the change that interrupted it, and never revives.
 
-use crate::audio::{AudioConfiguration, State};
+use crate::audio::{AudioConfiguration, Say, State};
 use crate::chain::{Chain, Node, NodeId, same_name};
-use crate::dialog_keys::with_close_window;
+use crate::dialog_keys::{DialogKey, with_close_window};
 use crate::model::ModelAsset;
 use crate::output_level;
 use crate::platform::Platform;
@@ -282,7 +282,7 @@ fn availability_text(availability: Availability) -> String {
 
 pub fn progress_help() -> String {
     t(
-        "Measures the levels of the selected NAM block for two seconds. Press this button, then play.",
+        "Measures the levels of the selected NAM block for five seconds. Press this button, then play.",
     )
 }
 
@@ -393,23 +393,23 @@ pub enum Notice {
 impl Notice {
     pub fn text(&self) -> String {
         match self {
-            Notice::Ready => t("Choose Measure two seconds, then play."),
+            Notice::Ready => t("Choose Measure five seconds, then play."),
             Notice::Stopped => {
-                t("Audio is stopped. Start it with F5, then choose Measure two seconds.")
+                t("Audio is stopped. Start it with F5, then choose Measure five seconds.")
             }
             Notice::DeviceAwaited => t(
-                "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure two seconds.",
+                "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure five seconds.",
             ),
             Notice::HostStopped => t(
-                "Your music software is not playing this track. Start playback there, then choose Measure two seconds.",
+                "Your music software is not playing this track. Start playback there, then choose Measure five seconds.",
             ),
             Notice::Busy => {
-                t("The chain is loading. Wait a moment, then choose Measure two seconds.")
+                t("The chain is loading. Wait a moment, then choose Measure five seconds.")
             }
             Notice::Stale => {
-                t("The chain is not ready yet. Wait a moment, then choose Measure two seconds.")
+                t("The chain is not ready yet. Wait a moment, then choose Measure five seconds.")
             }
-            Notice::NoSelection => t("Select a NAM block, then choose Measure two seconds."),
+            Notice::NoSelection => t("Select a NAM block, then choose Measure five seconds."),
             Notice::Cancelled => t("Measurement canceled."),
             Notice::Failed(error) => fill(&t("The measurement failed: {0}"), &[error]),
         }
@@ -754,12 +754,22 @@ fn plays(node: &Node, chain: &Chain) -> bool {
     }
 }
 
+/// What a block of the chain costs, under the name the chain gives it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NamedCost {
+    /// The block's identifier.
+    pub node: String,
+    pub name: String,
+    /// Of the time available, 1 being all of it.
+    pub share: f64,
+}
+
 /// `costs` by the names `chain` gives the blocks, the costliest first, those of one cost in the
 /// chain's order. A name two of them have is followed by the lane's, then the section's. A block the
 /// chain no longer has is left out: the engine may play its last moments. So is a block that does not
 /// play, bypassed itself or by its lane or section: the list tells which block to remove when the
 /// sound crackles, and a light active block also reads 0.0 %.
-pub fn named_costs(costs: &[BlockCost], chain: &Chain) -> Vec<(String, f64)> {
+pub fn named_costs(costs: &[BlockCost], chain: &Chain) -> Vec<NamedCost> {
     let nodes = chain.nodes();
     let blocks: Vec<(&Node, f64)> = nodes
         .iter()
@@ -771,11 +781,15 @@ pub fn named_costs(costs: &[BlockCost], chain: &Chain) -> Vec<(String, f64)> {
         })
         .collect();
     let among: Vec<&Node> = blocks.iter().map(|(block, _)| *block).collect();
-    let mut named: Vec<(String, f64)> = blocks
+    let mut named: Vec<NamedCost> = blocks
         .iter()
-        .map(|(block, share)| (told_apart(block, &among, chain), *share))
+        .map(|(block, share)| NamedCost {
+            node: block.id.to_string(),
+            name: told_apart(block, &among, chain),
+            share: *share,
+        })
         .collect();
-    named.sort_by(|a, b| b.1.total_cmp(&a.1));
+    named.sort_by(|a, b| b.share.total_cmp(&a.share));
     named
 }
 
@@ -783,8 +797,6 @@ pub fn named_costs(costs: &[BlockCost], chain: &Chain) -> Vec<(String, f64)> {
 /// rates (`NampliviRateInfo`), whichever engine reports them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AudioStatus {
-    /// The device runs and the output is not muted.
-    pub sounding: bool,
     pub device_rate: f64,
     pub chain_rate: f64,
     /// A resampling boundary stands between the device and the chain.
@@ -798,17 +810,54 @@ pub struct AudioStatus {
     /// The driver's own, in device samples.
     pub input_latency: u32,
     pub output_latency: u32,
-    pub input_peak: f64,
+    /// The strongest since the status opened, `None` when the engine tells none.
+    pub input_peak: Option<f64>,
     /// How far the output's peak is over its ceiling, before it, in decibels: negative under it, `None`
     /// when nothing was heard of the chain ([`output_level::OutputLevel::over`]).
     pub output_over: Option<f64>,
     pub cpu_last: f64,
     pub cpu_max: f64,
     /// What each block costs ([`named_costs`]), the costliest first.
-    pub blocks: Vec<(String, f64)>,
+    pub blocks: Vec<NamedCost>,
     pub overloads: u64,
     /// Every time the engine cut the sound: a fault of a block, or memory taken while it played.
     pub faults: u64,
+    /// The device runs and the output is not muted.
+    pub sounding: bool,
+}
+
+/// What the audio status keeps from one reading to the next while it is open.
+#[derive(Clone, Debug, Default)]
+pub struct StatusMemory {
+    input_peak: Option<f64>,
+    last: Option<AudioStatus>,
+}
+
+impl StatusMemory {
+    /// The measurements to show. `heard` is the input's peak since the last reading. `read` is `None`
+    /// when they could not be read, the engine writing them for example, or are no longer told, and
+    /// `blocks` when the blocks' costs could not: the last ones stay.
+    pub fn take(
+        &mut self,
+        heard: Option<f64>,
+        read: Option<AudioStatus>,
+        blocks: Option<Vec<NamedCost>>,
+    ) -> Option<AudioStatus> {
+        if let Some(heard) = heard {
+            self.input_peak = Some(self.input_peak.map_or(heard, |peak| peak.max(heard)));
+        }
+        if let Some(read) = read {
+            let blocks = blocks
+                .or_else(|| self.last.take().map(|last| last.blocks))
+                .unwrap_or_default();
+            self.last = Some(AudioStatus { blocks, ..read });
+        }
+        let last = self.last.clone()?;
+        Some(AudioStatus {
+            input_peak: self.input_peak,
+            ..last
+        })
+    }
 }
 
 fn peak(amplitude: f64) -> String {
@@ -833,141 +882,244 @@ fn percent(fraction: f64) -> String {
     format!("{} %", number(fraction * 100.0, 1, false))
 }
 
-fn state_line(sounding: bool) -> String {
-    fill(
-        &t("State: {0}."),
-        &[&if sounding {
-            t("running")
-        } else {
-            t("muted or stopped")
-        }],
-    )
+/// Which information a line of the audio status gives: the line stays the same one while its text
+/// changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LineId {
+    /// Whether an instance's measurements still come.
+    Link,
+    MusicSoftware,
+    Track,
+    State,
+    Driver,
+    InputDevice,
+    OutputDevice,
+    DeviceRate,
+    ChainRate,
+    Conversion,
+    Period,
+    Latency,
+    InputPeak,
+    OutputPeak,
+    Load,
+    Overloads,
+    /// The cost of the block of that identifier.
+    Block(String),
+    Errors,
+    Model,
+    ModelRate,
+}
+
+/// One information of the audio status.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatusLine {
+    pub id: LineId,
+    pub text: String,
+}
+
+fn status_line(id: LineId, text: String) -> StatusLine {
+    StatusLine { id, text }
+}
+
+/// The sound's state as the audio status says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoundState {
+    /// The device runs and the output is not muted.
+    Sounding,
+    Silent,
+    /// The device lost is awaited: the counters are its last ones.
+    DeviceAwaited,
+}
+
+fn state_line(state: SoundState, platform: Platform) -> StatusLine {
+    let state = match state {
+        SoundState::DeviceAwaited => {
+            return status_line(LineId::State, Say::Waiting.text(platform));
+        }
+        SoundState::Sounding => t("running"),
+        SoundState::Silent => t("muted or stopped"),
+    };
+    status_line(LineId::State, fill(&t("State: {0}."), &[&state]))
 }
 
 /// The devices configured: the ASIO driver on Windows, the input and output devices on macOS.
-fn driver_line(configured: &AudioConfiguration, platform: Platform) -> String {
+fn driver_lines(configured: &AudioConfiguration, platform: Platform) -> Vec<StatusLine> {
     match (platform, &configured.input_device) {
-        (Platform::Windows, _) => fill(&t("Driver: {0}, {1}."), &["ASIO", &configured.driver]),
-        (Platform::Mac, None) => fill(&t("Device: {0}."), &[&configured.driver]),
-        (Platform::Mac, Some(input)) => fill(
-            &t("Input device: {0}. Output device: {1}."),
-            &[input, &configured.driver],
-        ),
+        (Platform::Windows, _) => vec![status_line(
+            LineId::Driver,
+            fill(&t("Driver: {0}, {1}."), &["ASIO", &configured.driver]),
+        )],
+        (Platform::Mac, None) => vec![status_line(
+            LineId::Driver,
+            fill(&t("Device: {0}."), &[&configured.driver]),
+        )],
+        (Platform::Mac, Some(input)) => vec![
+            status_line(
+                LineId::InputDevice,
+                fill(&t("Input device: {0}."), &[input]),
+            ),
+            status_line(
+                LineId::OutputDevice,
+                fill(&t("Output device: {0}."), &[&configured.driver]),
+            ),
+        ],
     }
 }
 
-fn boundary_line(s: &AudioStatus) -> String {
-    if !s.boundary_active {
-        return t("Sample rate conversion: off.");
-    }
-    fill(
-        &t("Sample rate conversion: on. Delay added: {0} samples, {1} ms."),
-        &[
-            &s.boundary_latency.to_string(),
-            &number(milliseconds(s.boundary_latency, s.device_rate), 2, true),
-        ],
+fn chain_rate_line(s: &AudioStatus) -> StatusLine {
+    status_line(
+        LineId::ChainRate,
+        fill(
+            &t("Chain sample rate: {0} Hz."),
+            &[&number(s.chain_rate, 3, true)],
+        ),
     )
+}
+
+fn boundary_line(s: &AudioStatus) -> StatusLine {
+    let text = if s.boundary_active {
+        fill(
+            &t("Sample rate conversion: on. Delay added: {0} samples, {1} ms."),
+            &[
+                &s.boundary_latency.to_string(),
+                &number(milliseconds(s.boundary_latency, s.device_rate), 2, true),
+            ],
+        )
+    } else {
+        t("Sample rate conversion: off.")
+    };
+    status_line(LineId::Conversion, text)
 }
 
 /// The driver's latencies and the engine's whole delay, all in device samples, summed: the block
 /// adapter's own count is in chain samples and would mean another duration at another rate.
-fn total_latency_line(s: &AudioStatus) -> String {
+fn total_latency_line(s: &AudioStatus) -> StatusLine {
     let total = s.input_latency + s.output_latency + s.total_latency;
-    fill(
-        &t("Total latency: {0} ms, or {1} samples: input {2}, output {3}, Namplivi {4}."),
-        &[
-            &number(milliseconds(total, s.device_rate), 2, true),
-            &total.to_string(),
-            &s.input_latency.to_string(),
-            &s.output_latency.to_string(),
-            &s.total_latency.to_string(),
-        ],
+    status_line(
+        LineId::Latency,
+        fill(
+            &t("Total latency: {0} ms, or {1} samples: input {2}, output {3}, Namplivi {4}."),
+            &[
+                &number(milliseconds(total, s.device_rate), 2, true),
+                &total.to_string(),
+                &s.input_latency.to_string(),
+                &s.output_latency.to_string(),
+                &s.total_latency.to_string(),
+            ],
+        ),
     )
 }
 
 /// The engine's peaks, load, blocks' costs and faults, wherever it runs.
-fn engine_lines(s: &AudioStatus) -> Vec<String> {
+fn engine_lines(s: &AudioStatus) -> Vec<StatusLine> {
     let mut lines = vec![
-        fill(
-            &t("Input peak: {0}. Output peak: {1}."),
-            &[
-                &peak(s.input_peak),
-                &s.output_over
-                    .map_or_else(|| t("Unknown"), output_level::status_text),
-            ],
+        status_line(
+            LineId::InputPeak,
+            fill(
+                &t("Input peak: {0}."),
+                &[&s.input_peak.map_or_else(|| t("Unknown"), peak)],
+            ),
         ),
-        fill(
-            &t("Computer load: {0}, at most {1}. Times over 100%: {2}."),
-            &[
-                &percent(s.cpu_last),
-                &percent(s.cpu_max),
-                &s.overloads.to_string(),
-            ],
+        status_line(
+            LineId::OutputPeak,
+            fill(
+                &t("Output peak: {0}."),
+                &[&s.output_over
+                    .map_or_else(|| t("Unknown"), output_level::status_text)],
+            ),
+        ),
+        status_line(
+            LineId::Load,
+            fill(
+                &t("Computer load: {0}, at most {1}."),
+                &[&percent(s.cpu_last), &percent(s.cpu_max)],
+            ),
+        ),
+        status_line(
+            LineId::Overloads,
+            fill(&t("Times over 100%: {0}."), &[&s.overloads.to_string()]),
         ),
     ];
-    lines.extend(
-        s.blocks.iter().map(|(name, share)| {
-            fill(&t("Load of the block {0}: {1}."), &[name, &percent(*share)])
-        }),
-    );
-    lines.push(fill(&t("Errors: {0}."), &[&s.faults.to_string()]));
+    lines.extend(s.blocks.iter().map(|block| {
+        status_line(
+            LineId::Block(block.node.clone()),
+            fill(
+                &t("Load of the block {0}: {1}."),
+                &[&block.name, &percent(block.share)],
+            ),
+        )
+    }));
+    lines.push(status_line(
+        LineId::Errors,
+        fill(&t("Errors: {0}."), &[&s.faults.to_string()]),
+    ));
     lines
 }
 
-fn push_model(text: &mut String, model: Option<&ModelAsset>) {
-    text.push_str("\n\n");
-    match model {
-        None => text.push_str(&t("The selected block has no model.")),
-        Some(model) => {
-            let rate = match model.assumed_sample_rate {
-                Some(rate) => fill(
-                    &t("Sample rate unknown, model played at {0} Hz."),
-                    &[&rate.to_string()],
-                ),
-                None => t("Sample rate declared by the file."),
-            };
-            text.push_str(&fill(&t("Selected model: {0}\n{1}"), &[&model.path, &rate]));
-        }
-    }
+fn model_lines(model: Option<&ModelAsset>) -> Vec<StatusLine> {
+    let Some(model) = model else {
+        return vec![status_line(
+            LineId::Model,
+            t("The selected block has no model."),
+        )];
+    };
+    let rate = match model.assumed_sample_rate {
+        Some(rate) => fill(
+            &t("Sample rate unknown, model played at {0} Hz."),
+            &[&rate.to_string()],
+        ),
+        None => t("Sample rate declared by the file."),
+    };
+    vec![
+        status_line(
+            LineId::Model,
+            fill(&t("Selected model: {0}"), &[&model.path]),
+        ),
+        status_line(LineId::ModelRate, rate),
+    ]
 }
 
-/// Ctrl+I: the audio counters, `None` before the engine is loaded, the devices configured, `None`
-/// when there is none, then the selected block's model, in the words of `platform`. The latency is
-/// a sum of what is reported, never a measured round trip.
-pub fn audio_status_text(
+/// Ctrl+I: the sound's state, the devices configured, `None` when there is none, the audio counters,
+/// `None` before the engine is loaded, then the selected block's model, in the words of `platform`.
+/// The latency is a sum of what is reported, never a measured round trip.
+pub fn audio_status_lines(
+    state: SoundState,
     status: Option<&AudioStatus>,
     configured: Option<&AudioConfiguration>,
     model: Option<&ModelAsset>,
     platform: Platform,
-) -> String {
-    let line = |configured| driver_line(configured, platform);
-    let mut text = match (status, configured) {
-        (None, None) => t("Audio not configured."),
-        (None, Some(configured)) => [state_line(false), line(configured)].join("\n"),
-        (Some(s), configured) => {
-            let mut lines = vec![state_line(s.sounding)];
-            lines.extend(configured.map(line));
-            lines.extend([
+) -> Vec<StatusLine> {
+    let mut lines = match (status, configured) {
+        (None, None) => vec![status_line(LineId::State, t("Audio not configured."))],
+        _ => vec![state_line(state, platform)],
+    };
+    if let Some(configured) = configured {
+        lines.extend(driver_lines(configured, platform));
+    }
+    if let Some(s) = status {
+        lines.extend([
+            status_line(
+                LineId::DeviceRate,
                 fill(
-                    &t("Device sample rate: {0} Hz. Chain sample rate: {1} Hz."),
-                    &[
-                        &number(s.device_rate, 3, true),
-                        &number(s.chain_rate, 3, true),
-                    ],
+                    &t("Device sample rate: {0} Hz."),
+                    &[&number(s.device_rate, 3, true)],
                 ),
-                boundary_line(s),
+            ),
+            chain_rate_line(s),
+            boundary_line(s),
+            status_line(
+                LineId::Period,
                 fill(
                     &t("Period: {0} samples."),
                     &[&s.effective_frames.to_string()],
                 ),
-                total_latency_line(s),
-            ]);
-            lines.extend(engine_lines(s));
-            lines.join("\n")
-        }
-    };
-    push_model(&mut text, model);
-    text
+            ),
+            total_latency_line(s),
+        ]);
+        lines.extend(engine_lines(s));
+    }
+    lines.extend(model_lines(model));
+    lines
 }
 
 /// What the host tells an instance of the plugin about itself, when it tells it.
@@ -977,48 +1129,204 @@ pub struct InstanceNames {
     pub track: Option<String>,
 }
 
+/// Whether an instance's measurements still come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstanceLink {
+    Linked,
+    /// The host has released the instance's audio, or not prepared it yet: it measures nothing.
+    AudioStopped,
+    Closed,
+}
+
+fn link_line(link: InstanceLink, measured: bool) -> StatusLine {
+    let text = match (link, measured) {
+        (InstanceLink::Linked, true) => t("The plugin is linked to Namplivi."),
+        (InstanceLink::Linked, false) => t("The plugin has not sent its measurements yet."),
+        (InstanceLink::AudioStopped, true) => {
+            t("The audio of your music software is stopped. These are the last measurements.")
+        }
+        (InstanceLink::AudioStopped, false) => t("The audio of your music software is stopped."),
+        (InstanceLink::Closed, true) => {
+            t("The plugin is no longer linked to Namplivi. These are its last measurements.")
+        }
+        (InstanceLink::Closed, false) => t("The plugin is no longer linked to Namplivi."),
+    };
+    status_line(LineId::Link, text)
+}
+
 /// Ctrl+I in a remote tab: what the instance reports, said as the local status says it, without
 /// what only a device has (its period, its own latencies, its running state: the plugin's engine
 /// reports itself stopped while the host renders through it). The host gives the device's rate,
 /// and the instance's whole delay is the one it announces to the host.
-pub fn instance_status_text(
+pub fn instance_status_lines(
+    link: InstanceLink,
     status: Option<&AudioStatus>,
     names: &InstanceNames,
     model: Option<&ModelAsset>,
-) -> String {
-    let mut lines = Vec::new();
+) -> Vec<StatusLine> {
+    let mut lines = vec![link_line(link, status.is_some())];
     if let Some(host) = &names.host {
-        lines.push(fill(&t("Music software: {0}."), &[host]));
+        lines.push(status_line(
+            LineId::MusicSoftware,
+            fill(&t("Music software: {0}."), &[host]),
+        ));
     }
     if let Some(track) = &names.track {
-        lines.push(fill(&t("Track: {0}."), &[track]));
+        lines.push(status_line(
+            LineId::Track,
+            fill(&t("Track: {0}."), &[track]),
+        ));
     }
-    match status {
-        None => lines.push(t(
-            "The plugin has not sent its measurements yet. Close this window, then open it again in a moment.",
-        )),
-        Some(s) => {
-            lines.push(fill(
-                &t("Music software sample rate: {0} Hz. Chain sample rate: {1} Hz."),
-                &[
-                    &number(s.device_rate, 3, true),
-                    &number(s.chain_rate, 3, true),
-                ],
-            ));
-            lines.push(boundary_line(s));
-            lines.push(fill(
-                &t("Plugin latency: {0} samples, {1} ms."),
-                &[
-                    &s.total_latency.to_string(),
-                    &number(milliseconds(s.total_latency, s.device_rate), 2, true),
-                ],
-            ));
-            lines.extend(engine_lines(s));
+    if let Some(s) = status {
+        lines.extend([
+            status_line(
+                LineId::DeviceRate,
+                fill(
+                    &t("Music software sample rate: {0} Hz."),
+                    &[&number(s.device_rate, 3, true)],
+                ),
+            ),
+            chain_rate_line(s),
+            boundary_line(s),
+            status_line(
+                LineId::Latency,
+                fill(
+                    &t("Plugin latency: {0} samples, {1} ms."),
+                    &[
+                        &s.total_latency.to_string(),
+                        &number(milliseconds(s.total_latency, s.device_rate), 2, true),
+                    ],
+                ),
+            ),
+        ]);
+        lines.extend(engine_lines(s));
+    }
+    lines.extend(model_lines(model));
+    lines
+}
+
+/// The label of the audio status's list, which names it and tells how to copy it on `platform`.
+pub fn status_list_label(platform: Platform) -> String {
+    fill(
+        // TRANSLATORS: {0} is a shortcut, as in "Ctrl+C".
+        &t("&Status. {0} copies everything."),
+        &[&DialogKey::Copy.written(platform)],
+    )
+}
+
+/// What F1 says in the audio status.
+pub fn status_help() -> String {
+    t(
+        "The values stay up to date. The line you are on only changes once you leave it. The input peak is the highest level since you opened this window.",
+    )
+}
+
+/// What copying the list says, by whether the clipboard took it.
+pub fn status_copied_text(copied: bool) -> String {
+    if copied {
+        t("List copied.")
+    } else {
+        t("The list could not be copied.")
+    }
+}
+
+/// A change to make to the list shown, at a row counted from 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RowChange {
+    Insert(usize, String),
+    Rewrite(usize, String),
+    Remove(usize),
+}
+
+/// The audio status as its list shows it, kept in step with the measurements around the row the user
+/// is on: that row keeps its text, even once its information is gone.
+///
+/// A row that appears or goes above the user's would give theirs another number, by which a screen
+/// reader knows it: it waits until the user has gone to another row. The
+/// blocks keep the order they appeared in: sorted again at each measurement, they would change places
+/// under the user.
+#[derive(Clone, Debug, Default)]
+pub struct StatusList {
+    shown: Vec<StatusLine>,
+    latest: Vec<StatusLine>,
+}
+
+impl StatusList {
+    /// Takes the latest lines. The changes to make, in order, none of which moves the row `selected`.
+    pub fn update(&mut self, latest: Vec<StatusLine>, selected: Option<usize>) -> Vec<RowChange> {
+        self.latest = latest;
+        let (shown, changes, _) = self.merged(selected, false);
+        self.shown = shown;
+        changes
+    }
+
+    /// The user has gone to the row `selected`: every change still to make, the row left first of
+    /// all, and the number to select their row by when rows appeared or went above it.
+    pub fn moved(&mut self, selected: usize) -> (Vec<RowChange>, Option<usize>) {
+        let (shown, changes, now) = self.merged(Some(selected), true);
+        self.shown = shown;
+        let above = changes.iter().any(|change| match change {
+            RowChange::Insert(at, _) | RowChange::Remove(at) => Some(*at) < now.max(Some(selected)),
+            RowChange::Rewrite(..) => false,
+        });
+        (changes, now.filter(|_| above))
+    }
+
+    /// The whole list, a line for each information, the row `selected` as the user reads it.
+    pub fn text(&self, selected: Option<usize>) -> String {
+        let (rows, ..) = self.merged(selected, true);
+        let texts: Vec<String> = rows.into_iter().map(|row| row.text).collect();
+        texts.join("\n")
+    }
+
+    /// The rows once in step with the latest lines, the changes that lead there, and where the row
+    /// `selected` ends. `above`: whether it may move.
+    fn merged(
+        &self,
+        mut selected: Option<usize>,
+        above: bool,
+    ) -> (Vec<StatusLine>, Vec<RowChange>, Option<usize>) {
+        let mut rows = self.shown.clone();
+        let mut changes = Vec::new();
+        let is_latest = |row: &StatusLine| self.latest.iter().any(|line| line.id == row.id);
+        for at in (0..rows.len()).rev() {
+            let before = selected.is_some_and(|selected| at < selected);
+            if is_latest(&rows[at]) || selected == Some(at) || (before && !above) {
+                continue;
+            }
+            rows.remove(at);
+            changes.push(RowChange::Remove(at));
+            if before {
+                selected = selected.map(|selected| selected - 1);
+            }
         }
+        // Where the next line goes if it is new: after the one before it.
+        let mut next = 0;
+        for line in &self.latest {
+            if let Some(at) = rows.iter().position(|row| row.id == line.id) {
+                if rows[at].text != line.text && selected != Some(at) {
+                    rows[at].text.clone_from(&line.text);
+                    changes.push(RowChange::Rewrite(at, line.text.clone()));
+                }
+                next = at + 1;
+                continue;
+            }
+            // What replaces the information gone from the user's row comes under it.
+            if selected == Some(next) && !is_latest(&rows[next]) {
+                next += 1;
+            }
+            if selected.is_some_and(|selected| next <= selected) {
+                if !above {
+                    continue;
+                }
+                selected = selected.map(|selected| selected + 1);
+            }
+            rows.insert(next, line.clone());
+            changes.push(RowChange::Insert(next, line.text.clone()));
+            next += 1;
+        }
+        (rows, changes, selected)
     }
-    let mut text = lines.join("\n");
-    push_model(&mut text, model);
-    text
 }
 
 #[cfg(test)]
@@ -1034,6 +1342,36 @@ mod tests {
         }
     }
 
+    fn joined(lines: &[StatusLine]) -> String {
+        let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+        texts.join("\n")
+    }
+
+    /// The local tab's lines, the sound running once there are counters.
+    fn local_text(
+        status: Option<&AudioStatus>,
+        configured: Option<&AudioConfiguration>,
+        model: Option<&ModelAsset>,
+        platform: Platform,
+    ) -> String {
+        let state = match status {
+            Some(_) => SoundState::Sounding,
+            None => SoundState::Silent,
+        };
+        joined(&audio_status_lines(
+            state, status, configured, model, platform,
+        ))
+    }
+
+    fn instance_text(
+        status: Option<&AudioStatus>,
+        names: &InstanceNames,
+        model: Option<&ModelAsset>,
+    ) -> String {
+        let link = InstanceLink::Linked;
+        joined(&instance_status_lines(link, status, names, model))
+    }
+
     #[test]
     fn on_the_mac_the_status_names_the_devices_and_never_a_driver() {
         let built_in = AudioConfiguration {
@@ -1042,7 +1380,7 @@ mod tests {
             ..AudioConfiguration::default()
         };
         let text = with_locale("fr", || {
-            audio_status_text(
+            local_text(
                 Some(&status_at_48_khz()),
                 Some(&built_in),
                 None,
@@ -1051,20 +1389,21 @@ mod tests {
         });
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
-            lines[1],
-            "Périphérique d’entrée : MacBook Pro Microphone. Périphérique de sortie : MacBook Pro Speakers."
+            lines[1..3],
+            [
+                "Périphérique d’entrée : MacBook Pro Microphone.",
+                "Périphérique de sortie : MacBook Pro Speakers."
+            ]
         );
         assert_eq!(
-            lines[5],
+            lines[7],
             "Latence totale : 4,67 ms, soit 224 échantillons : 64 à l’entrée, 96 à la sortie, 64 dans Namplivi."
         );
         let one = AudioConfiguration {
             input_device: None,
             ..built_in
         };
-        let text = with_locale("fr", || {
-            audio_status_text(None, Some(&one), None, Platform::Mac)
-        });
+        let text = with_locale("fr", || local_text(None, Some(&one), None, Platform::Mac));
         assert_eq!(
             text.lines().nth(1),
             Some("Périphérique : MacBook Pro Speakers.")
@@ -1109,13 +1448,13 @@ mod tests {
             node_id: Some(node.to_string()),
             model_sha256: Some("AB".repeat(32)),
             sample_rate: Some(48_000.0),
-            target_frames: 96_000,
+            target_frames: 240_000,
             first_frame: Some(512),
-            frames_observed: if state.terminal() { 96_000 } else { 100 },
+            frames_observed: if state.terminal() { 240_000 } else { 100 },
             taps: vec![TapResult {
                 tap: Tap::EngineInput,
                 availability: Availability::Available,
-                channels: vec![channel(96_000, 0.5, 0.25)],
+                channels: vec![channel(240_000, 0.5, 0.25)],
             }],
         }
     }
@@ -1156,7 +1495,7 @@ mod tests {
         report.taps.push(TapResult {
             tap: Tap::BlockOutput,
             availability: Availability::Available,
-            channels: vec![channel(96_000, 0.0, 0.0), channel(0, 0.0, 0.0)],
+            channels: vec![channel(240_000, 0.0, 0.0), channel(0, 0.0, 0.0)],
         });
         let text = with_locale("fr", || format(&report, "amp"));
         let lines: Vec<&str> = text.split("\n\n").collect();
@@ -1253,7 +1592,7 @@ mod tests {
             let text = with_locale("en", || meter.text());
             assert!(
                 text.starts_with(
-                    "The chain is not ready yet. Wait a moment, then choose Measure two seconds."
+                    "The chain is not ready yet. Wait a moment, then choose Measure five seconds."
                 ),
                 "{text}"
             );
@@ -1374,7 +1713,6 @@ mod tests {
     /// A device at 48 kHz: the chain's own rate, no resampling boundary.
     fn status_at_48_khz() -> AudioStatus {
         AudioStatus {
-            sounding: true,
             device_rate: 48_000.0,
             chain_rate: 48_000.0,
             boundary_active: false,
@@ -1384,20 +1722,21 @@ mod tests {
             effective_frames: 128,
             input_latency: 64,
             output_latency: 96,
-            input_peak: 0.5,
+            input_peak: Some(0.5),
             output_over: Some(-2.4),
             cpu_last: 0.123,
             cpu_max: 0.5,
             blocks: Vec::new(),
             overloads: 2,
             faults: 0,
+            sounding: true,
         }
     }
 
     #[test]
     fn the_audio_status_names_the_driver_and_sums_what_is_reported_into_one_latency() {
         let text = with_locale("fr", || {
-            audio_status_text(
+            local_text(
                 Some(&status_at_48_khz()),
                 Some(&flexasio()),
                 None,
@@ -1410,20 +1749,22 @@ mod tests {
             [
                 "État : en marche.",
                 "Pilote : ASIO, FlexASIO.",
-                "Fréquence du périphérique : 48000 Hz. Fréquence de la chaîne : 48000 Hz.",
+                "Fréquence du périphérique : 48000 Hz.",
+                "Fréquence de la chaîne : 48000 Hz.",
                 "Conversion de fréquence : inactive.",
                 "Période : 128 échantillons.",
                 // 64 + 96 + 64 = 224 samples at 48000 Hz.
                 "Latence totale : 4,67 ms, soit 224 échantillons : 64 à l’entrée, 96 à la sortie, 64 dans Namplivi.",
-                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : 2,4 dB sous la saturation.",
-                "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %. Dépassements de 100 % : 2.",
+                "Crête à l’entrée : -6,0 dBFS.",
+                "Crête à la sortie : 2,4 dB sous la saturation.",
+                "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %.",
+                "Dépassements de 100 % : 2.",
                 "Erreurs : 0.",
-                "",
                 "Le bloc sélectionné n’a pas de modèle.",
             ]
         );
         let text = with_locale("en", || {
-            audio_status_text(
+            local_text(
                 Some(&status_at_48_khz()),
                 Some(&flexasio()),
                 None,
@@ -1431,7 +1772,7 @@ mod tests {
             )
         });
         assert_eq!(
-            text.lines().nth(5),
+            text.lines().nth(6),
             Some("Total latency: 4.67 ms, or 224 samples: input 64, output 96, Namplivi 64.")
         );
     }
@@ -1439,18 +1780,12 @@ mod tests {
     #[test]
     fn the_status_tells_the_output_before_its_ceiling_and_by_how_much_it_goes_over() {
         for (over, expected) in [
-            (
-                Some(-2.4),
-                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : 2,4 dB sous la saturation.",
-            ),
+            (Some(-2.4), "Crête à la sortie : 2,4 dB sous la saturation."),
             (
                 Some(6.8),
-                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : 6,8 dB au-dessus de la saturation.",
+                "Crête à la sortie : 6,8 dB au-dessus de la saturation.",
             ),
-            (
-                None,
-                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : Inconnu.",
-            ),
+            (None, "Crête à la sortie : Inconnu."),
         ] {
             let status = AudioStatus {
                 output_over: over,
@@ -1458,8 +1793,8 @@ mod tests {
             };
             with_locale("fr", || {
                 for text in [
-                    audio_status_text(Some(&status), None, None, Platform::Windows),
-                    instance_status_text(Some(&status), &InstanceNames::default(), None),
+                    local_text(Some(&status), None, None, Platform::Windows),
+                    instance_text(Some(&status), &InstanceNames::default(), None),
                 ] {
                     assert!(text.lines().any(|line| line == expected), "{text}");
                 }
@@ -1494,7 +1829,8 @@ mod tests {
             ..status_at_48_khz()
         };
         let expected = [
-            "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %. Dépassements de 100 % : 2.",
+            "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %.",
+            "Dépassements de 100 % : 2.",
             "Charge du bloc Twin : 18,4 %.",
             "Charge du bloc Plexi : 2,1 %.",
             "Charge du bloc Boost : 0,0 %.",
@@ -1502,8 +1838,8 @@ mod tests {
         ];
         let (local, instance) = with_locale("fr", || {
             (
-                audio_status_text(Some(&status), None, None, Platform::Windows),
-                instance_status_text(Some(&status), &InstanceNames::default(), None),
+                local_text(Some(&status), None, None, Platform::Windows),
+                instance_text(Some(&status), &InstanceNames::default(), None),
             )
         });
         for text in [local, instance] {
@@ -1539,7 +1875,7 @@ mod tests {
             })
             .collect();
         let named = with_locale("fr", || named_costs(&costs, &chain));
-        let names: Vec<&str> = named.iter().map(|(name, _)| name.as_str()).collect();
+        let names: Vec<&str> = named.iter().map(|cost| cost.name.as_str()).collect();
         assert_eq!(
             names,
             ["Ampli, Voie 1, Amplis", "Cab", "Ampli, Voie 2, Amplis"]
@@ -1565,15 +1901,15 @@ mod tests {
     }
 
     /// The block lines of the local tab's text and of an instance tab's.
-    fn block_lines(blocks: Vec<(String, f64)>) -> [Vec<String>; 2] {
+    fn block_lines(blocks: Vec<NamedCost>) -> [Vec<String>; 2] {
         let status = AudioStatus {
             blocks,
             ..status_at_48_khz()
         };
         let (local, instance) = with_locale("fr", || {
             (
-                audio_status_text(Some(&status), None, None, Platform::Windows),
-                instance_status_text(Some(&status), &InstanceNames::default(), None),
+                local_text(Some(&status), None, None, Platform::Windows),
+                instance_text(Some(&status), &InstanceNames::default(), None),
             )
         });
         [local, instance].map(|text| {
@@ -1686,13 +2022,13 @@ mod tests {
         };
         with_locale("fr", || {
             assert_eq!(
-                audio_status_text(Some(&silent), None, None, Platform::Windows),
-                audio_status_text(Some(&without), None, None, Platform::Windows)
+                local_text(Some(&silent), None, None, Platform::Windows),
+                local_text(Some(&without), None, None, Platform::Windows)
             );
             let names = InstanceNames::default();
             assert_eq!(
-                instance_status_text(Some(&silent), &names, None),
-                instance_status_text(Some(&without), &names, None)
+                instance_text(Some(&silent), &names, None),
+                instance_text(Some(&without), &names, None)
             );
         });
         assert_eq!(
@@ -1717,7 +2053,7 @@ mod tests {
         });
         assert_eq!(
             help,
-            "Affiche la latence, les niveaux, la charge de l’ordinateur et les erreurs. Utile quand le son craque ou arrive en retard. Pour actualiser les valeurs, fermez la fenêtre et rouvrez-la."
+            "Affiche la latence, les niveaux, la charge de l’ordinateur et les erreurs. Utile quand le son craque ou arrive en retard. Les valeurs restent à jour."
         );
         let mac = with_locale("fr", || {
             crate::text::command_help(
@@ -1727,34 +2063,32 @@ mod tests {
         });
         assert_eq!(
             mac,
-            "Affiche la latence, les niveaux, la charge de l’ordinateur et les erreurs. Utile quand le son craque ou arrive en retard. Pour actualiser les valeurs, fermez la fenêtre et rouvrez-la."
+            "Affiche la latence, les niveaux, la charge de l’ordinateur et les erreurs. Utile quand le son craque ou arrive en retard. Les valeurs restent à jour."
         );
     }
 
     #[test]
     fn no_driver_configured_names_none_and_a_driver_is_named_before_the_engine_is_loaded() {
         let text = with_locale("fr", || {
-            audio_status_text(Some(&status_at_48_khz()), None, None, Platform::Windows)
+            local_text(Some(&status_at_48_khz()), None, None, Platform::Windows)
         });
         assert!(!text.contains("Pilote"), "{text}");
         assert_eq!(
             text.lines().nth(1),
-            Some("Fréquence du périphérique : 48000 Hz. Fréquence de la chaîne : 48000 Hz.")
+            Some("Fréquence du périphérique : 48000 Hz.")
         );
         // Before any device opened, the driver F5 opens.
         let text = with_locale("fr", || {
-            audio_status_text(None, Some(&flexasio()), None, Platform::Windows)
+            local_text(None, Some(&flexasio()), None, Platform::Windows)
         });
         assert_eq!(
             text,
-            "État : coupé ou arrêté.\nPilote : ASIO, FlexASIO.\n\nLe bloc sélectionné n’a pas de modèle."
+            "État : coupé ou arrêté.\nPilote : ASIO, FlexASIO.\nLe bloc sélectionné n’a pas de modèle."
         );
-        let text = with_locale("fr", || {
-            audio_status_text(None, None, None, Platform::Windows)
-        });
+        let text = with_locale("fr", || local_text(None, None, None, Platform::Windows));
         assert_eq!(
             text,
-            "Audio non configuré.\n\nLe bloc sélectionné n’a pas de modèle."
+            "Audio non configuré.\nLe bloc sélectionné n’a pas de modèle."
         );
     }
 
@@ -1771,13 +2105,14 @@ mod tests {
             ..status_at_48_khz()
         };
         let text = with_locale("fr", || {
-            audio_status_text(Some(&status), Some(&flexasio()), None, Platform::Windows)
+            local_text(Some(&status), Some(&flexasio()), None, Platform::Windows)
         });
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
-            lines[2..6],
+            lines[2..7],
             [
-                "Fréquence du périphérique : 44100 Hz. Fréquence de la chaîne : 48000 Hz.",
+                "Fréquence du périphérique : 44100 Hz.",
+                "Fréquence de la chaîne : 48000 Hz.",
                 "Conversion de fréquence : active. Retard ajouté : 29 échantillons, 0,66 ms.",
                 "Période : 128 échantillons.",
                 // 64 + 96 + 88 = 248 samples at 44100 Hz.
@@ -1785,10 +2120,10 @@ mod tests {
             ]
         );
         let text = with_locale("en", || {
-            audio_status_text(Some(&status), Some(&flexasio()), None, Platform::Windows)
+            local_text(Some(&status), Some(&flexasio()), None, Platform::Windows)
         });
         assert_eq!(
-            text.lines().nth(3),
+            text.lines().nth(4),
             Some("Sample rate conversion: on. Delay added: 29 samples, 0.66 ms.")
         );
     }
@@ -1806,20 +2141,23 @@ mod tests {
             host: Some("REAPER".into()),
             track: Some("Guitare solo".into()),
         };
-        let text = with_locale("fr", || instance_status_text(Some(&status), &names, None));
+        let text = with_locale("fr", || instance_text(Some(&status), &names, None));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines,
             [
+                "Le plugin est relié à Namplivi.",
                 "Logiciel de musique : REAPER.",
                 "Piste : Guitare solo.",
-                "Fréquence du logiciel de musique : 44100 Hz. Fréquence de la chaîne : 48000 Hz.",
+                "Fréquence du logiciel de musique : 44100 Hz.",
+                "Fréquence de la chaîne : 48000 Hz.",
                 "Conversion de fréquence : active. Retard ajouté : 29 échantillons, 0,66 ms.",
                 "Latence du plugin : 189 échantillons, 4,29 ms.",
-                "Crête à l’entrée : -6,0 dBFS. Crête à la sortie : 2,4 dB sous la saturation.",
-                "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %. Dépassements de 100 % : 2.",
+                "Crête à l’entrée : -6,0 dBFS.",
+                "Crête à la sortie : 2,4 dB sous la saturation.",
+                "Charge de l’ordinateur : 12,3 %, au plus haut 50,0 %.",
+                "Dépassements de 100 % : 2.",
                 "Erreurs : 0.",
-                "",
                 "Le bloc sélectionné n’a pas de modèle.",
             ]
         );
@@ -1832,24 +2170,210 @@ mod tests {
             ..status_at_48_khz()
         };
         let text = with_locale("en", || {
-            instance_status_text(Some(&status), &InstanceNames::default(), None)
+            instance_text(Some(&status), &InstanceNames::default(), None)
         });
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
-            lines[..3],
+            lines[1..5],
             [
-                "Music software sample rate: 48000 Hz. Chain sample rate: 48000 Hz.",
+                "Music software sample rate: 48000 Hz.",
+                "Chain sample rate: 48000 Hz.",
                 "Sample rate conversion: off.",
                 "Plugin latency: 160 samples, 3.33 ms.",
             ]
         );
         let text = with_locale("en", || {
-            instance_status_text(None, &InstanceNames::default(), None)
+            instance_text(None, &InstanceNames::default(), None)
         });
         assert_eq!(
             text,
-            "The plugin has not sent its measurements yet. Close this window, then open it again in a moment.\n\nThe selected block has no model."
+            "The plugin has not sent its measurements yet.\nThe selected block has no model."
         );
+    }
+
+    #[test]
+    fn a_device_awaited_is_the_state_and_an_input_peak_not_told_is_unknown() {
+        let status = AudioStatus {
+            input_peak: None,
+            ..status_at_48_khz()
+        };
+        let lines = with_locale("en", || {
+            audio_status_lines(
+                SoundState::DeviceAwaited,
+                Some(&status),
+                Some(&flexasio()),
+                None,
+                Platform::Windows,
+            )
+        });
+        assert_eq!(lines[0].id, LineId::State);
+        assert_eq!(lines[0].text, "Waiting for the audio driver to come back.");
+        let peak = lines.iter().find(|line| line.id == LineId::InputPeak);
+        assert_eq!(peak.unwrap().text, "Input peak: Unknown.");
+    }
+
+    fn row(id: LineId, text: &str) -> StatusLine {
+        status_line(id, text.into())
+    }
+
+    fn block(name: &str, load: u32) -> StatusLine {
+        row(LineId::Block(name.into()), &format!("{name} {load}"))
+    }
+
+    /// A list box driven by the changes, as the window drives its own.
+    #[derive(Default)]
+    struct Shown(Vec<String>);
+
+    impl Shown {
+        fn apply(&mut self, changes: Vec<RowChange>) {
+            for change in changes {
+                match change {
+                    RowChange::Insert(at, text) => self.0.insert(at, text),
+                    RowChange::Rewrite(at, text) => self.0[at] = text,
+                    RowChange::Remove(at) => {
+                        self.0.remove(at);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_row_the_user_is_on_keeps_its_text_until_they_leave_it() {
+        let lines = |load: &str| {
+            vec![
+                row(LineId::State, "State"),
+                row(LineId::Load, load),
+                row(LineId::Errors, "Errors"),
+            ]
+        };
+        let (mut list, mut shown) = (StatusList::default(), Shown::default());
+        shown.apply(list.update(lines("Load 1"), None));
+        assert_eq!(shown.0, ["State", "Load 1", "Errors"]);
+        // On the state, the load follows; on the load, it stays.
+        shown.apply(list.update(lines("Load 2"), Some(0)));
+        assert_eq!(shown.0[1], "Load 2");
+        assert_eq!(list.update(lines("Load 3"), Some(1)), []);
+        assert_eq!(list.update(lines("Load 4"), Some(1)), []);
+        assert_eq!(list.text(Some(1)), "State\nLoad 2\nErrors");
+        // Left, it says what it has to say now, before the next measurement.
+        let rewritten = vec![RowChange::Rewrite(1, "Load 4".into())];
+        assert_eq!(list.moved(2), (rewritten, None));
+        assert_eq!(list.moved(2), (vec![], None));
+    }
+
+    #[test]
+    fn a_line_that_appears_or_goes_leaves_the_user_on_the_same_information() {
+        let lines = |blocks: &[StatusLine]| {
+            let mut lines = vec![row(LineId::Load, "Load")];
+            lines.extend_from_slice(blocks);
+            lines.push(row(LineId::Errors, "Errors"));
+            lines.push(row(LineId::Model, "Model"));
+            lines
+        };
+        let (mut list, mut shown) = (StatusList::default(), Shown::default());
+        shown.apply(list.update(lines(&[]), None));
+        // On the errors, two blocks above them wait; all is copied with them.
+        let both = [block("Twin", 9), block("Boost", 1)];
+        assert_eq!(list.update(lines(&both), Some(1)), []);
+        assert_eq!(list.text(Some(1)), "Load\nTwin 9\nBoost 1\nErrors\nModel");
+        let (changes, selected) = list.moved(2);
+        shown.apply(changes);
+        assert_eq!(shown.0, ["Load", "Twin 9", "Boost 1", "Errors", "Model"]);
+        assert_eq!(selected, Some(4), "on the model, where the user went");
+        // On the load, above them, a block that goes goes at once.
+        shown.apply(list.update(lines(&both[..1]), Some(0)));
+        assert_eq!(shown.0, ["Load", "Twin 9", "Errors", "Model"]);
+        // Gone while the user is on it, a block's line stays until they leave it.
+        shown.apply(list.update(lines(&[]), Some(1)));
+        assert_eq!(shown.0[1], "Twin 9");
+        let (changes, selected) = list.moved(2);
+        shown.apply(changes);
+        assert_eq!(shown.0, ["Load", "Errors", "Model"]);
+        assert_eq!(selected, Some(1));
+    }
+
+    #[test]
+    fn a_reading_that_fails_or_no_longer_comes_keeps_the_last_measurements() {
+        let twin = NamedCost {
+            node: "twin".into(),
+            name: "Twin".into(),
+            share: 0.1,
+        };
+        let mut memory = StatusMemory::default();
+        assert_eq!(memory.take(None, None, None), None);
+        let first = memory.take(
+            Some(0.5),
+            Some(status_at_48_khz()),
+            Some(vec![twin.clone()]),
+        );
+        let first = first.expect("measured");
+        assert!(first.sounding);
+        assert_eq!(first.blocks, [twin]);
+        // The engine is writing its counters, then its blocks' costs.
+        assert_eq!(memory.take(Some(0.1), None, None), Some(first.clone()));
+        let read = memory.take(None, Some(status_at_48_khz()), None);
+        assert_eq!(read, Some(first));
+        let louder = memory.take(Some(0.9), None, None).expect("kept");
+        assert_eq!(louder.input_peak, Some(0.9));
+    }
+
+    #[test]
+    fn the_first_line_of_an_instance_says_whether_its_measurements_still_come() {
+        let first = |link, status: Option<&AudioStatus>| {
+            let names = InstanceNames::default();
+            with_locale("fr", || {
+                instance_status_lines(link, status, &names, None)[0].clone()
+            })
+        };
+        let measured = status_at_48_khz();
+        for (link, status, text) in [
+            (
+                InstanceLink::AudioStopped,
+                None,
+                "L’audio de votre logiciel de musique est arrêté.",
+            ),
+            (
+                InstanceLink::AudioStopped,
+                Some(&measured),
+                "L’audio de votre logiciel de musique est arrêté. Ces mesures sont les dernières.",
+            ),
+            (
+                InstanceLink::Closed,
+                None,
+                "Le plugin n’est plus relié à Namplivi.",
+            ),
+            (
+                InstanceLink::Closed,
+                Some(&measured),
+                "Le plugin n’est plus relié à Namplivi. Ces mesures sont les dernières.",
+            ),
+        ] {
+            assert_eq!(first(link, status), row(LineId::Link, text));
+        }
+    }
+
+    #[test]
+    fn the_blocks_keep_their_places_while_their_costs_cross() {
+        let (mut list, mut shown) = (StatusList::default(), Shown::default());
+        shown.apply(list.update(vec![block("Twin", 9), block("Boost", 1)], None));
+        let crossed = vec![block("Boost", 12), block("Twin", 9)];
+        shown.apply(list.update(crossed, None));
+        assert_eq!(shown.0, ["Twin 9", "Boost 12"]);
+    }
+
+    #[test]
+    fn the_list_says_how_to_copy_it_with_the_platform_s_key() {
+        with_locale("en", || {
+            assert_eq!(
+                status_list_label(Platform::Windows),
+                "&Status. Ctrl+C copies everything."
+            );
+            assert_eq!(
+                status_list_label(Platform::Mac),
+                "&Status. Command-C copies everything."
+            );
+        });
     }
 
     #[test]
@@ -1861,18 +2385,18 @@ mod tests {
             submodel: None,
         };
         let text = with_locale("en", || {
-            audio_status_text(None, None, Some(&model), Platform::Windows)
+            local_text(None, None, Some(&model), Platform::Windows)
         });
         assert_eq!(
             text,
-            "Audio not configured.\n\nSelected model: C:\\Modèles\\plexi.nam\nSample rate unknown, model played at 44100 Hz."
+            "Audio not configured.\nSelected model: C:\\Modèles\\plexi.nam\nSample rate unknown, model played at 44100 Hz."
         );
         let declared = ModelAsset {
             assumed_sample_rate: None,
             ..model
         };
         let text = with_locale("en", || {
-            audio_status_text(None, None, Some(&declared), Platform::Windows)
+            local_text(None, None, Some(&declared), Platform::Windows)
         });
         assert!(
             text.ends_with("\nSample rate declared by the file."),

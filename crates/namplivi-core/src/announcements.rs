@@ -147,6 +147,8 @@ pub enum Announcement {
     NotSignedIn,
     /// The sign-in code copied, or not.
     CodeCopied,
+    /// The audio status copied, or not.
+    StatusCopied,
     /// A tone added to the TONE3000 favorites, or removed from them.
     Favorite,
     /// The chain emptied by Ctrl+N, in any tab.
@@ -200,7 +202,7 @@ pub enum Announcement {
 }
 
 impl Announcement {
-    pub const ALL: [Announcement; 91] = {
+    pub const ALL: [Announcement; 92] = {
         use Announcement::*;
         [
             LevelChanged,
@@ -270,6 +272,7 @@ impl Announcement {
             SignedOut,
             NotSignedIn,
             CodeCopied,
+            StatusCopied,
             Favorite,
             NewChain,
             DetailedJournal,
@@ -371,6 +374,7 @@ impl Announcement {
             | Tone3000Failed
             | NotSignedIn
             | CodeCopied
+            | StatusCopied
             | Favorite
             | DetailedJournal
             | Clipping
@@ -453,7 +457,9 @@ impl Announcement {
             AudioStopped => EventKey::AUDIO_STOP,
             AudioBusy => EventKey::AUDIO_BUSY,
             AudioConfigured => EventKey::AUDIO_CONFIGURED,
-            Undone | Redone | BlockCopied | EmptyChain | SettingsReset => EventKey::RESULT,
+            Undone | Redone | BlockCopied | StatusCopied | EmptyChain | SettingsReset => {
+                EventKey::RESULT
+            }
             CheckState => EventKey::CHECK_STATE,
             ProjectOpened | NeighbourOpened | NoNeighbourProject | RecentProjectGone
             | InstanceChainOpened | NewChain | ChangesRestored | SessionRestored
@@ -2012,6 +2018,7 @@ mod tests {
             (93, A::ProjectFilesMissing, M),
             (94, A::OutputCorrected, M),
             (95, A::SettingsReset, M),
+            (96, A::StatusCopied, M),
         ];
         for (number, announcement, level) in table {
             assert_eq!(

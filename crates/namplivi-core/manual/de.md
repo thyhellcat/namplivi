@@ -227,9 +227,7 @@ Zwei Blöcke der Kette können nicht denselben Namen tragen, außer sie liegen i
 2. Wählen Sie den Block aus, hinter dem er stehen soll.
 3. Drücken Sie **Strg+V**, um ihn einzufügen.
 
-Die Kopie behält die Einstellungen und das Modell des Blocks. Sie können sie auch in einen anderen Tab einfügen.
-
-Fügen Sie den Block ein, bevor Sie eine andere Kette öffnen: Danach hat Namplivi vergessen, was Sie kopiert haben. Um einen Block in einer anderen Kette wiederzuverwenden, [speichern Sie ihn als Voreinstellung](#enregistrer-un-bloc-comme-prereglage).
+Die Kopie behält die Einstellungen und das Modell des Blocks. Sie können sie auch in einen anderen Tab einfügen oder in eine andere Kette, die Sie danach öffnen.
 
 ### Einen Block löschen {#supprimer-un-bloc}
 
@@ -1248,7 +1246,7 @@ Die numerische Messanzeige misst den Pegel vor und nach einem Modell. Sie hilft 
 
 1. Wählen Sie bei laufendem Ton einen NAM-Block aus.
 2. Drücken Sie **Strg+L** oder wählen Sie __Numerische NAM-Messanzeige…__ im Menü __Block__.
-3. Wählen Sie __Zwei Sekunden messen__ und spielen Sie dann.
+3. Wählen Sie __Fünf Sekunden messen__ und spielen Sie dann.
 
 Sie lesen die Pegel an drei Stellen: am Eingang von Namplivi, am Eingang des Modells und am Ausgang des Blocks. Der *Spitzenwert* ist der höchste Pegel, *RMS* der mittlere. Beide werden in [dBFS](#lire-les-unites) angegeben: Je näher die Zahl an 0 liegt, desto lauter ist der Ton.
 
@@ -1305,12 +1303,12 @@ Drücken Sie **Strg+I** oder wählen Sie __Audio- und Modellstatus…__ im Menü
 
 - Das Audiointerface, die Abtastrate und die Periode, die verwendet werden, und ob Namplivi die Abtastrate umrechnet.
 - Die gesamte Latenz, in Millisekunden.
-- Den Pegel am Eingang in dem Moment, in dem Sie das Fenster öffnen, und den höchsten Pegel am Ausgang.
-- Die Auslastung des Computers, dann die jedes Blocks, vom höchsten bis zum geringsten Bedarf. Nahe 100 % kann der Ton knacken.
+- Den höchsten Pegel am Eingang seit dem Öffnen des Fensters und den höchsten Pegel am Ausgang.
+- Die Auslastung des Computers, dann die jedes Blocks, beim Öffnen vom höchsten bis zum geringsten Bedarf. Nahe 100 % kann der Ton knacken.
 - Die Anzahl der Fehler.
 - Das Modell des ausgewählten Blocks.
 
-Die Werte ändern sich nicht, während Sie lesen. Um sie zu aktualisieren, schließen Sie das Fenster mit __Esc__ und öffnen Sie es wieder.
+Die Werte bleiben aktuell. Die Zeile, auf der Sie stehen, ändert sich erst, wenn Sie sie verlassen. **Strg+C** kopiert die ganze Liste.
 
 ## Das Plugin in einer Musiksoftware verwenden {#utiliser-le-plugin-dans-un-logiciel-de-musique}
 
@@ -1359,7 +1357,7 @@ Ihre Musiksoftware kann zwei Einstellungen des Plugins im Verlauf des Stücks ve
 
 ### Verstehen, was im Tab einer Spur anders ist {#comprendre-ce-qui-change-dans-l-onglet-d-une-piste}
 
-- **Starten des Tons.** Das übernimmt Ihre Musiksoftware, und **F5** hat hier keine Funktion. Um den Ton nach einer Not-Stummschaltung wieder einzuschalten, drücken Sie erneut **Strg+Umschalt+Leertaste**.
+- **Starten des Tons.** Das übernimmt Ihre Musiksoftware, und **F5** dient hier nur dazu, den Ton nach einer Not-Stummschaltung wieder einzuschalten.
 - __Audiokonfiguration.__ **F4** regelt nur den maximalen Eingangspegel und das Oversampling. Diese beiden Einstellungen gelten auch für den lokalen Tab.
 - __Stimmgerät.__ Es hört die Spur und spielt seinen Referenzton in der Spur.
 - __Delay.__ Es folgt [dem Tempo des Stücks](#caler-les-echos-sur-le-tempo).
@@ -1404,7 +1402,7 @@ Diese Datei kann Namen von Ordnern und Dateien Ihres Computers enthalten. Lesen 
 
 ### Namplivi deinstallieren {#desinstaller-namplivi}
 
-Deinstallieren Sie Namplivi über die Einstellungen von Windows, wie jede andere Anwendung. Sie werden gefragt, ob Sie auch seine Einstellungen löschen möchten. __Ja__ löscht außerdem die Sicherungskopie Ihrer letzten Kette sowie die Modelle und Impulsantworten, die Namplivi aus den geöffneten Ketten kopiert hat. In beiden Fällen bleiben Ihre Dateien im Ordner `Documents\Namplivi` erhalten. Ihre Anmeldung bei TONE3000 bleibt auf dem Computer gespeichert: Um sie zu löschen, [melden Sie sich von TONE3000 ab](#vous-connecter-a-tone3000), bevor Sie Namplivi deinstallieren.
+Deinstallieren Sie Namplivi über die Einstellungen von Windows, wie jede andere Anwendung. Sie werden gefragt, ob Sie auch seine Einstellungen löschen möchten. __Ja__ löscht außerdem die Sicherungskopie Ihrer letzten Kette sowie die Modelle und Impulsantworten, die Namplivi aus den geöffneten Ketten kopiert hat. In beiden Fällen bleiben Ihre Dateien im Ordner `Documents\Namplivi` erhalten.
 
 Für einen Mac lesen Sie [Namplivi vom Mac deinstallieren](#desinstaller-namplivi-du-mac).
 
@@ -1512,7 +1510,7 @@ Ihre Ordner liegen in `~/Documents/Namplivi`, mit denselben Namen wie unter Wind
 2. Um auch die VST3-Version zu entfernen, löschen Sie `~/Library/Audio/Plug-Ins/VST3/Namplivi.vst3`.
 3. Um auch die Einstellungen zu löschen, löschen Sie den Ordner `~/Library/Application Support/Namplivi`. Er enthält außerdem die Sicherungskopie Ihrer letzten Kette sowie die Modelle und Impulsantworten, die aus den geöffneten Ketten kopiert wurden.
 
-Ihre Ketten und Ihre Modelle bleiben in `~/Documents/Namplivi`. Ihre Anmeldung bei TONE3000 bleibt auf dem Mac gespeichert: Um sie zu löschen, [melden Sie sich von TONE3000 ab](#vous-connecter-a-tone3000), bevor Sie Namplivi deinstallieren.
+Ihre Ketten und Ihre Modelle bleiben in `~/Documents/Namplivi`.
 
 ## Ein Problem lösen {#resoudre-un-probleme}
 

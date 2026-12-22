@@ -181,7 +181,7 @@ namespace nammetertest { Json poll(uint64_t h);uint64_t start(uint64_t h,const c
 // The level a model block plays at for a steady input, offset included: the NAM meter reads it at
 // the block, before the output's DC blocker.
 float blockOutput(uint64_t handle,const char* id,float input) {
-    render(handle,std::vector<float>(4096,input));nammetertest::start(handle,id);render(handle,std::vector<float>(96512,input));
+    render(handle,std::vector<float>(4096,input));nammetertest::start(handle,id);render(handle,std::vector<float>(240512,input));
     const auto result=nammetertest::poll(handle);check(result["state"]==3,"the meter's window is complete");
     return result["taps"][2]["channels"][0]["rms"].get<float>();
 }

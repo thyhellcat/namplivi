@@ -6,6 +6,7 @@ mod add_dialog;
 mod any_control_keys;
 mod app_log;
 mod audio_dialog;
+mod audio_status_window;
 #[cfg(target_os = "macos")]
 mod chain_outline;
 #[cfg(not(target_os = "macos"))]

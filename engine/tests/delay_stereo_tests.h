@@ -99,7 +99,7 @@ void monoInNormalOnly(const Json& manifest) {
     for(int mode:{0,1,2}) {
         Handle e;ok(namplivi_offline(e.h,Rate,128));
         load(e.h,Json::array({delay({{"delay.mode",mode}}),node(asset(manifest,"half-scale"))}),1);ok(namplivi_mute(e.h,0));
-        render(e.h,std::vector<float>(2048,.2f));nammetertest::start(e.h);render(e.h,std::vector<float>(96128,.2f));
+        render(e.h,std::vector<float>(2048,.2f));nammetertest::start(e.h);render(e.h,std::vector<float>(240128,.2f));
         const auto result=nammetertest::poll(e.h);
         const size_t channels=result["taps"][1]["channels"].size();
         std::cout<<"PLAN mode="<<mode<<" channels after the delay="<<channels<<"\n";

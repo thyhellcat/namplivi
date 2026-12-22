@@ -313,17 +313,24 @@ impl Session {
         self.chain.siblings(lane.id).len() < MAX_LANES
     }
 
+    /// Another chain, opened or new, in place of this one, its first node selected, with a history
+    /// of its own. What was copied stays to paste.
+    pub fn open(&mut self, chain: Chain) {
+        let clipboard = self.take_clipboard();
+        *self = Session::new(chain)
+            .with_input_mode(self.input_mode)
+            .heard_in(self.place);
+        self.set_clipboard(clipboard);
+    }
+
     /// The host of a remote tab's instance gave it another chain, which the session shows from now
     /// on with a history of its own, so that no undo brings back a chain the instance no longer has.
     /// What was under way on the former chain, a held key or a file tried, is dropped. The
     /// selection stays on its node; gone, it goes where a deletion would put it.
     pub fn take_host_chain(&mut self, chain: Chain, input_mode: InputMode) {
         let selection = self.selection_in(&chain);
-        let clipboard = self.take_clipboard();
-        *self = Session::new(chain)
-            .with_input_mode(input_mode)
-            .heard_in(self.place);
-        self.set_clipboard(clipboard);
+        self.open(chain);
+        self.input_mode = input_mode;
         // With nothing of the former chain left, the first node, as a new session selects it.
         self.selection = selection.or(self.selection);
     }
@@ -3403,16 +3410,37 @@ mod tests {
     }
 
     #[test]
-    fn a_project_opened_in_a_new_session_brings_neither_the_old_history_nor_the_clipboard() {
-        let mut session = selecting(session_of(&["amp", "cab"]), "amp");
-        session.copy();
-        session.delete();
-        let opened = session_of(&["drive"]).chain().clone();
-        // The window opens a project this way (`project`).
-        session = Session::new(opened);
-        assert!(!session.available(CommandId::Paste));
-        assert!(!session.available(CommandId::Undo));
-        assert_eq!(session.selected().map(|n| n.name.as_str()), Some("drive"));
+    fn a_chain_opened_or_new_forgets_the_old_history_and_keeps_what_was_copied() {
+        for opened in [session_of(&["drive"]).chain().clone(), Chain::empty()] {
+            let mut session = selecting(session_of(&["amp", "cab"]), "amp");
+            let amp = session.selected().unwrap().id;
+            assert!(session.set_model(amp, asset("amp.nam"), None));
+            let gain = ParameterAddress {
+                node: amp,
+                id: parameters::GAIN,
+            };
+            assert_eq!(session.set_parameter(gain, -6.0), Ok(true));
+            let copied = session.selected().unwrap().clone();
+            assert!(session.copy());
+            assert!(session.delete());
+
+            session.open(opened.clone());
+            assert_eq!(session.chain(), &opened);
+            assert_eq!(session.selection(), opened.roots().first().map(|n| n.id));
+            assert!(!session.available(CommandId::Undo));
+            assert!(!session.available(CommandId::Redo));
+
+            assert!(session.paste());
+            let pasted = session.selected().unwrap();
+            assert_eq!(pasted.name, "amp");
+            assert_eq!(pasted.model, copied.model);
+            assert_eq!(pasted.parameters, copied.parameters);
+            assert_ne!(pasted.id, amp, "a new identifier");
+
+            assert!(session.undo());
+            assert_eq!(session.chain(), &opened, "one step takes the copy back");
+            assert!(!session.undo(), "nothing of the old chain comes back");
+        }
     }
 
     #[test]

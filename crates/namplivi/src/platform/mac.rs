@@ -22,7 +22,7 @@ mod runtime;
 mod stops;
 mod voiceover;
 use block::Block;
-pub use drop_down::{press_drop_down, say_the_choice_once};
+pub use drop_down::press_drop_down;
 pub use keys::{KeyWatch, chord_held};
 pub use layout::use_keyboard_layout;
 pub use link::show_as_a_link;

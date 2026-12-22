@@ -227,9 +227,7 @@ Deux blocs de la chaîne ne peuvent pas porter le même nom, sauf s’ils sont d
 2. Sélectionnez le bloc qui doit le précéder.
 3. Appuyez sur **Ctrl+V** pour le coller.
 
-La copie garde les réglages et le modèle du bloc. Vous pouvez aussi la coller dans un autre onglet.
-
-Collez le bloc avant d’ouvrir une autre chaîne : Namplivi oublie alors ce que vous avez copié. Pour reprendre un bloc dans une autre chaîne, [enregistrez-le comme préréglage](#enregistrer-un-bloc-comme-prereglage).
+La copie garde les réglages et le modèle du bloc. Vous pouvez aussi la coller dans un autre onglet, ou dans une autre chaîne que vous ouvrez ensuite.
 
 ### Supprimer un bloc {#supprimer-un-bloc}
 
@@ -1248,7 +1246,7 @@ Le relevé numérique mesure le niveau avant et après un modèle. Il sert surto
 
 1. Sélectionnez un bloc NAM, le son en marche.
 2. Appuyez sur **Ctrl+L**, ou choisissez __Relevé numérique NAM…__ dans le menu __Bloc__.
-3. Activez __Relever deux secondes__, puis jouez.
+3. Activez __Relever cinq secondes__, puis jouez.
 
 Vous lisez les niveaux à trois endroits : à l’entrée de Namplivi, à l’entrée du modèle et à la sortie du bloc. La *crête* est le niveau le plus fort, *RMS* le niveau moyen. Tous deux sont en [dBFS](#lire-les-unites) : plus le nombre approche de 0, plus le son est fort.
 
@@ -1305,12 +1303,12 @@ Appuyez sur **Ctrl+I**, ou choisissez __État audio et modèle…__ dans le menu
 
 - L’interface, la fréquence et la période utilisées, et si Namplivi convertit la fréquence.
 - La latence totale, en millisecondes.
-- Le niveau à l’entrée au moment où vous ouvrez la fenêtre, et le niveau le plus fort à la sortie.
-- La charge de l’ordinateur, puis celle de chaque bloc, du plus lourd au plus léger. Près de 100 %, le son risque de craquer.
+- Le niveau le plus fort à l’entrée depuis l’ouverture de la fenêtre, et le niveau le plus fort à la sortie.
+- La charge de l’ordinateur, puis celle de chaque bloc, du plus lourd au plus léger à l’ouverture. Près de 100 %, le son risque de craquer.
 - Le nombre d’erreurs.
 - Le modèle du bloc sélectionné.
 
-Les valeurs ne bougent pas pendant que vous lisez. Pour les actualiser, fermez la fenêtre avec __Échap__, puis rouvrez-la.
+Les valeurs restent à jour. La ligne où vous êtes ne change qu’une fois que vous l’avez quittée. **Ctrl+C** copie toute la liste.
 
 ## Utiliser le plugin dans un logiciel de musique {#utiliser-le-plugin-dans-un-logiciel-de-musique}
 
@@ -1359,7 +1357,7 @@ Votre logiciel de musique peut faire varier deux réglages du plugin au fil du m
 
 ### Comprendre ce qui change dans l’onglet d’une piste {#comprendre-ce-qui-change-dans-l-onglet-d-une-piste}
 
-- **Démarrage du son.** Votre logiciel de musique s’en charge, et **F5** ne sert pas ici. Pour rendre le son après une coupure d’urgence, appuyez de nouveau sur **Ctrl+Maj+Espace**.
+- **Démarrage du son.** Votre logiciel de musique s’en charge, et **F5** ne sert ici qu’à rendre le son après une coupure d’urgence.
 - __Configuration audio.__ **F4** ne règle que le niveau d’entrée maximal et le suréchantillonnage. Ces deux réglages valent aussi pour l’onglet local.
 - __Accordeur.__ Il écoute la piste et joue sa note de référence dans la piste.
 - __Delay.__ Il suit [le tempo du morceau](#caler-les-echos-sur-le-tempo).
@@ -1404,7 +1402,7 @@ Ce fichier peut contenir des noms de dossiers et de fichiers de votre ordinateur
 
 ### Désinstaller Namplivi {#desinstaller-namplivi}
 
-Désinstallez Namplivi depuis les paramètres de Windows, comme toute autre application. On vous demande si vous voulez aussi effacer ses réglages. __Oui__ efface en plus la copie de secours de votre dernière chaîne, et les modèles et réponses impulsionnelles que Namplivi a copiés depuis les chaînes ouvertes. Dans les deux cas, vos fichiers du dossier `Documents\Namplivi` sont conservés. Votre connexion à TONE3000 reste enregistrée sur l’ordinateur : pour l’effacer, [déconnectez-vous de TONE3000](#vous-connecter-a-tone3000) avant de désinstaller.
+Désinstallez Namplivi depuis les paramètres de Windows, comme toute autre application. On vous demande si vous voulez aussi effacer ses réglages. __Oui__ efface en plus la copie de secours de votre dernière chaîne, et les modèles et réponses impulsionnelles que Namplivi a copiés depuis les chaînes ouvertes. Dans les deux cas, vos fichiers du dossier `Documents\Namplivi` sont conservés.
 
 Pour un Mac, consultez [Désinstaller Namplivi du Mac](#desinstaller-namplivi-du-mac).
 
@@ -1512,7 +1510,7 @@ Vos dossiers sont dans `~/Documents/Namplivi`, avec les mêmes noms que sous Win
 2. Pour retirer aussi la version VST3, supprimez `~/Library/Audio/Plug-Ins/VST3/Namplivi.vst3`.
 3. Pour effacer aussi les réglages, supprimez le dossier `~/Library/Application Support/Namplivi`. Il contient en plus la copie de secours de votre dernière chaîne, et les modèles et réponses impulsionnelles copiés depuis les chaînes ouvertes.
 
-Vos chaînes et vos modèles restent dans `~/Documents/Namplivi`. Votre connexion à TONE3000 reste enregistrée sur le Mac : pour l’effacer, [déconnectez-vous de TONE3000](#vous-connecter-a-tone3000) avant de désinstaller.
+Vos chaînes et vos modèles restent dans `~/Documents/Namplivi`.
 
 ## Résoudre un problème {#resoudre-un-probleme}
 

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use namplivi_core::chain::NodeId;
 use namplivi_core::folders::UserFolders;
 use namplivi_core::kept_files::KeptFiles;
+use namplivi_core::model::Facts;
 use namplivi_core::preview::{Preview, Trial, alone_hindrance, journal_text, preset_trial};
 
 use namplivi_core::project::search::find;
@@ -393,6 +394,15 @@ impl Previewer for WholePreview {
 
     fn alone_hindrance(&self) -> Option<String> {
         None
+    }
+
+    /// Only a preset loaded into a block: another choice sends the focus to the chain.
+    fn take(&self, chosen: &Facts) -> bool {
+        let (Tried::Preset(Some(block)), Facts::Preset(info)) = (&self.tried, chosen) else {
+            return false;
+        };
+        crate::with_window(|w| w.in_front(&self.tab) && w.set_preset_unasked(*block, info))
+            .unwrap_or(false)
     }
 
     fn gone(&self) -> bool {

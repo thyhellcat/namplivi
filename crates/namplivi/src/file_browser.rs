@@ -455,6 +455,12 @@ pub trait Previewer {
     /// Whether the tab the browser hears on is going: its instance closed its link. The preview
     /// stops with it, the browser closing as if cancelled.
     fn gone(&self) -> bool;
+    /// Sets the file `chosen` before the browser closes, if nothing has to be asked first: whether it
+    /// did. Closing gives the focus back to the setting it was on, which JAWS reads at once: set
+    /// later, it would be read with the value it had.
+    fn take(&self, _chosen: &Facts) -> bool {
+        false
+    }
 }
 
 /// The labels with a mnemonic, each named after the control it names.
@@ -586,6 +592,8 @@ fn sizes_help() -> String {
 /// or not, where it opens next, and the preview's two boxes as they were left.
 pub struct Chosen {
     pub file: Option<Facts>,
+    /// Whether the file is already set ([`Previewer::take`]).
+    pub taken: bool,
     pub folder_read: Option<PathBuf>,
     pub choices: Choices,
 }
@@ -615,6 +623,8 @@ struct State {
     /// The last folder a read found; a read left unfinished still counts.
     read: Option<PathBuf>,
     chosen: Option<Facts>,
+    /// Whether the window has set `chosen`.
+    taken: bool,
     /// The trial the details were written for: they are written again when the window puts
     /// another in force.
     heard: Option<Trial>,
@@ -912,6 +922,7 @@ impl Controls {
                 if let Some(dir) = Path::new(info.path()).parent() {
                     state.folder = dir.display().to_string();
                 }
+                state.taken = self.previewer.take(&info);
                 state.chosen = Some(info);
                 self.dialog.end_modal(ID_OK);
             }
@@ -1381,6 +1392,7 @@ pub fn show(
     let mut state = state.borrow_mut();
     Chosen {
         file: state.chosen.take(),
+        taken: state.taken,
         folder_read: state.read.take(),
         choices: Choices {
             preview: controls.preview.get_value(),

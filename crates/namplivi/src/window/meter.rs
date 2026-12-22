@@ -5,9 +5,12 @@
 //! worker has nothing to publish. Cancelling takes no lock and is made at any time. In the tab of
 //! an instance, they go to the instance, whose sound is its host's.
 
-use namplivi_core::meter::{self, Sound};
+use namplivi_core::meter::{
+    self, AudioStatus, InstanceLink, Sound, SoundState, StatusLine, StatusMemory,
+};
 
 use super::*;
+use crate::engine::LevelReader;
 
 impl MainWindow {
     /// The sound a measurement or a listening of `instance`, or of the local tab for `None`, listens to. An
@@ -93,7 +96,7 @@ impl MainWindow {
         }
     }
 
-    /// "Measure two seconds": a request for the selected block, on the chain the engine plays.
+    /// "Measure five seconds": a request for the selected block, on the chain the engine plays.
     fn start_measurement(&self) {
         let notice = self.try_start_measurement().err();
         if let Some(notice) = notice
@@ -275,29 +278,115 @@ impl MainWindow {
         }
     }
 
-    /// Ctrl+I: the engine's counters, read once, its rates, and the selected block's model; in a
-    /// remote tab, what its instance reported last, and the host's names.
+    /// Ctrl+I: the engine's counters, its rates, and the selected block's model; in a remote tab,
+    /// what its instance reported last, and the host's names. The window stays up to date while it
+    /// is open.
     pub(super) fn show_audio_status(&self) {
         let origin = self.origin();
-        let model = self
-            .session
+        self.log_audio_status();
+        // The input's peak starts as the window opens.
+        if let Some(engine) = self.connection() {
+            engine.levels(LevelReader::STATUS);
+            // The line the user starts on keeps its first text: not one read while the engine was
+            // writing its counters, which it does in an instant.
+            for _ in 0..20 {
+                if engine.rate().is_none() || engine.poll().is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+        let mut memory = StatusMemory::default();
+        let lines = self.audio_status_lines(&mut memory);
+        self.modal(|| {
+            let window = AudioStatusWindow::new(&self.frame, lines);
+            *self.audio_status.borrow_mut() = Some(StatusView {
+                window: window.clone(),
+                memory,
+                last_read: self.now(),
+            });
+            window.run();
+            self.audio_status.borrow_mut().take();
+        });
+        self.restore(origin);
+    }
+
+    /// The audio status's window, if `root` is its handle.
+    pub(super) fn audio_status_at(&self, root: usize) -> Option<Rc<AudioStatusWindow>> {
+        let view = self.audio_status.borrow();
+        view.as_ref()
+            .map(|view| view.window.clone())
+            .filter(|window| window.is(root))
+    }
+
+    /// The chord that copies, in the audio status: the whole list, and what became of it is said.
+    pub(super) fn copy_audio_status(&self, root: usize) {
+        let Some(window) = self.audio_status_at(root) else {
+            return;
+        };
+        let copied = window.copy();
+        if !copied {
+            app_log::write(
+                LogKind::Error,
+                "audio status: the clipboard refused the list",
+            );
+        }
+        let text = meter::status_copied_text(copied);
+        self.announce(Announcement::StatusCopied, &text, Priority::Urgent);
+    }
+
+    /// While the audio status is open: its lines read again.
+    pub(super) fn pulse_audio_status(&self, now: u64) {
+        let (window, lines) = {
+            let mut guard = self.audio_status.borrow_mut();
+            let Some(view) = guard.as_mut() else { return };
+            if now.saturating_sub(view.last_read) < TELEMETRY_MS {
+                return;
+            }
+            view.last_read = now;
+            (
+                view.window.clone(),
+                self.audio_status_lines(&mut view.memory),
+            )
+        };
+        window.update(lines);
+    }
+
+    fn selected_model(&self) -> Option<ModelAsset> {
+        self.session
             .borrow()
             .selected()
-            .and_then(|n| n.model.clone());
-        let read = self
-            .connection()
-            .and_then(|c| Some((c.poll()?, c.rate()?, c.block_costs())));
-        if let Some((telemetry, rate, _)) = &read {
-            // The only trace of a plugin's counters, and of what the window leaves out.
-            let tab = self.session.tabs().borrow().current().name().to_string();
-            let mut line = format!("audio status of {tab}: {telemetry:?} {rate:?}");
-            if let Some(model) = &model {
-                line.push_str(&format!(" model {} sha256 {}", model.path, model.sha256));
-            }
-            app_log::write(LogKind::Event, &line);
+            .and_then(|n| n.model.clone())
+    }
+
+    /// The only trace of a plugin's counters, and of what the window leaves out: once per opening.
+    fn log_audio_status(&self) {
+        let read = self.connection().and_then(|c| Some((c.poll()?, c.rate()?)));
+        let Some((telemetry, rate)) = read else {
+            return;
+        };
+        let tab = self.session.tabs().borrow().current().name().to_string();
+        let mut line = format!("audio status of {tab}: {telemetry:?} {rate:?}");
+        if let Some(model) = self.selected_model() {
+            line.push_str(&format!(" model {} sha256 {}", model.path, model.sha256));
         }
-        let status = read.map(|(t, rate, costs)| AudioStatus {
-            sounding: t.running != 0 && t.muted == 0,
+        app_log::write(LogKind::Event, &line);
+    }
+
+    /// What the audio status says now of the tab in front, `memory` keeping what it has read since it
+    /// opened.
+    fn audio_status_lines(&self, memory: &mut StatusMemory) -> Vec<StatusLine> {
+        let model = self.selected_model();
+        let engine = self.connection();
+        let held = engine.as_ref().and_then(|e| e.levels(LevelReader::STATUS));
+        let rate = engine.as_ref().and_then(|e| e.rate());
+        let counters = engine.as_ref().and_then(|e| e.poll());
+        let costs = engine.and_then(|e| e.block_costs());
+        // An engine that holds no peak still tells the one of its last buffer.
+        let heard = held
+            .map(|levels| levels.input_peak)
+            .or(counters.map(|t| t.input_peak));
+        let read = counters.zip(rate).map(|(t, rate)| AudioStatus {
             device_rate: rate.device_rate,
             chain_rate: rate.chain_rate,
             boundary_active: rate.boundary_active != 0,
@@ -306,49 +395,43 @@ impl MainWindow {
             effective_frames: t.effective_frames,
             input_latency: t.input_latency,
             output_latency: t.output_latency,
-            input_peak: t.input_peak,
+            input_peak: None,
             output_over: self.session.tabs().borrow().current().output_over(),
             cpu_last: t.cpu_last,
             cpu_max: t.cpu_max,
-            blocks: meter::named_costs(&costs, self.session.borrow().chain()),
+            blocks: Vec::new(),
             overloads: t.overloads,
             faults: t.fault_count(),
+            sounding: t.running != 0 && t.muted == 0,
         });
-        let names = self.current_instance().map(|instance| {
-            self.remotes
-                .borrow()
-                .get(&instance)
-                .map(|worker| worker.remote().names())
-                .unwrap_or_default()
-        });
-        let body = match names {
-            Some(names) => meter::instance_status_text(status.as_ref(), &names, model.as_ref()),
-            None => {
-                // Said in the local tab only: a remote instance plays through its host. Applying
-                // another configuration stops the device: the one open is the one configured.
-                let audio = self.audio.borrow();
-                let configured = audio.has_driver().then_some(&*audio);
-                let system = crate::platform::current();
-                let text =
-                    meter::audio_status_text(status.as_ref(), configured, model.as_ref(), system);
-                // The wait comes first: the counters below are the device's last ones.
-                if self.transport.borrow().state() == State::Waiting {
-                    format!("{}\n{text}", Say::Waiting.text(system))
-                } else {
-                    text
-                }
-            }
+        let blocks = costs.map(|costs| meter::named_costs(&costs, self.session.borrow().chain()));
+        let status = memory.take(heard, read, blocks);
+        if let Some(instance) = self.current_instance() {
+            let remotes = self.remotes.borrow();
+            let remote = remotes.get(&instance).map(|worker| worker.remote());
+            let names = remote.map(|remote| remote.names()).unwrap_or_default();
+            let link = if !remote.is_some_and(|remote| remote.is_open()) {
+                InstanceLink::Closed
+            } else if counters.is_some() && rate.is_none() {
+                // The plugin tells its rates from the moment its host prepares it until it releases it.
+                InstanceLink::AudioStopped
+            } else {
+                InstanceLink::Linked
+            };
+            return meter::instance_status_lines(link, status.as_ref(), &names, model.as_ref());
+        }
+        // Said in the local tab only: a remote instance plays through its host. Applying another
+        // configuration stops the device: the one open is the one configured.
+        let audio = self.audio.borrow();
+        let configured = audio.has_driver().then_some(&*audio);
+        let state = if self.transport.borrow().state() == State::Waiting {
+            SoundState::DeviceAwaited
+        } else if status.as_ref().is_some_and(|status| status.sounding) {
+            SoundState::Sounding
+        } else {
+            SoundState::Silent
         };
-        self.modal(|| {
-            show_text(
-                &self.frame,
-                &t("Audio and model status"),
-                &t("&Status text"),
-                &body,
-                &t("&Close"),
-                TextHelp::Opens,
-            )
-        });
-        self.restore(origin);
+        let system = crate::platform::current();
+        meter::audio_status_lines(state, status.as_ref(), configured, model.as_ref(), system)
     }
 }

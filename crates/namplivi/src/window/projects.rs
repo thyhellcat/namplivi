@@ -128,7 +128,7 @@ impl MainWindow {
     /// Opens the project at `path` in the tab in front: into the instance in a remote tab,
     /// otherwise in place of the local chain. There, the file is read and validated in full first: a
     /// refused one leaves the open chain as it was. Then the changes are protected, and the project,
-    /// as the file holds it after that, replaces the chain, its history and the internal clipboard.
+    /// as the file holds it after that, replaces the chain and its history: what was copied stays.
     /// Sound that plays goes on with the new chain; stopped, it stays stopped. The audio
     /// configuration stays as it was. Refused or given up, the focus goes back to `origin`.
     /// Whether it was opened.
@@ -179,10 +179,10 @@ impl MainWindow {
         true
     }
 
-    /// `chain`, held by `document`, in place of the local chain, its history and the internal
-    /// clipboard. Nothing is shown nor said.
+    /// `chain`, held by `document`, in place of the local chain and its history. Nothing is shown nor
+    /// said.
     pub(super) fn replace_local_chain(&self, chain: Chain, document: Document) {
-        *self.session.borrow_mut() = Session::new(chain);
+        self.session.borrow_mut().open(chain);
         *self.document.borrow_mut() = document;
         self.name_local_tab();
     }
@@ -359,9 +359,9 @@ impl MainWindow {
         );
     }
 
-    /// Ctrl+N. Once the changes are protected, an empty chain replaces the chain, its history and
-    /// the internal clipboard, and the project's file is forgotten: the next Ctrl+S asks where.
-    /// The sound goes on, through the empty chain.
+    /// Ctrl+N. Once the changes are protected, an empty chain replaces the chain and its
+    /// history, and the project's file is forgotten: the next Ctrl+S asks where. What was copied
+    /// stays, and the sound goes on, through the empty chain.
     pub(super) fn new_chain(&self) {
         let origin = self.origin();
         if !self.protect_changes() {

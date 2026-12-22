@@ -38,7 +38,7 @@ struct Labels {
 fn labels() -> Labels {
     Labels {
         details: t("NAM numeric meter &details"),
-        start: t("&Measure two seconds"),
+        start: t("&Measure five seconds"),
         cancel: t("Ca&ncel measurement"),
         close: t("&Close"),
     }

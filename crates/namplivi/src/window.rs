@@ -30,6 +30,7 @@ use namplivi_core::chord::{Chord, Key};
 use namplivi_core::commands::{
     Command, CommandId, Menu as MenuId, MenuEntry, MenuKind, Registry, Role, Scope,
 };
+use namplivi_core::dialog_keys::DialogKey;
 use namplivi_core::emergency::{EmergencyMute, Press};
 use namplivi_core::features::Features;
 use namplivi_core::help::{HelpPress, HelpPresses, block_help, help_text};
@@ -40,7 +41,7 @@ use namplivi_core::key_fate::{self, Fate, Focus, Place};
 use namplivi_core::lane_levels;
 use namplivi_core::log::LogKind;
 use namplivi_core::manual;
-use namplivi_core::meter::{Accepted, AudioStatus, Context, Meter, Notice};
+use namplivi_core::meter::{Accepted, Context, Meter, Notice, StatusMemory};
 use namplivi_core::model::Facts;
 use namplivi_core::model::{
     Admission, Consents, ModelAsset, ModelInfo, chosen_text, consent_question, refusal_text,
@@ -66,6 +67,7 @@ use wxdragon::timer::Timer;
 use crate::add_dialog::{self, NewBlock};
 use crate::app_log;
 use crate::audio_dialog;
+use crate::audio_status_window::AudioStatusWindow;
 #[cfg(target_os = "macos")]
 use crate::chain_outline::ChainTree;
 #[cfg(not(target_os = "macos"))]
@@ -254,6 +256,8 @@ pub struct MainWindow {
     help_button: Button,
     /// The NAM numeric meter's window, while it is open.
     meter: RefCell<Option<MeterView>>,
+    /// The audio status, while its window is open.
+    audio_status: RefCell<Option<StatusView>>,
     tone3000: tone3000::Setup,
     /// The TONE3000 dialog's search, kept from one opening to the next.
     tone3000_search: Rc<RefCell<namplivi_core::tone3000::tones::SearchMemory>>,
@@ -570,6 +574,13 @@ struct MeterView {
     last_poll: u64,
 }
 
+/// The audio status's window, and what its measurements hold from one reading to the next.
+struct StatusView {
+    window: Rc<AudioStatusWindow>,
+    memory: StatusMemory,
+    last_read: u64,
+}
+
 pub struct Startup {
     pub language: String,
     pub settings: Settings,
@@ -787,6 +798,7 @@ impl MainWindow {
             help_presses: RefCell::new(HelpPresses::default()),
             help_button,
             meter: RefCell::new(None),
+            audio_status: RefCell::new(None),
             meter_active: Cell::new(false),
             listener: RefCell::new(listener),
             remotes: RefCell::new(HashMap::new()),
@@ -799,6 +811,7 @@ impl MainWindow {
         let registry = window.registry.clone();
         let frame_root = frame.get_handle() as usize;
         let escape = Chord::parse("Escape").expect("a key");
+        let copy = DialogKey::Copy.chord(platform::current());
         *window.key_watch.borrow_mut() = platform::KeyWatch::install(move |chord, root| {
             let place = if root == frame_root {
                 Place::Main(crate::with_window(|w| w.key_focus()).unwrap_or(Focus::Elsewhere))
@@ -821,6 +834,16 @@ impl MainWindow {
             {
                 call_after(Box::new(|| {
                     crate::with_window(|w| w.stop_listening());
+                }));
+                wake_up_idle();
+                return KeyFate::Taken;
+            }
+            // Answered here, before the focused control: on a Mac, no control but a text receives it.
+            if chord == copy
+                && crate::with_window(|w| w.audio_status_at(root).is_some()) == Some(true)
+            {
+                call_after(Box::new(move || {
+                    crate::with_window(|w| w.copy_audio_status(root));
                 }));
                 wake_up_idle();
                 return KeyFate::Taken;
@@ -1437,9 +1460,7 @@ impl MainWindow {
     /// same, cut or not as the chord leaves it, and is said then.
     fn emergency_key(&self) {
         let coming_back = self.sound_is_coming_back();
-        if !coming_back {
-            self.start_awaits_access.set(false);
-        }
+        self.give_up_a_waiting_start();
         let local_cut = self.transport.borrow().is_cut();
         let press = self.emergency.borrow_mut().press(self.now(), local_cut);
         app_log::write(LogKind::Event, &format!("emergency {press:?}"));
@@ -1458,11 +1479,7 @@ impl MainWindow {
                 self.mute_instances(true);
             }
             Press::Restore => {
-                let outcome = self
-                    .transport
-                    .borrow_mut()
-                    .request(Request::Restore, configured);
-                self.follow(outcome);
+                self.audio_request(Request::Restore);
                 self.mute_instances(false);
                 if !coming_back {
                     self.say(Say::Restored);
@@ -1470,6 +1487,13 @@ impl MainWindow {
             }
         }
         self.keep_emergency();
+    }
+
+    /// Gives up a start the user asked for that still waits, not the sound of the run before.
+    fn give_up_a_waiting_start(&self) {
+        if !self.sound_is_coming_back() {
+            self.start_awaits_access.set(false);
+        }
     }
 
     /// Sets the emergency mute of every linked instance, as `emergency` holds it for those that
@@ -1483,6 +1507,10 @@ impl MainWindow {
     /// F5: starts or stops the sound. A start the user is told of or gives up (`may_start`) leaves
     /// everything as it was, the emergency mute of the linked instances included.
     fn audio_toggle(&self) {
+        if self.current_instance().is_some() {
+            self.restore_from_an_instance();
+            return;
+        }
         self.sound_taken_over();
         if self.sound_awaits_a_configuration() {
             self.configure_then_start();
@@ -1497,6 +1525,18 @@ impl MainWindow {
             });
         } else {
             self.toggle_sound();
+        }
+    }
+
+    /// F5 in an instance's tab, where it runs under the emergency mute alone
+    /// (`Situation::hindrance`): what sounded before the mute sounds again, as by the mute's chord.
+    /// The local sound, stopped before, stays so: the guitar would be heard twice.
+    fn restore_from_an_instance(&self) {
+        self.give_up_a_waiting_start();
+        self.audio_request(Request::Restore);
+        self.lift_emergency();
+        if !self.sound_is_coming_back() {
+            self.say(Say::Restored);
         }
     }
 
@@ -1535,6 +1575,11 @@ impl MainWindow {
     /// instances' sound comes back with the local tab's.
     fn toggle_sound(&self) {
         self.audio_request(Request::Toggle);
+        self.lift_emergency();
+    }
+
+    /// Lifts the emergency mute, if it is on, from the linked instances.
+    fn lift_emergency(&self) {
         if self.emergency.borrow_mut().lift() {
             app_log::write(LogKind::Event, "emergency lifted by F5");
             self.mute_instances(false);
@@ -3604,6 +3649,7 @@ impl MainWindow {
         self.pulse_audio();
         self.pulse_channel();
         self.pulse_meter(self.now());
+        self.pulse_audio_status(self.now());
         self.pulse_updates();
         self.pulse_after_the_questions();
         self.pulse_welcome();

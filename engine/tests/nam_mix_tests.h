@@ -75,7 +75,7 @@ void itsTailAndMeasure(const Json& manifest) {
     check(tailtest::Host(Json::array({mixed(amp,0)})).announced()==none && tailtest::Host(Json::array({amp})).announced()>none,"the model's tail only when it is heard");
     Handle e;ok(namplivi_offline(e.h,48000,128));
     load(e.h,Json::array({mixed(node(asset(manifest,"half-scale")),0)}),1);render(e.h,std::vector<float>(128,.2f));
-    nammetertest::start(e.h);render(e.h,alternating(96128,.2f));
+    nammetertest::start(e.h);render(e.h,alternating(240128,.2f));
     const auto measured=nammetertest::poll(e.h);
     check(std::abs(measured["taps"][2]["channels"][0]["rms"].get<double>()-double(.2f))<1e-10,"the output's measure takes the mix in");
 }

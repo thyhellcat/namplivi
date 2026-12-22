@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: namplivi-core 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 13:46+0100\n"
+"POT-Creation-Date: 2026-12-22 18:34+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -866,7 +866,7 @@ msgstr ""
 msgid "Measured in part."
 msgstr ""
 
-msgid "Measures the levels of the selected NAM block for two seconds. Press this button, then play."
+msgid "Measures the levels of the selected NAM block for five seconds. Press this button, then play."
 msgstr ""
 
 #. TRANSLATORS: {0}, {1} and {2} are the names the report gives the points: "Input of
@@ -898,25 +898,25 @@ msgstr ""
 msgid "{0}. Peak: {1}. RMS: {2}."
 msgstr ""
 
-msgid "Choose Measure two seconds, then play."
+msgid "Choose Measure five seconds, then play."
 msgstr ""
 
-msgid "Audio is stopped. Start it with F5, then choose Measure two seconds."
+msgid "Audio is stopped. Start it with F5, then choose Measure five seconds."
 msgstr ""
 
-msgid "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure two seconds."
+msgid "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure five seconds."
 msgstr ""
 
-msgid "Your music software is not playing this track. Start playback there, then choose Measure two seconds."
+msgid "Your music software is not playing this track. Start playback there, then choose Measure five seconds."
 msgstr ""
 
-msgid "The chain is loading. Wait a moment, then choose Measure two seconds."
+msgid "The chain is loading. Wait a moment, then choose Measure five seconds."
 msgstr ""
 
-msgid "The chain is not ready yet. Wait a moment, then choose Measure two seconds."
+msgid "The chain is not ready yet. Wait a moment, then choose Measure five seconds."
 msgstr ""
 
-msgid "Select a NAM block, then choose Measure two seconds."
+msgid "Select a NAM block, then choose Measure five seconds."
 msgstr ""
 
 msgid "Measurement canceled."
@@ -937,13 +937,13 @@ msgstr ""
 msgid "The measurement stopped before the end: {0}."
 msgstr ""
 
-msgid "State: {0}."
-msgstr ""
-
 msgid "running"
 msgstr ""
 
 msgid "muted or stopped"
+msgstr ""
+
+msgid "State: {0}."
 msgstr ""
 
 msgid "Driver: {0}, {1}."
@@ -952,22 +952,34 @@ msgstr ""
 msgid "Device: {0}."
 msgstr ""
 
-msgid "Input device: {0}. Output device: {1}."
+msgid "Input device: {0}."
 msgstr ""
 
-msgid "Sample rate conversion: off."
+msgid "Output device: {0}."
+msgstr ""
+
+msgid "Chain sample rate: {0} Hz."
 msgstr ""
 
 msgid "Sample rate conversion: on. Delay added: {0} samples, {1} ms."
 msgstr ""
 
+msgid "Sample rate conversion: off."
+msgstr ""
+
 msgid "Total latency: {0} ms, or {1} samples: input {2}, output {3}, Namplivi {4}."
 msgstr ""
 
-msgid "Input peak: {0}. Output peak: {1}."
+msgid "Input peak: {0}."
 msgstr ""
 
-msgid "Computer load: {0}, at most {1}. Times over 100%: {2}."
+msgid "Output peak: {0}."
+msgstr ""
+
+msgid "Computer load: {0}, at most {1}."
+msgstr ""
+
+msgid "Times over 100%: {0}."
 msgstr ""
 
 msgid "Load of the block {0}: {1}."
@@ -985,18 +997,34 @@ msgstr ""
 msgid "Sample rate declared by the file."
 msgstr ""
 
-msgid ""
-"Selected model: {0}\n"
-"{1}"
+msgid "Selected model: {0}"
 msgstr ""
 
 msgid "Audio not configured."
 msgstr ""
 
-msgid "Device sample rate: {0} Hz. Chain sample rate: {1} Hz."
+msgid "Device sample rate: {0} Hz."
 msgstr ""
 
 msgid "Period: {0} samples."
+msgstr ""
+
+msgid "The plugin is linked to Namplivi."
+msgstr ""
+
+msgid "The plugin has not sent its measurements yet."
+msgstr ""
+
+msgid "The audio of your music software is stopped. These are the last measurements."
+msgstr ""
+
+msgid "The audio of your music software is stopped."
+msgstr ""
+
+msgid "The plugin is no longer linked to Namplivi. These are its last measurements."
+msgstr ""
+
+msgid "The plugin is no longer linked to Namplivi."
 msgstr ""
 
 msgid "Music software: {0}."
@@ -1005,13 +1033,23 @@ msgstr ""
 msgid "Track: {0}."
 msgstr ""
 
-msgid "The plugin has not sent its measurements yet. Close this window, then open it again in a moment."
-msgstr ""
-
-msgid "Music software sample rate: {0} Hz. Chain sample rate: {1} Hz."
+msgid "Music software sample rate: {0} Hz."
 msgstr ""
 
 msgid "Plugin latency: {0} samples, {1} ms."
+msgstr ""
+
+#. TRANSLATORS: {0} is a shortcut, as in "Ctrl+C".
+msgid "&Status. {0} copies everything."
+msgstr ""
+
+msgid "The values stay up to date. The line you are on only changes once you leave it. The input peak is the highest level since you opened this window."
+msgstr ""
+
+msgid "List copied."
+msgstr ""
+
+msgid "The list could not be copied."
 msgstr ""
 
 msgid ""
@@ -3015,7 +3053,7 @@ msgstr ""
 msgid "Puts all the settings of a block in a single control, instead of one field each. In it, Left and Right choose the setting, Up and Down change it. Use this command again to go back to the fields."
 msgstr ""
 
-msgid "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. To refresh the values, close the window and open it again."
+msgid "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. The values stay up to date."
 msgstr ""
 
 msgid "Mutes Namplivi and the plugins linked to it at once, even from another application. To bring the sound back, wait two seconds and do it again, or press F5 in Namplivi."
@@ -3817,10 +3855,13 @@ msgstr ""
 msgid "The test sound did not play: {0}"
 msgstr ""
 
-msgid "The plugin did not answer in time."
+msgid "Audio and model status"
 msgstr ""
 
-msgid "The plugin is no longer linked to Namplivi."
+msgid "&Close"
+msgstr ""
+
+msgid "The plugin did not answer in time."
 msgstr ""
 
 msgid "Audio stopped before the chain was loaded."
@@ -4117,13 +4158,10 @@ msgstr ""
 msgid "NAM numeric meter &details"
 msgstr ""
 
-msgid "&Measure two seconds"
+msgid "&Measure five seconds"
 msgstr ""
 
 msgid "Ca&ncel measurement"
-msgstr ""
-
-msgid "&Close"
 msgstr ""
 
 msgid "Stops the measurement in progress and shows the levels measured so far."
@@ -4426,12 +4464,6 @@ msgid "You can copy this text: select it with Shift and the arrows, then press {
 msgstr ""
 
 msgid "Language: {0}."
-msgstr ""
-
-msgid "Audio and model status"
-msgstr ""
-
-msgid "&Status text"
 msgstr ""
 
 msgid "{0} not downloaded: {1}"

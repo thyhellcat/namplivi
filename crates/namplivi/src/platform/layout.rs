@@ -22,6 +22,10 @@ unsafe extern "system" {
 
 /// From a scan code to the key the layout puts there.
 pub(super) const MAPVK_VSC_TO_VK: u32 = 1;
+/// From a key to the sign it types alone, in the low half; a dead key's own, with the top bit set.
+const MAPVK_VK_TO_CHAR: u32 = 2;
+/// What stands for a sign where the key types none (0xF000) or several characters (0xF002).
+const NO_SINGLE_SIGN: std::ops::RangeInclusive<u32> = 0xF000..=0xF002;
 /// `ToUnicodeEx` leaves the keyboard state as it was: a dead key read here does not wait to
 /// accent the next letter typed (Windows 10, version 1607 and later).
 const NO_STATE_CHANGE: u32 = 1 << 2;
@@ -38,13 +42,31 @@ impl KeyboardLayout for WindowsLayout {
 }
 
 /// The sign `key` types alone with `layout`, a dead key's own; `None` if it types none.
+///
+/// Read from the layout's table, not from what the key would type now: measured, just after a
+/// layout is first used, a dead key that nobody typed can be waiting, and `ToUnicodeEx` then gives
+/// "^µ" for the Belgian µ.
 pub fn sign_on(layout: isize, key: PlacedKey) -> Option<char> {
     let scan = key.windows_scan_code();
-    // SAFETY: a plain value conversion.
-    let virtual_key = unsafe { MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK, layout) };
-    if virtual_key == 0 {
+    // SAFETY: plain value conversions.
+    let (virtual_key, sign) = unsafe {
+        let virtual_key = MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK, layout);
+        let sign = MapVirtualKeyExW(virtual_key, MAPVK_VK_TO_CHAR, layout);
+        (virtual_key, sign & 0xFFFF)
+    };
+    if sign == 0 || NO_SINGLE_SIGN.contains(&sign) {
         return None;
     }
+    match char::from_u32(sign)? {
+        // For these keys the table gives the key's own letter, whatever it types: Y for the
+        // Latvian ž.
+        'A'..='Z' => letter_on(layout, virtual_key, scan),
+        sign => Some(sign),
+    }
+}
+
+/// The character the letter key `virtual_key` types with `layout`.
+fn letter_on(layout: isize, virtual_key: u32, scan: u32) -> Option<char> {
     let state = [0u8; 256];
     let mut buffer = [0u16; 8];
     // SAFETY: a key state of 256 bytes and a buffer of the size given.
@@ -59,9 +81,11 @@ pub fn sign_on(layout: isize, key: PlacedKey) -> Option<char> {
             layout,
         )
     };
-    // A dead key answers -1, with its own sign in the buffer.
-    if count != 1 && count != -1 {
-        return None;
-    }
-    char::decode_utf16([buffer[0]]).next()?.ok()
+    let typed = match count {
+        1 | -1 => buffer[0],
+        // The sign of a dead key that waited comes first.
+        2 => buffer[1],
+        _ => return None,
+    };
+    char::decode_utf16([typed]).next()?.ok()
 }

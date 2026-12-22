@@ -227,9 +227,7 @@ Dos bloques de la cadena no pueden tener el mismo nombre, salvo si están en [v�
 2. Seleccione el bloque que debe ir antes.
 3. Pulse **Ctrl+V** para pegarlo.
 
-La copia conserva los ajustes y el modelo del bloque. También puede pegarla en otra pestaña.
-
-Pegue el bloque antes de abrir otra cadena: al abrirla, Namplivi olvida lo que ha copiado. Para usar un bloque en otra cadena, [guárdelo como preajuste](#enregistrer-un-bloc-comme-prereglage).
+La copia conserva los ajustes y el modelo del bloque. También puede pegarla en otra pestaña o en otra cadena que abra después.
 
 ### Eliminar un bloque {#supprimer-un-bloc}
 
@@ -1248,7 +1246,7 @@ El medidor numérico mide el nivel antes y después de un modelo. Sirve sobre to
 
 1. Seleccione un bloque NAM, con el sonido en marcha.
 2. Pulse **Ctrl+L**, o elija __Medidor numérico NAM…__ en el menú __Bloque__.
-3. Pulse __Medir dos segundos__ y toque.
+3. Pulse __Medir cinco segundos__ y toque.
 
 Los niveles se leen en tres puntos: en la entrada de Namplivi, en la entrada del modelo y en la salida del bloque. El *pico* es el nivel más alto; *RMS*, el nivel medio. Los dos están en [dBFS](#lire-les-unites): cuanto más se acerca el número a 0, más fuerte es el sonido.
 
@@ -1305,12 +1303,12 @@ Pulse **Ctrl+I**, o elija __Estado del audio y del modelo…__ en el menú __Aud
 
 - La interfaz, la frecuencia y el período que se usan, y si Namplivi convierte la frecuencia.
 - La latencia total, en milisegundos.
-- El nivel en la entrada en el momento en que abre la ventana, y el nivel más alto en la salida.
-- La carga del equipo y la de cada bloque, del más pesado al más ligero. Cerca del 100 %, el sonido puede crepitar.
+- El nivel más alto en la entrada desde que abrió la ventana, y el nivel más alto en la salida.
+- La carga del equipo y la de cada bloque, del más pesado al más ligero al abrir la ventana. Cerca del 100 %, el sonido puede crepitar.
 - El número de errores.
 - El modelo del bloque seleccionado.
 
-Los valores no se mueven mientras los lee. Para actualizarlos, cierre la ventana con __Esc__ y vuelva a abrirla.
+Los valores se mantienen al día. La línea en la que está solo cambia cuando sale de ella. **Ctrl+C** copia toda la lista.
 
 ## Usar el plugin en un programa de música {#utiliser-le-plugin-dans-un-logiciel-de-musique}
 
@@ -1359,7 +1357,7 @@ Su programa de música puede hacer variar dos ajustes del plugin a lo largo de l
 
 ### Entender lo que cambia en la pestaña de una pista {#comprendre-ce-qui-change-dans-l-onglet-d-une-piste}
 
-- **Inicio del sonido.** De eso se encarga su programa de música, y **F5** no sirve aquí. Para recuperar el sonido después de un silencio de emergencia, pulse de nuevo **Ctrl+Mayús+Espacio**.
+- **Inicio del sonido.** De eso se encarga su programa de música, y **F5** solo sirve aquí para recuperar el sonido después de un silencio de emergencia.
 - __Configuración de audio.__ **F4** solo ajusta el nivel de entrada máximo y el sobremuestreo. Estos dos ajustes valen también para la pestaña local.
 - __Afinador.__ Escucha la pista y reproduce su tono de referencia en ella.
 - __Delay.__ Sigue [el tempo de la canción](#caler-les-echos-sur-le-tempo).
@@ -1404,7 +1402,7 @@ Este archivo puede contener nombres de carpetas y de archivos de su equipo. Rel�
 
 ### Desinstalar Namplivi {#desinstaller-namplivi}
 
-Desinstale Namplivi desde la configuración de Windows, como cualquier otra aplicación. Se le pregunta si también quiere borrar sus ajustes. __Sí__ borra además la copia de seguridad de su última cadena, y los modelos y respuestas al impulso que Namplivi ha copiado de las cadenas abiertas. En los dos casos, sus archivos de la carpeta `Documents\Namplivi` se conservan. Su sesión de TONE3000 queda guardada en el equipo: para borrarla, [cierre la sesión en TONE3000](#vous-connecter-a-tone3000) antes de desinstalar.
+Desinstale Namplivi desde la configuración de Windows, como cualquier otra aplicación. Se le pregunta si también quiere borrar sus ajustes. __Sí__ borra además la copia de seguridad de su última cadena, y los modelos y respuestas al impulso que Namplivi ha copiado de las cadenas abiertas. En los dos casos, sus archivos de la carpeta `Documents\Namplivi` se conservan.
 
 Para un Mac, consulte [Desinstalar Namplivi del Mac](#desinstaller-namplivi-du-mac).
 
@@ -1512,7 +1510,7 @@ Sus carpetas están en `~/Documents/Namplivi`, con los mismos nombres que en Win
 2. Para quitar también la versión VST3, elimine `~/Library/Audio/Plug-Ins/VST3/Namplivi.vst3`.
 3. Para borrar también los ajustes, elimine la carpeta `~/Library/Application Support/Namplivi`. Contiene además la copia de seguridad de su última cadena, y los modelos y respuestas al impulso copiados de las cadenas abiertas.
 
-Sus cadenas y sus modelos quedan en `~/Documents/Namplivi`. Su sesión de TONE3000 queda guardada en el Mac: para borrarla, [cierre la sesión en TONE3000](#vous-connecter-a-tone3000) antes de desinstalar.
+Sus cadenas y sus modelos quedan en `~/Documents/Namplivi`.
 
 ## Resolver un problema {#resoudre-un-probleme}
 

@@ -61,21 +61,43 @@ fn the_belgian_french_and_american_layouts_give_their_signs_to_the_placed_keys()
     }
 }
 
+/// Presses the key at `scan`, the keyboard's state changed: what `ToUnicodeEx` answers, and what it
+/// types.
+fn press(layout: isize, scan: u32) -> (i32, String) {
+    let mut buffer = [0u16; 8];
+    let state = [0u8; 256];
+    // SAFETY: a key state of 256 bytes and a buffer of the size given.
+    let count = unsafe {
+        let key = MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK, layout);
+        ToUnicodeEx(key, scan, state.as_ptr(), buffer.as_mut_ptr(), 8, 0, layout)
+    };
+    let typed = String::from_utf16_lossy(&buffer[..count.max(0) as usize]);
+    (count, typed)
+}
+
 #[test]
 fn reading_a_dead_key_leaves_no_accent_waiting_for_the_next_letter() {
     with_layout("0000080C", |belgian| {
         assert_eq!(sign_on(belgian, PlacedKey::LeftBracket), Some('^'));
-        // E as a user types it next, the state changed this time.
-        let mut buffer = [0u16; 8];
-        let state = [0u8; 256];
-        // SAFETY: as in `sign_on`.
-        let count = unsafe {
-            let e = MapVirtualKeyExW(0x12, MAPVK_VSC_TO_VK, belgian);
-            ToUnicodeEx(e, 0x12, state.as_ptr(), buffer.as_mut_ptr(), 8, 0, belgian)
-        };
-        assert_eq!(
-            String::from_utf16_lossy(&buffer[..count.max(0) as usize]),
-            "e"
-        );
+        // E as a user types it next.
+        assert_eq!(press(belgian, 0x12), (1, "e".to_string()));
     });
+}
+
+/// A dead key typed and still waiting, as another program can leave one, stays out of the signs: the
+/// Belgian ^, and the Latvian acute accent, whose ž is on the key Windows calls Y.
+#[test]
+fn a_dead_key_that_waits_does_not_change_the_signs() {
+    for (id, dead, expected) in [
+        ("0000080C", 0x1A, ['^', '$', 'µ', 'ù']),
+        ("00000426", 0x28, ['ž', 'h', 'ķ', '´']),
+    ] {
+        with_layout(id, |layout| {
+            assert_eq!(press(layout, dead).0, -1, "{id}: a dead key");
+            let read = signs(layout);
+            // Space takes the dead key that waits.
+            press(layout, 0x39);
+            assert_eq!(read, expected.map(Some), "{id}");
+        });
+    }
 }

@@ -61,17 +61,17 @@ void primitives() {
 void windows() {
     std::cout<<"TEST NAM meter exact windows, chain-rate windows at every device rate, irregular callers and bypass availability\n";
     // The meter observes the chain, which runs at 48 kHz whatever the device's rate: its window is
-    // always 2 s of chain frames. Exact values only at 48 kHz, where no boundary resamples.
+    // always 5 s of chain frames. Exact values only at 48 kHz, where no boundary resamples.
     for(double rate:{8000.0,44100.0,48000.0,192000.0})for(uint32_t block:{32u,97u,128u,160u,256u}) {
         Handle engine;ok(namplivi_offline(engine.h,rate,block));auto bypass=node(Json());bypass["bypassed"]=true;
         load(engine.h,Json::array({bypass}),1);render(engine.h,std::vector<float>(block,.25f));const auto request=start(engine.h);
         check(poll(engine.h)["state"]==1,"admitted window waits for callback");
-        const uint32_t count=96000;
+        const uint32_t count=240000;
         const auto deviceFrames=static_cast<size_t>(std::ceil(count*rate/48000))+4*block*static_cast<size_t>(std::ceil(rate/48000))+1000;
         render(engine.h,std::vector<float>(deviceFrames,.25f),{7,511,33,8192});
         const auto result=poll(engine.h);const auto& channel=result["taps"][0]["channels"][0];
         check(result["requestId"]==request && result["state"]==3 && result["framesObserved"]==count && result["targetFrames"]==count
-            && channel["count"]==count,"window of 2 s of chain frames");
+            && channel["count"]==count,"window of 5 s of chain frames");
         if(rate==48000)check(result["firstFrame"]==block && channel["peak"]==.25 && channel["rms"]==.25,"exact ceil window in plan coordinates");
         else {
             const double peakError=std::abs(channel["peak"].get<double>()-.25),rmsError=std::abs(channel["rms"].get<double>()-.25);
@@ -85,9 +85,9 @@ void windows() {
     {Handle engine;check(namplivi_offline(engine.h,48000.25,128)==NAMPLIVI_ERROR,"a fractional device rate is refused: the boundary needs a whole rate");}
     Handle e;ok(namplivi_offline(e.h,48000,128));auto bypass=node(Json());bypass["bypassed"]=true;
     load(e.h,Json::array({bypass}),2);render(e.h,std::vector<float>(128,.2f));render(e.h,std::vector<float>(37,.3f));start(e.h);
-    render(e.h,std::vector<float>(96000,.2f));auto result=poll(e.h);const auto& channel=result["taps"][0]["channels"][0];
-    const double a=.3f,b=.2f,expected=std::sqrt((37*a*a+(96000-37)*b*b)/96000);
-    check(result["firstFrame"]==128 && result["framesObserved"]==96000 && std::abs(channel["rms"].get<double>()-expected)<1e-12,
+    render(e.h,std::vector<float>(240000,.2f));auto result=poll(e.h);const auto& channel=result["taps"][0]["channels"][0];
+    const double a=.3f,b=.2f,expected=std::sqrt((37*a*a+(240000-37)*b*b)/240000);
+    check(result["firstFrame"]==128 && result["framesObserved"]==240000 && std::abs(channel["rms"].get<double>()-expected)<1e-12,
         "Start after 37 received samples includes entire next processed block, not wall acquisition time");
 }
 void engine(const Json& manifest) {
@@ -99,12 +99,12 @@ void engine(const Json& manifest) {
     uint64_t intact=987;check(namplivi_nam_meter_start(e.h,"one",3,1,0,&intact)==NAMPLIVI_CANCELLED && intact==987,"stale start preserves output ID");
     check(namplivi_nam_meter_start(e.h,"one",3,1,1,nullptr)==NAMPLIVI_ERROR && namplivi_nam_meter_start(e.h,nullptr,3,1,1,&intact)==NAMPLIVI_ERROR,"start pointers validated");
     const char bad[]{char(0xff)};check(namplivi_nam_meter_start(e.h,bad,1,1,1,&intact)==NAMPLIVI_ERROR && poll(e.h)==waiting,"UTF8 refused without replacing current request");
-    ok(namplivi_mute(e.h,0));const auto audio=render(e.h,alternating(96128,.2f));const auto complete=poll(e.h);
+    ok(namplivi_mute(e.h,0));const auto audio=render(e.h,alternating(240128,.2f));const auto complete=poll(e.h);
     check(complete["state"]==3 && complete["sourceKind"]==1 && complete["nodeId"]=="one" && complete["modelSha256"]==block["model"]["sha256"],"completed source and prepared identity explicit");
     const double levels[]{double(.2f),double(.2f)*.5,double(.2f)*25};
     for(int t=0;t<3;++t) {
         const auto& value=complete["taps"][t]["channels"][0];
-        check(value["count"]==96000 && std::abs(value["rms"].get<double>()-levels[t])<1e-10 && value["fullScaleCount"]==(t==2 ? 96000 : 0),"three tap analytic levels and full-scale counts");
+        check(value["count"]==240000 && std::abs(value["rms"].get<double>()-levels[t])<1e-10 && value["fullScaleCount"]==(t==2 ? 240000 : 0),"three tap analytic levels and full-scale counts");
     }
     near(levelOf(audio),.944060876f,"meter output is before the actual protective ceiling");
     check(parameterPoll(e.h).planBuilds==before.planBuilds && parameterPoll(e.h).modelLoads==before.modelLoads
@@ -129,7 +129,7 @@ void engine(const Json& manifest) {
         "original nonfinite input is observed before protection, with common prefix");
     // The collector does not alter the waveform or state, including initial ramps.
     Handle measured,reference;for(auto h:{measured.h,reference.h}) {ok(namplivi_offline(h,48000,97));load(h,Json::array({block}),1);ok(namplivi_mute(h,0));render(h,std::vector<float>(97,.001f));}
-    start(measured.h);std::vector<float> signal(98000);for(size_t i=0;i<signal.size();++i)signal[i]=float(.001*std::sin(i*.017));
+    start(measured.h);std::vector<float> signal(242000);for(size_t i=0;i<signal.size();++i)signal[i]=float(.001*std::sin(i*.017));
     check(render(measured.h,signal,{7,8192,97})==render(reference.h,signal,{7,8192,97}),"musical samples bit-identical with and without an active NAM meter");
     check(::poll(measured.h).rtAllocations==0 && ::poll(reference.h).rtAllocations==0,"zero observed RT allocation with the NAM meter active");
 }
@@ -147,7 +147,7 @@ void republication(const Json& manifest) {
             check(cancelled["requestId"]==id && cancelled["state"]==4 && cancelled["reason"]==3
                 && cancelled["framesObserved"]==0 && cancelled["modelSha256"]==original["model"]["sha256"],
                 "Waiting request cancelled before same-revision NAM/GUID/SHA replacement");
-            render(waitingEngine.h,std::vector<float>(96512,.2f));
+            render(waitingEngine.h,std::vector<float>(240512,.2f));
             check(poll(waitingEngine.h)==cancelled,"reused sequence one cannot start old request on replacement model");
         }
         Handle e;ok(namplivi_offline(e.h,48000,128));auto original=node(asset(manifest,"half-scale"));
@@ -169,11 +169,11 @@ void republication(const Json& manifest) {
                 "rejected publication with full pending slot preserves new waiting request");
             ok(namplivi_nam_meter_cancel(e.h,next));
         }
-        render(e.h,std::vector<float>(96128,.2f));
+        render(e.h,std::vector<float>(240128,.2f));
         if(!scheduled)check(poll(e.h)==terminal,"old metadata cannot complete on replacement model after adapter reset");
         // With a new waiting request, Stop still wins before its final block.
-        start(e.h);render(e.h,std::vector<float>(95872,.2f));ok(namplivi_stop(e.h));const auto stopped=poll(e.h);
-        check(stopped["state"]==4 && stopped["reason"]==5 && stopped["framesObserved"]<96000,
+        start(e.h);render(e.h,std::vector<float>(239872,.2f));ok(namplivi_stop(e.h));const auto stopped=poll(e.h);
+        check(stopped["state"]==4 && stopped["reason"]==5 && stopped["framesObserved"]<240000,
             "Stop before final block leaves Stopped partial, never completion");
     }
     std::cout<<"PASS NAM meter same-revision direct/scheduled publications, rejected preparations and Stop prefix\n";
@@ -193,8 +193,8 @@ void pendingPublication(const Json& manifest) {
     render(e.h,std::vector<float>(128,.2f));auto begun=poll(e.h);
     check(begun["state"]==2 && begun["firstFrame"]==1408 && begun["framesObserved"]==128,
         "only correctly published and previously acknowledged plan starts window");
-    render(e.h,std::vector<float>(96000,.2f));const auto complete=poll(e.h);
-    check(complete["requestId"]==second && complete["state"]==3 && complete["framesObserved"]==96000
+    render(e.h,std::vector<float>(240000,.2f));const auto complete=poll(e.h);
+    check(complete["requestId"]==second && complete["state"]==3 && complete["framesObserved"]==240000
         && complete["nodeId"]=="new-model" && complete["modelSha256"]==replacement["model"]["sha256"]
         && std::abs(complete["taps"][2]["channels"][0]["rms"].get<double>()-(double(.2f)+.05))<1e-7,
         "complete pending request contains only new NAM samples and actual new metadata");
@@ -208,32 +208,32 @@ void ir(const Json& manifest) {
     ir["path"]=utf8(root/fromUtf8(ir["path"].get<std::string>()));
     auto first=node(asset(manifest,"half-scale"));first["impulseResponse"]=ir;first["parameters"]={{"nam.ir.enabled",1}};
     Handle e;ok(namplivi_offline(e.h,48000,128));load(e.h,Json::array({first}),1);
-    render(e.h,std::vector<float>(2048,.2f));start(e.h);render(e.h,std::vector<float>(96128,.2f));auto result=poll(e.h);
+    render(e.h,std::vector<float>(2048,.2f));start(e.h);render(e.h,std::vector<float>(240128,.2f));auto result=poll(e.h);
     check(result["state"]==3 && result["taps"][1]["channels"].size()==1 && result["taps"][2]["channels"].size()==2,"mono NAM becomes actual stereo after IR");
     const double cabinet=0.12589254117941673; // 10^(-18/20): an IR plays 18 dB below its file
     const double expected[]{.075*cabinet,.0125*cabinet};
     for(int c=0;c<2;++c)check(std::abs(result["taps"][2]["channels"][c]["rms"].get<double>()-expected[c])<1e-7,"actual IR output has independent analytic L/R RMS");
     auto second=node(asset(manifest,"half-scale"),"two");second["parameters"]={{"gain.db",-6.020599913279624}};
-    load(e.h,Json::array({first,second}),2);render(e.h,std::vector<float>(2048,.2f));start(e.h,"two");render(e.h,std::vector<float>(96128,.2f));result=poll(e.h);
+    load(e.h,Json::array({first,second}),2);render(e.h,std::vector<float>(2048,.2f));start(e.h,"two");render(e.h,std::vector<float>(240128,.2f));result=poll(e.h);
     check(result["taps"][0]["channels"].size()==1 && result["taps"][1]["channels"].size()==2,"second NAM receives two distinct real channels");
     for(int c=0;c<2;++c) {
         check(std::abs(result["taps"][1]["channels"][c]["rms"].get<double>()-expected[c]*.5)<1e-7,"NAM input observed after its gain on both channels");
         check(std::abs(result["taps"][2]["channels"][c]["rms"].get<double>()-expected[c]*.25)<1e-7,"second NAM output measured before later mixing");
     }
     ok(namplivi_offline(e.h,48000,128));load(e.h,Json::array({first}),3);std::vector<float> impulse(128);impulse[125]=.4f;render(e.h,impulse);
-    start(e.h);render(e.h,std::vector<float>(96128,0));result=poll(e.h);
+    start(e.h);render(e.h,std::vector<float>(240128,0));result=poll(e.h);
     check(result["taps"][0]["channels"][0]["rms"]==0 && result["taps"][1]["channels"][0]["rms"]==0,"source and NAM input can be silent while IR tail remains");
-    for(int c=0;c<2;++c)check(std::abs(result["taps"][2]["channels"][c]["rms"].get<double>()-(c==0 ? .05 : .025)*cabinet/std::sqrt(96000.0))<1e-8,
+    for(int c=0;c<2;++c)check(std::abs(result["taps"][2]["channels"][c]["rms"].get<double>()-(c==0 ? .05 : .025)*cabinet/std::sqrt(240000.0))<1e-8,
         "starting meter retains preexisting delayed IR tail");
     ok(namplivi_offline(e.h,48000,97));auto bypass=node(Json());bypass["bypassed"]=true;load(e.h,Json::array({bypass}),4);
-    render(e.h,std::vector<float>(97,0));start(e.h);std::vector<float> sine(96193);
+    render(e.h,std::vector<float>(97,0));start(e.h);std::vector<float> sine(240193);
     for(size_t i=0;i<sine.size();++i)sine[i]=float(.125*std::sin(2*3.14159265358979323846*(i%100)/100));render(e.h,sine);result=poll(e.h);
     check(std::abs(result["taps"][0]["channels"][0]["rms"].get<double>()-.125/std::sqrt(2.0))<1e-8,"integer-period sine RMS uses independent analytic expectation");
     check(::poll(e.h).rtAllocations==0,"real IR and sine collection allocate nothing in processing");
     // The same sine at 8 kHz in odd blocks: the chain hears it through the boundary, six times
-    // oversampled, and the window of 2 s of chain frames still holds whole periods.
+    // oversampled, and the window of 5 s of chain frames still holds whole periods.
     ok(namplivi_offline(e.h,8000,97));load(e.h,Json::array({bypass}),5);
-    render(e.h,std::vector<float>(97,0));start(e.h);std::vector<float> slow(16000+8*97+1000);
+    render(e.h,std::vector<float>(97,0));start(e.h);std::vector<float> slow(40000+8*97+1000);
     for(size_t i=0;i<slow.size();++i)slow[i]=float(.125*std::sin(2*3.14159265358979323846*(i%100)/100));render(e.h,slow);result=poll(e.h);
     const double slowError=std::abs(result["taps"][0]["channels"][0]["rms"].get<double>()-.125/std::sqrt(2.0));
     std::cout<<"SINE rate=8000 block=97 state="<<result["state"]<<" frames="<<result["framesObserved"]<<" rms error "<<slowError<<"\n";

@@ -23,7 +23,7 @@ pub enum DialogKey {
     /// TONE3000's tabs: to the next one, and to the previous one, from anywhere in the window.
     NextTab,
     PreviousTab,
-    /// A read-only text: the selection copied.
+    /// A read-only text: the selection copied. The audio status: its whole list copied.
     Copy,
 }
 

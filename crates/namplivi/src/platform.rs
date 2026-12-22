@@ -2734,8 +2734,7 @@ pub use menu_watch::select_menu_item;
 
 #[cfg(target_os = "macos")]
 pub use mac::{
-    answer_system_chords_in_menus, press_drop_down, retitle_system_menus, say_the_choice_once,
-    show_as_a_link,
+    answer_system_chords_in_menus, press_drop_down, retitle_system_menus, show_as_a_link,
 };
 
 /// Nothing is set up outside the Mac: on Windows a list's menu answers them through its

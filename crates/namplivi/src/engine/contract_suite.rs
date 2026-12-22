@@ -246,7 +246,7 @@ pub fn each_block_that_plays_tells_its_cost(bench: &dyn Bench) {
     // A branch that plays elsewhere tells its costs a moment later.
     let start = std::time::Instant::now();
     let costs = loop {
-        let costs = bench.contract().block_costs();
+        let costs = bench.contract().block_costs().unwrap_or_default();
         if costs.len() == 2 && costs.iter().all(|cost| cost.share > 0.0) {
             break costs;
         }
@@ -338,8 +338,8 @@ pub fn a_measurement_of_the_playing_block_reads_the_signal(bench: &dyn Bench) {
     let waiting = contract.meter_poll().unwrap();
     assert_eq!(waiting.request_id, id);
     assert!(!waiting.state.terminal(), "{waiting:?}");
-    // Two seconds and a little more, so that the window closes.
-    let signal = sine(13 * 8192);
+    // Five seconds and a little more, so that the window closes.
+    let signal = sine(30 * 8192);
     for part in signal.chunks(8192) {
         bench.render(part);
     }
@@ -352,8 +352,8 @@ pub fn a_measurement_of_the_playing_block_reads_the_signal(bench: &dyn Bench) {
         amp.model.as_ref().map(|m| m.sha256.clone())
     );
     assert_eq!(report.sample_rate, Some(RATE));
-    assert_eq!(report.target_frames, 96_000);
-    assert_eq!(report.frames_observed, 96_000);
+    assert_eq!(report.target_frames, 240_000);
+    assert_eq!(report.frames_observed, 240_000);
     let tap = |which: Tap| {
         let found = report.taps.iter().find(|t| t.tap == which).unwrap();
         assert_eq!(found.availability, Availability::Available, "{found:?}");
@@ -361,7 +361,7 @@ pub fn a_measurement_of_the_playing_block_reads_the_signal(bench: &dyn Bench) {
         found.channels[0].clone()
     };
     let input = tap(Tap::EngineInput);
-    assert_eq!(input.count, 96_000);
+    assert_eq!(input.count, 240_000);
     assert_eq!(input.non_finite_count, 0);
     assert_eq!(input.full_scale_count, 0);
     let peak = input.peak.unwrap();
@@ -370,7 +370,7 @@ pub fn a_measurement_of_the_playing_block_reads_the_signal(bench: &dyn Bench) {
     assert!((db(rms) - db(0.2 / 2f64.sqrt())).abs() < 0.05, "rms {rms}");
     // The model's one weight is 0.5: its output is the input, 6.02 dB lower.
     let output = tap(Tap::BlockOutput);
-    assert_eq!(output.count, 96_000);
+    assert_eq!(output.count, 240_000);
     assert!(
         (db(output.peak.unwrap()) - db(peak * 0.5)).abs() < 0.05,
         "{output:?}"

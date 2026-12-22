@@ -83,6 +83,9 @@ struct Row {
     control: Control,
     /// The text that names a field or a list; a check box names itself.
     label: Option<StaticText>,
+    /// Whether it acts. Not asked of the control: while a dialog disables the window, wxWidgets
+    /// says every control in it disabled.
+    active: Cell<bool>,
 }
 
 impl Row {
@@ -110,9 +113,8 @@ impl Row {
     /// Greys the row, or brings it back: a greyed control is skipped by Tab and read unavailable,
     /// and keeps its value.
     fn set_active(&self, active: bool) {
-        let window = self.window();
-        if window.is_enabled() != active {
-            window.enable(active);
+        if self.active.replace(active) != active {
+            self.window().enable(active);
             if let Some(label) = &self.label {
                 label.enable(active);
             }
@@ -128,7 +130,7 @@ impl Row {
     }
 
     fn is_active(&self) -> bool {
-        self.window().is_enabled()
+        self.active.get()
     }
 
     fn focus(&self) {
@@ -584,6 +586,7 @@ impl ParameterPane {
                 descriptor,
                 control,
                 label,
+                active: Cell::new(true),
             };
             self.bind(index, &row);
             rows.push(row);

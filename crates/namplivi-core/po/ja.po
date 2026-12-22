@@ -850,8 +850,8 @@ msgstr "測定されていません。"
 msgid "Measured in part."
 msgstr "一部だけ測定されました。"
 
-msgid "Measures the levels of the selected NAM block for two seconds. Press this button, then play."
-msgstr "選択した NAM ブロックのレベルを 2 秒間測定します。ボタンを押したら、すぐに弾いてください。"
+msgid "Measures the levels of the selected NAM block for five seconds. Press this button, then play."
+msgstr "選択した NAM ブロックのレベルを 5 秒間測定します。ボタンを押したら、すぐに弾いてください。"
 
 #. TRANSLATORS: {0}, {1} and {2} are the names the report gives the points: "Input of
 #. Namplivi", "Input of the model" and "Output of the block".
@@ -882,26 +882,26 @@ msgstr "右チャンネル"
 msgid "{0}. Peak: {1}. RMS: {2}."
 msgstr "{0}。ピーク：{1}。RMS：{2}。"
 
-msgid "Choose Measure two seconds, then play."
-msgstr "「2 秒間測定」を選んでから、弾いてください。"
+msgid "Choose Measure five seconds, then play."
+msgstr "「5 秒間測定」を選んでから、弾いてください。"
 
-msgid "Audio is stopped. Start it with F5, then choose Measure two seconds."
-msgstr "オーディオは停止しています。F5 キーで開始してから、「2 秒間測定」を選んでください。"
+msgid "Audio is stopped. Start it with F5, then choose Measure five seconds."
+msgstr "オーディオは停止しています。F5 キーで開始してから、「5 秒間測定」を選んでください。"
 
-msgid "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure two seconds."
-msgstr "オーディオデバイスが応答していません。接続されていることを確かめ、音が戻るのを待ってから、「2 秒間測定」を選んでください。"
+msgid "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure five seconds."
+msgstr "オーディオデバイスが応答していません。接続されていることを確かめ、音が戻るのを待ってから、「5 秒間測定」を選んでください。"
 
-msgid "Your music software is not playing this track. Start playback there, then choose Measure two seconds."
-msgstr "音楽ソフトがこのトラックを再生していません。音楽ソフトで再生を開始してから、「2 秒間測定」を選んでください。"
+msgid "Your music software is not playing this track. Start playback there, then choose Measure five seconds."
+msgstr "音楽ソフトがこのトラックを再生していません。音楽ソフトで再生を開始してから、「5 秒間測定」を選んでください。"
 
-msgid "The chain is loading. Wait a moment, then choose Measure two seconds."
-msgstr "チェーンを読み込んでいます。少し待ってから、「2 秒間測定」を選んでください。"
+msgid "The chain is loading. Wait a moment, then choose Measure five seconds."
+msgstr "チェーンを読み込んでいます。少し待ってから、「5 秒間測定」を選んでください。"
 
-msgid "The chain is not ready yet. Wait a moment, then choose Measure two seconds."
-msgstr "チェーンの準備がまだできていません。少し待ってから、「2 秒間測定」を選んでください。"
+msgid "The chain is not ready yet. Wait a moment, then choose Measure five seconds."
+msgstr "チェーンの準備がまだできていません。少し待ってから、「5 秒間測定」を選んでください。"
 
-msgid "Select a NAM block, then choose Measure two seconds."
-msgstr "NAM ブロックを選択してから、「2 秒間測定」を選んでください。"
+msgid "Select a NAM block, then choose Measure five seconds."
+msgstr "NAM ブロックを選択してから、「5 秒間測定」を選んでください。"
 
 msgid "Measurement canceled."
 msgstr "測定をキャンセルしました。"
@@ -921,14 +921,14 @@ msgstr "音が止まりました"
 msgid "The measurement stopped before the end: {0}."
 msgstr "測定は途中で止まりました：{0}。"
 
-msgid "State: {0}."
-msgstr "状態：{0}。"
-
 msgid "running"
 msgstr "動作中"
 
 msgid "muted or stopped"
 msgstr "ミュートまたは停止中"
+
+msgid "State: {0}."
+msgstr "状態：{0}。"
 
 msgid "Driver: {0}, {1}."
 msgstr "ドライバー：{0}、{1}。"
@@ -936,23 +936,35 @@ msgstr "ドライバー：{0}、{1}。"
 msgid "Device: {0}."
 msgstr "デバイス：{0}。"
 
-msgid "Input device: {0}. Output device: {1}."
-msgstr "入力デバイス：{0}。出力デバイス：{1}。"
+msgid "Input device: {0}."
+msgstr "入力デバイス：{0}。"
 
-msgid "Sample rate conversion: off."
-msgstr "サンプルレートの変換：無効。"
+msgid "Output device: {0}."
+msgstr "出力デバイス：{0}。"
+
+msgid "Chain sample rate: {0} Hz."
+msgstr "チェーンのサンプルレート：{0} Hz。"
 
 msgid "Sample rate conversion: on. Delay added: {0} samples, {1} ms."
 msgstr "サンプルレートの変換：有効。追加される遅延：{0} サンプル、{1} ms。"
 
+msgid "Sample rate conversion: off."
+msgstr "サンプルレートの変換：無効。"
+
 msgid "Total latency: {0} ms, or {1} samples: input {2}, output {3}, Namplivi {4}."
 msgstr "合計レイテンシー：{0} ms、{1} サンプル（入力 {2}、出力 {3}、Namplivi {4}）。"
 
-msgid "Input peak: {0}. Output peak: {1}."
-msgstr "入力ピーク：{0}。出力ピーク：{1}。"
+msgid "Input peak: {0}."
+msgstr "入力ピーク：{0}。"
 
-msgid "Computer load: {0}, at most {1}. Times over 100%: {2}."
-msgstr "コンピューターの負荷：{0}、最大 {1}。100% を超えた回数：{2}。"
+msgid "Output peak: {0}."
+msgstr "出力ピーク：{0}。"
+
+msgid "Computer load: {0}, at most {1}."
+msgstr "コンピューターの負荷：{0}、最大 {1}。"
+
+msgid "Times over 100%: {0}."
+msgstr "100% を超えた回数：{0}。"
 
 msgid "Load of the block {0}: {1}."
 msgstr "ブロック「{0}」の負荷：{1}。"
@@ -969,17 +981,20 @@ msgstr "サンプルレートは不明です。モデルは {0} Hz で再生さ�
 msgid "Sample rate declared by the file."
 msgstr "サンプルレートはファイルに記載されています。"
 
-msgid "Selected model: {0}\n{1}"
-msgstr "選択したモデル：{0}\n{1}"
+msgid "Selected model: {0}"
+msgstr "選択したモデル：{0}"
 
 msgid "Audio not configured."
 msgstr "オーディオが構成されていません。"
 
-msgid "Device sample rate: {0} Hz. Chain sample rate: {1} Hz."
-msgstr "デバイスのサンプルレート：{0} Hz。チェーンのサンプルレート：{1} Hz。"
+msgid "Device sample rate: {0} Hz."
+msgstr "デバイスのサンプルレート：{0} Hz。"
 
 msgid "Period: {0} samples."
 msgstr "周期：{0} サンプル。"
+
+msgid "The plugin is linked to Namplivi."
+msgstr "プラグインは Namplivi に接続されています。"
 
 msgid "Music software: {0}."
 msgstr "音楽ソフト：{0}。"
@@ -987,14 +1002,36 @@ msgstr "音楽ソフト：{0}。"
 msgid "Track: {0}."
 msgstr "トラック：{0}。"
 
-msgid "The plugin has not sent its measurements yet. Close this window, then open it again in a moment."
-msgstr "プラグインからまだ測定値が届いていません。このウィンドウを閉じ、少し待ってからもう一度開いてください。"
+msgid "The plugin has not sent its measurements yet."
+msgstr "プラグインからまだ測定値が届いていません。"
 
-msgid "Music software sample rate: {0} Hz. Chain sample rate: {1} Hz."
-msgstr "音楽ソフトのサンプルレート：{0} Hz。チェーンのサンプルレート：{1} Hz。"
+msgid "The audio of your music software is stopped. These are the last measurements."
+msgstr "音楽ソフトのオーディオは停止しています。これらは最後の測定値です。"
+
+msgid "The audio of your music software is stopped."
+msgstr "音楽ソフトのオーディオは停止しています。"
+
+msgid "The plugin is no longer linked to Namplivi. These are its last measurements."
+msgstr "プラグインは Namplivi に接続されていません。これらは最後の測定値です。"
+
+msgid "Music software sample rate: {0} Hz."
+msgstr "音楽ソフトのサンプルレート：{0} Hz。"
 
 msgid "Plugin latency: {0} samples, {1} ms."
 msgstr "プラグインのレイテンシー：{0} サンプル、{1} ms。"
+
+#. TRANSLATORS: {0} is a shortcut, as in "Ctrl+C".
+msgid "&Status. {0} copies everything."
+msgstr "状態(&S)。{0} ですべてコピーします。"
+
+msgid "The values stay up to date. The line you are on only changes once you leave it. The input peak is the highest level since you opened this window."
+msgstr "値は常に最新に保たれます。選択中の行は、その行を離れるまで変わりません。入力ピークは、このウィンドウを開いてからの最大レベルです。"
+
+msgid "List copied."
+msgstr "リストをコピーしました。"
+
+msgid "The list could not be copied."
+msgstr "リストをコピーできませんでした。"
 
 msgid "File: {0}\nName: {1}\nAuthor: {2}\nGear type: {3}\nArchitecture: {4}\nFormat version: {5}\nSize: {6}\nSample rate: {7}\nLoudness: {8}\nInput level: {9}\nOutput level: {10}\nSHA-256 fingerprint: {11}"
 msgstr "ファイル：{0}\n名前：{1}\n作成者：{2}\n機材の種類：{3}\nアーキテクチャ：{4}\n形式のバージョン：{5}\nサイズ：{6}\nサンプルレート：{7}\nラウドネス：{8}\n入力レベル：{9}\n出力レベル：{10}\nSHA-256 フィンガープリント：{11}"
@@ -2982,8 +3019,8 @@ msgstr "選択した NAM ブロックのモデルの前後のレベルを測る�
 msgid "Puts all the settings of a block in a single control, instead of one field each. In it, Left and Right choose the setting, Up and Down change it. Use this command again to go back to the fields."
 msgstr "ブロックのすべての設定を、設定ごとのフィールドではなく 1 つのコントロールにまとめます。左方向キーと右方向キーで設定を選び、上方向キーと下方向キーで変更します。フィールドに戻すには、もう一度このコマンドを使います。"
 
-msgid "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. To refresh the values, close the window and open it again."
-msgstr "レイテンシー、レベル、コンピューターの負荷、エラーを表示します。音が途切れたり遅れたりするときに役立ちます。値を更新するには、ウィンドウを閉じてから開き直してください。"
+msgid "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. The values stay up to date."
+msgstr "レイテンシー、レベル、コンピューターの負荷、エラーを表示します。音が途切れたり遅れたりするときに役立ちます。値は常に最新に保たれます。"
 
 msgid "Mutes Namplivi and the plugins linked to it at once, even from another application. To bring the sound back, wait two seconds and do it again, or press F5 in Namplivi."
 msgstr "Namplivi と、接続されているプラグインの音をすぐにミュートします。ほかのアプリからでも使えます。音を戻すには、2 秒待ってからもう一度実行するか、Namplivi で F5 キーを押します。"
@@ -3784,6 +3821,12 @@ msgstr "キャンセル"
 msgid "The test sound did not play: {0}"
 msgstr "テスト音を再生できませんでした：{0}"
 
+msgid "Audio and model status"
+msgstr "オーディオとモデルの状態"
+
+msgid "&Close"
+msgstr "閉じる(&C)"
+
 msgid "The plugin did not answer in time."
 msgstr "プラグインから時間内に応答がありませんでした。"
 
@@ -4084,14 +4127,11 @@ msgstr "NAM 数値メーター"
 msgid "NAM numeric meter &details"
 msgstr "NAM 数値メーターの詳細(&D)"
 
-msgid "&Measure two seconds"
-msgstr "2 秒間測定(&M)"
+msgid "&Measure five seconds"
+msgstr "5 秒間測定(&M)"
 
 msgid "Ca&ncel measurement"
 msgstr "測定をキャンセル(&N)"
-
-msgid "&Close"
-msgstr "閉じる(&C)"
 
 msgid "Stops the measurement in progress and shows the levels measured so far."
 msgstr "進行中の測定を止め、それまでに測定したレベルを表示します。"
@@ -4394,12 +4434,6 @@ msgstr "このテキストはコピーできます。Shift キーと方向キー
 
 msgid "Language: {0}."
 msgstr "言語：{0}。"
-
-msgid "Audio and model status"
-msgstr "オーディオとモデルの状態"
-
-msgid "&Status text"
-msgstr "状態のテキスト(&S)"
 
 msgid "{0} not downloaded: {1}"
 msgstr "{0} はダウンロードされませんでした：{1}"

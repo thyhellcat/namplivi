@@ -850,8 +850,8 @@ msgstr "Non misurato."
 msgid "Measured in part."
 msgstr "Misurato in parte."
 
-msgid "Measures the levels of the selected NAM block for two seconds. Press this button, then play."
-msgstr "Misura per due secondi i livelli del blocco NAM selezionato. Premi questo pulsante, poi suona."
+msgid "Measures the levels of the selected NAM block for five seconds. Press this button, then play."
+msgstr "Misura per cinque secondi i livelli del blocco NAM selezionato. Premi questo pulsante, poi suona."
 
 #. TRANSLATORS: {0}, {1} and {2} are the names the report gives the points: "Input of
 #. Namplivi", "Input of the model" and "Output of the block".
@@ -882,26 +882,26 @@ msgstr "Canale destro"
 msgid "{0}. Peak: {1}. RMS: {2}."
 msgstr "{0}. Picco: {1}. RMS: {2}."
 
-msgid "Choose Measure two seconds, then play."
-msgstr "Premi Misura due secondi, poi suona."
+msgid "Choose Measure five seconds, then play."
+msgstr "Premi Misura cinque secondi, poi suona."
 
-msgid "Audio is stopped. Start it with F5, then choose Measure two seconds."
-msgstr "L’audio è arrestato. Avvialo con F5, poi premi Misura due secondi."
+msgid "Audio is stopped. Start it with F5, then choose Measure five seconds."
+msgstr "L’audio è arrestato. Avvialo con F5, poi premi Misura cinque secondi."
 
-msgid "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure two seconds."
-msgstr "Il dispositivo audio non risponde più. Controlla che sia collegato e aspetta che l’audio ritorni, poi premi Misura due secondi."
+msgid "The audio device is not responding. Check that it is connected and wait for the sound to come back, then choose Measure five seconds."
+msgstr "Il dispositivo audio non risponde più. Controlla che sia collegato e aspetta che l’audio ritorni, poi premi Misura cinque secondi."
 
-msgid "Your music software is not playing this track. Start playback there, then choose Measure two seconds."
-msgstr "Il tuo software musicale non sta riproducendo questa traccia. Avvia la riproduzione lì, poi premi Misura due secondi."
+msgid "Your music software is not playing this track. Start playback there, then choose Measure five seconds."
+msgstr "Il tuo software musicale non sta riproducendo questa traccia. Avvia la riproduzione lì, poi premi Misura cinque secondi."
 
-msgid "The chain is loading. Wait a moment, then choose Measure two seconds."
-msgstr "La catena si sta caricando. Attendi un momento, poi premi Misura due secondi."
+msgid "The chain is loading. Wait a moment, then choose Measure five seconds."
+msgstr "La catena si sta caricando. Attendi un momento, poi premi Misura cinque secondi."
 
-msgid "The chain is not ready yet. Wait a moment, then choose Measure two seconds."
-msgstr "La catena non è ancora pronta. Attendi un momento, poi premi Misura due secondi."
+msgid "The chain is not ready yet. Wait a moment, then choose Measure five seconds."
+msgstr "La catena non è ancora pronta. Attendi un momento, poi premi Misura cinque secondi."
 
-msgid "Select a NAM block, then choose Measure two seconds."
-msgstr "Seleziona un blocco NAM, poi premi Misura due secondi."
+msgid "Select a NAM block, then choose Measure five seconds."
+msgstr "Seleziona un blocco NAM, poi premi Misura cinque secondi."
 
 msgid "Measurement canceled."
 msgstr "Misurazione annullata."
@@ -921,14 +921,14 @@ msgstr "l’audio si è fermato"
 msgid "The measurement stopped before the end: {0}."
 msgstr "La misurazione si è fermata prima della fine: {0}."
 
-msgid "State: {0}."
-msgstr "Stato: {0}."
-
 msgid "running"
 msgstr "in funzione"
 
 msgid "muted or stopped"
 msgstr "silenziato o arrestato"
+
+msgid "State: {0}."
+msgstr "Stato: {0}."
 
 msgid "Driver: {0}, {1}."
 msgstr "Driver: {0}, {1}."
@@ -936,23 +936,35 @@ msgstr "Driver: {0}, {1}."
 msgid "Device: {0}."
 msgstr "Dispositivo: {0}."
 
-msgid "Input device: {0}. Output device: {1}."
-msgstr "Dispositivo di ingresso: {0}. Dispositivo di uscita: {1}."
+msgid "Input device: {0}."
+msgstr "Dispositivo di ingresso: {0}."
 
-msgid "Sample rate conversion: off."
-msgstr "Conversione della frequenza di campionamento: non attiva."
+msgid "Output device: {0}."
+msgstr "Dispositivo di uscita: {0}."
+
+msgid "Chain sample rate: {0} Hz."
+msgstr "Frequenza di campionamento della catena: {0} Hz."
 
 msgid "Sample rate conversion: on. Delay added: {0} samples, {1} ms."
 msgstr "Conversione della frequenza di campionamento: attiva. Ritardo aggiunto: {0} campioni, {1} ms."
 
+msgid "Sample rate conversion: off."
+msgstr "Conversione della frequenza di campionamento: non attiva."
+
 msgid "Total latency: {0} ms, or {1} samples: input {2}, output {3}, Namplivi {4}."
 msgstr "Latenza totale: {0} ms, cioè {1} campioni: ingresso {2}, uscita {3}, Namplivi {4}."
 
-msgid "Input peak: {0}. Output peak: {1}."
-msgstr "Picco di ingresso: {0}. Picco di uscita: {1}."
+msgid "Input peak: {0}."
+msgstr "Picco di ingresso: {0}."
 
-msgid "Computer load: {0}, at most {1}. Times over 100%: {2}."
-msgstr "Carico del computer: {0}, massimo {1}. Superamenti del 100%: {2}."
+msgid "Output peak: {0}."
+msgstr "Picco di uscita: {0}."
+
+msgid "Computer load: {0}, at most {1}."
+msgstr "Carico del computer: {0}, massimo {1}."
+
+msgid "Times over 100%: {0}."
+msgstr "Superamenti del 100%: {0}."
 
 msgid "Load of the block {0}: {1}."
 msgstr "Carico del blocco {0}: {1}."
@@ -969,17 +981,20 @@ msgstr "Frequenza di campionamento sconosciuta, modello riprodotto a {0} Hz."
 msgid "Sample rate declared by the file."
 msgstr "Frequenza di campionamento indicata dal file."
 
-msgid "Selected model: {0}\n{1}"
-msgstr "Modello selezionato: {0}\n{1}"
+msgid "Selected model: {0}"
+msgstr "Modello selezionato: {0}"
 
 msgid "Audio not configured."
 msgstr "Audio non configurato."
 
-msgid "Device sample rate: {0} Hz. Chain sample rate: {1} Hz."
-msgstr "Frequenza di campionamento del dispositivo: {0} Hz. Frequenza di campionamento della catena: {1} Hz."
+msgid "Device sample rate: {0} Hz."
+msgstr "Frequenza di campionamento del dispositivo: {0} Hz."
 
 msgid "Period: {0} samples."
 msgstr "Periodo: {0} campioni."
+
+msgid "The plugin is linked to Namplivi."
+msgstr "Il plugin è collegato a Namplivi."
 
 msgid "Music software: {0}."
 msgstr "Software musicale: {0}."
@@ -987,14 +1002,36 @@ msgstr "Software musicale: {0}."
 msgid "Track: {0}."
 msgstr "Traccia: {0}."
 
-msgid "The plugin has not sent its measurements yet. Close this window, then open it again in a moment."
-msgstr "Il plugin non ha ancora inviato le sue misurazioni. Chiudi questa finestra, poi riaprila tra un momento."
+msgid "The plugin has not sent its measurements yet."
+msgstr "Il plugin non ha ancora inviato le sue misurazioni."
 
-msgid "Music software sample rate: {0} Hz. Chain sample rate: {1} Hz."
-msgstr "Frequenza di campionamento del software musicale: {0} Hz. Frequenza di campionamento della catena: {1} Hz."
+msgid "The audio of your music software is stopped. These are the last measurements."
+msgstr "L’audio del tuo software musicale è arrestato. Queste sono le ultime misurazioni."
+
+msgid "The audio of your music software is stopped."
+msgstr "L’audio del tuo software musicale è arrestato."
+
+msgid "The plugin is no longer linked to Namplivi. These are its last measurements."
+msgstr "Il plugin non è più collegato a Namplivi. Queste sono le sue ultime misurazioni."
+
+msgid "Music software sample rate: {0} Hz."
+msgstr "Frequenza di campionamento del software musicale: {0} Hz."
 
 msgid "Plugin latency: {0} samples, {1} ms."
 msgstr "Latenza del plugin: {0} campioni, {1} ms."
+
+#. TRANSLATORS: {0} is a shortcut, as in "Ctrl+C".
+msgid "&Status. {0} copies everything."
+msgstr "&Stato. {0} copia tutto."
+
+msgid "The values stay up to date. The line you are on only changes once you leave it. The input peak is the highest level since you opened this window."
+msgstr "I valori restano aggiornati. La riga su cui ti trovi cambia solo quando la lasci. Il picco di ingresso è il livello più alto da quando hai aperto questa finestra."
+
+msgid "List copied."
+msgstr "Elenco copiato."
+
+msgid "The list could not be copied."
+msgstr "Impossibile copiare l’elenco."
 
 msgid "File: {0}\nName: {1}\nAuthor: {2}\nGear type: {3}\nArchitecture: {4}\nFormat version: {5}\nSize: {6}\nSample rate: {7}\nLoudness: {8}\nInput level: {9}\nOutput level: {10}\nSHA-256 fingerprint: {11}"
 msgstr "File: {0}\nNome: {1}\nAutore: {2}\nTipo di attrezzatura: {3}\nArchitettura: {4}\nVersione del formato: {5}\nDimensione: {6}\nFrequenza di campionamento: {7}\nLoudness: {8}\nLivello di ingresso: {9}\nLivello di uscita: {10}\nImpronta SHA-256: {11}"
@@ -2982,8 +3019,8 @@ msgstr "Apre una finestra che misura i livelli prima e dopo il modello del blocc
 msgid "Puts all the settings of a block in a single control, instead of one field each. In it, Left and Right choose the setting, Up and Down change it. Use this command again to go back to the fields."
 msgstr "Riunisce tutte le impostazioni di un blocco in un solo controllo, invece di un campo per ciascuna. Lì Freccia sinistra e Freccia destra scelgono l’impostazione, Freccia su e Freccia giù la cambiano. Usa di nuovo questo comando per tornare ai campi."
 
-msgid "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. To refresh the values, close the window and open it again."
-msgstr "Mostra la latenza, i livelli, il carico del computer e gli errori. Utile quando l’audio gracchia o arriva in ritardo. Per aggiornare i valori, chiudi la finestra e riaprila."
+msgid "Shows the latency, the levels, the load of the computer and the errors. Useful when the sound crackles or comes late. The values stay up to date."
+msgstr "Mostra la latenza, i livelli, il carico del computer e gli errori. Utile quando l’audio gracchia o arriva in ritardo. I valori restano aggiornati."
 
 msgid "Mutes Namplivi and the plugins linked to it at once, even from another application. To bring the sound back, wait two seconds and do it again, or press F5 in Namplivi."
 msgstr "Silenzia subito Namplivi e i plugin collegati, anche da un’altra applicazione. Per far tornare l’audio, attendi due secondi e ripeti, oppure premi F5 in Namplivi."
@@ -3784,6 +3821,12 @@ msgstr "Annulla"
 msgid "The test sound did not play: {0}"
 msgstr "Il suono di prova non è stato riprodotto: {0}"
 
+msgid "Audio and model status"
+msgstr "Stato dell’audio e del modello"
+
+msgid "&Close"
+msgstr "&Chiudi"
+
 msgid "The plugin did not answer in time."
 msgstr "Il plugin non ha risposto in tempo."
 
@@ -4084,14 +4127,11 @@ msgstr "Misuratore numerico NAM"
 msgid "NAM numeric meter &details"
 msgstr "&Dettagli del misuratore numerico NAM"
 
-msgid "&Measure two seconds"
-msgstr "&Misura due secondi"
+msgid "&Measure five seconds"
+msgstr "&Misura cinque secondi"
 
 msgid "Ca&ncel measurement"
 msgstr "A&nnulla la misurazione"
-
-msgid "&Close"
-msgstr "&Chiudi"
 
 msgid "Stops the measurement in progress and shows the levels measured so far."
 msgstr "Ferma la misurazione in corso e mostra i livelli misurati fino a quel momento."
@@ -4394,12 +4434,6 @@ msgstr "Puoi copiare questo testo: selezionalo con Maiusc e le frecce, poi premi
 
 msgid "Language: {0}."
 msgstr "Lingua: {0}."
-
-msgid "Audio and model status"
-msgstr "Stato dell’audio e del modello"
-
-msgid "&Status text"
-msgstr "&Testo dello stato"
 
 msgid "{0} not downloaded: {1}"
 msgstr "{0} non scaricato: {1}"

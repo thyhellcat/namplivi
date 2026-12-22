@@ -227,9 +227,7 @@ Due blocchi della catena non possono avere lo stesso nome, a meno che non siano 
 2. Seleziona il blocco che deve precederlo.
 3. Premi **Ctrl+V** per incollarlo.
 
-La copia conserva le impostazioni e il modello del blocco. Puoi anche incollarla in un’altra scheda.
-
-Incolla il blocco prima di aprire un’altra catena, perché in quel momento Namplivi dimentica quello che hai copiato. Per riprendere un blocco in un’altra catena, [salvalo come preset](#enregistrer-un-bloc-comme-prereglage).
+La copia conserva le impostazioni e il modello del blocco. Puoi anche incollarla in un’altra scheda o in un’altra catena che apri dopo.
 
 ### Eliminare un blocco {#supprimer-un-bloc}
 
@@ -1248,7 +1246,7 @@ Il misuratore numerico misura il livello prima e dopo un modello. Serve soprattu
 
 1. Seleziona un blocco NAM, con l’audio attivo.
 2. Premi **Ctrl+L**, oppure scegli __Misuratore numerico NAM…__ nel menu __Blocco__.
-3. Premi __Misura due secondi__, poi suona.
+3. Premi __Misura cinque secondi__, poi suona.
 
 Leggi i livelli in tre punti: all’ingresso di Namplivi, all’ingresso del modello e all’uscita del blocco. Il *picco* è il livello più alto, *RMS* il livello medio. Tutti e due sono in [dBFS](#lire-les-unites): più il numero si avvicina a 0, più il suono è forte.
 
@@ -1305,12 +1303,12 @@ Premi **Ctrl+I**, oppure scegli __Stato dell’audio e del modello…__ nel menu
 
 - L’interfaccia, la frequenza e il periodo usati, e se Namplivi converte la frequenza.
 - La latenza totale, in millisecondi.
-- Il livello all’ingresso nel momento in cui apri la finestra, e il livello più alto all’uscita.
-- Il carico del computer, poi quello di ogni blocco, dal più pesante al più leggero. Vicino al 100%, l’audio rischia di gracchiare.
+- Il livello più alto all’ingresso da quando hai aperto la finestra, e il livello più alto all’uscita.
+- Il carico del computer, poi quello di ogni blocco, dal più pesante al più leggero all’apertura. Vicino al 100%, l’audio rischia di gracchiare.
 - Il numero di errori.
 - Il modello del blocco selezionato.
 
-I valori non cambiano mentre leggi. Per aggiornarli, chiudi la finestra con __Esc__, poi riaprila.
+I valori restano aggiornati. La riga su cui ti trovi cambia solo quando la lasci. **Ctrl+C** copia tutto l’elenco.
 
 ## Usare il plugin in un software musicale {#utiliser-le-plugin-dans-un-logiciel-de-musique}
 
@@ -1359,7 +1357,7 @@ Il tuo software musicale può far variare due impostazioni del plugin nel corso 
 
 ### Capire che cosa cambia nella scheda di una traccia {#comprendre-ce-qui-change-dans-l-onglet-d-une-piste}
 
-- **Avvio dell’audio.** Se ne occupa il tuo software musicale, e **F5** qui non serve. Per riattivare l’audio dopo un silenziamento di emergenza, premi di nuovo **Ctrl+Maiusc+Spazio**.
+- **Avvio dell’audio.** Se ne occupa il tuo software musicale, e **F5** qui serve solo a riattivare l’audio dopo un silenziamento di emergenza.
 - __Configurazione audio.__ **F4** regola solo il livello di ingresso massimo e il sovracampionamento. Queste due impostazioni valgono anche per la scheda locale.
 - __Accordatore.__ Ascolta la traccia e riproduce il suo tono di riferimento nella traccia.
 - __Delay.__ Segue [l’andamento del brano](#caler-les-echos-sur-le-tempo).
@@ -1404,7 +1402,7 @@ Questo file può contenere nomi di cartelle e di file del tuo computer. Rileggil
 
 ### Disinstallare Namplivi {#desinstaller-namplivi}
 
-Disinstalla Namplivi dalle impostazioni di Windows, come qualsiasi altra applicazione. Ti viene chiesto se vuoi cancellare anche le sue impostazioni. __Sì__ cancella inoltre la copia di sicurezza della tua ultima catena, e i modelli e le risposte all’impulso che Namplivi ha copiato dalle catene aperte. In entrambi i casi, i tuoi file nella cartella `Documents\Namplivi` vengono conservati. Il tuo accesso a TONE3000 resta salvato sul computer: per cancellarlo, [disconnettiti da TONE3000](#vous-connecter-a-tone3000) prima di disinstallare.
+Disinstalla Namplivi dalle impostazioni di Windows, come qualsiasi altra applicazione. Ti viene chiesto se vuoi cancellare anche le sue impostazioni. __Sì__ cancella inoltre la copia di sicurezza della tua ultima catena, e i modelli e le risposte all’impulso che Namplivi ha copiato dalle catene aperte. In entrambi i casi, i tuoi file nella cartella `Documents\Namplivi` vengono conservati.
 
 Per un Mac, vedi [Disinstallare Namplivi dal Mac](#desinstaller-namplivi-du-mac).
 
@@ -1512,7 +1510,7 @@ Le tue cartelle sono in `~/Documents/Namplivi`, con gli stessi nomi che hanno su
 2. Per togliere anche la versione VST3, elimina `~/Library/Audio/Plug-Ins/VST3/Namplivi.vst3`.
 3. Per cancellare anche le impostazioni, elimina la cartella `~/Library/Application Support/Namplivi`. Contiene inoltre la copia di sicurezza della tua ultima catena, e i modelli e le risposte all’impulso copiati dalle catene aperte.
 
-Le tue catene e i tuoi modelli restano in `~/Documents/Namplivi`. Il tuo accesso a TONE3000 resta salvato sul Mac: per cancellarlo, [disconnettiti da TONE3000](#vous-connecter-a-tone3000) prima di disinstallare.
+Le tue catene e i tuoi modelli restano in `~/Documents/Namplivi`.
 
 ## Risolvere un problema {#resoudre-un-probleme}
 

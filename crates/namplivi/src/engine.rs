@@ -144,6 +144,7 @@ impl LevelReader {
     pub const COUNT: usize = 4;
     pub const LOG: LevelReader = LevelReader(0);
     pub const LISTENING: LevelReader = LevelReader(1);
+    pub const STATUS: LevelReader = LevelReader(2);
 }
 
 /// `NampliviTunerSettings`, field for field.
@@ -1017,13 +1018,13 @@ impl Contract for Engine {
         (status == NAMPLIVI_OK && note >= 0).then_some(note)
     }
 
-    fn block_costs(&self) -> Vec<BlockCost> {
+    fn block_costs(&self) -> Option<Vec<BlockCost>> {
         let costs = read_text(|out, capacity, needed| {
             // SAFETY: `out` holds `capacity` bytes, or is null with a capacity of 0.
             unsafe { (self.api.block_costs)(self.handle, out, capacity, needed) }
         });
-        let costs = costs.ok().and_then(|text| serde_json::from_str(&text).ok());
-        BlockCost::listed(costs.as_ref())
+        let costs = serde_json::from_str(&costs.ok()?).ok()?;
+        Some(BlockCost::listed(Some(&costs)))
     }
 
     /// The rates read when the device opened; `None` before a successful open.
@@ -1046,7 +1047,7 @@ impl Contract for Engine {
         (status == NAMPLIVI_OK).then_some(telemetry)
     }
 
-    /// Asks for two seconds of measurement of the NAM block `node`, for the chain published at
+    /// Asks for five seconds of measurement of the NAM block `node`, for the chain published at
     /// `revision` with the parameters of `sequence`; the request's id. [`Failure::Cancelled`]:
     /// the engine plays another publication by now. Takes the control lock, as above.
     fn meter_start(&self, node: &str, revision: u64, sequence: u64) -> Result<u64, Failure> {

@@ -146,7 +146,7 @@ pub struct Remote {
     /// told them; -1 for none.
     harmonizer_notes: Mutex<HashMap<String, i32>>,
     /// What the instance's blocks cost; empty when it does not tell.
-    block_costs: Mutex<Vec<BlockCost>>,
+    block_costs: Mutex<Option<Vec<BlockCost>>>,
     rate: Mutex<Option<RateInfo>>,
     playing: Mutex<Playing>,
     /// The name the package gives the project, which the plugin's window shows.
@@ -227,7 +227,7 @@ impl Remote {
             levels: Mutex::new(None),
             lanes: Mutex::default(),
             harmonizer_notes: Mutex::default(),
-            block_costs: Mutex::new(Vec::new()),
+            block_costs: Mutex::new(None),
             rate: Mutex::new(None),
             playing: Mutex::new(Playing::default()),
             name: Mutex::new(name.to_string()),
@@ -356,7 +356,9 @@ impl Remote {
                         .get("harmonizerNotes")
                         .map(harmonizer_notes)
                         .unwrap_or_default();
-                    *lock(&self.block_costs) = BlockCost::listed(message.body.get("blockCosts"));
+                    // Null while the plugin's engine could not be read.
+                    let costs = message.body.get("blockCosts").filter(|c| !c.is_null());
+                    *lock(&self.block_costs) = costs.map(|costs| BlockCost::listed(Some(costs)));
                     *lock(&self.rate) = rates;
                     // A telemetry without the field says nothing of the track.
                     if let Some(track) = message.body.get("track") {
@@ -684,7 +686,7 @@ impl Contract for Remote {
             .filter(|note| *note >= 0)
     }
 
-    fn block_costs(&self) -> Vec<BlockCost> {
+    fn block_costs(&self) -> Option<Vec<BlockCost>> {
         lock(&self.block_costs).clone()
     }
 

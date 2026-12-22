@@ -15,6 +15,8 @@ use super::*;
 /// preview the caller ends.
 struct Browsed {
     chosen: Option<(PresetInfo, PathBuf)>,
+    /// Whether the browser set it on its block as it closed.
+    taken: bool,
     tab: Option<InstanceId>,
 }
 
@@ -89,7 +91,7 @@ impl MainWindow {
         if let Some((info, folder)) = browsed.chosen {
             self.remember_folder(Kind::Preset, &folder);
             // Loaded while the trial still plays: the preset heard is the one set.
-            loaded = self.set_preset(id, processor, info);
+            loaded = browsed.taken || self.set_preset(id, processor, info);
         }
         self.end_preview(&browsed.tab);
         self.focus_after_choice(loaded, origin);
@@ -101,13 +103,38 @@ impl MainWindow {
             self.refuse_preset(&info.path, &presets::other_type_text(info.preset.processor));
             return false;
         }
-        let name = presets::name_of(Path::new(&info.path));
         let checked = self.checked_preset(info.preset);
+        self.apply_preset(id, &info.path, &checked)
+    }
+
+    /// As [`MainWindow::set_preset`], the browser still open: `false`, with nothing done nor said,
+    /// for a preset of another type or a model whose rate the user has to agree to.
+    pub(super) fn set_preset_unasked(&self, id: NodeId, info: &PresetInfo) -> bool {
+        let of_its_type = self
+            .session
+            .borrow()
+            .chain()
+            .node(id)
+            .is_some_and(|node| node.processor == info.preset.processor);
+        if !of_its_type {
+            return false;
+        }
+        let mut checked = presets::check(info.preset.clone());
+        if self.preset_model_rate_to_agree(&mut checked).is_some() {
+            return false;
+        }
+        self.log_set_aside(&checked);
+        self.apply_preset(id, &info.path, &checked)
+    }
+
+    /// The sound of `checked`, read from `path`, given to the block `id`: whether it was.
+    fn apply_preset(&self, id: NodeId, path: &str, checked: &Checked) -> bool {
+        let name = presets::name_of(Path::new(path));
         if self.block_gone(id) {
             return false;
         }
         let plan = engine::snapshot(&self.session.borrow().heard());
-        let changed = self.session.borrow_mut().load_preset(id, &checked);
+        let changed = self.session.borrow_mut().load_preset(id, checked);
         self.page().settings().give_up_typed();
         self.show_chain();
         if changed {
@@ -115,7 +142,7 @@ impl MainWindow {
         }
         let mut said = vec![presets::loaded_text(&name)];
         said.extend(checked.set_aside.iter().map(|s| s.text()));
-        self.say_preset(&checked, &said.join(" "), Announcement::PresetLoaded);
+        self.say_preset(checked, &said.join(" "), Announcement::PresetLoaded);
         true
     }
 
@@ -199,6 +226,7 @@ impl MainWindow {
             )
         });
         previewer.close();
+        let taken = chosen.taken;
         self.keep_choices(choices, chosen.choices);
         let read = chosen.folder_read;
         let chosen = match chosen.file {
@@ -212,20 +240,35 @@ impl MainWindow {
             }
             _ => None,
         };
-        Browsed { chosen, tab }
+        Browsed { chosen, taken, tab }
     }
 
     /// `preset` with its files checked, and its model held to the sample-rate rule.
     fn checked_preset(&self, preset: Preset) -> Checked {
         let mut checked = presets::check(preset);
+        self.admit_preset_model(&mut checked);
+        self.log_set_aside(&checked);
+        checked
+    }
+
+    fn log_set_aside(&self, checked: &Checked) {
         for set_aside in &checked.set_aside {
             app_log::write(
                 LogKind::Event,
-                &format!("preset file set aside: {}", set_aside.path),
+                &format!(
+                    "preset file set aside: {} ({:?})",
+                    set_aside.path, set_aside.why
+                ),
             );
         }
-        self.admit_preset_model(&mut checked);
-        checked
+    }
+
+    /// The preset's model through the sample-rate rule: the chain's rate the user has to agree to
+    /// before it is, for one of unknown rate.
+    fn preset_model_rate_to_agree(&self, checked: &mut Checked) -> Option<u32> {
+        let model = checked.model_to_admit()?.clone();
+        let facts = crate::nam_file::inspect(Path::new(&model.path)).ok();
+        checked.admit_model(facts.as_ref(), &self.consents.borrow())
     }
 
     /// Logs and says that the preset at `path` is not used, and why.
@@ -238,31 +281,17 @@ impl MainWindow {
     /// another rate it is set aside; of an unknown one the user is asked first, and it is set
     /// aside without the agreement.
     fn admit_preset_model(&self, checked: &mut Checked) {
+        let Some(chain_rate) = self.preset_model_rate_to_agree(checked) else {
+            return;
+        };
         let Some(model) = checked.model_to_admit().cloned() else {
             return;
         };
-        let facts = crate::nam_file::inspect(std::path::Path::new(&model.path)).ok();
-        let asked = checked.admit_model(facts.as_ref(), &self.consents.borrow());
-        if let Some(chain_rate) = asked {
-            let question = consent_question(chain_rate);
-            if self.agree_to_rate(&question, &model.path, &model.sha256, chain_rate) {
-                checked.admit_model(facts.as_ref(), &self.consents.borrow());
-            } else {
-                checked.model_not_agreed();
-            }
-        }
-        for set_aside in checked
-            .set_aside
-            .iter()
-            .filter(|s| s.why != presets::Why::MissingOrChanged)
-        {
-            app_log::write(
-                LogKind::Event,
-                &format!(
-                    "preset model set aside: {} ({:?})",
-                    set_aside.path, set_aside.why
-                ),
-            );
+        let question = consent_question(chain_rate);
+        if self.agree_to_rate(&question, &model.path, &model.sha256, chain_rate) {
+            self.preset_model_rate_to_agree(checked);
+        } else {
+            checked.model_not_agreed();
         }
     }
 

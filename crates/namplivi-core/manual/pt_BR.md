@@ -227,9 +227,7 @@ Dois blocos da cadeia não podem ter o mesmo nome, a não ser que estejam em [vi
 2. Selecione o bloco que deve vir antes dele.
 3. Pressione **Ctrl+V** para colá-lo.
 
-A cópia mantém os ajustes e o modelo do bloco. Você também pode colá-la em outra aba.
-
-Cole o bloco antes de abrir outra cadeia: ao abri-la, o Namplivi esquece o que você copiou. Para usar um bloco em outra cadeia, [salve-o como predefinição](#enregistrer-un-bloc-comme-prereglage).
+A cópia mantém os ajustes e o modelo do bloco. Você também pode colá-la em outra aba ou em outra cadeia que abrir depois.
 
 ### Excluir um bloco {#supprimer-un-bloc}
 
@@ -1248,7 +1246,7 @@ O medidor numérico mede o nível antes e depois de um modelo. Ele serve sobretu
 
 1. Selecione um bloco NAM, com o som ligado.
 2. Pressione **Ctrl+L**, ou escolha __Medidor numérico NAM…__ no menu __Bloco__.
-3. Pressione __Medir dois segundos__ e toque.
+3. Pressione __Medir cinco segundos__ e toque.
 
 Você lê os níveis em três pontos: na entrada do Namplivi, na entrada do modelo e na saída do bloco. O *pico* é o nível mais alto, *RMS* é o nível médio. Os dois estão em [dBFS](#lire-les-unites): quanto mais perto de 0, mais alto é o som.
 
@@ -1305,12 +1303,12 @@ Pressione **Ctrl+I**, ou escolha __Estado do áudio e do modelo…__ no menu __�
 
 - A interface, a taxa de amostragem e o período em uso, e se o Namplivi converte a taxa.
 - A latência total, em milissegundos.
-- O nível na entrada no momento em que você abre a janela, e o nível mais alto na saída.
-- A carga do computador e depois a de cada bloco, do mais pesado ao mais leve. Perto de 100%, o som pode estalar.
+- O nível mais alto na entrada desde que você abriu a janela, e o nível mais alto na saída.
+- A carga do computador e depois a de cada bloco, do mais pesado ao mais leve ao abrir a janela. Perto de 100%, o som pode estalar.
 - O número de erros.
 - O modelo do bloco selecionado.
 
-Os valores não mudam enquanto você lê. Para atualizá-los, feche a janela com __Esc__ e abra-a de novo.
+Os valores ficam sempre atualizados. A linha em que você está só muda quando você sai dela. **Ctrl+C** copia a lista toda.
 
 ## Usar o plugin em um software de música {#utiliser-le-plugin-dans-un-logiciel-de-musique}
 
@@ -1359,7 +1357,7 @@ Seu software de música pode variar dois ajustes do plugin ao longo da música, 
 
 ### Entender o que muda na aba de uma faixa {#comprendre-ce-qui-change-dans-l-onglet-d-une-piste}
 
-- **Início do som.** Seu software de música cuida disso, e **F5** não serve aqui. Para trazer o som de volta depois de um silenciamento de emergência, pressione **Ctrl+Shift+Espaço** de novo.
+- **Início do som.** Seu software de música cuida disso, e **F5** só serve aqui para trazer o som de volta depois de um silenciamento de emergência.
 - __Configuração de áudio.__ **F4** ajusta só o nível de entrada máximo e a sobreamostragem. Esses dois ajustes também valem para a aba local.
 - __Afinador.__ Ele ouve a faixa e toca seu tom de referência na faixa.
 - __Delay.__ Ele segue [o andamento da música](#caler-les-echos-sur-le-tempo).
@@ -1404,7 +1402,7 @@ Esse arquivo pode conter nomes de pastas e de arquivos do seu computador. Leia-o
 
 ### Desinstalar o Namplivi {#desinstaller-namplivi}
 
-Desinstale o Namplivi pelas configurações do Windows, como qualquer outro aplicativo. O desinstalador pergunta se você quer apagar também os ajustes dele. __Sim__ apaga ainda o backup da sua última cadeia, e os modelos e respostas ao impulso que o Namplivi copiou das cadeias abertas. Nos dois casos, seus arquivos da pasta `Documents\Namplivi` são conservados. Seu acesso ao TONE3000 continua salvo no computador: para apagá-lo, [saia do TONE3000](#vous-connecter-a-tone3000) antes de desinstalar.
+Desinstale o Namplivi pelas configurações do Windows, como qualquer outro aplicativo. O desinstalador pergunta se você quer apagar também os ajustes dele. __Sim__ apaga ainda o backup da sua última cadeia, e os modelos e respostas ao impulso que o Namplivi copiou das cadeias abertas. Nos dois casos, seus arquivos da pasta `Documents\Namplivi` são conservados.
 
 Para um Mac, consulte [Desinstalar o Namplivi do Mac](#desinstaller-namplivi-du-mac).
 
@@ -1512,7 +1510,7 @@ Suas pastas ficam em `~/Documents/Namplivi`, com os mesmos nomes do Windows: `Ch
 2. Para remover também a versão VST3, apague `~/Library/Audio/Plug-Ins/VST3/Namplivi.vst3`.
 3. Para apagar também os ajustes, apague a pasta `~/Library/Application Support/Namplivi`. Ela contém ainda o backup da sua última cadeia, e os modelos e respostas ao impulso copiados das cadeias abertas.
 
-Suas cadeias e seus modelos continuam em `~/Documents/Namplivi`. Seu acesso ao TONE3000 continua salvo no Mac: para apagá-lo, [saia do TONE3000](#vous-connecter-a-tone3000) antes de desinstalar.
+Suas cadeias e seus modelos continuam em `~/Documents/Namplivi`.
 
 ## Resolver um problema {#resoudre-un-probleme}
 

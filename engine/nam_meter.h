@@ -6,6 +6,8 @@
 #include <limits>
 
 namespace namplivi {
+// How long one request observes the chain: the time to press the button, take the guitar and play.
+inline constexpr double MeterSeconds=5;
 enum class MeterState : uint32_t { Idle,Waiting,Measuring,Completed,Cancelled,Unavailable };
 enum class MeterReason : uint32_t { None,UserCancelled,Replaced,StructureChanged,ParametersChanged,Stopped,
     ConfigurationChanged,DeviceChanged,DeviceFault,NonFinite,ProcessingFault,InputUnavailable,FrameCounterOverflow };

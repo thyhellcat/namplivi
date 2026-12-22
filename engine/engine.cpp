@@ -2614,7 +2614,7 @@ NAMPLIVI_API int32_t namplivi_nam_meter_start(uint64_t h,const char* id,uint32_t
         Engine::MeterControl next;auto& command=next.command;
         command.id=e->nextMeterId+1;command.configuration=e->configurationRevision;command.revision=revision;command.sequence=sequence;
         command.publication=mailbox->meterPublication;
-        command.nodeIndex=static_cast<uint32_t>(index);command.target=static_cast<uint32_t>(std::ceil(2*e->rate));
+        command.nodeIndex=static_cast<uint32_t>(index);command.target=static_cast<uint32_t>(std::ceil(namplivi::MeterSeconds*e->rate));
         command.channels={1,mailbox->namChannels[index][0],mailbox->namChannels[index][1]};
         command.availability={namplivi::MeterAvailability::Available,
             mailbox->namActive[index] ? namplivi::MeterAvailability::Available : namplivi::MeterAvailability::Bypassed,

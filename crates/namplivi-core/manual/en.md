@@ -227,9 +227,7 @@ Two blocks in the chain cannot have the same name, unless they are in different 
 2. Select the block it should follow.
 3. Press **Ctrl+V** to paste it.
 
-The copy keeps the settings and the model of the block. You can also paste it in another tab.
-
-Paste the block before you open another chain, because Namplivi then forgets what you copied. To use a block in another chain, [save it as a preset](#enregistrer-un-bloc-comme-prereglage).
+The copy keeps the settings and the model of the block. You can also paste it in another tab, or in another chain that you open next.
 
 ### Delete a block {#supprimer-un-bloc}
 
@@ -1248,7 +1246,7 @@ The numeric meter measures the level before and after a model. It mostly helps y
 
 1. Select a NAM block, with the sound running.
 2. Press **Ctrl+L**, or choose __NAM numeric meter…__ in the __Block__ menu.
-3. Activate __Measure two seconds__, then play.
+3. Activate __Measure five seconds__, then play.
 
 You read the levels in three places: at the input of Namplivi, at the input of the model and at the output of the block. The *peak* is the loudest level, *RMS* the average level. Both are in [dBFS](#lire-les-unites): the closer the number gets to 0, the louder the sound.
 
@@ -1305,12 +1303,12 @@ Press **Ctrl+I**, or choose __Audio and model status…__ in the __Audio__ menu.
 
 - The interface, the sample rate and the period in use, and whether Namplivi converts the sample rate.
 - The total latency, in milliseconds.
-- The input level at the moment you open the window, and the loudest level at the output.
-- The load on the computer, then the load of each block, from the heaviest to the lightest. Near 100%, the sound may crackle.
+- The loudest level at the input since you opened the window, and the loudest level at the output.
+- The load on the computer, then the load of each block, from the heaviest to the lightest when the window opens. Near 100%, the sound may crackle.
 - The number of errors.
 - The model of the selected block.
 
-The values do not move while you read. To update them, close the window with __Escape__, then open it again.
+The values stay up to date. The line you are on only changes once you leave it. **Ctrl+C** copies the whole list.
 
 ## Using the plugin in music software {#utiliser-le-plugin-dans-un-logiciel-de-musique}
 
@@ -1359,7 +1357,7 @@ Your music software can change two settings of the plugin over the course of the
 
 ### Know what changes in a track's tab {#comprendre-ce-qui-change-dans-l-onglet-d-une-piste}
 
-- **Starting the sound.** Your music software takes care of it, and **F5** has no use here. To bring the sound back after an emergency mute, press **Ctrl+Shift+Space** again.
+- **Starting the sound.** Your music software takes care of it, and here **F5** only brings the sound back after an emergency mute.
 - __Audio configuration.__ **F4** only sets the maximum input level and the oversampling. These two settings also apply to the local tab.
 - __Tuner.__ It listens to the track and plays its reference tone in the track.
 - __Delay.__ It follows [the tempo of the song](#caler-les-echos-sur-le-tempo).
@@ -1404,7 +1402,7 @@ This file may contain names of folders and files on your computer. Read it throu
 
 ### Uninstall Namplivi {#desinstaller-namplivi}
 
-Uninstall Namplivi from the Windows settings, like any other application. The uninstaller asks whether you also want to erase its settings. __Yes__ also erases the backup of your last chain, and the models and impulse responses that Namplivi copied from the chains you opened. Either way, your files in the folder `Documents\Namplivi` are kept. Your TONE3000 sign-in stays on the computer: to erase it, [sign out of TONE3000](#vous-connecter-a-tone3000) before you uninstall.
+Uninstall Namplivi from the Windows settings, like any other application. The uninstaller asks whether you also want to erase its settings. __Yes__ also erases the backup of your last chain, and the models and impulse responses that Namplivi copied from the chains you opened. Either way, your files in the folder `Documents\Namplivi` are kept.
 
 For a Mac, see [Uninstall Namplivi from the Mac](#desinstaller-namplivi-du-mac).
 
@@ -1512,7 +1510,7 @@ Your folders are in `~/Documents/Namplivi`, with the same names as on Windows: `
 2. To remove the VST3 version too, delete `~/Library/Audio/Plug-Ins/VST3/Namplivi.vst3`.
 3. To erase the settings too, delete the folder `~/Library/Application Support/Namplivi`. It also contains the backup of your last chain, and the models and impulse responses copied from the chains you opened.
 
-Your chains and models stay in `~/Documents/Namplivi`. Your TONE3000 sign-in stays on the Mac: to erase it, [sign out of TONE3000](#vous-connecter-a-tone3000) before you uninstall.
+Your chains and models stay in `~/Documents/Namplivi`.
 
 ## Solving a problem {#resoudre-un-probleme}
 

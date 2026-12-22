@@ -263,7 +263,8 @@ impl<F: Clone> Situation<'_, F> {
     /// Why `id` cannot act now; `None` when it can.
     pub fn hindrance(&self, id: CommandId) -> Option<Hindrance> {
         let tab = self.tabs.current();
-        if matches!(tab.kind(), TabKind::Remote(_)) && held_by_the_daw(id) {
+        // Cut by the emergency mute, its sound is the application's to give back.
+        if matches!(tab.kind(), TabKind::Remote(_)) && held_by_the_daw(id) && !self.output_cut {
             return Some(Hindrance::Remote);
         }
         if let Some(error) = self.tabs.refusal(id) {
@@ -737,6 +738,33 @@ mod tests {
             [None, Some(Hindrance::Remote)]
         );
         assert_eq!(hindrance(&tabs, CommandId::EmergencyMute), None);
+    }
+
+    #[test]
+    fn f5_can_act_in_an_instances_tab_while_the_emergency_mute_holds_it() {
+        let mut tabs = local(Session::new(Chain::empty()));
+        let index = tabs.open_remote(
+            InstanceId("a".to_string()),
+            "Lead",
+            Session::new(Chain::empty()),
+        );
+        tabs.show(index, None);
+        let f5 = |output_cut| {
+            Situation {
+                tabs: &tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features: None,
+                engine_missing: false,
+                neighbours: &|| None,
+                sound: Sound::Instance(None),
+                output_cut,
+            }
+            .hindrance(CommandId::AudioToggle)
+        };
+        assert_eq!(f5(true), None);
+        assert_eq!(f5(false), Some(Hindrance::Remote));
     }
 
     #[test]
