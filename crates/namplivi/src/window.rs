@@ -16,7 +16,6 @@ use namplivi_core::announcements::{
     Announcement, AnnouncementPolicy, CheckToggle, DropReason, Event, EventKey, Front, Priority,
     QuietKey, SpeechGate, Trace, Utterance, Verbosity, check_state_said, due,
 };
-use namplivi_core::audio::first;
 use namplivi_core::audio::history::History;
 use namplivi_core::audio::{
     AudioConfiguration, ChordEffect, Outcome, Registration, Request, Say, State, Transport, Work,
@@ -1812,9 +1811,6 @@ impl MainWindow {
         let applied = self.modal(|| audio_dialog::show(&self.frame, &current, history, listed));
         self.restore(origin);
         let starts = self.starts_once_applied.take();
-        if local && first::keep_opened(&mut self.settings.borrow_mut()) {
-            self.save_unsaid();
-        }
         let Some(applied) = applied else { return };
         let sound = applied.sound;
         app_log::write(

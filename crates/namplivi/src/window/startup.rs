@@ -3,10 +3,10 @@
 //!
 //! The start's order: the user's folders are settled (`main`); the chain is reopened, before the
 //! window shows ([`MainWindow::reopen`]); the window shows, the focus on the chain; the update's
-//! questions are asked, what the start did is said ([`MainWindow::after_the_window`]); then, at a
-//! first launch, "Audio configuration…" opens, otherwise the sound comes back if the run before left
-//! it on ([`MainWindow::pulse_after_the_questions`]); at a first launch, the welcome message comes
-//! last ([`MainWindow::pulse_welcome`]).
+//! questions are asked, what the start did is said ([`MainWindow::after_the_window`]); then, while no
+//! configuration was ever applied, "Audio configuration…" opens, otherwise the sound comes back if
+//! the run before left it on ([`MainWindow::pulse_after_the_questions`]); at a first launch, the
+//! welcome message comes last ([`MainWindow::pulse_welcome`]).
 
 use std::path::{Path, PathBuf};
 
@@ -49,7 +49,7 @@ pub(super) struct Kept {
     /// What the start still has to do after the update's questions, and until when it waits for
     /// them.
     last_step: Cell<Option<(LastStep, u64)>>,
-    /// A first launch, whose welcome message is still to come.
+    /// "Audio configuration…" opens by itself: the welcome message follows it, if never shown.
     pub(super) welcomes: Cell<bool>,
     /// The sound of the run before waits for the user's answer about the audio input.
     coming_back: Cell<bool>,
@@ -60,7 +60,7 @@ pub(super) struct Kept {
 /// What a start ends with, once the update's questions are over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LastStep {
-    /// A first launch: "Audio configuration…" opens, filled with what it proposes.
+    /// No configuration was ever applied: "Audio configuration…" opens, filled with a proposal.
     Configuration,
     /// The sound of the run before comes back.
     Sound,
@@ -107,7 +107,7 @@ impl MainWindow {
         let applied = self.applied.get();
         let last_step = if plan.sound && applied {
             Some(LastStep::Sound)
-        } else if !no_first_launch && first::is_first_launch(&self.settings.borrow(), applied) {
+        } else if !no_first_launch && !applied {
             Some(LastStep::Configuration)
         } else {
             None
@@ -310,7 +310,7 @@ impl MainWindow {
             LastStep::Configuration => {
                 app_log::write(
                     LogKind::Event,
-                    "first launch: the audio configuration opens",
+                    "none was ever applied: the audio configuration opens",
                 );
                 self.configure_then_start();
             }

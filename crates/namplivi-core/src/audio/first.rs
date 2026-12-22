@@ -3,7 +3,6 @@
 
 use super::AudioConfiguration;
 use super::start::DeviceFacts;
-use crate::settings::Settings;
 
 /// How likely a device is to be where a guitar is plugged in, the likeliest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,24 +63,6 @@ pub fn proposed(
     of_input: impl Fn(&str) -> Preference,
 ) -> AudioConfiguration {
     AudioConfiguration::first_launch(&preferred(outputs, of_output), &preferred(inputs, of_input))
-}
-
-/// "Audio configuration…" was opened once on this computer.
-const OPENED: &str = "audio_configuration_opened";
-
-/// Whether this is a first launch: no configuration was ever applied, and the window that chooses
-/// one was never open.
-pub fn is_first_launch(settings: &Settings, applied: bool) -> bool {
-    !applied && settings.value(OPENED).is_none()
-}
-
-/// Keeps that the window was open. Whether the settings changed.
-pub fn keep_opened(settings: &mut Settings) -> bool {
-    let new = settings.value(OPENED).is_none();
-    if new {
-        settings.set_value(OPENED, "yes");
-    }
-    new
 }
 
 #[cfg(test)]
@@ -172,18 +153,5 @@ mod tests {
         assert_eq!(of_device(facts(false, true)), Preference::Interface);
         assert_eq!(of_device(facts(true, false)), Preference::BuiltIn);
         assert_eq!(of_device(facts(false, false)), Preference::Other);
-    }
-
-    #[test]
-    fn a_launch_is_the_first_until_a_configuration_was_applied_or_its_window_open() {
-        let mut settings = Settings::default();
-        assert!(is_first_launch(&settings, false));
-        assert!(!is_first_launch(&settings, true));
-        assert!(keep_opened(&mut settings));
-        assert!(!keep_opened(&mut settings));
-        assert!(!is_first_launch(
-            &Settings::parse(&settings.to_text()),
-            false
-        ));
     }
 }
