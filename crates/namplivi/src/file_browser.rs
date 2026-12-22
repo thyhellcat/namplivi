@@ -22,7 +22,7 @@ use std::time::Instant;
 use namplivi_core::announcements::{Announcement, Priority};
 use namplivi_core::chain::Chain;
 use namplivi_core::chain_details::ChainInfo;
-use namplivi_core::chord::{Chord, Key};
+use namplivi_core::chord::Chord;
 use namplivi_core::commands::CommandId;
 use namplivi_core::dialog_keys::DialogKey;
 use namplivi_core::folders::Kind as FolderKind;
@@ -547,6 +547,37 @@ fn refresh_help() -> String {
     )
 }
 
+/// Keeps `list`, a list box, from selecting the next item that starts with a letter or a digit
+/// pressed with Ctrl, Control on a Mac, as it does with the key alone: a chord nothing answers
+/// there, Ctrl+T in a file browser or the Mac's Control-M, would change what is selected, and
+/// heard. Windows's list box takes the character Ctrl types; the Mac's takes the key-down, which
+/// it answers only once Namplivi let it go. Windows's list view, tree view and drop-down list,
+/// and the Mac's list with Command, take neither.
+pub(crate) fn keep_chords_from_selecting(list: &ListBox) {
+    if cfg!(windows) {
+        // With Alt too it is AltGr, which types the character itself; the arrows and the other
+        // keys that type nothing come here too, and go on.
+        list.on_char(|event| {
+            let chord = matches!(&event, WindowEventData::Keyboard(key)
+                if key.event.control_down()
+                    && !key.event.alt_down()
+                    && key.get_key_code().is_some_and(|code| code < WXK_START));
+            event.skip(!chord);
+        });
+    } else {
+        list.on_key_down(|event| {
+            let chord = matches!(&event, WindowEventData::Keyboard(key)
+            if crate::platform::mac_control_down(key.event.get_raw_key_flags())
+                && !key.event.control_down()
+                && !key.event.alt_down()
+                && key.get_key_code().is_some_and(|code| {
+                    u8::try_from(code).is_ok_and(|code| code.is_ascii_alphanumeric())
+                }));
+            event.skip(!chord);
+        });
+    }
+}
+
 /// `dialog_key` as this system writes it.
 fn key(dialog_key: DialogKey) -> String {
     dialog_key.written(crate::platform::current())
@@ -555,11 +586,7 @@ fn key(dialog_key: DialogKey) -> String {
 /// The browser's keys to the folder, to the search and to read the folder again, as its help
 /// names them.
 fn browsing_keys() -> [String; 3] {
-    [
-        key(DialogKey::FolderField),
-        key(DialogKey::Search),
-        key(DialogKey::ReadAgain),
-    ]
+    DialogKey::BROWSER.map(key)
 }
 
 /// What a model of the recent format offers: several sizes, one chosen at load time.
@@ -1189,16 +1216,21 @@ pub fn show(
         let controls = controls.clone();
         let state = state.clone();
         move |chord: Chord| -> bool {
-            match chord.key {
-                Key::Char('L') if chord.ctrl => {
+            let platform = crate::platform::current();
+            // Ctrl with the key, whatever else is held: Ctrl+Shift+L goes to the folder too.
+            let own = DialogKey::BROWSER
+                .into_iter()
+                .find(|own| chord.ctrl && own.chord(platform).key == chord.key);
+            match own {
+                Some(DialogKey::FolderField) => {
                     controls.folder.set_focus();
                     controls.folder.select_all();
                 }
-                Key::Char('F') if chord.ctrl => {
+                Some(DialogKey::Search) => {
                     controls.query.set_focus();
                     controls.query.select_all();
                 }
-                Key::Char('R') if chord.ctrl => controls.read_folder(&mut state.borrow_mut()),
+                Some(DialogKey::ReadAgain) => controls.read_folder(&mut state.borrow_mut()),
                 // F5 is the sound's, as everywhere.
                 _ => return answer_audio_chord(chord),
             }
@@ -1254,6 +1286,7 @@ pub fn show(
             controls.read_the_tree(&mut state.borrow_mut());
         }
     }));
+    keep_chords_from_selecting(&controls.list);
     controls.details.on_key_down(handler(false));
     controls.size.on_key_down(handler(false));
     controls.preview.on_key_down(handler(false));
@@ -1331,6 +1364,10 @@ pub fn show(
         controls.read_folder_on_the_list(&mut state.borrow_mut());
     }
     timer.start(POLL_MS, false);
+    let _keys = crate::any_control_keys::register(dialog, {
+        let (folder, query) = (controls.folder, controls.query);
+        move || folder.has_focus() || query.has_focus()
+    });
     let c = controls.clone();
     let _help = crate::help_keys::register(dialog, move || {
         crate::help_keys::of_focused(

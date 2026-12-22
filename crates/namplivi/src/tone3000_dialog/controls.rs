@@ -503,6 +503,7 @@ impl TonesZone {
         let tones_caption = caption(panel, &labels.tones);
         tones.caption(tones_caption);
         let list = ListBox::builder(panel).build();
+        crate::file_browser::keep_chords_from_selecting(&list);
         tones.control(list, texts::tones_help);
         let mut sheet_controls = Group::default();
         let (models_view, (sheet_caption, sheet, open_on_site)) =

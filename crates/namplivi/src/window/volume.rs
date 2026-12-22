@@ -81,7 +81,7 @@ impl MainWindow {
             self.announce(
                 Announcement::OutputCorrected,
                 &not_clipping_text(),
-                Priority::Ordinary,
+                self.answer_priority(CommandId::CorrectOutput, Priority::Ordinary),
             );
             return;
         };

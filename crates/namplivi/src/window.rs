@@ -779,6 +779,7 @@ impl MainWindow {
                 } else {
                     Place::WithHelp {
                         tabs: crate::dialog_tabs::has(root),
+                        from_any_control: crate::any_control_keys::reach(root),
                     }
                 }
             } else {
@@ -1199,7 +1200,7 @@ impl MainWindow {
             && let Some(said) = hindrance.announcement()
         {
             app_log::write(LogKind::Event, &format!("{id:?} refused: {hindrance:?}"));
-            self.announce(said, &refusal, Priority::Ordinary);
+            self.announce(said, &refusal, self.answer_priority(id, Priority::Ordinary));
             return;
         }
         if self.run_in_remote(id) {
@@ -1310,6 +1311,17 @@ impl MainWindow {
                     self.choose_language(&language.code);
                 }
             }
+        }
+    }
+
+    /// The priority of what `id` answers, `usual` in the main window. A dialog says at once only what
+    /// is urgent: in one where the chords that act from any control act, they are answered at once
+    /// too. Any other dialog in front was not where they were pressed.
+    fn answer_priority(&self, id: CommandId, usual: Priority) -> Priority {
+        if self.registry.get(id).from_any_control.is_some() && crate::any_control_keys::in_front() {
+            Priority::Urgent
+        } else {
+            usual
         }
     }
 
@@ -1632,6 +1644,12 @@ impl MainWindow {
     fn with_situation<R>(&self, read: impl FnOnce(&Situation<'_, Origin>) -> R) -> R {
         let features = self.features();
         let tabs = self.session.tabs().borrow();
+        let instance = self.current_instance();
+        // An instance is cut by the emergency mute alone; the local tab also by an engine fault.
+        let output_cut = match instance {
+            None => self.transport.borrow().is_cut(),
+            Some(_) => self.emergency.borrow().is_on(),
+        };
         read(&Situation {
             tabs: &tabs,
             signed_in: self.tone3000.signed_in(),
@@ -1639,7 +1657,8 @@ impl MainWindow {
             features,
             update: self.update_state(),
             engine_missing: self.engine_missing.get(),
-            sound: self.meter_sound(self.current_instance().as_ref()),
+            sound: self.meter_sound(instance.as_ref()),
+            output_cut,
             neighbours: &|| self.neighbours_of(tabs.current()),
         })
     }

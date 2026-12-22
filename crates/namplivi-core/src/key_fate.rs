@@ -12,8 +12,10 @@ pub enum Place {
     Main(Focus),
     /// A window the application leaves open beside the main one: the Journal, the NAM meter.
     Beside,
-    /// Another window of the application that gives a help on F1, a dialog; `tabs` when it has tabs.
-    WithHelp { tabs: bool },
+    /// Another window of the application that gives a help on F1, a dialog; `tabs` when it has tabs;
+    /// `from_any_control` when the chords that act from any control act from its focus too: a dialog
+    /// whose lists would take their characters, the focus out of its text fields.
+    WithHelp { tabs: bool, from_any_control: bool },
     /// Any other window of the application.
     Other,
 }
@@ -86,8 +88,15 @@ pub fn fate(registry: &Registry, chord: Chord, place: Place) -> Fate {
     {
         return Fate::Run(CommandId::Manual);
     }
-    if matches!(place, Place::Main(_) | Place::Beside)
-        && let Some(command) = registry.find_chord(chord)
+    if matches!(
+        place,
+        Place::Main(_)
+            | Place::Beside
+            | Place::WithHelp {
+                from_any_control: true,
+                ..
+            }
+    ) && let Some(command) = registry.find_chord(chord)
         && command.from_any_control.is_some()
     {
         return Fate::Run(command.id);
@@ -128,10 +137,10 @@ fn mac_fate(registry: &Registry, chord: Chord, place: Place) -> Fate {
         // Quit stays the system's, which closes the main window and so answers the dialog first.
         return match command.id {
             _ if command.role == Some(Role::Quit) => Fate::Pass,
-            CommandId::NextTab if place == (Place::WithHelp { tabs: true }) => {
+            CommandId::NextTab if matches!(place, Place::WithHelp { tabs: true, .. }) => {
                 Fate::Turn { forward: true }
             }
-            CommandId::PreviousTab if place == (Place::WithHelp { tabs: true }) => {
+            CommandId::PreviousTab if matches!(place, Place::WithHelp { tabs: true, .. }) => {
                 Fate::Turn { forward: false }
             }
             _ => Fate::ToControl,
@@ -241,14 +250,24 @@ mod tests {
     fn the_tab_chords_change_the_tabs_of_a_dialog_on_a_mac_and_are_wxwidgets_own_on_windows() {
         let mac = Registry::standard(2, Platform::Mac);
         let windows = Registry::standard(2, Platform::Windows);
-        let tabs = Place::WithHelp { tabs: true };
+        let tabs = Place::WithHelp {
+            tabs: true,
+            from_any_control: false,
+        };
         for (on_mac, on_windows, forward) in [
             ("RawCtrl+Tab", "Ctrl+Tab", true),
             ("RawCtrl+Shift+Tab", "Ctrl+Shift+Tab", false),
         ] {
             assert_eq!(fate(&mac, chord(on_mac), tabs), Fate::Turn { forward });
             assert_eq!(
-                fate(&mac, chord(on_mac), Place::WithHelp { tabs: false }),
+                fate(
+                    &mac,
+                    chord(on_mac),
+                    Place::WithHelp {
+                        tabs: false,
+                        from_any_control: false
+                    }
+                ),
                 Fate::ToControl
             );
             assert_eq!(fate(&windows, chord(on_windows), tabs), Fate::Pass);
@@ -296,7 +315,13 @@ mod tests {
                     );
                 }
                 // A dialog may hold a name or a search: there they type.
-                for place in [Place::WithHelp { tabs: false }, Place::Other] {
+                for place in [
+                    Place::WithHelp {
+                        tabs: false,
+                        from_any_control: false,
+                    },
+                    Place::Other,
+                ] {
                     assert!(
                         !matches!(fate(&registry, chord(written), place), Fate::Run(_)),
                         "{place:?}"
@@ -307,6 +332,36 @@ mod tests {
                     let chord = chord(&format!("{with}+{written}"));
                     assert_eq!(fate(&registry, chord, CHAIN), Fate::Pass);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_keys_of_the_volume_and_of_the_outputs_level_act_from_a_dialog_that_lets_them_and_only_alone()
+     {
+        for platform in [Platform::Windows, Platform::Mac] {
+            let registry = Registry::standard(2, platform);
+            for tabs in [false, true] {
+                let place = Place::WithHelp {
+                    tabs,
+                    from_any_control: true,
+                };
+                for (written, id) in [
+                    ("ApostrophePlace", CommandId::CheckOutputLevel),
+                    ("LeftBracketPlace", CommandId::CorrectOutput),
+                    ("BackslashPlace", CommandId::LowerVolume),
+                    ("RightBracketPlace", CommandId::RaiseVolume),
+                ] {
+                    assert_eq!(fate(&registry, chord(written), place), Fate::Run(id));
+                    let typed = chord(&format!("Shift+{written}"));
+                    assert!(!matches!(fate(&registry, typed, place), Fate::Run(_)));
+                }
+                // The dialog's other keys stay its own.
+                assert_eq!(fate(&registry, chord("F1"), place), Fate::Help);
+                assert!(!matches!(
+                    fate(&registry, chord("Ctrl+T"), place),
+                    Fate::Run(_)
+                ));
             }
         }
     }
@@ -338,7 +393,14 @@ mod tests {
     fn f1_gives_the_help_in_every_window_that_has_one_on_both_systems() {
         for platform in [Platform::Windows, Platform::Mac] {
             let registry = Registry::standard(2, platform);
-            for place in [FIELD, CHAIN, Place::WithHelp { tabs: false }] {
+            for place in [
+                FIELD,
+                CHAIN,
+                Place::WithHelp {
+                    tabs: false,
+                    from_any_control: false,
+                },
+            ] {
                 assert_eq!(fate(&registry, chord("F1"), place), Fate::Help);
             }
             assert_eq!(fate(&registry, chord("F1"), Place::Other), Fate::Pass);
@@ -351,8 +413,14 @@ mod tests {
             let registry = Registry::standard(2, platform);
             for place in [
                 Place::Beside,
-                Place::WithHelp { tabs: false },
-                Place::WithHelp { tabs: true },
+                Place::WithHelp {
+                    tabs: false,
+                    from_any_control: false,
+                },
+                Place::WithHelp {
+                    tabs: true,
+                    from_any_control: false,
+                },
             ] {
                 assert_eq!(
                     fate(&registry, chord("Ctrl+F1"), place),
@@ -387,11 +455,25 @@ mod tests {
             )
             .unwrap();
             assert_eq!(
-                fate(&registry, chord("F12"), Place::WithHelp { tabs: false }),
+                fate(
+                    &registry,
+                    chord("F12"),
+                    Place::WithHelp {
+                        tabs: false,
+                        from_any_control: false
+                    }
+                ),
                 Fate::Help
             );
             assert_eq!(
-                fate(&registry, chord("F1"), Place::WithHelp { tabs: false }),
+                fate(
+                    &registry,
+                    chord("F1"),
+                    Place::WithHelp {
+                        tabs: false,
+                        from_any_control: false
+                    }
+                ),
                 Fate::Pass
             );
         }
@@ -400,7 +482,13 @@ mod tests {
     #[test]
     fn on_a_mac_a_command_chord_pressed_in_another_window_stays_that_windows() {
         let mac = Registry::standard(2, Platform::Mac);
-        for place in [Place::WithHelp { tabs: false }, Place::Other] {
+        for place in [
+            Place::WithHelp {
+                tabs: false,
+                from_any_control: false,
+            },
+            Place::Other,
+        ] {
             // The text of a dialog's field, its own F5 and Control-Shift-Space.
             for written in ["Ctrl+V", "Ctrl+B", "F5", "RawCtrl+Shift+Space", "Ctrl+A"] {
                 assert_eq!(

@@ -74,11 +74,18 @@ impl MainWindow {
         self.say_of_the_listening(ask);
     }
 
-    /// Escape in the main window: stops the listening, with nothing done.
+    /// Escape in the main window, or what the listening cannot go on through: stops it, with nothing
+    /// done. What stops it while a dialog is open, a file tried or the sound stopping, answers none
+    /// of the listening's keys: what the reader says of that dialog, such as a browser that opens on
+    /// a file tried, comes first.
     pub(super) fn stop_listening(&self) {
         if self.listening.borrow_mut().take().is_some() {
             app_log::write(LogKind::Event, "listening stopped");
-            self.say_of_the_listening(&listening::stopped_text());
+            self.announce(
+                Announcement::Listening,
+                &listening::stopped_text(),
+                Priority::Everywhere,
+            );
         }
     }
 
@@ -167,8 +174,12 @@ impl MainWindow {
         self.overshoot_told(&self.current_instance());
         // The user may have gone to the DAW while they played, where the key does nothing.
         let said = checked_text(over, platform::current());
-        let mut event = Event::spoken(Announcement::Listening, &said.text, Priority::Everywhere)
-            .about(&output_of(self.current_instance().as_ref()));
+        let mut event = Event::spoken(
+            Announcement::Listening,
+            &said.text,
+            self.listening_priority(),
+        )
+        .about(&output_of(self.current_instance().as_ref()));
         event.advising = said.with_the_key;
         self.answer_event(event);
     }
@@ -206,6 +217,17 @@ impl MainWindow {
 
     /// Said everywhere: the user may play with the DAW in front.
     fn say_of_the_listening(&self, text: &str) {
-        self.announce(Announcement::Listening, text, Priority::Everywhere);
+        self.announce(Announcement::Listening, text, self.listening_priority());
+    }
+
+    /// Everywhere, and at once in a dialog where the listening's keys act, which says nothing else:
+    /// the check of the output's level may be asked from a file browser. In any other dialog, opened
+    /// over the window where the listening started, it waits.
+    fn listening_priority(&self) -> Priority {
+        if crate::any_control_keys::in_front() {
+            Priority::Urgent
+        } else {
+            Priority::Everywhere
+        }
     }
 }

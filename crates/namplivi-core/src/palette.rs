@@ -76,20 +76,31 @@ pub struct Context<'a> {
     pub checked: &'a dyn Fn(CommandId) -> bool,
 }
 
-/// The entries `query` finds, in registry, chain or reading order.
+/// The entries `query` finds: first those whose name holds every word, then those found only
+/// with the rest of their label or their detail, each group in registry, chain or reading order.
+/// A name is the command's or the setting's own, without its chord, its value or its state.
 pub fn search(context: &Context, query: &str) -> Vec<Entry> {
     let (mode, terms) = mode(query);
     let words: Vec<String> = terms.split_whitespace().map(fold).collect();
-    candidates(context, mode)
+    let holds_every_word = |text: &str| {
+        let text = fold(text);
+        words.iter().all(|word| text.contains(word.as_str()))
+    };
+    let (named, described): (Vec<Named>, Vec<Named>) = candidates(context, mode)
         .into_iter()
-        .filter(|entry| {
-            let haystack = fold(&format!("{} {}", entry.label, entry.detail));
-            words.iter().all(|word| haystack.contains(word.as_str()))
-        })
+        .filter(|(_, entry)| holds_every_word(&format!("{} {}", entry.label, entry.detail)))
+        .partition(|(name, _)| holds_every_word(name));
+    named
+        .into_iter()
+        .chain(described)
+        .map(|(_, entry)| entry)
         .collect()
 }
 
-fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
+/// An entry with the name the search ranks it by.
+type Named = (String, Entry);
+
+fn candidates(context: &Context, mode: Mode) -> Vec<Named> {
     match mode {
         Mode::Commands | Mode::Help => context
             .registry
@@ -97,7 +108,8 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
             .filter(|command| !command.outside_palette)
             .map(|command| {
                 let available = (context.available)(command.id);
-                let mut label = plain(&context.registry.label(command.id));
+                let name = plain(&context.registry.label(command.id));
+                let mut label = name.clone();
                 if let Some(chord) = command.chord {
                     label.push_str(" — ");
                     label.push_str(&chord.written(context.registry.platform()));
@@ -111,7 +123,7 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
                     label.push_str(&t("Unavailable."));
                 }
                 let help = mode == Mode::Help;
-                Entry {
+                let entry = Entry {
                     target: if help {
                         Target::Help(command.id)
                     } else {
@@ -120,7 +132,8 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
                     label,
                     detail: command_entry(context.registry, command, available),
                     enabled: help || available,
-                }
+                };
+                (name, entry)
             })
             .collect(),
         Mode::Blocks => context
@@ -137,12 +150,14 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
                     names.insert(0, parent_node.name.clone());
                     at = context.chain.locate(parent).and_then(|l| l.parent);
                 }
-                Entry {
+                let path = names.join(" / ");
+                let entry = Entry {
                     target: Target::Block(node.id),
-                    label: names.join(" / "),
+                    label: path.clone(),
                     detail: t("Go to this block in the chain. Its identity and the structure stay unchanged."),
                     enabled: true,
-                }
+                };
+                (path, entry)
             })
             .collect(),
         Mode::Parameters => {
@@ -151,16 +166,19 @@ fn candidates(context: &Context, mode: Mode) -> Vec<Entry> {
             };
             parameters::for_node(node)
                 .iter()
-                .map(|descriptor| Entry {
-                    target: Target::Parameter(descriptor.id),
-                    label: format!(
-                        "{} — {}",
-                        descriptor.label_on(&node.parameters),
-                        value_text(descriptor, node.parameters.value(descriptor))
-                    ),
-                    detail: parameters::help_text(descriptor, context.registry.platform()),
-                    // An inactive setting is greyed in the pane, where its entry would lead.
-                    enabled: parameters::is_active(node, descriptor),
+                .map(|descriptor| {
+                    let name = descriptor.label_on(&node.parameters);
+                    let entry = Entry {
+                        target: Target::Parameter(descriptor.id),
+                        label: format!(
+                            "{name} — {}",
+                            value_text(descriptor, node.parameters.value(descriptor))
+                        ),
+                        detail: parameters::help_text(descriptor, context.registry.platform()),
+                        // An inactive setting is greyed in the pane, where its entry would lead.
+                        enabled: parameters::is_active(node, descriptor),
+                    };
+                    (name, entry)
                 })
                 .collect()
         }
@@ -258,32 +276,17 @@ mod tests {
     }
 
     #[test]
-    fn the_tab_commands_are_found_with_their_chords() {
-        let chain = Chain::empty();
-        let found = search_fr(&chain, None, &[], &[], "onglet");
-        let mut expected = vec![
-            // Their help speaks of a tab, and the help is searched too.
-            "Coupure d’urgence — Ctrl+Maj+Espace".to_string(),
-            "Annoncer les saturations".to_string(),
-            "Onglet suivant — Ctrl+Tab".to_string(),
-            "Onglet précédent — Ctrl+Maj+Tab".to_string(),
-        ];
-        expected.extend((1..=9).map(|n| format!("Onglet {n} — Ctrl+{n}")));
-        expected.push("Fermer l’onglet — Ctrl+F4".to_string());
-        assert_eq!(labels(&found), expected);
-    }
-
-    #[test]
     fn the_tone3000_commands_are_found_with_their_chord() {
         let chain = Chain::empty();
         let found = search_fr(&chain, None, &[], &[], "tone3000");
         assert_eq!(
             labels(&found),
             [
-                "Ouvrir le dossier des modèles",
-                "Ouvrir le dossier des réponses impulsionnelles",
                 "Parcourir TONE3000… — Ctrl+Maj+T",
                 "Se déconnecter de TONE3000",
+                // Their help alone names TONE3000.
+                "Ouvrir le dossier des modèles",
+                "Ouvrir le dossier des réponses impulsionnelles",
             ]
         );
     }
@@ -332,6 +335,7 @@ mod tests {
                 engine_missing: false,
                 neighbours: &|| None,
                 sound: crate::meter::Sound::Local(crate::audio::State::Stopped),
+                output_cut: false,
             };
             let registry = Registry::standard(2, Platform::Windows);
             let available = |id: CommandId| situation.available(id);
@@ -548,6 +552,94 @@ mod tests {
                 .starts_with("Haut et Bas changent la valeur de 0,1 dB"),
             "{}",
             found[0].detail
+        );
+    }
+
+    #[test]
+    fn hash_puts_the_settings_whose_name_has_the_word_before_those_whose_help_alone_has_it() {
+        let boost = Node::block_of(crate::chain::Processor::Gain, "Boost");
+        let id = boost.id;
+        let chain = Chain::new(vec![boost]).unwrap();
+        let registry = Registry::standard(2, Platform::Windows);
+        let context = Context {
+            registry: &registry,
+            chain: &chain,
+            selection: Some(id),
+            available: &|_| true,
+            checked: &|_| false,
+        };
+        let found = with_locale("en", || search(&context, "#type"));
+        let targets: Vec<Target> = found.iter().map(|e| e.target).collect();
+        // The preset list comes first in the block; its help and the gain's alone speak of the
+        // type, and they keep the block's order.
+        assert_eq!(
+            targets,
+            [
+                Target::Parameter(parameters::BOOST_TYPE),
+                Target::Parameter(parameters::BOOST_PRESET),
+                Target::Parameter(parameters::GAIN),
+            ],
+            "{:?}",
+            labels(&found)
+        );
+    }
+
+    #[test]
+    fn the_commands_and_the_help_whose_name_has_the_words_come_first_in_registry_order() {
+        let chain = Chain::empty();
+        for prefix in ["", "?"] {
+            let found = search_fr(&chain, None, &[], &[], &format!("{prefix}onglet"));
+            let mut expected: Vec<String> = vec![
+                "Onglet suivant — Ctrl+Tab".to_string(),
+                "Onglet précédent — Ctrl+Maj+Tab".to_string(),
+            ];
+            expected.extend((1..=9).map(|n| format!("Onglet {n} — Ctrl+{n}")));
+            expected.push("Fermer l’onglet — Ctrl+F4".to_string());
+            // Their help alone speaks of a tab.
+            expected.push("Coupure d’urgence — Ctrl+Maj+Espace".to_string());
+            expected.push("Annoncer les saturations".to_string());
+            assert_eq!(labels(&found), expected, "{prefix}");
+        }
+    }
+
+    #[test]
+    fn a_settings_value_does_not_put_it_among_those_whose_name_has_the_word() {
+        let mut compressor = Node::block_of(crate::chain::Processor::Compressor, "Comp");
+        let preset = parameters::find(&compressor, parameters::COMPRESSOR_PRESET).unwrap();
+        compressor.parameters.set(preset, parameters::SUSTAIN);
+        let id = compressor.id;
+        let chain = Chain::new(vec![compressor]).unwrap();
+        let registry = Registry::standard(2, Platform::Windows);
+        let context = Context {
+            registry: &registry,
+            chain: &chain,
+            selection: Some(id),
+            available: &|_| true,
+            checked: &|_| false,
+        };
+        let found = with_locale("en", || search(&context, "#sustain"));
+        // The preset row says "Sustain" only as its value: it comes after the setting so named.
+        assert_eq!(
+            labels(&found)[..2],
+            ["Sustain — 5", "Preset — Sustain"],
+            "{:?}",
+            labels(&found)
+        );
+    }
+
+    #[test]
+    fn a_commands_chord_does_not_put_it_among_those_whose_name_has_the_word() {
+        let chain = Chain::empty();
+        let found = search_fr(&chain, None, &[], &[], "gauche");
+        // Moving to the previous lane has "gauche" only in its chord: it comes after the pan,
+        // though first in the registry, among those whose help alone has the word.
+        assert_eq!(
+            labels(&found),
+            [
+                "Panoramique vers la gauche — Ctrl+Maj+gauche",
+                "Déplacer vers la voie précédente — Alt+gauche",
+                "Réglages compacts — Ctrl+E",
+            ]
         );
     }
 

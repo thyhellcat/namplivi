@@ -280,6 +280,11 @@ pub fn show(
     timer.start(POLL_MS, false);
     let strip = controls.filters.tabs;
     let _tabs = crate::dialog_tabs::register(dialog, move |forward| strip.turn(forward));
+    // The search, which is also the filter, is the dialog's only field that takes typing.
+    let _keys = crate::any_control_keys::register(dialog, {
+        let filter = controls.filters.filter;
+        move || filter.has_focus()
+    });
     let _help = crate::help_keys::register(dialog, {
         let downloader = downloader.clone();
         move || {

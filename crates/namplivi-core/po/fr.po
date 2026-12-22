@@ -372,6 +372,9 @@ msgstr "L’audio est arrêté. Démarrez-le avec F5, puis recommencez."
 msgid "The DAW is not playing this instance. Start playback in the DAW, then try again."
 msgstr "Le logiciel de MAO ne joue pas cette instance. Lancez la lecture dans le logiciel de MAO, puis recommencez."
 
+msgid "Preview in progress."
+msgstr "Préécoute en cours."
+
 msgid "NAM"
 msgstr "NAM"
 
@@ -1083,6 +1086,9 @@ msgstr "Volume général baissé de {0}."
 
 msgid "The output is not clipping."
 msgstr "La sortie ne sature pas."
+
+msgid "The output is muted."
+msgstr "La sortie est coupée."
 
 msgid "selected setting"
 msgstr "réglage sélectionné"

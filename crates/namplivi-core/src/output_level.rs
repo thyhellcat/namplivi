@@ -149,7 +149,7 @@ impl OutputLevel {
     }
 
     /// One reading of the tab's engine, on the chain of `session`. `given`: the engine has taken every
-    /// change made so far, as it was before `levels` was read. `cut`: the output is muted, nothing of
+    /// change made so far, as it was before `levels` was read. `cut`: the output is cut, nothing of
     /// it is heard.
     pub fn read(&mut self, session: &Session, levels: &Levels, given: bool, cut: bool) {
         self.follow(session);
@@ -355,6 +355,12 @@ pub fn margin_text() -> String {
 /// What it says when nothing is to be corrected.
 pub fn not_clipping_text() -> String {
     t("The output is not clipping.")
+}
+
+/// What the check of the output's level says when nothing of the output is heard, which it then
+/// cannot measure.
+pub fn cut_text() -> String {
+    t("The output is muted.")
 }
 
 #[cfg(test)]

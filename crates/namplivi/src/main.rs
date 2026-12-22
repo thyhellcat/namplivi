@@ -3,6 +3,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod add_dialog;
+mod any_control_keys;
 mod app_log;
 mod audio_dialog;
 #[cfg(target_os = "macos")]

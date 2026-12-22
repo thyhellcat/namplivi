@@ -28,6 +28,13 @@ pub enum DialogKey {
 }
 
 impl DialogKey {
+    /// The file browsers' own keys, answered wherever the focus is in one.
+    pub const BROWSER: [DialogKey; 3] = [
+        DialogKey::FolderField,
+        DialogKey::Search,
+        DialogKey::ReadAgain,
+    ];
+
     /// The chord on `platform`, Ctrl standing for Command on a Mac, where the tabs keep Control.
     pub fn chord(self, platform: Platform) -> Chord {
         let text = match self {

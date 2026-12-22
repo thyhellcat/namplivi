@@ -373,6 +373,9 @@ msgstr "O áudio está parado. Inicie-o com F5 e tente novamente."
 msgid "The DAW is not playing this instance. Start playback in the DAW, then try again."
 msgstr "A DAW não está reproduzindo esta instância. Inicie a reprodução na DAW e tente novamente."
 
+msgid "Preview in progress."
+msgstr "Pré-escuta em andamento."
+
 msgid "NAM"
 msgstr "NAM"
 
@@ -1084,6 +1087,9 @@ msgstr "Volume geral abaixado em {0}."
 
 msgid "The output is not clipping."
 msgstr "A saída não satura."
+
+msgid "The output is muted."
+msgstr "A saída está silenciada."
 
 msgid "selected setting"
 msgstr "ajuste selecionado"

@@ -17,6 +17,11 @@ impl<T> Registry<T> {
         self.0.borrow().iter().any(|(one, _)| *one == root)
     }
 
+    /// The windows that give something.
+    pub fn roots(&self) -> Vec<usize> {
+        self.0.borrow().iter().map(|(one, _)| *one).collect()
+    }
+
     /// What the window `root` gives, read outside the borrow: using it may open a window that
     /// registers in turn.
     pub fn of(&self, root: usize) -> Option<T>

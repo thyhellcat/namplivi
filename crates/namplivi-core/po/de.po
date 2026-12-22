@@ -373,6 +373,9 @@ msgstr "Audio ist beendet. Starten Sie es mit F5 und versuchen Sie es dann erneu
 msgid "The DAW is not playing this instance. Start playback in the DAW, then try again."
 msgstr "Die DAW spielt diese Instanz nicht ab. Starten Sie die Wiedergabe in der DAW und versuchen Sie es dann erneut."
 
+msgid "Preview in progress."
+msgstr "Vorhören läuft."
+
 msgid "NAM"
 msgstr "NAM"
 
@@ -1084,6 +1087,9 @@ msgstr "Gesamtlautstärke um {0} gesenkt."
 
 msgid "The output is not clipping."
 msgstr "Der Ausgang übersteuert nicht."
+
+msgid "The output is muted."
+msgstr "Der Ausgang ist stummgeschaltet."
 
 msgid "selected setting"
 msgstr "ausgewählte Einstellung"

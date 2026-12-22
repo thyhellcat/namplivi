@@ -9,7 +9,7 @@ use crate::commands::CommandId;
 use crate::features::Features;
 use crate::lane_levels;
 use crate::meter::{Change, Sound};
-use crate::output_level::not_clipping_text;
+use crate::output_level::{cut_text, not_clipping_text};
 use crate::project_files::Neighbours;
 use crate::session::{MAX_LANES, Session};
 use crate::tabs::{TabError, TabKind, Tabs, held_by_the_daw, remote_refusal_text};
@@ -36,6 +36,9 @@ pub struct Situation<'a, F> {
     pub neighbours: &'a dyn Fn() -> Option<Neighbours>,
     /// The sound of the tab in front.
     pub sound: Sound,
+    /// Nothing of the output of the tab in front is heard: the emergency mute holds it, or the
+    /// engine muted it after a fault. The engine then measures nothing of the output.
+    pub output_cut: bool,
 }
 
 /// Why a command cannot act now.
@@ -105,6 +108,11 @@ pub enum Hindrance {
     SoundStopped,
     /// The same in the tab of an instance its DAW does not play.
     HostStopped,
+    /// Checking the output's level while nothing of the output is heard.
+    OutputCut,
+    /// Checking or correcting the output's level while a browser plays a file tried in place of what
+    /// the chain holds.
+    Previewing,
 }
 
 impl Hindrance {
@@ -171,6 +179,8 @@ impl Hindrance {
             Hindrance::HostStopped => Some(t(
                 "The DAW is not playing this instance. Start playback in the DAW, then try again.",
             )),
+            Hindrance::OutputCut => Some(cut_text()),
+            Hindrance::Previewing => Some(t("Preview in progress.")),
             Hindrance::Chain | Hindrance::Feature => None,
         }
     }
@@ -206,7 +216,10 @@ impl Hindrance {
             Hindrance::Update(_) => Some(Announcement::UpdateRefused),
             Hindrance::NoTuner | Hindrance::NoRemoteTuner => Some(Announcement::NoTuner),
             Hindrance::NotClipping => Some(Announcement::OutputCorrected),
-            Hindrance::SoundStopped | Hindrance::HostStopped => Some(Announcement::NoSound),
+            Hindrance::SoundStopped
+            | Hindrance::HostStopped
+            | Hindrance::OutputCut
+            | Hindrance::Previewing => Some(Announcement::NoSound),
             Hindrance::Chain | Hindrance::Feature => None,
         }
     }
@@ -224,6 +237,7 @@ impl<F: Clone> Situation<'_, F> {
         }
         let session = tab.session();
         let selected = session.selected().filter(|n| n.kind == NodeKind::Block);
+        let previewing = session.preview().is_some().then_some(Hindrance::Previewing);
         let block = |acts: bool| match selected {
             None => Some(Hindrance::NoBlock),
             Some(_) if !acts => Some(Hindrance::NotNam),
@@ -250,8 +264,15 @@ impl<F: Clone> Situation<'_, F> {
             CommandId::Tuner => (self.engine_missing
                 || self.features.is_some_and(|f| f.0 & Features::TUNER == 0))
             .then_some(Hindrance::NoTuner),
-            CommandId::CheckInputLevel | CommandId::CheckOutputLevel => self.no_sound(),
-            CommandId::CorrectOutput => tab.overshoot().is_none().then_some(Hindrance::NotClipping),
+            CommandId::CheckInputLevel => self.no_sound(),
+            CommandId::CheckOutputLevel => self
+                .no_sound()
+                .or(self.output_cut.then_some(Hindrance::OutputCut))
+                .or(previewing),
+            // What is held then is the file tried's.
+            CommandId::CorrectOutput => {
+                previewing.or(tab.overshoot().is_none().then_some(Hindrance::NotClipping))
+            }
             CommandId::MatchLanes => match lane_levels::section(session) {
                 None => Some(Hindrance::NoSection),
                 Some(section) if section.bypassed => Some(Hindrance::SectionBypassed),
@@ -375,6 +396,7 @@ mod tests {
             engine_missing: false,
             neighbours: &|| None,
             sound: Sound::Local(State::Stopped),
+            output_cut: false,
         }
         .hindrance(id)
     }
@@ -630,6 +652,7 @@ mod tests {
             engine_missing: false,
             neighbours: &|| None,
             sound: Sound::Local(State::Stopped),
+            output_cut: false,
         };
         assert!(situation.available(CommandId::OpenNamMeter));
     }
@@ -690,6 +713,7 @@ mod tests {
             engine_missing: false,
             neighbours: &|| None,
             sound: Sound::Local(State::Stopped),
+            output_cut: false,
         };
         assert_eq!(
             with(false).hindrance(CommandId::SignOutTone3000),
@@ -710,6 +734,7 @@ mod tests {
             engine_missing: false,
             neighbours: &|| None,
             sound: Sound::Local(State::Stopped),
+            output_cut: false,
         };
         assert!(situation.available(CommandId::AddDelay));
         assert_eq!(
@@ -735,6 +760,7 @@ mod tests {
                 engine_missing,
                 neighbours: &|| None,
                 sound: Sound::Local(State::Stopped),
+                output_cut: false,
             }
         }
         let tuner = |s: Situation<'_, ()>| s.hindrance(CommandId::Tuner);
@@ -973,6 +999,7 @@ mod tests {
                 engine_missing: false,
                 neighbours: &|| found.clone(),
                 sound: Sound::Local(State::Stopped),
+                output_cut: false,
             };
             [CommandId::PreviousProject, CommandId::NextProject].map(|id| situation.hindrance(id))
         };
@@ -1017,6 +1044,7 @@ mod tests {
                 engine_missing: false,
                 neighbours: &|| None,
                 sound,
+                output_cut: false,
             };
             situation.hindrance(CommandId::CheckInputLevel)
         };
@@ -1044,6 +1072,144 @@ mod tests {
                 ]
             );
         });
+    }
+
+    /// The menu, the palette and the key all read this: under the emergency mute the output level
+    /// check refuses before listening, and the input level check still listens.
+    #[test]
+    fn the_output_level_check_refuses_while_the_output_is_cut_and_says_so() {
+        let tabs = local(Session::new(Chain::empty()));
+        let refusal = |sound: Sound, output_cut: bool, id: CommandId| {
+            Situation {
+                tabs: &tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features: None,
+                engine_missing: false,
+                neighbours: &|| None,
+                sound,
+                output_cut,
+            }
+            .hindrance(id)
+        };
+        let check = CommandId::CheckOutputLevel;
+        for sound in [Sound::Local(State::Muted), Sound::Instance(Some(true))] {
+            assert_eq!(
+                refusal(sound, true, check),
+                Some(Hindrance::OutputCut),
+                "{sound:?}"
+            );
+            assert_eq!(
+                refusal(sound, true, CommandId::CheckInputLevel),
+                None,
+                "{sound:?}"
+            );
+        }
+        assert_eq!(refusal(Sound::Local(State::Running), false, check), None);
+        // Stopped, starting the sound is what is asked first.
+        assert_eq!(
+            refusal(Sound::Local(State::Stopped), true, check),
+            Some(Hindrance::SoundStopped)
+        );
+        with_locale("fr", || {
+            assert_eq!(
+                Hindrance::OutputCut.refusal().as_deref(),
+                Some("La sortie est coupée.")
+            );
+        });
+        assert_eq!(
+            Hindrance::OutputCut.announcement(),
+            Some(Announcement::NoSound)
+        );
+    }
+
+    /// While a file is tried, the output plays it and not the chain: the check of the output's level
+    /// and its correction refuse at once, in every tab, and the general volume's keys still act.
+    #[test]
+    fn the_output_level_check_and_its_correction_refuse_during_a_preview_and_say_so() {
+        use crate::levels::Levels;
+        use crate::preview::{Preview, Trial};
+        let boost = Node::block_of(Processor::Gain, "boost");
+        let tried = boost.id;
+        let mut tabs = local(Session::new(Chain::new(vec![boost]).unwrap()));
+        let clips = |seconds: f64| Levels {
+            output_peak: 2.0,
+            played_seconds: seconds,
+            ..Levels::default()
+        };
+        let play = |tabs: &mut Tabs<()>| {
+            for quarter in 0..4 {
+                tabs.current_mut()
+                    .read_output(&clips(f64::from(quarter) / 4.0), true, false);
+            }
+        };
+        let preview = |tabs: &mut Tabs<()>, on: bool| {
+            let trial = Trial::Silent {
+                reason: String::new(),
+            };
+            let tab = tabs.current_mut();
+            tab.session_mut()
+                .set_preview(on.then(|| Preview::new(tried, false, trial)));
+            tab.follow_output();
+        };
+        let situation = |tabs: &Tabs<()>, sound: Sound, id: CommandId| {
+            Situation {
+                tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features: None,
+                engine_missing: false,
+                neighbours: &|| None,
+                sound,
+                output_cut: false,
+            }
+            .hindrance(id)
+        };
+        play(&mut tabs);
+        let running = Sound::Local(State::Running);
+        assert_eq!(situation(&tabs, running, CommandId::CorrectOutput), None);
+        preview(&mut tabs, true);
+        play(&mut tabs);
+        for sound in [running, Sound::Instance(Some(true))] {
+            for id in [CommandId::CheckOutputLevel, CommandId::CorrectOutput] {
+                assert_eq!(
+                    situation(&tabs, sound, id),
+                    Some(Hindrance::Previewing),
+                    "{sound:?} {id:?}"
+                );
+            }
+            for id in [CommandId::LowerVolume, CommandId::RaiseVolume] {
+                assert_eq!(situation(&tabs, sound, id), None, "{sound:?} {id:?}");
+            }
+        }
+        // Stopped, starting the sound is what is asked first.
+        assert_eq!(
+            situation(
+                &tabs,
+                Sound::Local(State::Stopped),
+                CommandId::CheckOutputLevel
+            ),
+            Some(Hindrance::SoundStopped)
+        );
+        // What the file tried gave leaves the chain nothing to correct once it plays again.
+        preview(&mut tabs, false);
+        assert_eq!(
+            situation(&tabs, running, CommandId::CorrectOutput),
+            Some(Hindrance::NotClipping)
+        );
+        assert_eq!(situation(&tabs, running, CommandId::CheckOutputLevel), None);
+        with_locale("fr", || {
+            assert_eq!(
+                Hindrance::Previewing.refusal().as_deref(),
+                Some("Préécoute en cours.")
+            );
+        });
+        assert_eq!(
+            Hindrance::Previewing.announcement(),
+            Some(Announcement::NoSound)
+        );
     }
 
     #[test]
@@ -1104,6 +1270,7 @@ mod tests {
                 engine_missing: false,
                 neighbours: &|| None,
                 sound,
+                output_cut: false,
             };
             situation.hindrance(CommandId::MatchLanes)
         };
@@ -1219,6 +1386,8 @@ mod tests {
             Hindrance::NoRemoteTuner,
             Hindrance::SoundStopped,
             Hindrance::HostStopped,
+            Hindrance::OutputCut,
+            Hindrance::Previewing,
         ] {
             assert_eq!(
                 hindrance.announcement().map(Announcement::minimum),

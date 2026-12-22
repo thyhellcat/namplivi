@@ -384,6 +384,9 @@ msgstr ""
 msgid "The DAW is not playing this instance. Start playback in the DAW, then try again."
 msgstr ""
 
+msgid "Preview in progress."
+msgstr ""
+
 msgid "NAM"
 msgstr ""
 
@@ -1117,6 +1120,9 @@ msgid "General volume lowered by {0}."
 msgstr ""
 
 msgid "The output is not clipping."
+msgstr ""
+
+msgid "The output is muted."
 msgstr ""
 
 msgid "selected setting"
