@@ -132,6 +132,8 @@ private:
     nlohmann::json levels();
     // The level of each lane of `nodes`, those of the plan (namplivi_lane_level). Under `control`.
     nlohmann::json laneLevels(const nlohmann::json& nodes) const;
+    // The note each harmonizer of `nodes` recognizes, those of the plan (namplivi_harmonizer_note). Under `control`.
+    nlohmann::json harmonizerNotes(const nlohmann::json& nodes) const;
     void emergencyMute(bool muted) override;
     void soundSettings(const nlohmann::json& settings) override;
     void linkChanged(const juce::String& text,const juce::String& error) override;

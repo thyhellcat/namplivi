@@ -107,6 +107,20 @@ pub const HARMONIZER_INTERVAL: &str = "harmonizer.interval";
 pub const HARMONIZER_DIRECTION: &str = "harmonizer.direction";
 pub const HARMONIZER_MIX: &str = "harmonizer.mix.percent";
 pub const HARMONIZER_PRESET: &str = "harmonizer.preset";
+/// A MIDI number: under it, the note played gets no voice.
+pub const HARMONIZER_LOWEST: &str = "harmonizer.lowest.note";
+/// Checked, the voice takes its interval pure, 5/4 of the note for a major third.
+pub const HARMONIZER_JUST: &str = "harmonizer.just";
+/// The frequency of A 4 that the notes played are named by.
+pub const HARMONIZER_REFERENCE: &str = "harmonizer.reference.hz";
+/// The time the added voice takes from one note to the next, 0 for a jump.
+pub const HARMONIZER_GLIDE: &str = "harmonizer.glide.ms";
+/// What the added voice's highs are raised by, lowered below 0.
+pub const HARMONIZER_TONE: &str = "harmonizer.tone.db";
+/// Whether the added voice keeps the guitar's spectral envelope.
+pub const HARMONIZER_FORMANTS: &str = "harmonizer.formants";
+/// Whether the notes played are recognized on the chain's input rather than on the sound reaching the block.
+pub const HARMONIZER_DETECT_CLEAN: &str = "harmonizer.detect.clean";
 /// An equalizer's frequencies, from its low shelf to its high shelf.
 pub const EQUALIZER_FREQUENCY: [&str; 6] = [
     "equalizer.band1.hz",
@@ -990,14 +1004,29 @@ const fn harmonizer_list(
 /// The values of a harmonizer's scale, as files record them.
 pub const MAJOR: f64 = 0.0;
 pub const NATURAL_MINOR: f64 = 1.0;
+pub const DORIAN: f64 = 2.0;
+pub const HARMONIC_MINOR: f64 = 3.0;
 
 /// The values of a harmonizer's direction, as files record them.
 pub const ABOVE: f64 = 0.0;
 pub const BELOW: f64 = 1.0;
 
-/// A harmonizer's preset first, which sets its voice and its mix; its key, then the voice it adds, then its mix. A new one is on E natural
-/// minor, a guitar's own key, a third above.
-static HARMONIZER: [Descriptor; 6] = [
+/// The lowest note harmonized, G sharp 1 to the E of a guitar's 24th fret: from the first, the lowest
+/// the engine finds, every note gets a voice (`engine/effects/harmonizer.h`).
+const HARMONIZER_LOWEST_NOTES: [f64; 57] = {
+    let mut notes = [0.0; 57];
+    let mut i = 0;
+    while i < notes.len() {
+        notes[i] = (32 + i) as f64;
+        i += 1;
+    }
+    notes
+};
+
+/// A harmonizer's preset first, which sets its voice and its mix; its key, then the voice it adds, then its mix, then what refines it,
+/// then how the voice moves and sounds. A new one is on E natural minor, a guitar's own key, a third above; the settings after
+/// the reference pitch start where the sound is the first harmonizer's.
+static HARMONIZER: [Descriptor; 13] = [
     preset_lists::HARMONIZER_LIST.descriptor(),
     harmonizer_list(
         HARMONIZER_TONIC,
@@ -1006,8 +1035,8 @@ static HARMONIZER: [Descriptor; 6] = [
     ),
     harmonizer_list(
         HARMONIZER_SCALE,
-        (MAJOR, NATURAL_MINOR, NATURAL_MINOR),
-        &[MAJOR, NATURAL_MINOR],
+        (MAJOR, HARMONIC_MINOR, NATURAL_MINOR),
+        &[MAJOR, NATURAL_MINOR, DORIAN, HARMONIC_MINOR],
     ),
     harmonizer_list(HARMONIZER_INTERVAL, (3.0, 6.0, 3.0), &[3.0, 4.0, 5.0, 6.0]),
     harmonizer_list(HARMONIZER_DIRECTION, (ABOVE, BELOW, ABOVE), &[ABOVE, BELOW]),
@@ -1017,6 +1046,32 @@ static HARMONIZER: [Descriptor; 6] = [
         (0.0, 100.0, 50.0),
         (0.1, 1.0),
     ),
+    harmonizer_list(
+        HARMONIZER_LOWEST,
+        (32.0, 88.0, 32.0),
+        &HARMONIZER_LOWEST_NOTES,
+    ),
+    boolean(HARMONIZER_JUST),
+    continuous(
+        HARMONIZER_REFERENCE,
+        Unit::Hertz,
+        (392.0, 494.0, 440.0),
+        (0.1, 1.0),
+    ),
+    continuous(
+        HARMONIZER_GLIDE,
+        Unit::Milliseconds,
+        (0.0, 1000.0, 0.0),
+        (1.0, 10.0),
+    ),
+    continuous(
+        HARMONIZER_TONE,
+        Unit::Decibels,
+        (-12.0, 12.0, 0.0),
+        (0.1, 1.0),
+    ),
+    boolean(HARMONIZER_FORMANTS),
+    boolean(HARMONIZER_DETECT_CLEAN),
 ];
 
 /// Each band's width, from the low shelf to the high shelf: a shelf has none.
@@ -1268,6 +1323,88 @@ fn convolution_mix(response: &ImpulseResponseAsset) -> f64 {
 pub fn start_convolution_mix(block: &mut Node, response: &ImpulseResponseAsset) {
     let mix = find(block, CONVOLUTION_MIX).expect("a convolution block holds a mix");
     block.parameters.set(mix, convolution_mix(response));
+}
+
+/// A harmonizer's settings that follow the song rather than the sound: no preset sets them.
+pub const SONG_SETTINGS: [&str; 4] = [
+    HARMONIZER_TONIC,
+    HARMONIZER_SCALE,
+    HARMONIZER_REFERENCE,
+    HARMONIZER_LOWEST,
+];
+
+/// Whether a reset puts back a harmonizer's [`SONG_SETTINGS`] too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Song {
+    Reset,
+    Kept,
+}
+
+/// Whether one of `block`'s [`SONG_SETTINGS`] is away from its start: a reset that keeps them
+/// then differs from one that does not.
+pub fn song_changed(block: &Node) -> bool {
+    reset(block, Song::Kept) != reset(block, Song::Reset)
+}
+
+/// `block`'s settings as resetting them leaves them: those of its preset when its list is on one,
+/// else the values it starts with, a harmonizer's [`SONG_SETTINGS`] kept as they are when `song`
+/// says so. Every value the preset does not set goes back to its start, never
+/// touched, so that one whose start depends on the place follows the place again. A convolution
+/// block's mix starts where its response puts it, and a NAM block with a model keeps its output
+/// mode: the gear type that gave it its start is not kept. Its name, files and bypass stay.
+pub fn reset(block: &Node, song: Song) -> Node {
+    let mut reset = block.clone();
+    let list = preset_lists::preset_list(block.processor).filter(|_| block.kind == NodeKind::Block);
+    let chosen = list.map(|list| {
+        let setting = find(block, list.id).expect("the list's own setting");
+        block.parameters.value(setting)
+    });
+    reset.parameters.forget_given();
+    if let Some(response) = &block.impulse_response
+        && block.processor == Processor::Convolution
+    {
+        start_convolution_mix(&mut reset, response);
+    }
+    if block.model.is_some()
+        && let Some(mode) = find(block, OUTPUT_MODE)
+    {
+        reset.parameters.set(mode, block.parameters.value(mode));
+    } else {
+        reset.output_mode_chosen = false;
+    }
+    if let (Some(list), Some(chosen)) = (list, chosen) {
+        list.apply(&mut reset, chosen);
+    }
+    if song == Song::Kept {
+        for id in SONG_SETTINGS {
+            if let Some(setting) = find(block, id) {
+                reset
+                    .parameters
+                    .set(setting, block.parameters.value(setting));
+            }
+        }
+    }
+    reset
+}
+
+/// What is asked before a harmonizer's settings are put back while one of its
+/// [`SONG_SETTINGS`] is away from its start.
+pub fn song_reset_question() -> String {
+    // TRANSLATORS: Asked before a harmonizer's settings are reset. Yes resets these four too, No
+    // resets only the others. The names are those of the four settings in the harmonizer's pane.
+    t("Also reset the song settings: tonic, scale, reference pitch and lowest note?")
+}
+
+/// What is said once a block's settings are put back.
+pub fn reset_text() -> String {
+    t("Settings reset.")
+}
+
+/// Whether the Preset list of `node` is on one of its presets, not on Custom settings.
+pub fn on_a_preset(node: &Node) -> bool {
+    preset_lists::preset_list(node.processor)
+        .and_then(|list| find(node, list.id))
+        .is_some_and(|list| node.parameters.value(list) != CUSTOM)
 }
 
 /// Every setting `node` holds: those it shows, and a compressor's of its other type too.
@@ -1613,6 +1750,27 @@ impl Descriptor {
             (HARMONIZER_MIX, _) => t(
                 "Sets the balance between the original sound and the added voice: at the minimum the original alone, at the maximum the voice alone.",
             ),
+            (HARMONIZER_REFERENCE, _) => t(
+                "Sets the frequency of the A your guitar is tuned to, so that the harmonizer recognizes the notes you play: 440 hertz in the usual tuning.",
+            ),
+            (HARMONIZER_JUST, _) => t(
+                "Checked, the added voice takes its interval pure, at 5/4 of the frequency of the note played for a major third, and blends with it without beating. Unchecked, it takes the interval of a tuned guitar.",
+            ),
+            (HARMONIZER_LOWEST, _) => t(
+                "Sets the lowest note that gets a voice: under it, the original sound alone is heard, so that a riff on the low strings stays without harmony. At the lowest, every note gets one.",
+            ),
+            (HARMONIZER_GLIDE, _) => t(
+                "Sets the time the added voice takes to slide from one note to the next; at 0 it jumps at once.",
+            ),
+            (HARMONIZER_TONE, _) => t(
+                "Darkens the added voice below 0 dB and brightens it above, by lowering or raising its highs; the guitar does not change.",
+            ),
+            (HARMONIZER_FORMANTS, _) => t(
+                "Checked, the added voice keeps the timbre of the guitar instead of growing thinner as it goes up or duller as it goes down.",
+            ),
+            (HARMONIZER_DETECT_CLEAN, _) => t(
+                "Checked, the harmonizer recognizes the note on the guitar as it enters the chain, before any block, and still transposes the sound that reaches it: useful behind a distortion.",
+            ),
             (PAN, _) => {
                 let written = |id: CommandId| {
                     standard_chord(id, platform)
@@ -1773,12 +1931,24 @@ impl Descriptor {
             PITCH_ALIGNED => t("Align the attack for playback"),
             // TRANSLATORS: The note a scale starts on, chosen among the twelve.
             HARMONIZER_TONIC => t("Tonic"),
-            // TRANSLATORS: The musical scale of a harmonizer: Major or Natural minor.
+            // TRANSLATORS: The musical scale of a harmonizer: Major, Natural minor, Dorian or Harmonic minor.
             HARMONIZER_SCALE => t("Scale"),
             // TRANSLATORS: The musical interval of a harmonizer's voice: Third, Fourth, Fifth, Sixth.
             HARMONIZER_INTERVAL => t("Interval"),
             // TRANSLATORS: Whether a harmonizer's voice is Above or Below the note played.
             HARMONIZER_DIRECTION => t("Direction"),
+            // TRANSLATORS: A harmonizer's lowest note that gets a voice, chosen in a list of notes: G sharp 1, A 1...
+            HARMONIZER_LOWEST => t("Lowest note"),
+            // TRANSLATORS: A harmonizer's check box: its voice takes pure intervals, 5/4 of the note for a major third, rather than equal temperament.
+            HARMONIZER_JUST => t("Just intervals"),
+            // TRANSLATORS: The time a harmonizer's voice takes to slide from one note to the next.
+            HARMONIZER_GLIDE => t("Glide"),
+            // TRANSLATORS: How dark or bright a harmonizer's added voice is, in decibels.
+            HARMONIZER_TONE => t("Voice tone"),
+            // TRANSLATORS: A check box: the harmonizer's added voice keeps the timbre of the guitar.
+            HARMONIZER_FORMANTS => t("Correct the formants"),
+            // TRANSLATORS: A check box: the harmonizer recognizes the notes on the guitar's sound before any effect.
+            HARMONIZER_DETECT_CLEAN => t("Detect on the clean sound"),
             // TRANSLATORS: The kind of a reverb block (Digital, Room, Plate, Spring or Hall), of a
             // boost (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
             // (Chorus, Phaser, Tremolo...).
@@ -1823,8 +1993,8 @@ impl Descriptor {
             TUNER_UNDER => t("What you hear"),
             // TRANSLATORS: The waveform of the tuner's reference tone.
             TUNER_WAVE => t("Waveform"),
-            // TRANSLATORS: The frequency of A4 the tuner counts its notes from, usually 440 Hz.
-            TUNER_REFERENCE => t("Reference pitch of A4"),
+            // TRANSLATORS: The frequency of A4 the tuner and the harmonizer count their notes from, usually 440 Hz.
+            TUNER_REFERENCE | HARMONIZER_REFERENCE => t("Reference pitch of A4"),
             TUNER_THRESHOLD => t("In-tune threshold"),
             // TRANSLATORS: How long a new note must hold before the tuner takes it.
             TUNER_HOLD => t("Note hold"),
@@ -1910,9 +2080,12 @@ impl Descriptor {
             (TUNER_WAVE, TRIANGLE) => t("Triangle"),
             (PITCH_WINDOW, _) => format!("{} ms", decimal(value)),
             (HARMONIZER_TONIC, _) => crate::tuner::pitch_class_name(value as i32),
+            (HARMONIZER_LOWEST, _) => crate::tuner::note_name(value as i32),
             // TRANSLATORS: The scales of a harmonizer, a feminine "gamme" in French.
             (HARMONIZER_SCALE, MAJOR) => t("Major"),
             (HARMONIZER_SCALE, NATURAL_MINOR) => t("Natural minor"),
+            (HARMONIZER_SCALE, DORIAN) => t("Dorian"),
+            (HARMONIZER_SCALE, HARMONIC_MINOR) => t("Harmonic minor"),
             // TRANSLATORS: The musical intervals of a harmonizer's voice.
             (HARMONIZER_INTERVAL, 3.0) => t("Third"),
             (HARMONIZER_INTERVAL, 4.0) => t("Fourth"),
@@ -2023,6 +2196,11 @@ impl Parameters {
         } else {
             self.given.insert(descriptor.id.to_string(), value);
         }
+    }
+
+    /// Forgets every value given: each setting is at its start in the node's place.
+    fn forget_given(&mut self) {
+        self.given.clear();
     }
 
     /// The values the user never gave are from now on those of `place`.
@@ -2573,8 +2751,10 @@ mod tests {
         let settings = for_node(&node);
         let told = |language: &str| {
             with_locale(language, || {
+                // What refines the voice comes after the mix.
                 settings
                     .iter()
+                    .take(6)
                     .map(|d| match d.kind {
                         Kind::Choice(values) => (
                             d.label(),
@@ -2620,7 +2800,11 @@ mod tests {
                         "A sharp", "B",
                     ],
                 ),
-                ("Scale", "Natural minor", &["Major", "Natural minor"]),
+                (
+                    "Scale",
+                    "Natural minor",
+                    &["Major", "Natural minor", "Dorian", "Harmonic minor"]
+                ),
                 ("Interval", "Third", &["Third", "Fourth", "Fifth", "Sixth"]),
                 ("Direction", "Above", &["Above", "Below"]),
                 ("Mix, percent", "50 %", &[]),
@@ -2664,7 +2848,12 @@ mod tests {
                 (
                     "Gamme",
                     "Mineure naturelle",
-                    &["Majeure", "Mineure naturelle"]
+                    &[
+                        "Majeure",
+                        "Mineure naturelle",
+                        "Dorienne",
+                        "Mineure harmonique"
+                    ]
                 ),
                 (
                     "Intervalle",
@@ -2679,6 +2868,134 @@ mod tests {
         assert_eq!((mix.minimum, mix.maximum), (0.0, 100.0));
         let tonic = find(&node, HARMONIZER_TONIC).unwrap();
         assert!(!tonic.is_valid(12.0) && !tonic.is_valid(4.5));
+    }
+
+    /// After the mix, the lowest note harmonized, in a list of notes named in the language, from G
+    /// sharp 1, where it starts, to E 6.
+    #[test]
+    fn a_harmonizers_lowest_note_is_chosen_among_named_notes_from_the_lowest_it_finds() {
+        let node = Node::block_of(Processor::Harmonizer, "fx");
+        let settings = for_node(&node);
+        let lowest = find(&node, HARMONIZER_LOWEST).unwrap();
+        let after_mix = settings
+            .iter()
+            .position(|d| d.id == HARMONIZER_MIX)
+            .unwrap()
+            + 1;
+        assert_eq!(settings[after_mix].id, HARMONIZER_LOWEST);
+        let Kind::Choice(notes) = lowest.kind else {
+            panic!("a list")
+        };
+        assert_eq!((notes.len(), notes[0], notes[56]), (57, 32.0, 88.0));
+        assert_eq!(lowest.default, 32.0);
+        assert!(!lowest.is_valid(31.0) && !lowest.is_valid(89.0) && !lowest.is_valid(40.5));
+        for (language, label, first, low_e, last) in [
+            ("en", "Lowest note", "G sharp 1", "E 2", "E 6"),
+            ("fr", "Note la plus grave", "Sol dièse 1", "Mi 2", "Mi 6"),
+            ("de", "Tiefster Ton", "Gis 1", "E 2", "E 6"),
+        ] {
+            with_locale(language, || {
+                assert_eq!(lowest.label(), label);
+                assert_eq!(
+                    (
+                        lowest.choice_label(32.0),
+                        lowest.choice_label(40.0),
+                        lowest.choice_label(88.0)
+                    ),
+                    (first.into(), low_e.into(), last.into())
+                );
+            });
+        }
+    }
+
+    /// After the lowest note, a check box for just intervals, unchecked at the start.
+    #[test]
+    fn a_harmonizers_just_intervals_are_a_check_box_unchecked_at_the_start() {
+        let node = Node::block_of(Processor::Harmonizer, "fx");
+        let settings = for_node(&node);
+        let lowest = settings
+            .iter()
+            .position(|d| d.id == HARMONIZER_LOWEST)
+            .unwrap();
+        let just = settings[lowest + 1];
+        assert_eq!(just.id, HARMONIZER_JUST);
+        assert_eq!((just.kind, just.default), (Kind::Boolean, 0.0));
+        with_locale("fr", || assert_eq!(just.label(), "Intervalles justes"));
+    }
+
+    /// After its reference pitch, a harmonizer reads how its voice moves and sounds, each at the start
+    /// under which it sounds as the first harmonizer did.
+    #[test]
+    fn after_its_reference_pitch_a_harmonizer_reads_how_its_voice_moves_and_sounds() {
+        let node = Node::block_of(Processor::Harmonizer, "fx");
+        let settings = for_node(&node);
+        let after = settings
+            .iter()
+            .position(|d| d.id == HARMONIZER_REFERENCE)
+            .unwrap()
+            + 1;
+        let told = |language: &str| {
+            with_locale(language, || {
+                settings[after..]
+                    .iter()
+                    .map(|d| (d.label(), d.format(d.default)))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let expected = |rows: &[(&str, &str)]| {
+            rows.iter()
+                .map(|(label, first)| (label.to_string(), first.to_string()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            told("en"),
+            expected(&[
+                ("Glide, milliseconds", "0 ms"),
+                ("Voice tone, decibels", "0 dB"),
+                ("Correct the formants", "0"),
+                ("Detect on the clean sound", "0"),
+            ])
+        );
+        assert_eq!(
+            told("fr"),
+            expected(&[
+                ("Glissement, millisecondes", "0 ms"),
+                ("Tonalité de la voix, décibels", "0 dB"),
+                ("Corriger les formants", "0"),
+                ("Détecter sur le son clair", "0"),
+            ])
+        );
+    }
+
+    /// After the just intervals, the reference pitch: a number typed in hertz, from 392 to 494, 440 at
+    /// the start, by tenths.
+    #[test]
+    fn a_harmonizers_reference_pitch_is_typed_in_hertz_from_392_to_494() {
+        let node = Node::block_of(Processor::Harmonizer, "fx");
+        let settings = for_node(&node);
+        let lowest = settings
+            .iter()
+            .position(|d| d.id == HARMONIZER_LOWEST)
+            .unwrap();
+        let reference = settings[lowest + 2];
+        assert_eq!(reference.id, HARMONIZER_REFERENCE);
+        assert_eq!(
+            (
+                reference.kind,
+                reference.unit,
+                reference.minimum,
+                reference.maximum,
+                reference.default,
+                reference.fine
+            ),
+            (Kind::Continuous, Unit::Hertz, 392.0, 494.0, 440.0, 0.1)
+        );
+        with_locale("fr", || {
+            assert_eq!(reference.label(), "Diapason du La 4, hertz");
+            assert_eq!(reference.format(440.0), "440 Hz");
+            assert_eq!(reference.parse("415,3"), Ok(415.3));
+            assert_eq!(reference.parse("391"), Err(Refused));
+        });
     }
 
     #[test]

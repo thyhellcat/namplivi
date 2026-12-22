@@ -85,6 +85,8 @@ Ctrl+J, o Ayuda, Registro, abre el Registro: la lista de los 500 últimos evento
 
 Ctrl+B abre el diálogo «Agregar un bloque». Elija el tipo, si lo desea uno de los preajustes incluidos de ese tipo en la lista «Preajuste», y luego el nombre, que sigue al tipo, y luego al preajuste elegido, mientras usted no lo cambie. El bloque llega después del elemento seleccionado, al final de la vía seleccionada, o al final de la cadena si no hay nada seleccionado.
 
+Un bloque NAM abre después el Explorador de modelos NAM, donde el bloque, todavía vacío, se oye donde va a llegar. El bloque se agrega con el modelo que cargue, con el nombre del archivo si conservó el nombre propuesto. Esc no agrega nada. Lo mismo vale para un bloque NAM agregado en paralelo.
+
 Cada efecto tiene también su atajo directo, que abre el mismo diálogo con el tipo ya elegido: Ctrl+Mayús+O para un boost, Ctrl+Mayús+D para un delay, Ctrl+Mayús+R para una reverberación, Ctrl+Mayús+M para una modulación, Ctrl+Mayús+C para un compresor, Ctrl+Mayús+G para una puerta de ruido, Ctrl+Mayús+E para un ecualizador. «Agregar una convolución…», en el menú Cadena, abre directamente el Explorador de respuestas al impulso. «Agregar un ensanchador estéreo…», «Agregar un pitch shifter…» y «Agregar un armonizador…», en el mismo menú, no tienen atajo.
 
 ### Cambiar el nombre y mover
@@ -172,11 +174,13 @@ En un campo, Arriba y Abajo cambian el valor un paso pequeño, Re Pág y Av Pág
 
 Un ajuste que no actúa en el modo elegido aparece atenuado y conserva su valor.
 
+Después del último ajuste, el botón «Restablecer los ajustes» devuelve los valores del preajuste elegido en la lista Preajuste del bloque, o, en Personalizado y para un bloque sin esa lista, los valores con los que empieza el bloque: 0 dB en cada banda de un ecualizador, por ejemplo. El nombre del bloque, su modelo o su respuesta al impulso y su casilla no cambian, y Ctrl+Z devuelve los ajustes. El mismo comando está en el menú Bloque, el menú contextual del bloque y la paleta de búsqueda; no está disponible cuando los ajustes ya son los que devolvería. En un armonizador cuya tónica, escala, diapasón o nota más grave ya no está en su valor de inicio, el comando pregunta primero si también hay que restablecer estos ajustes de la canción: Sí los restablece con los demás, No, la opción predeterminada, los conserva, y Cancelar o Esc no cambia nada.
+
 ### Los ajustes compactos
 
 Los ajustes compactos muestran los ajustes del bloque en una sola fila, en lugar del panel. Ctrl+E, o la casilla «Ajustes compactos» del menú Opciones, pasa de una vista a otra en toda la aplicación.
 
-Tab, desde la cadena, lleva a la fila. Izquierda y Derecha eligen el ajuste. Arriba y Abajo cambian el valor un paso pequeño, Re Pág y Av Pág un paso grande, Inicio y Fin lo llevan a sus límites. Sobre un número, Entrar abre un campo para escribir el valor. Escribir una cifra, el signo menos o el separador decimal también lo abre, con ese carácter ya escrito. Esc vuelve al bloque.
+Tab, desde la cadena, lleva a la fila. Izquierda y Derecha eligen el ajuste. Arriba y Abajo cambian el valor un paso pequeño, Re Pág y Av Pág un paso grande, Inicio y Fin lo llevan a sus límites. Sobre un número, Entrar abre un campo para escribir el valor. Escribir una cifra, el signo menos o el separador decimal también lo abre, con ese carácter ya escrito. Esc vuelve al bloque. Tab, desde la fila, lleva al botón «Restablecer los ajustes».
 
 ### El bloque NAM
 
@@ -306,12 +310,21 @@ Añade a lo que toca una segunda voz, a un intervalo que sigue la tonalidad de l
 
 - Preajuste: ajusta a la vez el intervalo, la dirección y la mezcla, como Tercera por encima para guitarras gemelas o Quinta por encima para un power chord; cambiar uno de ellos lo vuelve Personalizado. Tercera discreta por encima mantiene la voz detrás de la guitarra. La tónica y la escala siguen siendo las de la canción.
 - Tónica: la nota que da nombre a la tonalidad, mi al principio.
-- Escala: Mayor o Menor natural, menor al principio.
+- Escala: Mayor, Menor natural, Dórica o Menor armónica, menor natural al principio.
 - Intervalo: Tercera, Cuarta, Quinta o Sexta, contadas en notas de la escala.
 - Dirección: la voz Por encima o Por debajo de la nota tocada.
 - Mezcla: el equilibrio entre el sonido original y la voz añadida. Al 100 % solo se oye la voz.
+- Nota más grave: por debajo, una nota no recibe voz y el sonido original suena solo, de modo que un riff en las cuerdas graves queda sin armonía; al 100 % de mezcla no se oye nada. Sol sostenido 1 al principio, la más grave que reconoce con el diapasón a 440 Hz: cada nota recibe una voz.
+- Intervalos justos: marcada, la voz toma la relación pura de su intervalo, 5/4 para una tercera mayor, 3/2 para una quinta, y se funde con la nota tocada sin batimientos; desmarcada al principio, toma los intervalos de una guitarra afinada.
+- Diapasón del La 4: la frecuencia del la al que está afinada su guitarra, de 392 a 494 Hz, 440 Hz al principio. Ajústelo a su afinación, 432 o 415 Hz por ejemplo, y el armonizador reconoce sus notas.
+- Deslizamiento: de 0 a 1000 ms, el tiempo que tarda la voz en deslizarse de una nota a la siguiente; en 0, el valor inicial, salta de golpe. Una nota tocada tras un silencio empieza en su propia voz.
+- Tono de la voz: de -12 a 12 dB, oscurece la voz por debajo de 0, el valor inicial, y la aclara por encima, bajando o subiendo sus agudos; la guitarra no cambia.
+- Corregir los formantes: marcada, la voz conserva el timbre de la guitarra en lugar de volverse más delgada al subir o más apagada al bajar; desmarcada al inicio.
+- Detectar en el sonido limpio: marcada, el armonizador reconoce la nota en la guitarra tal como entra en la cadena, antes de cualquier bloque, y sigue transponiendo el sonido que le llega; detrás de una distorsión, la nota se reconoce tan rápido como sin ella. Un bloque anterior que retrasa el sonido, como un pitch shifter, no desplaza la nota reconocida; también en una vía paralela la nota es la de la entrada de la cadena. Desmarcada al inicio.
 
-Sigue una sola nota a la vez: un acorde no tiene voz, o tiene una equivocada. La voz llega un instante después del ataque, el tiempo de reconocer la nota, algo más tarde en las notas graves. La nota más grave que reconoce es el sol sostenido 1, 52 Hz, muy por debajo del mi grave de una guitarra; más abajo, y mientras no se reconozca ninguna nota, solo suena el original, y con la mezcla al 100 % no se oye nada. Una nota ajena a la escala toma el intervalo de la nota de la escala que está justo por debajo.
+«Ajustar la tónica tocando una nota», en el menú Bloque, da al armonizador seleccionado la tónica de la nota que toca, en lugar de elegirla en la lista: toque una nota y déjela sonar, el armonizador anuncia la tónica elegida. Ctrl+Z devuelve la anterior; Escape detiene la escucha sin cambiar nada. Si no se reconoce ninguna nota en diez segundos, nada cambia. El comando necesita que el sonido esté en marcha, y no está disponible en un armonizador omitido, durante el silencio de emergencia ni mientras se prueba un archivo.
+
+Sigue una sola nota a la vez: un acorde no tiene voz, o tiene una equivocada. La voz llega un instante después del ataque, el tiempo de reconocer la nota, algo más tarde en las notas graves. Reconoce las notas por encima de 50 Hz: con el diapasón a 440 Hz, la más grave es el sol sostenido 1, a 52 Hz, muy por debajo del mi grave de una guitarra; más abajo, y mientras no se reconozca ninguna nota, solo suena el original, y con la mezcla al 100 % no se oye nada. Una nota ajena a la escala toma el intervalo de la nota de la escala que está justo por debajo.
 
 ## Tocar en paralelo
 

@@ -1,5 +1,6 @@
 #include "state_package.h"
 #include "output_volume.h"
+#include "processing_node.h"
 #include "text.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <cstring>
@@ -35,15 +36,19 @@ constexpr struct { const char* id; double value; } DelayDefaults[]{
 // A pitch block whose user never said whether its attacks are held until the delay it declares holds
 // them here, where the host takes that delay back. The core starts it alike (crates/namplivi-core/src/parameters.rs).
 constexpr struct { const char* id; double value; } PitchDefaults[]{{"pitch.attack.aligned",1}};
-constexpr int DelayProcessor=2,PitchProcessor=11;
+// The settings a harmonizer saved with its first five lacks, at the core's defaults, under which it
+// sounds as it did. A test of the core holds the two equal.
+constexpr struct { const char* id; double value; } HarmonizerDefaults[]{{"harmonizer.lowest.note",32},{"harmonizer.just",0},{"harmonizer.reference.hz",440},
+    {"harmonizer.glide.ms",0},{"harmonizer.tone.db",0},{"harmonizer.formants",0},{"harmonizer.detect.clean",0}};
 void completeSettings(Json& nodes) {
     if(!nodes.is_array())return;
     for(auto& node:nodes) {
         if(!node.is_object())continue;
         const auto processor=node.find("processor"),parameters=node.find("parameters");
         if(processor!=node.end() && parameters!=node.end() && parameters->is_object()) {
-            if(*processor==DelayProcessor)for(const auto& setting:DelayDefaults)parameters->emplace(setting.id,setting.value);
-            if(*processor==PitchProcessor)for(const auto& setting:PitchDefaults)parameters->emplace(setting.id,setting.value);
+            if(*processor==namplivi::DelayBlock)for(const auto& setting:DelayDefaults)parameters->emplace(setting.id,setting.value);
+            if(*processor==namplivi::PitchBlock)for(const auto& setting:PitchDefaults)parameters->emplace(setting.id,setting.value);
+            if(*processor==namplivi::HarmonizerBlock)for(const auto& setting:HarmonizerDefaults)parameters->emplace(setting.id,setting.value);
         }
         if(node.contains("children"))completeSettings(node["children"]);
     }

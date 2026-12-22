@@ -38,6 +38,7 @@
 #include "test_sound.h"
 #include "levels.h"
 #include "block_costs.h"
+#include "clean_input.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_cryptography/juce_cryptography.h>
 #include <NAM/get_dsp.h>
@@ -276,6 +277,8 @@ struct ParameterMailbox {
     std::atomic<uint64_t> applied{0};
     // One for each node, a lane's alone written, by the audio thread.
     std::unique_ptr<namplivi::LaneLevel[]> laneLevels;
+    // One for each node, a harmonizer's alone written, by the audio thread: the note it recognizes, -1 for none.
+    std::unique_ptr<std::atomic<int32_t>[]> notes;
     // The plan of these parameters, for control to read its tail again when one changes; null once
     // the plan is destroyed, which control alone does.
     const Plan* plan=nullptr;
@@ -491,6 +494,9 @@ struct PlanEntry {
     // While `crossed` moves, the entry this one replaces, in the plan that left, and its values.
     PlanEntry* former=nullptr;
     const namplivi::NodeParameters* formerValues=nullptr;
+    // A harmonizer's: the frames the sound takes from the chain's input to the block, at which it hears
+    // that input; -1 for any other block.
+    int cleanDelay=-1;
     // A lane's, on its two channels, for its level.
     std::array<namplivi::KWeighting,2> weighting{namplivi::KWeighting(namplivi::ChainSampleRate),namplivi::KWeighting(namplivi::ChainSampleRate)};
     bool moving() const noexcept { return heard.moving() || present.moving() || mono.moving() || crossed.moving() || fed.moving(); }
@@ -535,6 +541,9 @@ struct Plan {
     double step=0; // A ramp's, per sample.
     // The host's tempo for this callback, 0 without one: set by the audio thread before it renders.
     double tempo=0;
+    // The chain's input as it entered, the engine's: set by the audio thread before it renders.
+    namplivi::CleanInput* clean=nullptr;
+    Buffer cleanBlock{};
     // Where each node of this plan stands in the plan it replaces, NoNode when it does not stay in
     // place. Written by depart, read by arrive.
     std::array<uint8_t,namplivi::MaxPlanNodes> kept{};
@@ -579,6 +588,12 @@ struct Plan {
             double* output[]{(*destination)[0].data(),(*destination)[1].data()};
             namplivi::ProcessBlock block{input,output,index==0 ? entry.channels : entry.outputChannels,static_cast<uint32_t>(n)};
             if(index==0)block.tempoBpm=tempo;
+            const double* side[]{cleanBlock[0].data(),cleanBlock[1].data()};
+            if(index==0 && entry.cleanDelay>=0 && clean) {
+                clean->read(static_cast<size_t>(entry.cleanDelay),n,cleanBlock[0].data());
+                std::copy_n(cleanBlock[0].data(),n,cleanBlock[1].data());
+                block.sidechain=side;
+            }
             bool ok=false;
             if(observation && index==0 && runtime->nam)ok=runtime->nam->processObserved(block,controls,*observation);
             else if(index==2) {
@@ -666,8 +681,10 @@ struct Plan {
         auto& entry=nodes[index];const auto& controls=values.nodes[index];
         auto* observation=meter ? meter->forNode(index) : nullptr;
         const bool fading=entry.heard.moving();
+        const bool harmonizer=parameters->processors[index]==HarmonizerBlock;
         if(!fading && entry.heard.value==0) {
             if(entry.channels==1 && entry.outputChannels==2)std::copy_n((*source)[0].data(),n,(*source)[1].data());
+            if(harmonizer)parameters->notes[index].store(-1,std::memory_order_relaxed);
             return true;
         }
         const auto timed=costs.time(index);
@@ -707,6 +724,7 @@ struct Plan {
             for(int i=0;i<n;++i)right[i]=right[i]*(1-weights[i])+left[i]*weights[i];
         }
         if(fading)cross(dryBlock,*source,heardWeights,n);
+        if(harmonizer && entry.node)parameters->notes[index].store(entry.node->processor->heardNote(),std::memory_order_relaxed);
         return true;
     }
     // When one change of the settings lowers a gain of the NAM blocks and raises another, as when a
@@ -737,6 +755,7 @@ struct Plan {
             ramp(secondInput,weights,n);
             for(int i=0;i<n;++i)a[1][i]=a[0][i]*(1-weights[i])+(std::isfinite(inRight[i]) ? inRight[i] : 0)*weights[i];
         }
+        if(clean)clean->write(a,n);
         auto fail=[&] {std::fill(out,out+n,0);std::fill(outRight,outRight+n,0);return false;};
         try {
             const auto acknowledged=parameters->applied.load(std::memory_order_acquire);
@@ -1057,6 +1076,7 @@ struct Engine : juce::AudioIODeviceCallback {
     // The output's own, not the plan's: an offset already removed stays out across a change of chain.
     std::array<namplivi::DcBlocker,2> blockers;
     namplivi::OutputVolume volume{namplivi::ChainSampleRate};
+    namplivi::CleanInput cleanInput;
     std::shared_ptr<ParameterMailbox> parameterControl;
     // Held with `control` to change parameterControl, and alone to read it without waiting for a
     // plan being prepared. Never held for longer than the pointer takes.
@@ -1224,7 +1244,7 @@ struct Engine : juce::AudioIODeviceCallback {
         boundary.prepare(r,static_cast<uint32_t>(b));
         tuner.prepare(r);testSound.prepare(r);
         ++configurationRevision;planFrames=0;meterFramesExhausted=false;
-        deviceRate=r; block=b; effective=actual; cursor=0; fade=0; for(auto& blocker:blockers)blocker.clear(); outputGain=0;suspended=true; input.fill(0);inputRight.fill(0);output.fill(0);outputRight.fill(0);
+        deviceRate=r; block=b; effective=actual; cursor=0; fade=0; for(auto& blocker:blockers)blocker.clear(); outputGain=0;suspended=true; input.fill(0);inputRight.fill(0);output.fill(0);outputRight.fill(0);cleanInput.clear();
         const auto faults=stats.faults, overloads=stats.overloads, rtAllocations=stats.rtAllocations;
         stats={}; stats.faults=faults;stats.overloads=overloads;stats.rtAllocations=rtAllocations;
         stats.size=sizeof(stats);stats.abi=1;stats.sampleRate=deviceRate;
@@ -1256,7 +1276,7 @@ struct Engine : juce::AudioIODeviceCallback {
     void renderBlock() noexcept {
         advancePlans();
         bool ok=true;
-        if(active)active->tempo=hostTempo.load(std::memory_order_relaxed);
+        if(active) {active->tempo=hostTempo.load(std::memory_order_relaxed);active->clean=&cleanInput;}
         // While its ramps run the chain may pass through its dry input, louder than what plays before
         // and after: no peak nor clipping is the chain's own then.
         const bool unread=active && (active->moving() || (tuner.on() && tuner.heardUnder()!=namplivi::tuner::Under::Chain));
@@ -2134,10 +2154,15 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
         if(node.bypassed || !node.node)return 0;
         return (node.node->nam ? node.node->nam->delay() : node.node->processor->latencyFrames())+(node.ir ? node.ir->processor->latencyFrames() : 0);
     };
+    // A harmonizer hears the chain's input `latency` frames late, as the sound reaches it.
+    const auto listens=[&](size_t index,double latency) {
+        if(plan->parameters->kinds[index]==0 && plan->parameters->processors[index]==HarmonizerBlock)
+            plan->nodes[index].cleanDelay=static_cast<int>(std::min<double>(std::lround(latency),namplivi::CleanInput::LongestDelay));
+    };
     uint32_t channels=engine.inputChannels;plan->inputChannels=channels;plan->secondInput.hold(channels-1);
     for(const auto& entry:board) {
         if(entry.at("kind")==0) {
-            const auto index=addEntry(entry,0,channels);prepareBlock(entry,index,false);prepareIr(entry,index,false);
+            const auto index=addEntry(entry,0,channels);prepareBlock(entry,index,false);prepareIr(entry,index,false);listens(index,plan->parameters->latency);
             plan->parameters->latency+=blockLatency(index);channels=plan->nodes[index].outputChannels;plan->steps.push_back({index,false});
             if(plan->parameters->namActive[index])plan->parameters->namPath.push_back({index,{}});
             continue;
@@ -2156,6 +2181,7 @@ std::unique_ptr<Plan> compile(Engine& engine,const Json& whole,uint64_t revision
             uint32_t laneChannels=channels;double laneLatency=0;auto& namLane=nams.lanes.emplace_back();namLane.index=path.index;
             for(const auto& block:blocks) {
                 const auto blockIndex=addEntry(block,0,laneChannels);prepareBlock(block,blockIndex,bypassed);prepareIr(block,blockIndex,bypassed);path.blocks.push_back(blockIndex);
+                listens(blockIndex,plan->parameters->latency+laneLatency);
                 if(plan->parameters->namActive[blockIndex])namLane.blocks.push_back(blockIndex);
                 laneChannels=plan->nodes[blockIndex].outputChannels;
                 const auto& node=plan->nodes[blockIndex];
@@ -2478,6 +2504,8 @@ static int32_t publishPlan(uint64_t h,const char* data,uint32_t length,uint64_t 
     auto next=compile(*e,board,revision,files);checkRevision(*e,revision);
     auto mailbox=next->parameters;
     mailbox->laneLevels=std::make_unique<namplivi::LaneLevel[]>(mailbox->ids.size());
+    mailbox->notes=std::make_unique<std::atomic<int32_t>[]>(mailbox->ids.size());
+    for(size_t i=0;i<mailbox->ids.size();++i)mailbox->notes[i].store(-1,std::memory_order_relaxed);
     mailbox->meterPublication=e->meterPlanPublication+1;mailbox->plan=next.get();
     // Allocate weak-cache entries before publishing. Failure cannot leave a half-committed plan.
     for(size_t i=0;i<next->nodes.size();++i)for(const auto& node:{next->nodes[i].node,next->nodes[i].ir,next->nodes[i].output})if(node) {
@@ -2703,6 +2731,15 @@ NAMPLIVI_API int32_t namplivi_lane_level(uint64_t h,const char* id,uint32_t leng
     require(mailbox && index<mailbox->ids.size() && mailbox->kinds[index]==2,npl::tr("Unknown parameter block."));
     const auto& level=mailbox->laneLevels[index];
     *out={sizeof(NampliviLaneLevel),1,level.frames.get(),level.energy.get()};
+}); }
+NAMPLIVI_API int32_t namplivi_harmonizer_note(uint64_t h,const char* id,uint32_t length,int32_t* note) { return guard([&] {
+    require(note && id && length>0,npl::tr("Invalid harmonizer note request."));
+    auto e=get(h);std::shared_ptr<ParameterMailbox> mailbox;
+    {std::lock_guard lock(e->parameterPointer);mailbox=e->parameterControl;}
+    const std::string_view block(id,length);size_t index=0;
+    while(mailbox && index<mailbox->ids.size() && mailbox->ids[index]!=block)++index;
+    require(mailbox && index<mailbox->ids.size() && mailbox->kinds[index]==0 && mailbox->processors[index]==HarmonizerBlock,npl::tr("Unknown harmonizer block."));
+    *note=mailbox->notes[index].load(std::memory_order_relaxed);
 }); }
 NAMPLIVI_API int32_t namplivi_block_costs(uint64_t h,char* out,uint32_t capacity,uint32_t* needed) {
     int result=NAMPLIVI_ERROR;const int status=guard([&] {

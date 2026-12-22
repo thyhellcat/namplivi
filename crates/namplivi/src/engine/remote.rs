@@ -21,7 +21,6 @@ use namplivi_core::chain::{Chain, NodeId};
 use namplivi_core::channel::{
     self, Admission, Discovery, Held, HeldChain, Hello, HostState, Message, kind,
 };
-use namplivi_core::features::Features;
 use namplivi_core::levels::{HostGains, LaneLevel, Levels, gain};
 use namplivi_core::loudness::{Uncorrected, played_models};
 use namplivi_core::meter::{BlockCost, InstanceNames, Snapshot};
@@ -142,6 +141,9 @@ pub struct Remote {
     levels: Mutex<Option<[Levels; LevelReader::COUNT]>>,
     /// The level of each lane of the instance's chain, by its identifier, as it last told them.
     lanes: Mutex<HashMap<String, LaneLevel>>,
+    /// The note each harmonizer of the instance's chain recognizes, by its identifier, as it last
+    /// told them; -1 for none.
+    harmonizer_notes: Mutex<HashMap<String, i32>>,
     /// What the instance's blocks cost; empty when it does not tell.
     block_costs: Mutex<Vec<BlockCost>>,
     rate: Mutex<Option<RateInfo>>,
@@ -211,13 +213,7 @@ impl Remote {
             instance: hello.instance.clone(),
             link: LINKS.fetch_add(1, Ordering::Relaxed),
             host_states: AtomicU64::new(0),
-            // The engine's tuner feature counts only where the instance answers its requests:
-            // an older plugin would leave them unanswered.
-            features: if hello.tuner {
-                hello.features
-            } else {
-                hello.features & !Features::TUNER
-            },
+            features: hello.features,
             names: Mutex::new(InstanceNames {
                 host: hello.host.clone(),
                 track: hello.track.clone(),
@@ -229,6 +225,7 @@ impl Remote {
             telemetry: Mutex::new(None),
             levels: Mutex::new(None),
             lanes: Mutex::default(),
+            harmonizer_notes: Mutex::default(),
             block_costs: Mutex::new(Vec::new()),
             rate: Mutex::new(None),
             playing: Mutex::new(Playing::default()),
@@ -353,6 +350,11 @@ impl Remote {
                     *lock(&self.telemetry) = counters;
                     self.hold(message.body.get("levels").and_then(levels));
                     *lock(&self.lanes) = message.body.get("lanes").map(lanes).unwrap_or_default();
+                    *lock(&self.harmonizer_notes) = message
+                        .body
+                        .get("harmonizerNotes")
+                        .map(harmonizer_notes)
+                        .unwrap_or_default();
                     *lock(&self.block_costs) = BlockCost::listed(message.body.get("blockCosts"));
                     *lock(&self.rate) = rates;
                     // A telemetry without the field says nothing of the track.
@@ -584,23 +586,37 @@ fn lanes(value: &Value) -> HashMap<String, LaneLevel> {
     lanes.filter_map(lane).collect()
 }
 
-/// An instance's levels, its output's being what its host receives. An older plugin tells only the
-/// chain's own, ahead of its output volume, which is then taken as it is.
+fn harmonizer_notes(value: &Value) -> HashMap<String, i32> {
+    let note = |found: &Value| {
+        let note = i32::try_from(found.get("note")?.as_i64()?).ok()?;
+        Some((found.get("id")?.as_str()?.to_string(), note))
+    };
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(note)
+        .collect()
+}
+
+/// An instance's levels, its output's being what its host receives: the plugin's `outputPeak` is the
+/// chain's own, ahead of the host's output volume.
 fn levels(value: &Value) -> Option<Levels> {
     let count = |key: &str| value.get(key).and_then(Value::as_u64);
     let real = |key: &str| value.get(key).and_then(Value::as_f64);
-    let host = real("inputGainDb")
-        .zip(real("outputVolumeDb"))
-        .map(|(input, output)| HostGains { input, output });
+    let host = HostGains {
+        input: real("inputGainDb")?,
+        output: real("outputVolumeDb")?,
+    };
     Some(Levels {
         input_clipped: count("inputClipped")?,
-        output_clipped: count("receivedClipped").or_else(|| count("outputClipped"))?,
+        output_clipped: count("receivedClipped")?,
         input_peak: real("inputPeak")?,
-        output_peak: real("outputPeak")? * host.map_or(1.0, |host| gain(host.output)),
+        output_peak: real("outputPeak")? * gain(host.output),
         load_peak: real("loadPeak")?,
         busy_seconds: real("busySeconds")?,
         played_seconds: real("playedSeconds")?,
-        host,
+        host: Some(host),
     })
 }
 
@@ -626,8 +642,7 @@ fn rate(value: &Value) -> Option<RateInfo> {
 
 /// The remote branch of the contract.
 impl Contract for Remote {
-    /// The features of the plugin's engine, as its first message gave them, the tuner only when
-    /// the instance answers it.
+    /// The features of the plugin's engine, as its first message gave them.
     fn features(&self) -> u32 {
         self.features
     }
@@ -659,6 +674,13 @@ impl Contract for Remote {
 
     fn lane_level(&self, lane: NodeId) -> Option<LaneLevel> {
         lock(&self.lanes).get(&lane.to_string()).copied()
+    }
+
+    fn harmonizer_note(&self, block: NodeId) -> Option<i32> {
+        lock(&self.harmonizer_notes)
+            .get(&block.to_string())
+            .copied()
+            .filter(|note| *note >= 0)
     }
 
     fn block_costs(&self) -> Vec<BlockCost> {

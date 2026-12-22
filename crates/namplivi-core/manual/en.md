@@ -85,6 +85,8 @@ Ctrl+J, or Help, Journal, opens the Journal: the list of the last 500 events sin
 
 Ctrl+B opens the “Add a block” dialog. Choose the type, one of that type's supplied presets in the “Preset” list if you want one, then the name, which follows the type, then the preset chosen, as long as you do not change it. The block goes after the selected element, at the end of the selected lane, or at the end of the chain if nothing is selected.
 
+A NAM block then opens the NAM model browser, where the block, still empty, is heard where it will go. The block is added with the model you load, under the file's name if you kept the proposed name. Escape adds nothing. The same goes for a NAM block added in parallel.
+
 Each effect also has its own direct shortcut, which opens the same dialog with the type already chosen: Ctrl+Shift+O for a boost, Ctrl+Shift+D for a delay, Ctrl+Shift+R for a reverb, Ctrl+Shift+M for a modulation, Ctrl+Shift+C for a compressor, Ctrl+Shift+G for a noise gate, Ctrl+Shift+E for an equalizer. “Add a convolution…”, in the Chain menu, opens the impulse response browser directly. “Add a stereo widener…”, “Add a pitch shifter…” and “Add a harmonizer…”, in the same menu, have no shortcut.
 
 ### Rename and move
@@ -172,11 +174,13 @@ In a field, Up and Down change the value by a small step, Page Up and Page Down 
 
 A setting that has no effect in the chosen mode is grayed out and keeps its value.
 
+After the last setting, the “Reset the settings” button puts back the values of the preset chosen in the block's Preset list, or, on Custom settings and for a block without that list, the values the block starts with: 0 dB on every band of an equalizer, for example. The block's name, its model or impulse response and its check box do not change, and Ctrl+Z gives the settings back. The same command is in the Block menu, the block's context menu and the search palette; it is unavailable when the settings are already those it would put back. On a harmonizer whose tonic, scale, reference pitch or lowest note is no longer at its start, the command first asks whether to reset these song settings too: Yes resets them with the others, No, the default, keeps them, and Cancel or Escape changes nothing.
+
 ### Compact settings
 
 Compact settings show the block's settings on a single row, in place of the pane. Ctrl+E, or the “Compact settings” check box in the Options menu, switches between the two views for the whole application.
 
-Tab, from the chain, goes to the row. Left and Right choose the setting. Up and Down change the value by a small step, Page Up and Page Down by a large step, Home and End set it to its limits. On a number, Enter opens a field to type the value. Typing a digit, a minus sign or the decimal separator opens it too, with that character already written. Escape takes you back to the block.
+Tab, from the chain, goes to the row. Left and Right choose the setting. Up and Down change the value by a small step, Page Up and Page Down by a large step, Home and End set it to its limits. On a number, Enter opens a field to type the value. Typing a digit, a minus sign or the decimal separator opens it too, with that character already written. Escape takes you back to the block. Tab from the row goes to the “Reset the settings” button.
 
 ### The NAM block
 
@@ -306,12 +310,21 @@ It adds a second voice to what you play, at an interval that follows the key of 
 
 - Preset: sets the interval, the direction and the mix at once, such as Third above for twin guitars or Fifth above for a power chord; changing one of them makes it Custom settings again. Quiet third above keeps the voice behind the guitar. The tonic and the scale stay those of the song.
 - Tonic: the note the key is named after, E at the start.
-- Scale: Major or Natural minor, minor at the start.
+- Scale: Major, Natural minor, Dorian or Harmonic minor, natural minor at the start.
 - Interval: Third, Fourth, Fifth or Sixth, counted in notes of the scale.
 - Direction: the voice Above or Below the note played.
 - Mix: the balance between the original sound and the added voice. At 100% only the voice is heard.
+- Lowest note: under it, a note gets no voice and the original sound plays alone, so that a riff on the low strings stays without harmony; at 100% of mix nothing is heard. G sharp 1 at the start, the lowest it recognizes with the reference pitch at 440 Hz: every note gets a voice.
+- Just intervals: checked, the voice takes the pure ratio of its interval, 5/4 for a major third, 3/2 for a fifth, and blends with the note played without beating; unchecked at the start, it takes the intervals of a tuned guitar.
+- Reference pitch of A4: the frequency of the A your guitar is tuned to, from 392 to 494 Hz, 440 Hz at the start. Set it to your tuning, 432 or 415 Hz for instance, and the harmonizer recognizes your notes.
+- Glide: from 0 to 1000 ms, the time the voice takes to slide from one note to the next; at 0, where it starts, it jumps at once. A note played after a rest starts on its own voice.
+- Voice tone: from -12 to 12 dB, darkens the voice below 0, where it starts, and brightens it above, by lowering or raising its highs; the guitar does not change.
+- Correct the formants: checked, the voice keeps the timbre of the guitar instead of growing thinner as it goes up or duller as it goes down; unchecked at the start.
+- Detect on the clean sound: checked, the harmonizer recognizes the note on the guitar as it enters the chain, before any block, while it still transposes the sound that reaches it; behind a distortion the note is recognized as soon as without it. A block before it that delays the sound, such as a pitch shifter, does not shift the note recognized; in a parallel lane too, the note is that of the chain's input. Unchecked at the start.
 
-It follows one note at a time: a chord has no voice of its own, or a wrong one. The voice comes a moment after the attack, the time to recognize the note, a little longer for low notes. The lowest note it recognizes is G sharp 1, 52 Hz, well under a guitar's low E; under it, and as long as no note is recognized, only the original sound plays, and at 100% of mix nothing is heard. A note outside the scale takes the interval of the scale note just under it.
+“Set the tonic by playing a note”, in the Block menu, gives the selected harmonizer the tonic of the note you play, in place of choosing it in the list: play one note and let it ring, the harmonizer says the tonic it took. Ctrl+Z gives back the one before; Escape stops the listening and changes nothing. Without a note recognized within ten seconds, nothing changes. The command needs the sound running, and is unavailable on a harmonizer bypassed, during the emergency mute and while a file is being tried.
+
+It follows one note at a time: a chord has no voice of its own, or a wrong one. The voice comes a moment after the attack, the time to recognize the note, a little longer for low notes. It recognizes notes above 50 Hz: with the reference pitch at 440 Hz, the lowest is G sharp 1, at 52 Hz, well under a guitar's low E; lower, and as long as no note is recognized, only the original sound plays, and at 100% of mix nothing is heard. A note outside the scale takes the interval of the scale note just under it.
 
 ## Playing in parallel
 

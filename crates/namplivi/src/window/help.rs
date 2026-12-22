@@ -138,6 +138,9 @@ impl MainWindow {
         if page.match_lanes.has_focus() {
             return command_help(CommandId::MatchLanes, crate::platform::current());
         }
+        if page.reset_settings.has_focus() {
+            return command_help(CommandId::ResetSettings, crate::platform::current());
+        }
         if self.notebook.has_focus() {
             let written = |id| {
                 let chord = self.registry.get(id).chord.expect("a tab chord");

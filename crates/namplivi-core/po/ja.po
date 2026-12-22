@@ -292,6 +292,18 @@ msgstr "このブロックはディレイではありません。"
 msgid "This delay has no loop model."
 msgstr "このディレイにはループモデルがありません。"
 
+msgid "This block is not a harmonizer."
+msgstr "このブロックはハーモナイザーではありません。"
+
+msgid "This harmonizer is bypassed: it recognizes no note."
+msgstr "このハーモナイザーはバイパスされているため、音を認識しません。"
+
+msgid "The block's settings are already those of its preset."
+msgstr "ブロックの設定はすでにプリセットの値です。"
+
+msgid "The block's settings are already those it starts with."
+msgstr "ブロックの設定はすでに初期値です。"
+
 msgid "Select a lane of a parallel section."
 msgstr "並列セクションのレーンを選択してください。"
 
@@ -608,6 +620,15 @@ msgstr "チェーンは保存されませんでした：examples フォルダー
 
 msgid "The folder {0} did not open."
 msgstr "フォルダー {0} を開けませんでした。"
+
+msgid "Tonic: {0}."
+msgstr "主音：{0}。"
+
+msgid "Play a note."
+msgstr "音を一つ弾いてください。"
+
+msgid "No note recognized: the tonic is unchanged. Play one note alone and let it ring."
+msgstr "音を認識できませんでした。主音は変わりません。一つの音だけを弾いて、鳴らしたままにしてください。"
 
 msgid "Block {0}, of type {1}."
 msgstr "ブロック {0}、種類 {1}。"
@@ -1350,6 +1371,14 @@ msgstr "セント"
 msgid "semitones"
 msgstr "半音"
 
+#. TRANSLATORS: Asked before a harmonizer's settings are reset. Yes resets these four too, No
+#. resets only the others. The names are those of the four settings in the harmonizer's pane.
+msgid "Also reset the song settings: tonic, scale, reference pitch and lowest note?"
+msgstr "曲の設定（主音、スケール、基準ピッチ、最低音）も元に戻しますか？"
+
+msgid "Settings reset."
+msgstr "設定を元に戻しました。"
+
 #. TRANSLATORS: {0} and {1} are the keys that lower and raise it, {2} the change one press makes, as in "1 dB".
 msgid "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, the {0} key lowers it and the {1} key raises it, by {2}."
 msgstr "チェーン全体の音量を設定します。ブロックやレーンの音量に重ねて働きます。下げると出力のクリップがなくなります。ウィンドウのどこからでも、{0} キーで下げ、{1} キーで上げます。変化量は {2} です。"
@@ -1603,6 +1632,27 @@ msgstr "加わる声部を、弾いた音より高くするか低くするかを
 msgid "Sets the balance between the original sound and the added voice: at the minimum the original alone, at the maximum the voice alone."
 msgstr "元の音と加わる声部のバランスを設定します。最小では元の音だけ、最大では声部だけになります。"
 
+msgid "Sets the frequency of the A your guitar is tuned to, so that the harmonizer recognizes the notes you play: 440 hertz in the usual tuning."
+msgstr "ギターを合わせている A の周波数を設定します。ハーモナイザーが弾いた音を正しく認識できるようになります。通常のチューニングでは 440 ヘルツです。"
+
+msgid "Checked, the added voice takes its interval pure, at 5/4 of the frequency of the note played for a major third, and blends with it without beating. Unchecked, it takes the interval of a tuned guitar."
+msgstr "オンにすると、加わる声部は音程を純正にとり、長三度なら弾いた音の周波数の 5/4 になって、うなりなく溶け合います。オフにすると、調律されたギターの音程をとります。"
+
+msgid "Sets the lowest note that gets a voice: under it, the original sound alone is heard, so that a riff on the low strings stays without harmony. At the lowest, every note gets one."
+msgstr "声が加わる最低音を設定します。それより低い音では元の音だけが聞こえるので、低音弦のリフはハーモニーなしのままです。最低値では、すべての音に声が加わります。"
+
+msgid "Sets the time the added voice takes to slide from one note to the next; at 0 it jumps at once."
+msgstr "加わる声部がある音から次の音へ滑らかに移る時間を設定します。0 では即座に跳びます。"
+
+msgid "Darkens the added voice below 0 dB and brightens it above, by lowering or raising its highs; the guitar does not change."
+msgstr "0 dB より下では加わる声部の高域を下げて暗くし、上では高域を上げて明るくします。ギターは変わりません。"
+
+msgid "Checked, the added voice keeps the timbre of the guitar instead of growing thinner as it goes up or duller as it goes down."
+msgstr "チェックすると、加わる声部は上がるにつれて細く、下がるにつれてこもることなく、ギターの音色を保ちます。"
+
+msgid "Checked, the harmonizer recognizes the note on the guitar as it enters the chain, before any block, and still transposes the sound that reaches it: useful behind a distortion."
+msgstr "チェックすると、ハーモナイザーはチェーンに入ったときのギターの音、どのブロックよりも前の音で音程を認識し、届いた音はそのまま移調します。ディストーションの後ろで役立ちます。"
+
 msgid "At the centre, both sides play at full volume. Towards one side, the other side gets quieter, down to silence at 100%. The lane's stereo sound is kept. {0} and {1} move it from the chain, {2} brings it back to the centre."
 msgstr "中央では左右とも最大音量で鳴ります。片側へ寄せると反対側が小さくなり、100% で無音になります。レーンのステレオ音は保たれます。{0} と {1} でチェーンから動かし、{2} で中央に戻します。"
 
@@ -1809,7 +1859,7 @@ msgstr "再生に合わせてアタックを揃える"
 msgid "Tonic"
 msgstr "主音"
 
-#. TRANSLATORS: The musical scale of a harmonizer: Major or Natural minor.
+#. TRANSLATORS: The musical scale of a harmonizer: Major, Natural minor, Dorian or Harmonic minor.
 msgid "Scale"
 msgstr "スケール"
 
@@ -1820,6 +1870,30 @@ msgstr "音程"
 #. TRANSLATORS: Whether a harmonizer's voice is Above or Below the note played.
 msgid "Direction"
 msgstr "方向"
+
+#. TRANSLATORS: A harmonizer's lowest note that gets a voice, chosen in a list of notes: G sharp 1, A 1...
+msgid "Lowest note"
+msgstr "最低音"
+
+#. TRANSLATORS: A harmonizer's check box: its voice takes pure intervals, 5/4 of the note for a major third, rather than equal temperament.
+msgid "Just intervals"
+msgstr "純正律"
+
+#. TRANSLATORS: The time a harmonizer's voice takes to slide from one note to the next.
+msgid "Glide"
+msgstr "グライド"
+
+#. TRANSLATORS: How dark or bright a harmonizer's added voice is, in decibels.
+msgid "Voice tone"
+msgstr "声部のトーン"
+
+#. TRANSLATORS: A check box: the harmonizer's added voice keeps the timbre of the guitar.
+msgid "Correct the formants"
+msgstr "フォルマントを補正"
+
+#. TRANSLATORS: A check box: the harmonizer recognizes the notes on the guitar's sound before any effect.
+msgid "Detect on the clean sound"
+msgstr "クリーンな音で検出"
 
 #. TRANSLATORS: The kind of a reverb block (Digital, Room, Plate, Spring or Hall), of a
 #. boost (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
@@ -1913,7 +1987,7 @@ msgstr "聞こえる音"
 msgid "Waveform"
 msgstr "波形"
 
-#. TRANSLATORS: The frequency of A4 the tuner counts its notes from, usually 440 Hz.
+#. TRANSLATORS: The frequency of A4 the tuner and the harmonizer count their notes from, usually 440 Hz.
 msgid "Reference pitch of A4"
 msgstr "A4 の基準ピッチ"
 
@@ -2091,6 +2165,12 @@ msgstr "メジャー"
 
 msgid "Natural minor"
 msgstr "ナチュラルマイナー"
+
+msgid "Dorian"
+msgstr "ドリアン"
+
+msgid "Harmonic minor"
+msgstr "ハーモニックマイナー"
 
 #. TRANSLATORS: The musical intervals of a harmonizer's voice.
 msgid "Third"
@@ -2567,6 +2647,11 @@ msgstr "プリセットを読み込む(&E)…"
 msgid "Add from pre&set…"
 msgstr "プリセットから追加(&S)…"
 
+#. TRANSLATORS: A block's command: its settings put back, those of the preset its list is
+#. on, else the values it starts with.
+msgid "Reset the settin&gs"
+msgstr "設定を元に戻す(&G)"
+
 msgid "Open the &presets folder"
 msgstr "プリセットフォルダーを開く(&P)"
 
@@ -2587,6 +2672,9 @@ msgstr "パンを中央へ(&A)"
 
 msgid "Mat&ch the lane levels"
 msgstr "レーンのレベルをそろえる(&C)"
+
+msgid "Set the tonic by pla&ying a note"
+msgstr "音を弾いて主音を設定(&Y)"
 
 msgid "&Emergency mute"
 msgstr "緊急ミュート(&E)"
@@ -2852,6 +2940,9 @@ msgstr "選択したブロックの設定とモデルまたはインパルスレ
 msgid "Choose a preset in the file browser: its settings and its model or impulse response replace the selected block's, which keeps its name and stays active or bypassed. A preset of another type of block is refused. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back."
 msgstr "ファイルブラウザーでプリセットを選びます。その設定とモデルまたはインパルスレスポンスが選択したブロックのものを置き換え、ブロックは名前を保ち、有効またはバイパスのままです。ほかの種類のブロック用のプリセットは拒否されます。見つからないか変更されたプリセットのファイルは除外され、そのことが読み上げられます。元に戻すとブロックが戻ります。"
 
+msgid "Put back the selected block's settings: those of the preset its Preset list is on, otherwise the values the block starts with, such as 0 dB on every band of an equalizer. The block's name, its model or impulse response and whether it is active do not change. Undo gives the settings back."
+msgstr "選択したブロックの設定を元に戻します。プリセットのリストでプリセットを選んでいればそのプリセットの値に、そうでなければブロックの初期値に戻します。たとえばイコライザーではすべてのバンドが 0 dB になります。ブロックの名前、モデルまたはインパルスレスポンス、有効かどうかは変わりません。元に戻すと設定が戻ります。"
+
 msgid "Choose a preset in the file browser, which opens on the presets folder and its subfolder for each type of block, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back."
 msgstr "ファイルブラウザーでプリセットを選び、その名前の有効なブロックを選択範囲の後ろか選択したレーンの中に追加します。ブラウザーは、ブロックの種類ごとにサブフォルダーがあるプリセットのフォルダーで開きます。元に戻すと取り除かれます。"
 
@@ -2878,6 +2969,9 @@ msgstr "選択したレーン、または選択したブロックを含むレー
 
 msgid "Listens while you play, leaving the silences out, then sets the volume of each lane of the section that holds the selection, so that they are equally loud, at their mean level. Muted and bypassed lanes are left as they are. Escape stops the listening and changes nothing; undo takes the result back. Audio must be running."
 msgstr "弾いている間、無音の部分を除いて聴き取り、選択を含むセクションの各レーンの音量を、平均のレベルで同じ大きさに聞こえるように設定します。ミュートまたはバイパスされたレーンはそのままです。Escape で聴き取りを止め、何も変更しません。元に戻すと結果が取り消されます。オーディオが動作している必要があります。"
+
+msgid "Listens while you play one note, then makes it the tonic of the selected harmonizer and says it, in place of choosing it among the twelve notes of its list. Escape stops the listening and changes nothing; undo takes the tonic back. Audio must be running."
+msgstr "一つの音を弾く間に聞き取り、それを選択中のハーモナイザーの主音にして読み上げます。リストの十二音から選ぶ代わりになります。Esc で聞き取りを止め、何も変わりません。元に戻すと主音が戻ります。オーディオが動作している必要があります。"
 
 msgid "Open the descriptive meter of the selected NAM block, in a window that leaves the main window usable. From the meter, the same command goes back to the main window, and from there to the meter again. Measurements are read on demand, never spoken continuously."
 msgstr "選択した NAM ブロックの記述的なメーターを、メインウィンドウを使える状態のまま別のウィンドウで開きます。メーターから同じコマンドを使うとメインウィンドウに戻り、そこからもう一度使うとメーターに戻ります。測定値は要求時に読み取られ、継続的に読み上げられることはありません。"
@@ -4971,6 +5065,12 @@ msgstr "テレメトリーのサイズが合いません。"
 
 msgid "Telemetry busy."
 msgstr "テレメトリーが使用中です。"
+
+msgid "Invalid harmonizer note request."
+msgstr "ハーモナイザーの音の要求が無効です。"
+
+msgid "Unknown harmonizer block."
+msgstr "不明なハーモナイザーブロックです。"
 
 msgid "Invalid buffers or size."
 msgstr "バッファーまたはサイズが無効です。"

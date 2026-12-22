@@ -117,6 +117,9 @@ pub enum CommandId {
     LoadBlockPreset,
     /// "Add from a preset…": a block with a preset's sound added where `Add` adds one.
     AddFromPreset,
+    /// The selected block's settings put back: its preset's, else those it starts with
+    /// (`parameters::reset`), in one undo step.
+    ResetSettings,
     /// Open the presets folder in the Explorer or the Finder.
     OpenPresetsFolder,
     /// Ctrl+L: the numeric meter of the selected NAM block, in a window that blocks nothing.
@@ -133,6 +136,9 @@ pub enum CommandId {
     /// Ctrl+Shift+L: listens to the user playing, then gives each lane of the section that holds the
     /// selection the volume that brings it to their mean level (`lane_levels`), in one undo step.
     MatchLanes,
+    /// Listens to the user playing a note, which becomes the tonic of the selected harmonizer, in
+    /// one undo step (`harmonizer_tonic`).
+    TonicByEar,
     /// Ctrl+Shift+Space, in the window and from any application: cuts the local tab and every
     /// linked instance of the plugin at once, or brings their sound back outside its delays
     /// (`emergency::EmergencyMute`).
@@ -627,6 +633,7 @@ impl Registry {
             // P as preset, A as add.
             Command::new(C::LoadBlockPreset, Menu::Block, Everywhere).chord("Ctrl+P"),
             Command::new(C::AddFromPreset, Menu::Block, Everywhere).chord("Ctrl+Shift+A"),
+            Command::new(C::ResetSettings, Menu::Block, Everywhere),
             Command::new(C::OpenNamMeter, Menu::Block, Everywhere)
                 .chord("Ctrl+L")
                 .after_separator(),
@@ -641,6 +648,7 @@ impl Registry {
                 .mac("Ctrl+Shift+Home", &["Ctrl+Shift+Down"]),
             // L: level.
             Command::new(C::MatchLanes, Menu::Block, Everywhere).chord("Ctrl+Shift+L"),
+            Command::new(C::TonicByEar, Menu::Block, Everywhere),
             Command::new(C::AudioToggle, Menu::Audio, Everywhere).chord("F5"),
             Command::new(C::Tuner, Menu::Audio, Everywhere)
                 .chord("Ctrl+T")
@@ -1184,6 +1192,7 @@ mod tests {
                     "SaveBlockPreset",
                     "LoadBlockPreset Ctrl+P",
                     "AddFromPreset Ctrl+Shift+A",
+                    "ResetSettings",
                     "—",
                     "OpenNamMeter Ctrl+L",
                     "—",
@@ -1191,6 +1200,7 @@ mod tests {
                     "PanRight Ctrl+Shift+Right",
                     "CentrePan Ctrl+Shift+Home",
                     "MatchLanes Ctrl+Shift+L",
+                    "TonicByEar",
                 ],
             ),
             (
@@ -1461,6 +1471,7 @@ mod tests {
                     "SaveBlockPreset",
                     "LoadBlockPreset Ctrl+P",
                     "AddFromPreset Ctrl+Shift+A",
+                    "ResetSettings",
                     "—",
                     "OpenNamMeter Ctrl+L",
                     "—",
@@ -1468,6 +1479,7 @@ mod tests {
                     "PanRight Ctrl+Shift+Right",
                     "CentrePan Ctrl+Shift+Home",
                     "MatchLanes Ctrl+Shift+L",
+                    "TonicByEar",
                 ],
             ),
             (

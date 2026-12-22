@@ -1,5 +1,6 @@
 #include "processor.h"
 #include "editor.h"
+#include "processing_node.h"
 #include "rate_boundary.h"
 #include "text.h"
 
@@ -610,6 +611,21 @@ nlohmann::json Processor::laneLevels(const nlohmann::json& nodes) const {
     return lanes;
 }
 
+nlohmann::json Processor::harmonizerNotes(const nlohmann::json& nodes) const {
+    auto notes=nlohmann::json::array();
+    if(!engine || !nodes.is_array())return notes;
+    for(const auto& node:nodes) {
+        if(node.value("kind",0)==0 && node.value("processor",-1)==namplivi::HarmonizerBlock) {
+            const auto id=node.at("id").get<std::string>();
+            int32_t note=-1;
+            if(namplivi_harmonizer_note(engine,id.data(),static_cast<uint32_t>(id.size()),&note)==NAMPLIVI_OK)notes.push_back({{"id",id},{"note",note}});
+        }
+        if(const auto children=node.find("children");children!=node.end())
+            for(auto& found:harmonizerNotes(*children))notes.push_back(std::move(found));
+    }
+    return notes;
+}
+
 nlohmann::json Processor::blockCosts() {
     if(!engine)return nullptr;
     uint32_t needed=0;
@@ -642,6 +658,7 @@ nlohmann::json Processor::telemetry() {
     // The host may rename the track at any time: the application's tab follows it from here.
     message["track"]=track.isEmpty() ? Json() : Json(track.toStdString());
     message["lanes"]=laneLevels(plan);
+    message["harmonizerNotes"]=harmonizerNotes(plan);
     // Under the lock: prepareToPlay changes the rates.
     NampliviRateInfo r{};
     if(prepared && namplivi_rate_info(engine,&r,sizeof(r))==NAMPLIVI_OK)

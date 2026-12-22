@@ -85,6 +85,8 @@ Ctrl+J, ou Aide, Journal, ouvre le Journal : la liste des 500 derniers événeme
 
 Ctrl+B ouvre le dialogue « Ajouter un bloc ». Choisissez le type, au besoin l'un des préréglages fournis de ce type dans la liste « Préréglage », puis le nom, qui suit le type, puis le préréglage choisi, tant que vous ne le changez pas. Le bloc arrive après l'élément sélectionné, à la fin de la voie sélectionnée, ou à la fin de la chaîne si rien n'est sélectionné.
 
+Un bloc NAM ouvre ensuite le navigateur de modèles NAM, où le bloc, encore vide, s'entend là où il arrivera. Le bloc est ajouté avec le modèle que vous chargez, sous le nom du fichier si vous avez gardé le nom proposé. Échap n'ajoute rien. Il en va de même d'un bloc NAM ajouté en parallèle.
+
 Chaque effet a aussi son raccourci direct, qui ouvre le même dialogue avec le type déjà choisi : Ctrl+Maj+O pour un boost, Ctrl+Maj+D pour un delay, Ctrl+Maj+R pour une réverbération, Ctrl+Maj+M pour une modulation, Ctrl+Maj+C pour un compresseur, Ctrl+Maj+G pour un noise gate, Ctrl+Maj+E pour un égaliseur. « Ajouter une convolution… », dans le menu Chaîne, ouvre directement le navigateur de réponses impulsionnelles. « Ajouter un élargisseur stéréo… », « Ajouter un pitch shifter… » et « Ajouter un harmoniseur… », dans le même menu, n'ont pas de raccourci.
 
 ### Renommer et déplacer
@@ -172,11 +174,13 @@ Dans un champ, Haut et Bas changent la valeur d'un petit pas, Page précédente 
 
 Un réglage qui n'agit pas dans le mode choisi est grisé et garde sa valeur.
 
+Après le dernier réglage, le bouton « Rétablir les réglages » remet les valeurs du préréglage choisi dans la liste Préréglage du bloc, ou, sur Personnalisé et pour un bloc sans cette liste, les valeurs de départ du bloc : 0 dB sur chaque bande d'un égaliseur, par exemple. Le nom du bloc, son modèle ou sa réponse impulsionnelle et sa case ne changent pas, et Ctrl+Z rend les réglages. La même commande est dans le menu Bloc, le menu contextuel du bloc et la palette de recherche ; elle est indisponible quand les réglages sont déjà ceux qu'elle remettrait. Sur un harmoniseur dont la tonique, la gamme, le diapason ou la note la plus grave n'est plus à son départ, la commande demande d'abord s'il faut aussi rétablir ces réglages du morceau : Oui les rétablit avec les autres, Non, le choix par défaut, les garde, et Annuler ou Échap ne change rien.
+
 ### Les réglages compacts
 
 Les réglages compacts montrent les réglages du bloc sur une seule rangée, à la place du panneau. Ctrl+E, ou la case « Réglages compacts » du menu Options, passe d'une vue à l'autre pour toute l'application.
 
-Tab, depuis la chaîne, mène à la rangée. Gauche et Droite choisissent le réglage. Haut et Bas changent la valeur d'un petit pas, Page précédente et Page suivante d'un grand pas, Origine et Fin la mettent à ses bornes. Sur un nombre, Entrée ouvre un champ pour taper la valeur. Taper un chiffre, le signe moins ou le séparateur décimal l'ouvre aussi, avec ce caractère déjà écrit. Échap ramène au bloc.
+Tab, depuis la chaîne, mène à la rangée. Gauche et Droite choisissent le réglage. Haut et Bas changent la valeur d'un petit pas, Page précédente et Page suivante d'un grand pas, Origine et Fin la mettent à ses bornes. Sur un nombre, Entrée ouvre un champ pour taper la valeur. Taper un chiffre, le signe moins ou le séparateur décimal l'ouvre aussi, avec ce caractère déjà écrit. Échap ramène au bloc. Tab depuis la rangée mène au bouton « Rétablir les réglages ».
 
 ### Le bloc NAM
 
@@ -306,12 +310,21 @@ Il ajoute à ce que vous jouez une seconde voix, à un intervalle qui suit la to
 
 - Préréglage : règle d'un coup l'intervalle, le sens et le mélange, comme Tierce au-dessus pour des guitares jumelles ou Quinte au-dessus pour un power chord ; changer l'un d'eux le remet en Personnalisé. Tierce discrète au-dessus garde la voix derrière la guitare. La tonique et la gamme restent celles du morceau.
 - Tonique : la note qui donne son nom à la tonalité, mi au départ.
-- Gamme : Majeure ou Mineure naturelle, mineure au départ.
+- Gamme : Majeure, Mineure naturelle, Dorienne ou Mineure harmonique, mineure naturelle au départ.
 - Intervalle : Tierce, Quarte, Quinte ou Sixte, comptées en notes de la gamme.
 - Sens : la voix Au-dessus ou En dessous de la note jouée.
 - Mélange : l'équilibre entre le son d'origine et la voix ajoutée. À 100 %, on n'entend que la voix.
+- Note la plus grave : en dessous, une note ne reçoit pas de voix et le son d'origine joue seul, si bien qu'un riff sur les cordes graves reste sans harmonie ; à 100 % de mélange, on n'entend rien. Sol dièse 1 au départ, la plus grave qu'il reconnaît avec le diapason à 440 Hz : chaque note reçoit une voix.
+- Intervalles justes : cochée, la voix prend le rapport pur de son intervalle, 5/4 pour une tierce majeure, 3/2 pour une quinte, et se fond avec la note jouée sans battements ; décochée au départ, elle prend les intervalles d'une guitare accordée.
+- Diapason du La 4 : la fréquence du la sur lequel votre guitare est accordée, de 392 à 494 Hz, 440 Hz au départ. Réglez-le sur votre accord, 432 ou 415 Hz par exemple, et l'harmoniseur reconnaît vos notes.
+- Glissement : de 0 à 1000 ms, le temps que met la voix pour glisser d'une note à la suivante ; à 0, sa valeur de départ, elle saute d'un coup. Une note jouée après un silence part sur sa propre voix.
+- Tonalité de la voix : de -12 à 12 dB, assombrit la voix sous 0, sa valeur de départ, et l'éclaircit au-dessus, en baissant ou en montant ses aigus ; la guitare ne change pas.
+- Corriger les formants : cochée, la voix garde le timbre de la guitare au lieu de devenir plus mince en montant ou plus sourde en descendant ; décochée au départ.
+- Détecter sur le son clair : cochée, l'harmoniseur reconnaît la note sur la guitare telle qu'elle entre dans la chaîne, avant tout bloc, et transpose toujours le son qui lui arrive ; derrière une distorsion, la note est reconnue aussi vite que sans elle. Un bloc placé avant lui qui retarde le son, comme un pitch shifter, ne décale pas la note reconnue ; dans une voie parallèle aussi, la note est celle de l'entrée de la chaîne. Décochée au départ.
 
-Il suit une note à la fois : un accord n'a pas de voix, ou une voix fausse. La voix arrive un instant après l'attaque, le temps de reconnaître la note, un peu plus tard pour les notes graves. La note la plus grave qu'il reconnaît est le sol dièse 1, 52 Hz, bien au-dessous du mi grave d'une guitare ; plus bas, et tant qu'aucune note n'est reconnue, seul le son d'origine se joue, et à 100 % de mélange on n'entend rien. Une note hors de la gamme prend l'intervalle de la note de la gamme juste au-dessous.
+« Régler la tonique en jouant une note », dans le menu Bloc, donne à l'harmoniseur sélectionné la tonique de la note que vous jouez, au lieu de la choisir dans la liste : jouez une note et laissez-la sonner, l'harmoniseur dit la tonique retenue. Ctrl+Z rend la précédente ; Échap arrête l'écoute sans rien changer. Sans note reconnue en dix secondes, rien ne change. La commande demande que le son tourne, et elle est indisponible sur un harmoniseur contourné, pendant la coupure d'urgence et pendant la préécoute d'un fichier.
+
+Il suit une note à la fois : un accord n'a pas de voix, ou une voix fausse. La voix arrive un instant après l'attaque, le temps de reconnaître la note, un peu plus tard pour les notes graves. Il reconnaît les notes au-dessus de 50 Hz : avec le diapason à 440 Hz, la plus grave est le sol dièse 1, à 52 Hz, bien au-dessous du mi grave d'une guitare ; plus bas, et tant qu'aucune note n'est reconnue, seul le son d'origine se joue, et à 100 % de mélange on n'entend rien. Une note hors de la gamme prend l'intervalle de la note de la gamme juste au-dessous.
 
 ## Jouer en parallèle
 

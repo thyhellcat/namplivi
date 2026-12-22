@@ -103,12 +103,15 @@ pub enum Announcement {
     NoImpulseResponse,
     /// What a dialog chose for a block the host took out of the chain meanwhile.
     BlockGone,
-    /// A delay command on a block that is not a delay.
-    NotDelay,
+    /// A command of one kind of block refused on the block selected: a block of another kind, or
+    /// a harmonizer bypassed.
+    WrongBlock,
     /// Removing a delay's loop model when it has none.
     NoLoopModel,
     /// A delay's loop model taken off.
     LoopModelRemoved,
+    /// A block's settings put back by their command.
+    SettingsReset,
     /// The compact settings switched on or off, the answer to their command.
     CompactSettings,
     /// A command on a lane refused outside a lane.
@@ -197,7 +200,7 @@ pub enum Announcement {
 }
 
 impl Announcement {
-    pub const ALL: [Announcement; 90] = {
+    pub const ALL: [Announcement; 91] = {
         use Announcement::*;
         [
             LevelChanged,
@@ -242,9 +245,10 @@ impl Announcement {
             NotNam,
             NoImpulseResponse,
             BlockGone,
-            NotDelay,
+            WrongBlock,
             NoLoopModel,
             LoopModelRemoved,
+            SettingsReset,
             CompactSettings,
             NoLane,
             EditRefused,
@@ -344,9 +348,10 @@ impl Announcement {
             | NeighbourOpened
             | NoNeighbourProject
             | RecentProjectGone
-            | NotDelay
+            | WrongBlock
             | NoLoopModel
             | LoopModelRemoved
+            | SettingsReset
             | CompactSettings
             | NoLane
             | EditRefused
@@ -400,7 +405,7 @@ impl Announcement {
             NoBlock
                 | NotNam
                 | NoImpulseResponse
-                | NotDelay
+                | WrongBlock
                 | NoLoopModel
                 | NoLane
                 | EditRefused
@@ -448,7 +453,7 @@ impl Announcement {
             AudioStopped => EventKey::AUDIO_STOP,
             AudioBusy => EventKey::AUDIO_BUSY,
             AudioConfigured => EventKey::AUDIO_CONFIGURED,
-            Undone | Redone | BlockCopied | EmptyChain => EventKey::RESULT,
+            Undone | Redone | BlockCopied | EmptyChain | SettingsReset => EventKey::RESULT,
             CheckState => EventKey::CHECK_STATE,
             ProjectOpened | NeighbourOpened | NoNeighbourProject | RecentProjectGone
             | InstanceChainOpened | NewChain | ChangesRestored | SessionRestored
@@ -462,9 +467,8 @@ impl Announcement {
             ImpulseResponseRemoved => EventKey::IR_REMOVED,
             LoopModelRemoved => EventKey::MODEL_REMOVED,
             NormalizedUnavailable => EventKey::PARAMETER_REFUSED,
-            NoBlock | NotNam | NoImpulseResponse | BlockGone | NotDelay | NoLoopModel | NoLane => {
-                EventKey::AUDIO_SELECT
-            }
+            NoBlock | NotNam | NoImpulseResponse | BlockGone | WrongBlock | NoLoopModel
+            | NoLane => EventKey::AUDIO_SELECT,
             EditRefused => EventKey::EDIT_REFUSED,
             LanePanned => EventKey::LANE_PAN,
             VolumeMoved | OutputCorrected => EventKey::VOLUME,
@@ -531,7 +535,7 @@ impl EventKey {
     pub const UPDATE: EventKey = EventKey("update");
     /// A block preset saved, loaded, applied without a file, or refused.
     pub const PRESET: EventKey = EventKey("preset");
-    /// The result of an edit to the chain: undone, redone, copied.
+    /// The result of an edit to the chain: undone, redone, copied, a block's settings put back.
     pub const RESULT: EventKey = EventKey("result");
     /// Why an edit to the chain is refused where the selection is.
     pub const EDIT_REFUSED: EventKey = EventKey("chain:refused");
@@ -1979,7 +1983,7 @@ mod tests {
             (63, A::ManualNotOpened, M),
             (64, A::TunerNote, M),
             (65, A::NoTuner, M),
-            (66, A::NotDelay, M),
+            (66, A::WrongBlock, M),
             (67, A::NoLoopModel, M),
             (68, A::LoopModelRemoved, M),
             (69, A::PresetSaved, N),
@@ -2007,6 +2011,7 @@ mod tests {
             (92, A::VolumeMoved, M),
             (93, A::ProjectFilesMissing, M),
             (94, A::OutputCorrected, M),
+            (95, A::SettingsReset, M),
         ];
         for (number, announcement, level) in table {
             assert_eq!(

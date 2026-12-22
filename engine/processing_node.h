@@ -52,14 +52,16 @@ enum ModulationParameterSlot : uint32_t { ModulationTypeIndex=0,ModulationRateHz
 enum EqualizerParameterSlot : uint32_t { EqualizerFirstHz=0,EqualizerFirstDb=6,EqualizerFirstQ=12 };
 enum StereoWidenerParameterSlot : uint32_t { StereoWidenerWidthPercent=0,StereoWidenerSplitHz=1 };
 enum PitchParameterSlot : uint32_t { PitchSemitones=0,PitchWindowMs=1,PitchMixPercent=2,PitchAttackAligned=3 };
-enum HarmonizerParameterSlot : uint32_t { HarmonizerTonic=0,HarmonizerScaleIndex=1,HarmonizerInterval=2,HarmonizerBelow=3,HarmonizerMixPercent=4 };
+enum HarmonizerParameterSlot : uint32_t { HarmonizerTonic=0,HarmonizerScaleIndex=1,HarmonizerInterval=2,HarmonizerBelow=3,HarmonizerMixPercent=4,HarmonizerLowestNote=5,HarmonizerJust=6,HarmonizerReferenceHz=7,
+    HarmonizerGlideMs=8,HarmonizerToneDb=9,HarmonizerFormants=10,HarmonizerDetectClean=11 };
 enum CompressorParameterSlot : uint32_t { CompressorThresholdDb=0,CompressorRatio=1,CompressorAttackMs=2,CompressorReleaseMs=3,CompressorOutputGainDb=4,CompressorMixPercent=5 };
 struct ProcessBlock {
     const double* const* input=nullptr;
     double* const* output=nullptr;
     uint32_t channels=1,frames=0;
-    // Optional detector input with the same channels/frames. The engine supplies none; the
-    // effects' own test harnesses pass one to show it is ignored.
+    // Optional detector input with the same channels/frames. The engine gives a harmonizer the chain's
+    // input, as late as the sound that reaches it; the other effects ignore it, as their own test
+    // harnesses show.
     const double* const* sidechain=nullptr;
     // The host's tempo in beats per minute, 0 when it gives none: a synced delay follows it.
     double tempoBpm=0;
@@ -78,6 +80,9 @@ public:
     // nothing: what is large is exchanged. False, nothing touched: the state stays apart, and the
     // engine crosses over from one instance to the other.
     virtual bool takeOver(ProcessingNode& previous) noexcept { (void)previous;return false; }
+    // Audio thread, after process: the note it recognizes now, a MIDI number, -1 for none. A harmonizer's
+    // alone; the engine tells it (namplivi_harmonizer_note).
+    virtual int32_t heardNote() const noexcept { return -1; }
     // Whether an instance that takes over, at the values `next`, from one at the values `previous` reads
     // its state elsewhere, so that it jumps: the block then passes through its dry input.
     virtual bool takesOverElsewhere(const NodeParameters& previous,const NodeParameters& next) const noexcept { (void)previous;(void)next;return false; }

@@ -4,14 +4,15 @@
 
 use crate::announcements::Announcement;
 use crate::chain::{NodeKind, Processor};
-use crate::channel::older_plugin_text;
 use crate::commands::CommandId;
 use crate::features::Features;
+use crate::harmonizer_tonic;
 use crate::lane_levels;
 use crate::meter::{Change, Sound};
 use crate::output_level::{cut_text, not_clipping_text};
+use crate::parameters;
 use crate::project_files::Neighbours;
-use crate::session::{MAX_LANES, Session};
+use crate::session::{MAX_LANES, Session, settings_reset};
 use crate::tabs::{TabError, TabKind, Tabs, held_by_the_daw, remote_refusal_text};
 use crate::text::{fill, t};
 use crate::updates::UpdateState;
@@ -56,6 +57,15 @@ pub enum Hindrance {
     NotDelay,
     /// The selected delay has no loop model to take off.
     NoLoopModel,
+    /// The selected block is not a harmonizer, for a command on a harmonizer.
+    NotHarmonizer,
+    /// The selected harmonizer is bypassed, by itself, its lane or its section: it recognizes no note.
+    HarmonizerBypassed,
+    /// The selected block's settings are already those a reset puts back: its preset's, `true`, or
+    /// those it starts with.
+    AlreadyReset {
+        preset: bool,
+    },
     /// Neither a lane nor a block of a lane is selected, for a command on a lane.
     NoLane,
     /// No section is selected nor holds the selection, for a command on a section.
@@ -100,8 +110,6 @@ pub enum Hindrance {
     Update(UpdateState),
     /// The local engine is missing or has no tuner.
     NoTuner,
-    /// The tuner, asked in the tab of an instance that does not answer the tuner's requests.
-    NoRemoteTuner,
     /// Correcting the output's clipping, with nothing over its ceiling.
     NotClipping,
     /// A command that listens to the user playing, with the application's sound stopped.
@@ -125,6 +133,16 @@ impl Hindrance {
             Hindrance::NoImpulseResponse => Some(t("This block has no impulse response.")),
             Hindrance::NotDelay => Some(t("This block is not a delay.")),
             Hindrance::NoLoopModel => Some(t("This delay has no loop model.")),
+            Hindrance::NotHarmonizer => Some(t("This block is not a harmonizer.")),
+            Hindrance::HarmonizerBypassed => {
+                Some(t("This harmonizer is bypassed: it recognizes no note."))
+            }
+            Hindrance::AlreadyReset { preset: true } => {
+                Some(t("The block's settings are already those of its preset."))
+            }
+            Hindrance::AlreadyReset { preset: false } => {
+                Some(t("The block's settings are already those it starts with."))
+            }
             Hindrance::NoLane => Some(t("Select a lane of a parallel section.")),
             Hindrance::NoSection => Some(t(
                 "Select a parallel section, one of its lanes or a block of a lane.",
@@ -169,9 +187,6 @@ impl Hindrance {
             }
             Hindrance::Update(_) => Some(t("This copy of Namplivi does not look for updates.")),
             Hindrance::NoTuner => Some(t("The audio engine cannot run the tuner.")),
-            // The instance speaks the application's protocol but lacks the tuner this application
-            // has: its plugin is the older of the two.
-            Hindrance::NoRemoteTuner => Some(older_plugin_text()),
             Hindrance::NotClipping => Some(not_clipping_text()),
             Hindrance::SoundStopped => {
                 Some(t("Audio is stopped. Start it with F5, then try again."))
@@ -191,7 +206,9 @@ impl Hindrance {
             Hindrance::NoBlock => Some(Announcement::NoBlock),
             Hindrance::NotNam => Some(Announcement::NotNam),
             Hindrance::NoImpulseResponse => Some(Announcement::NoImpulseResponse),
-            Hindrance::NotDelay => Some(Announcement::NotDelay),
+            Hindrance::NotDelay | Hindrance::NotHarmonizer | Hindrance::HarmonizerBypassed => {
+                Some(Announcement::WrongBlock)
+            }
             Hindrance::NoLoopModel => Some(Announcement::NoLoopModel),
             Hindrance::NoLane
             | Hindrance::NoSection
@@ -206,7 +223,8 @@ impl Hindrance {
             | Hindrance::NoLaneOnTheLeft
             | Hindrance::NoLaneOnTheRight
             | Hindrance::BlockInNoLane
-            | Hindrance::NoBlockOfALane => Some(Announcement::EditRefused),
+            | Hindrance::NoBlockOfALane
+            | Hindrance::AlreadyReset { .. } => Some(Announcement::EditRefused),
             Hindrance::NoProjectFile | Hindrance::FirstProject | Hindrance::LastProject => {
                 Some(Announcement::NoNeighbourProject)
             }
@@ -214,7 +232,7 @@ impl Hindrance {
             Hindrance::Tab(_) => Some(Announcement::TabRefused),
             Hindrance::SignedOut => Some(Announcement::NotSignedIn),
             Hindrance::Update(_) => Some(Announcement::UpdateRefused),
-            Hindrance::NoTuner | Hindrance::NoRemoteTuner => Some(Announcement::NoTuner),
+            Hindrance::NoTuner => Some(Announcement::NoTuner),
             Hindrance::NotClipping => Some(Announcement::OutputCorrected),
             Hindrance::SoundStopped
             | Hindrance::HostStopped
@@ -257,10 +275,8 @@ impl<F: Clone> Situation<'_, F> {
                 Some(found) => found.previous.is_none().then_some(Hindrance::FirstProject),
             },
             CommandId::OpenNamMeter if self.meter_open => None,
-            CommandId::Tuner if matches!(tab.kind(), TabKind::Remote(_)) => self
-                .features
-                .is_some_and(|f| f.0 & Features::TUNER == 0)
-                .then_some(Hindrance::NoRemoteTuner),
+            // The instance's plugin is this application's own version: its engine runs the tuner.
+            CommandId::Tuner if matches!(tab.kind(), TabKind::Remote(_)) => None,
             CommandId::Tuner => (self.engine_missing
                 || self.features.is_some_and(|f| f.0 & Features::TUNER == 0))
             .then_some(Hindrance::NoTuner),
@@ -280,6 +296,19 @@ impl<F: Clone> Situation<'_, F> {
                     Some(Hindrance::TooFewLanes)
                 }
                 Some(_) => self.no_sound(),
+            },
+            CommandId::TonicByEar => match selected {
+                None => Some(Hindrance::NoBlock),
+                Some(node) if !harmonizer_tonic::is_harmonizer(node) => {
+                    Some(Hindrance::NotHarmonizer)
+                }
+                Some(node) if harmonizer_tonic::bypassed(session.chain(), node.id) => {
+                    Some(Hindrance::HarmonizerBypassed)
+                }
+                Some(_) => self
+                    .no_sound()
+                    .or(self.output_cut.then_some(Hindrance::OutputCut))
+                    .or(previewing),
             },
             CommandId::LoadModel => block(selected.is_some_and(|n| n.processor.takes_model())),
             CommandId::ImpulseResponse => {
@@ -305,6 +334,15 @@ impl<F: Clone> Situation<'_, F> {
                     _ => None,
                 }
             }
+            CommandId::ResetSettings => match selected {
+                None => Some(Hindrance::NoBlock),
+                Some(node) if settings_reset(node, parameters::Song::Reset).is_none() => {
+                    Some(Hindrance::AlreadyReset {
+                        preset: parameters::on_a_preset(node),
+                    })
+                }
+                Some(_) => None,
+            },
             // The browser opens any folder: whether there is a preset to load is not known here.
             CommandId::SaveBlockPreset | CommandId::LoadBlockPreset => block(true),
             CommandId::PanLeft | CommandId::PanRight | CommandId::CentrePan => {
@@ -784,34 +822,19 @@ mod tests {
             Session::new(Chain::empty()),
         );
         tabs.show(index, None);
-        // A remote tab: its instance's features, which say the tuner only where the instance
-        // answers its requests; the local engine has nothing to do with it.
+        // A remote tab: the instance runs the tuner; the local engine has nothing to do with it.
         assert_eq!(
             tuner(situation(&tabs, Some(Features(Features::TUNER)), true)),
             None
-        );
-        assert_eq!(
-            tuner(situation(&tabs, Some(Features(Features::DELAY)), false)),
-            Some(Hindrance::NoRemoteTuner)
         );
         with_locale("en", || {
             assert_eq!(
                 Hindrance::NoTuner.refusal().as_deref(),
                 Some("The audio engine cannot run the tuner.")
             );
-            assert_eq!(
-                Hindrance::NoRemoteTuner.refusal().as_deref(),
-                Some(
-                    "Your music software uses an older version of the Namplivi plugin. Close it so that the plugin is updated, then open it again. If this message comes back, keep your music software closed and reinstall Namplivi."
-                )
-            );
         });
         assert_eq!(
             Hindrance::NoTuner.announcement(),
-            Some(Announcement::NoTuner)
-        );
-        assert_eq!(
-            Hindrance::NoRemoteTuner.announcement(),
             Some(Announcement::NoTuner)
         );
         // The bit of api.h, its own: 8192 is Core Audio's.
@@ -1319,8 +1342,10 @@ mod tests {
             CommandId::CheckOutputLevel,
             CommandId::CorrectOutput,
             CommandId::MatchLanes,
+            CommandId::TonicByEar,
             CommandId::SaveBlockPreset,
             CommandId::LoadBlockPreset,
+            CommandId::ResetSettings,
             CommandId::NextProject,
             CommandId::PreviousProject,
         ];
@@ -1358,6 +1383,82 @@ mod tests {
         });
     }
 
+    /// Setting the tonic by ear needs a harmonizer selected that plays, the sound of its tab, its
+    /// output heard and no file tried; the menu, the palette and the key all read it here.
+    #[test]
+    fn the_tonic_by_ear_needs_a_harmonizer_that_plays_and_the_sound() {
+        use crate::preview::{Preview, Trial};
+        let harmonizer = Node::block_of(Processor::Harmonizer, "H");
+        let (voice, boost) = (harmonizer.id, Node::block_of(Processor::Gain, "B"));
+        let other = boost.id;
+        let mut lane = Node::lane("L", vec![Node::block_of(Processor::Harmonizer, "In")]);
+        lane.bypassed = true;
+        let laned = lane.children[0].id;
+        let section = Node::section("S", vec![lane, Node::lane("M", vec![])]);
+        let mut tabs = local(Session::new(
+            Chain::new(vec![harmonizer, boost, section]).unwrap(),
+        ));
+        let refusal = |tabs: &Tabs<()>, sound: Sound, output_cut: bool| {
+            Situation {
+                tabs,
+                signed_in: false,
+                meter_open: false,
+                update: UpdateState::Idle,
+                features: None,
+                engine_missing: false,
+                neighbours: &|| None,
+                sound,
+                output_cut,
+            }
+            .hindrance(CommandId::TonicByEar)
+        };
+        let running = Sound::Local(State::Running);
+        let select = |tabs: &mut Tabs<()>, id: Option<NodeId>| {
+            tabs.current_mut().session_mut().select(id);
+        };
+        select(&mut tabs, None);
+        assert_eq!(refusal(&tabs, running, false), Some(Hindrance::NoBlock));
+        select(&mut tabs, Some(other));
+        assert_eq!(
+            refusal(&tabs, running, false),
+            Some(Hindrance::NotHarmonizer)
+        );
+        select(&mut tabs, Some(laned));
+        assert_eq!(
+            refusal(&tabs, running, false),
+            Some(Hindrance::HarmonizerBypassed)
+        );
+        select(&mut tabs, Some(voice));
+        assert_eq!(refusal(&tabs, running, false), None);
+        assert_eq!(refusal(&tabs, Sound::Instance(Some(true)), false), None);
+        assert_eq!(
+            refusal(&tabs, Sound::Local(State::Stopped), false),
+            Some(Hindrance::SoundStopped)
+        );
+        assert_eq!(
+            refusal(&tabs, Sound::Instance(Some(false)), false),
+            Some(Hindrance::HostStopped)
+        );
+        assert_eq!(refusal(&tabs, running, true), Some(Hindrance::OutputCut));
+        let trial = Trial::Silent {
+            reason: String::new(),
+        };
+        tabs.current_mut()
+            .session_mut()
+            .set_preview(Some(Preview::new(other, false, trial)));
+        assert_eq!(refusal(&tabs, running, false), Some(Hindrance::Previewing));
+        with_locale("fr", || {
+            assert_eq!(
+                [Hindrance::NotHarmonizer, Hindrance::HarmonizerBypassed]
+                    .map(|h| h.refusal().unwrap()),
+                [
+                    "Ce bloc n’est pas un harmoniseur.",
+                    "Cet harmoniseur est contourné : il ne reconnaît aucune note.",
+                ]
+            );
+        });
+    }
+
     /// A key that refuses in silence would seem to do nothing, and Minimal is the default level.
     #[test]
     fn each_refusal_is_said_at_the_minimal_level() {
@@ -1367,6 +1468,10 @@ mod tests {
             Hindrance::NoImpulseResponse,
             Hindrance::NotDelay,
             Hindrance::NoLoopModel,
+            Hindrance::NotHarmonizer,
+            Hindrance::HarmonizerBypassed,
+            Hindrance::AlreadyReset { preset: true },
+            Hindrance::AlreadyReset { preset: false },
             Hindrance::NoLane,
             Hindrance::NoSection,
             Hindrance::SectionBypassed,
@@ -1383,7 +1488,6 @@ mod tests {
             Hindrance::SignedOut,
             Hindrance::Update(UpdateState::Running),
             Hindrance::NoTuner,
-            Hindrance::NoRemoteTuner,
             Hindrance::SoundStopped,
             Hindrance::HostStopped,
             Hindrance::OutputCut,
@@ -1395,6 +1499,66 @@ mod tests {
                 "{hindrance:?}"
             );
         }
+    }
+
+    /// Resetting a block's settings needs a block whose settings differ from those it would put
+    /// back, and says which these are when they are already in place.
+    #[test]
+    fn resetting_the_settings_needs_a_block_that_is_not_already_reset() {
+        use crate::parameters::{self, find};
+        use crate::session::ParameterAddress;
+        let mut eq = Node::block_of(Processor::Equalizer, "eq");
+        let lane = Node::lane("A", vec![]);
+        let lane_id = lane.id;
+        let mut session = Session::new(
+            Chain::new(vec![
+                eq.clone(),
+                Node::section("par", vec![lane, Node::lane("B", vec![])]),
+            ])
+            .unwrap(),
+        );
+        let already = |session: &Session, preset| {
+            assert_eq!(
+                hindrance(&local(session.clone()), CommandId::ResetSettings),
+                Some(Hindrance::AlreadyReset { preset })
+            );
+        };
+        already(&session, false);
+        session.select(None);
+        assert_eq!(
+            hindrance(&local(session.clone()), CommandId::ResetSettings),
+            Some(Hindrance::NoBlock)
+        );
+        session.select(Some(lane_id));
+        assert_eq!(
+            hindrance(&local(session.clone()), CommandId::ResetSettings),
+            Some(Hindrance::NoBlock)
+        );
+        let gain = find(&eq, parameters::EQUALIZER_GAIN[0]).unwrap();
+        eq.parameters.set(gain, 4.0);
+        let mut session = Session::new(Chain::new(vec![eq.clone()]).unwrap());
+        assert_eq!(
+            hindrance(&local(session.clone()), CommandId::ResetSettings),
+            None
+        );
+        let list = ParameterAddress {
+            node: eq.id,
+            id: parameters::EQUALIZER_PRESET,
+        };
+        session.set_parameter(list, 2.0).unwrap();
+        already(&session, true);
+        with_locale("fr", || {
+            for (preset, text) in [
+                (
+                    true,
+                    "Les réglages du bloc sont déjà ceux de son préréglage.",
+                ),
+                (false, "Les réglages du bloc sont déjà ceux de départ."),
+            ] {
+                let said = Hindrance::AlreadyReset { preset }.refusal();
+                assert_eq!(said.as_deref(), Some(text));
+            }
+        });
     }
 
     #[test]

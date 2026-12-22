@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: namplivi-core 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 06:27+0100\n"
+"POT-Creation-Date: 2026-12-22 09:51+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -301,6 +301,18 @@ msgid "This block is not a delay."
 msgstr ""
 
 msgid "This delay has no loop model."
+msgstr ""
+
+msgid "This block is not a harmonizer."
+msgstr ""
+
+msgid "This harmonizer is bypassed: it recognizes no note."
+msgstr ""
+
+msgid "The block's settings are already those of its preset."
+msgstr ""
+
+msgid "The block's settings are already those it starts with."
 msgstr ""
 
 msgid "Select a lane of a parallel section."
@@ -618,6 +630,15 @@ msgid "Chain not saved: the examples folder is reserved for the example chains t
 msgstr ""
 
 msgid "The folder {0} did not open."
+msgstr ""
+
+msgid "Tonic: {0}."
+msgstr ""
+
+msgid "Play a note."
+msgstr ""
+
+msgid "No note recognized: the tonic is unchanged. Play one note alone and let it ring."
 msgstr ""
 
 msgid "Block {0}, of type {1}."
@@ -1384,6 +1405,14 @@ msgstr ""
 msgid "semitones"
 msgstr ""
 
+#. TRANSLATORS: Asked before a harmonizer's settings are reset. Yes resets these four too, No
+#. resets only the others. The names are those of the four settings in the harmonizer's pane.
+msgid "Also reset the song settings: tonic, scale, reference pitch and lowest note?"
+msgstr ""
+
+msgid "Settings reset."
+msgstr ""
+
 msgid "Sets the frequency under which this shelf raises or lowers all the sound."
 msgstr ""
 
@@ -1637,6 +1666,27 @@ msgstr ""
 msgid "Sets the balance between the original sound and the added voice: at the minimum the original alone, at the maximum the voice alone."
 msgstr ""
 
+msgid "Sets the frequency of the A your guitar is tuned to, so that the harmonizer recognizes the notes you play: 440 hertz in the usual tuning."
+msgstr ""
+
+msgid "Checked, the added voice takes its interval pure, at 5/4 of the frequency of the note played for a major third, and blends with it without beating. Unchecked, it takes the interval of a tuned guitar."
+msgstr ""
+
+msgid "Sets the lowest note that gets a voice: under it, the original sound alone is heard, so that a riff on the low strings stays without harmony. At the lowest, every note gets one."
+msgstr ""
+
+msgid "Sets the time the added voice takes to slide from one note to the next; at 0 it jumps at once."
+msgstr ""
+
+msgid "Darkens the added voice below 0 dB and brightens it above, by lowering or raising its highs; the guitar does not change."
+msgstr ""
+
+msgid "Checked, the added voice keeps the timbre of the guitar instead of growing thinner as it goes up or duller as it goes down."
+msgstr ""
+
+msgid "Checked, the harmonizer recognizes the note on the guitar as it enters the chain, before any block, and still transposes the sound that reaches it: useful behind a distortion."
+msgstr ""
+
 msgid "At the centre, both sides play at full volume. Towards one side, the other side gets quieter, down to silence at 100%. The lane's stereo sound is kept. {0} and {1} move it from the chain, {2} brings it back to the centre."
 msgstr ""
 
@@ -1843,7 +1893,7 @@ msgstr ""
 msgid "Tonic"
 msgstr ""
 
-#. TRANSLATORS: The musical scale of a harmonizer: Major or Natural minor.
+#. TRANSLATORS: The musical scale of a harmonizer: Major, Natural minor, Dorian or Harmonic minor.
 msgid "Scale"
 msgstr ""
 
@@ -1853,6 +1903,30 @@ msgstr ""
 
 #. TRANSLATORS: Whether a harmonizer's voice is Above or Below the note played.
 msgid "Direction"
+msgstr ""
+
+#. TRANSLATORS: A harmonizer's lowest note that gets a voice, chosen in a list of notes: G sharp 1, A 1...
+msgid "Lowest note"
+msgstr ""
+
+#. TRANSLATORS: A harmonizer's check box: its voice takes pure intervals, 5/4 of the note for a major third, rather than equal temperament.
+msgid "Just intervals"
+msgstr ""
+
+#. TRANSLATORS: The time a harmonizer's voice takes to slide from one note to the next.
+msgid "Glide"
+msgstr ""
+
+#. TRANSLATORS: How dark or bright a harmonizer's added voice is, in decibels.
+msgid "Voice tone"
+msgstr ""
+
+#. TRANSLATORS: A check box: the harmonizer's added voice keeps the timbre of the guitar.
+msgid "Correct the formants"
+msgstr ""
+
+#. TRANSLATORS: A check box: the harmonizer recognizes the notes on the guitar's sound before any effect.
+msgid "Detect on the clean sound"
 msgstr ""
 
 #. TRANSLATORS: The kind of a reverb block (Digital, Room, Plate, Spring or Hall), of a
@@ -1947,7 +2021,7 @@ msgstr ""
 msgid "Waveform"
 msgstr ""
 
-#. TRANSLATORS: The frequency of A4 the tuner counts its notes from, usually 440 Hz.
+#. TRANSLATORS: The frequency of A4 the tuner and the harmonizer count their notes from, usually 440 Hz.
 msgid "Reference pitch of A4"
 msgstr ""
 
@@ -2124,6 +2198,12 @@ msgid "Major"
 msgstr ""
 
 msgid "Natural minor"
+msgstr ""
+
+msgid "Dorian"
+msgstr ""
+
+msgid "Harmonic minor"
 msgstr ""
 
 #. TRANSLATORS: The musical intervals of a harmonizer's voice.
@@ -2601,6 +2681,11 @@ msgstr ""
 msgid "Add from pre&set…"
 msgstr ""
 
+#. TRANSLATORS: A block's command: its settings put back, those of the preset its list is
+#. on, else the values it starts with.
+msgid "Reset the settin&gs"
+msgstr ""
+
 msgid "Open the &presets folder"
 msgstr ""
 
@@ -2620,6 +2705,9 @@ msgid "Centre p&an"
 msgstr ""
 
 msgid "Mat&ch the lane levels"
+msgstr ""
+
+msgid "Set the tonic by pla&ying a note"
 msgstr ""
 
 msgid "&Emergency mute"
@@ -2886,6 +2974,9 @@ msgstr ""
 msgid "Choose a preset in the file browser: its settings and its model or impulse response replace the selected block's, which keeps its name and stays active or bypassed. A preset of another type of block is refused. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back."
 msgstr ""
 
+msgid "Put back the selected block's settings: those of the preset its Preset list is on, otherwise the values the block starts with, such as 0 dB on every band of an equalizer. The block's name, its model or impulse response and whether it is active do not change. Undo gives the settings back."
+msgstr ""
+
 msgid "Choose a preset in the file browser, which opens on the presets folder and its subfolder for each type of block, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back."
 msgstr ""
 
@@ -2911,6 +3002,9 @@ msgid "Put the pan of the selected lane, or of the lane that holds the selected 
 msgstr ""
 
 msgid "Listens while you play, leaving the silences out, then sets the volume of each lane of the section that holds the selection, so that they are equally loud, at their mean level. Muted and bypassed lanes are left as they are. Escape stops the listening and changes nothing; undo takes the result back. Audio must be running."
+msgstr ""
+
+msgid "Listens while you play one note, then makes it the tonic of the selected harmonizer and says it, in place of choosing it among the twelve notes of its list. Escape stops the listening and changes nothing; undo takes the tonic back. Audio must be running."
 msgstr ""
 
 msgid "Open the descriptive meter of the selected NAM block, in a window that leaves the main window usable. From the meter, the same command goes back to the main window, and from there to the meter again. Measurements are read on demand, never spoken continuously."
@@ -5004,6 +5098,12 @@ msgid "Incompatible telemetry size."
 msgstr ""
 
 msgid "Telemetry busy."
+msgstr ""
+
+msgid "Invalid harmonizer note request."
+msgstr ""
+
+msgid "Unknown harmonizer block."
 msgstr ""
 
 msgid "Invalid buffers or size."

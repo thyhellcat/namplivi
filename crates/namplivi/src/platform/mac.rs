@@ -195,6 +195,27 @@ pub fn alert(
     safe: AlertButton,
     check_box: Option<&str>,
 ) -> AlertAnswer {
+    alert_with(text, buttons, safe, safe, check_box)
+}
+
+/// Shows `text` in an alert with two or three `buttons`, the first answering Return; `focused` has
+/// the focus and `escaped` answers Escape. The button pressed.
+pub fn alert_escaped(
+    text: &str,
+    buttons: &[&str],
+    focused: AlertButton,
+    escaped: AlertButton,
+) -> AlertButton {
+    alert_with(text, buttons, focused, escaped, None).pressed
+}
+
+fn alert_with(
+    text: &str,
+    buttons: &[&str],
+    focused: AlertButton,
+    escaped: AlertButton,
+    check_box: Option<&str>,
+) -> AlertAnswer {
     const WARNING: usize = 0;
     const FIRST_BUTTON: isize = 1000;
     const IN_ORDER: [AlertButton; 3] =
@@ -207,11 +228,15 @@ pub fn alert(
         send1::<usize, ()>(alert, c"setAlertStyle:", WARNING);
         send1::<Id, ()>(alert, c"setMessageText:", ns_string("Namplivi"));
         send1::<Id, ()>(alert, c"setInformativeText:", ns_string(text));
-        let mut safe_button: Id = std::ptr::null_mut();
+        let mut focused_button: Id = std::ptr::null_mut();
+        let mut escaped_button: Id = std::ptr::null_mut();
         for (title, place) in buttons.iter().zip(IN_ORDER) {
             let button = send1::<Id, Id>(alert, c"addButtonWithTitle:", ns_string(title));
-            if place == safe {
-                safe_button = button;
+            if place == focused {
+                focused_button = button;
+            }
+            if place == escaped {
+                escaped_button = button;
             }
         }
         let ticked: Option<Id> = check_box.map(|label| {
@@ -222,9 +247,9 @@ pub fn alert(
         });
         send::<()>(alert, c"layout");
         let window: Id = send(alert, c"window");
-        send1::<Id, ()>(window, c"setInitialFirstResponder:", safe_button);
+        send1::<Id, ()>(window, c"setInitialFirstResponder:", focused_button);
         let pressed = {
-            let _escape = keys::EscapePresses::new(safe_button);
+            let _escape = keys::EscapePresses::new(escaped_button);
             send::<isize>(alert, c"runModal")
         };
         let ticked = ticked.is_some_and(|box_| send::<isize>(box_, c"state") == ON);
@@ -232,7 +257,7 @@ pub fn alert(
         let pressed = usize::try_from(pressed - FIRST_BUTTON)
             .ok()
             .and_then(|place| IN_ORDER.get(place).copied())
-            .unwrap_or(safe);
+            .unwrap_or(escaped);
         AlertAnswer { pressed, ticked }
     }
 }

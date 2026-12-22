@@ -24,9 +24,6 @@
 //! its first message on, 0 then; its `state` carries the count, and each edit of the application, a
 //! `publish` or `parameters`, the one it was made under (`hostStates`). An edit made under another
 //! count than the plugin's is cancelled: it would bring back the chain the host took away.
-//!
-//! A request a plugin does not know goes unanswered: the application sends the tuner's requests
-//! only to an instance whose first message says `tuner`.
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -174,9 +171,6 @@ pub struct Hello {
     pub host: Option<String>,
     /// The `NAMPLIVI_FEATURE_*` bits of the plugin's engine.
     pub features: u32,
-    /// The instance answers the tuner's requests. Its engine's tuner feature alone does not say
-    /// so: the engine has it in plugins whose link has no such request.
-    pub tuner: bool,
     /// The blocks of the instance's chain that Normalized cannot correct.
     pub uncorrected: Vec<Uncorrected>,
 }
@@ -192,7 +186,6 @@ impl Hello {
             "track": self.track,
             "host": self.host,
             "features": self.features,
-            "tuner": self.tuner,
         })
     }
 
@@ -211,7 +204,6 @@ impl Hello {
             track: named("track"),
             host: named("host"),
             features: number("features").unwrap_or(0),
-            tuner: body.get("tuner").and_then(Value::as_bool).unwrap_or(false),
             uncorrected: Uncorrected::listed(body.get("uncorrected")),
         })
     }
@@ -533,7 +525,6 @@ mod tests {
             track: track.map(str::to_string),
             host: host.map(str::to_string),
             features: 0,
-            tuner: false,
             uncorrected: Vec::new(),
         }
     }
@@ -673,10 +664,8 @@ mod tests {
     }
     /// The tuner's request carries every setting the engine needs, what plays under the tone among them;
     /// its reply's reading is the note locked and what is worth telling, or nothing before a note.
-    /// Only an instance whose first message says it answers the tuner is asked: a plugin that
-    /// predates the request says nothing of it.
     #[test]
-    fn a_tuner_request_carries_every_setting_and_only_an_instance_that_says_so_is_asked() {
+    fn a_tuner_request_carries_every_setting_and_its_reply_reads_the_note_locked() {
         let mut settings = TunerSettings::default();
         settings.set(
             crate::tuner::descriptor(crate::parameters::TUNER_UNDER),
@@ -711,21 +700,5 @@ mod tests {
         let nothing = json!({ "type": "reply", "id": 4, "ok": true, "reading": null });
         assert_eq!(tuner_reading(&nothing), Ok(None));
         assert!(tuner_reading(&json!({ "type": "reply", "id": 5, "ok": true })).is_err());
-
-        let mut answering = hello(None, None);
-        answering.tuner = true;
-        let Admission::Welcome(received) = admit(
-            &through_the_channel(&Message::new(answering.to_json())),
-            "secret",
-        ) else {
-            panic!("not admitted")
-        };
-        assert!(received.tuner);
-        let mut older = answering.to_json();
-        older.as_object_mut().unwrap().remove("tuner");
-        let Admission::Welcome(received) = admit(&Message::new(older), "secret") else {
-            panic!("not admitted")
-        };
-        assert!(!received.tuner, "a first message without the field");
     }
 }

@@ -13,6 +13,8 @@ pub(super) enum Origin {
     Global(Global),
     /// The button that matches the lanes, on a lane.
     MatchLanes,
+    /// The button that resets a block's settings.
+    ResetSettings,
     HelpButton,
     /// The tab strip.
     Tabs,
@@ -29,6 +31,8 @@ impl MainWindow {
             Origin::Global(global)
         } else if self.page().match_lanes.has_focus() {
             Origin::MatchLanes
+        } else if self.page().reset_settings.has_focus() {
+            Origin::ResetSettings
         } else if let Some(address) = self.page().settings().focused_setting() {
             Origin::Setting(address)
         } else if self.page().chain.tree.has_focus() {
@@ -68,6 +72,14 @@ impl MainWindow {
                 let page = self.page();
                 if page.match_lanes.is_shown() {
                     page.match_lanes.set_focus();
+                } else {
+                    page.chain.tree.set_focus();
+                }
+            }
+            Origin::ResetSettings => {
+                let page = self.page();
+                if page.reset_settings.is_shown() {
+                    page.reset_settings.set_focus();
                 } else {
                     page.chain.tree.set_focus();
                 }

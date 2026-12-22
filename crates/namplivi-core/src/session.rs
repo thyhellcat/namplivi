@@ -12,7 +12,7 @@ use crate::chain::{
 use crate::commands::CommandId;
 use crate::impulse::ImpulseResponseAsset;
 use crate::model::ModelAsset;
-use crate::parameters::{self, HeardIn, Parameters};
+use crate::parameters::{self, HeardIn, Parameters, Song};
 use crate::presets::Checked;
 use crate::preview::Preview;
 use crate::state_package::InputMode;
@@ -259,6 +259,7 @@ impl Session {
             | CommandId::SaveBlockPreset
             | CommandId::LoadBlockPreset
             | CommandId::AddFromPreset
+            | CommandId::ResetSettings
             | CommandId::OpenPresetsFolder
             | CommandId::OpenNamMeter
             | CommandId::CompactSettings
@@ -283,6 +284,7 @@ impl Session {
             | CommandId::CheckOutputLevel
             | CommandId::CorrectOutput
             | CommandId::MatchLanes
+            | CommandId::TonicByEar
             | CommandId::EmergencyMute
             | CommandId::AudioStatus
             | CommandId::Language(_)
@@ -475,6 +477,21 @@ impl Session {
     ) -> Option<NodeId> {
         let name = checked_name(name).ok()?;
         self.add_parallel_block(Node::convolution(&name, asset), section_name, lane_name)
+    }
+
+    /// Adds a NAM block playing `asset`, whose file declares the gear type `gear_type`, in a new
+    /// lane, as [`Session::add_parallel`] adds a block: the block and its model are one undo step.
+    pub fn add_parallel_model(
+        &mut self,
+        name: &str,
+        asset: ModelAsset,
+        gear_type: Option<&str>,
+        section_name: &str,
+        lane_name: &str,
+    ) -> Option<NodeId> {
+        let mut block = Node::block_of(Processor::Nam, &checked_name(name).ok()?);
+        give_model(&mut block, asset, gear_type);
+        self.add_parallel_block(block, section_name, lane_name)
     }
 
     fn add_parallel_block(
@@ -831,6 +848,23 @@ impl Session {
         Some(self.insert(block))
     }
 
+    /// Puts back the settings of the block `id` ([`parameters::reset`]), a harmonizer's song
+    /// settings too unless `song` keeps them: one undo step, the selection kept. `false` for
+    /// another node, or a block already so.
+    pub fn reset_settings(&mut self, id: NodeId, song: Song) -> bool {
+        let Some(reset) = self
+            .chain
+            .node(id)
+            .and_then(|node| settings_reset(node, song))
+        else {
+            return false;
+        };
+        let mut next = self.chain.clone();
+        *next.node_mut(id).expect("the block exists") = reset;
+        self.commit(next, self.selection);
+        true
+    }
+
     /// Takes the loop model off the delay `id`: one undo step. `false` for another node or a
     /// delay without one.
     pub fn remove_loop_model(&mut self, id: NodeId) -> bool {
@@ -1150,6 +1184,15 @@ pub(crate) fn unique_name(desired: &str, siblings: &[Node]) -> String {
         })
         .find(|candidate| !taken(candidate))
         .expect("a free suffix exists")
+}
+
+/// What resetting `node`'s settings makes of it; `None` for a section, a lane, or a block whose
+/// settings are already those.
+pub fn settings_reset(node: &Node, song: Song) -> Option<Node> {
+    if node.kind != NodeKind::Block {
+        return None;
+    }
+    Some(parameters::reset(node, song)).filter(|reset| reset != node)
 }
 
 /// `block` given the model `asset`, whose file declares `gear_type`, as choosing it does: a gain
@@ -1641,6 +1684,23 @@ mod tests {
     }
 
     #[test]
+    fn a_nam_block_goes_in_a_new_lane_with_its_model_in_one_undo_step() {
+        let mut session = Session::new(Chain::new(vec![Node::block("amp")]).unwrap());
+        session.select(Some(session.chain().roots()[0].id));
+        let drive = session
+            .add_parallel_model("drive", asset("drive.nam"), None, "Parallel", "Lane")
+            .unwrap();
+        let section = &session.chain().roots()[0];
+        assert_eq!(section.kind, NodeKind::Section);
+        let block = &section.children[1].children[0];
+        assert_eq!(block.id, drive);
+        assert_eq!(block.processor, Processor::Nam);
+        assert_eq!(block.model, Some(asset("drive.nam")));
+        assert!(session.undo());
+        assert_eq!(session.chain().roots()[0].kind, NodeKind::Block);
+    }
+
+    #[test]
     fn a_block_takes_an_impulse_response_and_loses_it_each_in_one_undo_step() {
         let mut session = Session::new(Chain::empty());
         let amp = session.add("amp").unwrap();
@@ -2019,6 +2079,233 @@ mod tests {
         assert!(session.redo());
         assert_eq!(value(&session, parameters::PITCH_PRESET), 6.0);
         assert_eq!(three(&session), [-12.0, 40.0, 40.0]);
+    }
+
+    /// On Custom settings, the reset puts back the values the block starts with, and only them:
+    /// the equalizer left by a preset comes back to 0 dB on every band.
+    #[test]
+    fn resetting_on_custom_settings_puts_back_the_starting_values_in_one_undo_step() {
+        let mut session = Session::new(Chain::empty());
+        let eq = session
+            .add_block(Processor::Equalizer, "Equalizer")
+            .unwrap();
+        let address = |id| ParameterAddress { node: eq, id };
+        let value = |session: &Session, id| session.chain().setting(address(id)).unwrap().1;
+        assert!(
+            !session.reset_settings(eq, Song::Reset),
+            "already at its start"
+        );
+        session
+            .set_parameter(address(parameters::EQUALIZER_PRESET), 1.0)
+            .unwrap();
+        session
+            .set_parameter(address(parameters::EQUALIZER_PRESET), parameters::CUSTOM)
+            .unwrap();
+        assert_eq!(
+            value(&session, parameters::EQUALIZER_GAIN[4]),
+            3.0,
+            "Custom settings keeps the preset's values"
+        );
+        assert!(session.rename("Tone").unwrap());
+        assert!(session.toggle_bypass());
+        let before = session.chain().clone();
+        assert!(session.reset_settings(eq, Song::Reset));
+        let node = session.chain().node(eq).unwrap();
+        assert_eq!(
+            node.parameters.iter().count(),
+            0,
+            "every value at its start"
+        );
+        for gain in parameters::EQUALIZER_GAIN {
+            assert_eq!(value(&session, gain), 0.0, "{gain}");
+        }
+        assert_eq!(
+            value(&session, parameters::EQUALIZER_PRESET),
+            parameters::CUSTOM
+        );
+        assert_eq!((node.name.as_str(), node.bypassed), ("Tone", true));
+        assert!(
+            !session.reset_settings(eq, Song::Reset),
+            "nothing left to put back"
+        );
+        assert!(session.undo());
+        assert_eq!(session.chain(), &before, "one undo gives the values back");
+        assert_eq!(session.selection(), Some(eq));
+    }
+
+    /// On a preset, the reset puts back the preset's values and the starting values of the
+    /// settings it leaves out, the list on that preset; a box whose start depends on the place
+    /// comes back never touched, and a model stays.
+    #[test]
+    fn resetting_on_a_preset_puts_back_its_values_and_leaves_the_model() {
+        let mut session = Session::new(Chain::empty()).heard_in(HeardIn::Plugin);
+        let pitch = session
+            .add_block(Processor::Pitch, "Pitch shifter")
+            .unwrap();
+        let address = |id| ParameterAddress { node: pitch, id };
+        let value = |session: &Session, id| session.chain().setting(address(id)).unwrap().1;
+        session
+            .set_parameter(address(parameters::PITCH_PRESET), 3.0)
+            .unwrap();
+        let preset = session.chain().node(pitch).unwrap().parameters.clone();
+        assert_eq!(
+            value(&session, parameters::PITCH_ALIGNED),
+            1.0,
+            "the plugin's start"
+        );
+        session
+            .set_parameter(address(parameters::PITCH_ALIGNED), 0.0)
+            .unwrap();
+        assert_eq!(value(&session, parameters::PITCH_PRESET), 3.0);
+        assert!(session.reset_settings(pitch, Song::Reset));
+        let never_touched = |session: &Session| {
+            let node = session.chain().node(pitch).unwrap();
+            node.parameters
+                .iter()
+                .all(|(id, _)| id != parameters::PITCH_ALIGNED)
+        };
+        assert_eq!(session.chain().node(pitch).unwrap().parameters, preset);
+        assert!(never_touched(&session));
+        assert_eq!(value(&session, parameters::PITCH_PRESET), 3.0);
+        assert_eq!(value(&session, parameters::PITCH_ALIGNED), 1.0);
+        // A box set by hand to its start is given back to its place too.
+        session
+            .set_parameter(address(parameters::PITCH_ALIGNED), 0.0)
+            .unwrap();
+        session
+            .set_parameter(address(parameters::PITCH_ALIGNED), 1.0)
+            .unwrap();
+        assert!(!never_touched(&session));
+        assert!(session.reset_settings(pitch, Song::Reset));
+        assert!(never_touched(&session));
+        let echo = session.add_block(Processor::Delay, "Delay").unwrap();
+        assert!(session.set_model(echo, asset("tape.nam"), None));
+        let feedback = ParameterAddress {
+            node: echo,
+            id: parameters::DELAY_FEEDBACK,
+        };
+        session.set_parameter(feedback, 70.0).unwrap();
+        assert!(session.reset_settings(echo, Song::Reset));
+        assert_eq!(
+            session.chain().node(echo).unwrap().model,
+            Some(asset("tape.nam"))
+        );
+    }
+
+    /// A harmonizer's song settings (tonic, scale, reference pitch, lowest note) go back to their
+    /// start with the rest, or stay when kept; either reset is one undo step, and keeping them
+    /// over sound settings already at their start puts nothing back.
+    #[test]
+    fn a_harmonizers_reset_keeps_its_song_settings_when_asked() {
+        let mut session = Session::new(Chain::empty());
+        let voice = session
+            .add_block(Processor::Harmonizer, "Harmonizer")
+            .unwrap();
+        let address = |id| ParameterAddress { node: voice, id };
+        let value = |session: &Session, id| session.chain().setting(address(id)).unwrap().1;
+        let song = [
+            (parameters::HARMONIZER_TONIC, 9.0),
+            (parameters::HARMONIZER_SCALE, parameters::DORIAN),
+            (parameters::HARMONIZER_REFERENCE, 415.3),
+            (parameters::HARMONIZER_LOWEST, 40.0),
+        ];
+        let node = |session: &Session| session.chain().node(voice).unwrap().clone();
+        assert!(!parameters::song_changed(&node(&session)), "at the start");
+        for (id, set) in song {
+            session.set_parameter(address(id), set).unwrap();
+        }
+        assert!(parameters::song_changed(&node(&session)));
+        assert!(
+            !session.reset_settings(voice, Song::Kept),
+            "the sound settings are at their start"
+        );
+        session
+            .set_parameter(address(parameters::HARMONIZER_PRESET), 3.0)
+            .unwrap();
+        session
+            .set_parameter(address(parameters::HARMONIZER_GLIDE), 40.0)
+            .unwrap();
+        let before = session.chain().clone();
+        assert!(session.reset_settings(voice, Song::Kept));
+        for (id, set) in song {
+            assert_eq!(value(&session, id), set, "{id} kept");
+        }
+        assert_eq!(value(&session, parameters::HARMONIZER_PRESET), 3.0);
+        assert_eq!(value(&session, parameters::HARMONIZER_INTERVAL), 6.0);
+        assert_eq!(
+            value(&session, parameters::HARMONIZER_DIRECTION),
+            parameters::ABOVE
+        );
+        assert_eq!(value(&session, parameters::HARMONIZER_MIX), 50.0);
+        assert_eq!(value(&session, parameters::HARMONIZER_GLIDE), 0.0);
+        assert!(!session.reset_settings(voice, Song::Kept), "nothing left");
+        assert!(session.undo());
+        assert_eq!(session.chain(), &before, "one undo gives everything back");
+        assert!(session.reset_settings(voice, Song::Reset));
+        for (id, start) in [
+            (parameters::HARMONIZER_TONIC, 4.0),
+            (parameters::HARMONIZER_SCALE, parameters::NATURAL_MINOR),
+            (parameters::HARMONIZER_REFERENCE, 440.0),
+            (parameters::HARMONIZER_LOWEST, 32.0),
+        ] {
+            assert_eq!(value(&session, id), start, "{id} at its start");
+        }
+        assert_eq!(value(&session, parameters::HARMONIZER_MIX), 50.0);
+        assert!(!parameters::song_changed(&node(&session)));
+        assert!(session.undo());
+        assert_eq!(session.chain(), &before, "one undo gives everything back");
+        assert_eq!(session.selection(), Some(voice));
+        let gain = session.add_block(Processor::Gain, "Boost").unwrap();
+        assert!(!parameters::song_changed(
+            session.chain().node(gain).unwrap()
+        ));
+    }
+
+    /// A convolution block starts with the mix its response gives it, and a NAM block with a
+    /// model with the output mode its gear type gave it.
+    #[test]
+    fn resetting_keeps_the_starts_that_follow_the_blocks_files() {
+        let mut room = response("hall.wav");
+        room.cabinet = false;
+        let convolution = Node::convolution("Hall", room);
+        let (hall, start) = (convolution.id, convolution.parameters.clone());
+        let mut session = Session::new(Chain::new(vec![convolution]).unwrap());
+        let mix = ParameterAddress {
+            node: hall,
+            id: parameters::CONVOLUTION_MIX,
+        };
+        assert!(
+            !session.reset_settings(hall, Song::Reset),
+            "already at its start"
+        );
+        session.set_parameter(mix, 100.0).unwrap();
+        assert!(session.reset_settings(hall, Song::Reset));
+        assert_eq!(session.chain().node(hall).unwrap().parameters, start);
+        let amp = session.add_block(Processor::Nam, "amp").unwrap();
+        assert!(session.set_model(amp, asset("amp.nam"), Some("amp")));
+        let mode = ParameterAddress {
+            node: amp,
+            id: parameters::OUTPUT_MODE,
+        };
+        assert_eq!(
+            session.chain().setting(mode).unwrap().1,
+            parameters::NORMALIZED
+        );
+        assert!(
+            !session.reset_settings(amp, Song::Reset),
+            "the gear type's mode is its start"
+        );
+        let gain = ParameterAddress {
+            node: amp,
+            id: parameters::GAIN,
+        };
+        session.set_parameter(gain, 6.0).unwrap();
+        assert!(session.reset_settings(amp, Song::Reset));
+        assert_eq!(
+            session.chain().setting(mode).unwrap().1,
+            parameters::NORMALIZED
+        );
+        assert_eq!(session.chain().setting(gain).unwrap().1, 0.0);
     }
 
     #[test]

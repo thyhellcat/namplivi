@@ -16,8 +16,7 @@ pub struct Levels {
     pub load_peak: f64,
     pub busy_seconds: f64,
     pub played_seconds: f64,
-    /// The gains the host of an instance puts around the chain; `None` for the local sound, and for
-    /// an instance that does not tell them.
+    /// The gains the host of an instance puts around the chain; `None` for the local sound.
     pub host: Option<HostGains>,
 }
 

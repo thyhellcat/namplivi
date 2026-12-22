@@ -646,7 +646,6 @@ mod tests {
             track: None,
             host: None,
             features: 0,
-            tuner: false,
             uncorrected: Vec::new(),
         }
     }
@@ -694,22 +693,7 @@ mod tests {
     /// list of its own.
     #[test]
     fn the_plugin_completes_an_old_delay_with_the_defaults_of_this_core() {
-        let source =
-            std::fs::read_to_string(repository().join("plugin").join("state_package.cpp")).unwrap();
-        let list = source
-            .split_once("DelayDefaults[]{")
-            .and_then(|(_, rest)| rest.split_once("};"))
-            .expect("the plugin's list")
-            .0;
-        let plugins: BTreeMap<String, f64> = list
-            .split('{')
-            .skip(1)
-            .map(|entry| {
-                let (id, value) = entry.split_once(',').expect("a name and a value");
-                let value = value.split('}').next().unwrap().trim();
-                (id.trim().trim_matches('"').into(), value.parse().unwrap())
-            })
-            .collect();
+        let plugins = plugins_defaults("DelayDefaults");
         let chain = Chain::new(vec![Node::block_of(Processor::Delay, "D")]).unwrap();
         let plan: Value = serde_json::from_str(&plan_json(&chain)).unwrap();
         let first = [
@@ -730,6 +714,49 @@ mod tests {
             .map(|(id, value)| (id.clone(), value.as_f64().unwrap()))
             .collect();
         assert_eq!(plugins, added);
+    }
+
+    /// The settings the plugin gives a block saved without them, from its list `name`.
+    fn plugins_defaults(name: &str) -> BTreeMap<String, f64> {
+        let source =
+            std::fs::read_to_string(repository().join("plugin").join("state_package.cpp")).unwrap();
+        let list = source
+            .split_once(&format!("{name}[]{{"))
+            .and_then(|(_, rest)| rest.split_once("};"))
+            .expect("the plugin's list")
+            .0;
+        list.split('{')
+            .skip(1)
+            .map(|entry| {
+                let (id, value) = entry.split_once(',').expect("a name and a value");
+                let value = value.split('}').next().unwrap().trim();
+                (id.trim().trim_matches('"').into(), value.parse().unwrap())
+            })
+            .collect()
+    }
+
+    /// The plugin gives a harmonizer saved with its first five settings the others' starts, under
+    /// which it sounds as it did.
+    #[test]
+    fn the_plugin_completes_an_old_harmonizer_with_the_starts_of_this_core() {
+        let chain = Chain::new(vec![Node::block_of(Processor::Harmonizer, "H")]).unwrap();
+        let plan: Value = serde_json::from_str(&plan_json(&chain)).unwrap();
+        let first = [
+            parameters::HARMONIZER_TONIC,
+            parameters::HARMONIZER_SCALE,
+            parameters::HARMONIZER_INTERVAL,
+            parameters::HARMONIZER_DIRECTION,
+            parameters::HARMONIZER_MIX,
+        ];
+        let added: BTreeMap<String, f64> = plan[0]["parameters"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(id, _)| !first.contains(&id.as_str()))
+            .map(|(id, value)| (id.clone(), value.as_f64().unwrap()))
+            .collect();
+        assert!(!added.is_empty());
+        assert_eq!(plugins_defaults("HarmonizerDefaults"), added);
     }
 
     /// The plugin plays a state that says nothing of a pitch shifter's attacks as its tab shows it.

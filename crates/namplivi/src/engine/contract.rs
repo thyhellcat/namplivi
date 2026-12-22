@@ -5,7 +5,7 @@
 //! local engine has a driver of its own to hold.
 //!
 //! Every call may block, except [`Contract::features`], [`Contract::poll`], [`Contract::levels`],
-//! [`Contract::lane_level`], [`Contract::block_costs`], [`Contract::rate`] and [`Contract::uncorrected`];
+//! [`Contract::lane_level`], [`Contract::harmonizer_note`], [`Contract::block_costs`], [`Contract::rate`] and [`Contract::uncorrected`];
 //! a branch says which of its calls the UI thread may make.
 
 use namplivi_core::chain::{Chain, NodeId};
@@ -42,6 +42,11 @@ pub trait Contract: Send + Sync {
     /// What the blocks of `lane` gave since the plan last published plays; `None` when that plan has
     /// no such lane, or the engine does not tell.
     fn lane_level(&self, lane: NodeId) -> Option<LaneLevel>;
+
+    /// The note, a MIDI number, that the harmonizer `block` of the plan last published recognizes
+    /// now; `None` while it recognizes none, when that plan has no such harmonizer, or the engine
+    /// does not tell.
+    fn harmonizer_note(&self, block: NodeId) -> Option<i32>;
 
     /// What each block of the chain that plays costs; empty when none plays or the engine does not
     /// tell.

@@ -10,12 +10,12 @@ use namplivi_core::audio::start::{DeviceFacts, INTERNAL_MICROPHONE};
 mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::{
-    OutlineQuiet, RowEdit, SystemChords, activate, alert, another_application_in_front,
-    ask_for_the_input, bring_to_front, device_arrivals, double_click_time, drives, focus_tab_strip,
-    focus_within, forget_typing, in_menu_mode, input_access, is_hidden,
-    keep_the_focus_in_read_only_texts, local_time, log_voiceover_permission,
-    outline_beside_selected_row, outline_close, outline_edit_rows, outline_is_open,
-    outline_item_under_pointer, outline_on_press, outline_say, outline_set_label,
+    OutlineQuiet, RowEdit, SystemChords, activate, alert, alert_escaped,
+    another_application_in_front, ask_for_the_input, bring_to_front, device_arrivals,
+    double_click_time, drives, focus_tab_strip, focus_within, forget_typing, in_menu_mode,
+    input_access, is_hidden, keep_the_focus_in_read_only_texts, local_time,
+    log_voiceover_permission, outline_beside_selected_row, outline_close, outline_edit_rows,
+    outline_is_open, outline_item_under_pointer, outline_on_press, outline_say, outline_set_label,
     outline_two_state_boxes, register_system_chords, say_behind_another_application,
     say_value_left_unsaid, show_refusal, tab_strip_takes_the_focus, wait_for_process_end,
     withdraw_what_is_behind,
@@ -136,6 +136,18 @@ pub fn alert(
         pressed: safe,
         ticked: false,
     }
+}
+
+/// An alert of two or three `buttons` whose `focused` one has the focus while `escaped` answers
+/// Escape: macOS alone has one to show. Elsewhere, the `escaped` one.
+#[cfg(not(target_os = "macos"))]
+pub fn alert_escaped(
+    _text: &str,
+    _buttons: &[&str],
+    _focused: AlertButton,
+    escaped: AlertButton,
+) -> AlertButton {
+    escaped
 }
 
 static BUILT_IN_MICROPHONE: std::sync::atomic::AtomicBool =

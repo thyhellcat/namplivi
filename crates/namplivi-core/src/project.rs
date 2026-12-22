@@ -2398,6 +2398,56 @@ mod tests {
         }
     }
 
+    /// A harmonizer saved with its first five settings and its preset reopens with them, and the
+    /// settings added since at their defaults, under which it sounds as it did.
+    #[test]
+    fn a_harmonizer_saved_before_its_later_settings_reopens_with_them_at_their_defaults() {
+        use crate::chain::{Chain, Node, Processor};
+        let mut block = Node::block_of(Processor::Harmonizer, "Tierce");
+        let first = [
+            (parameters::HARMONIZER_TONIC, 9.0),
+            (parameters::HARMONIZER_SCALE, parameters::MAJOR),
+            (parameters::HARMONIZER_INTERVAL, 6.0),
+            (parameters::HARMONIZER_DIRECTION, parameters::BELOW),
+            (parameters::HARMONIZER_MIX, 35.5),
+        ];
+        for (id, value) in first {
+            block
+                .parameters
+                .set(parameters::find(&block, id).unwrap(), value);
+        }
+        let project = Project {
+            chain: Chain::new(vec![block]).unwrap(),
+        };
+        let mut document: Value = serde_json::from_slice(&to_json(&project, &folder())).unwrap();
+        let written = document["board"]["roots"][0]["parameters"]
+            .as_object_mut()
+            .unwrap();
+        written.retain(|id, _| {
+            id == parameters::HARMONIZER_PRESET || first.iter().any(|(kept, _)| kept == id)
+        });
+        let reopened = parse(document.to_string().as_bytes(), &folder()).expect("it reopens");
+        let block = &reopened.chain.roots()[0];
+        for (id, value) in first {
+            assert_eq!(setting(block, id), value, "{id}");
+        }
+        let later: Vec<_> = parameters::for_node(block)
+            .iter()
+            .filter(|d| {
+                d.id != parameters::HARMONIZER_PRESET && !first.iter().any(|(id, _)| *id == d.id)
+            })
+            .collect();
+        assert!(!later.is_empty());
+        for descriptor in later {
+            assert_eq!(
+                setting(block, descriptor.id),
+                descriptor.default,
+                "{}",
+                descriptor.id
+            );
+        }
+    }
+
     #[test]
     fn a_chain_with_a_harmonizer_is_saved_and_reopens_with_its_settings() {
         use crate::chain::{Chain, Node, Processor};
@@ -2407,6 +2457,10 @@ mod tests {
             (parameters::HARMONIZER_INTERVAL, 6.0),
             (parameters::HARMONIZER_DIRECTION, parameters::BELOW),
             (parameters::HARMONIZER_MIX, 35.5),
+            (parameters::HARMONIZER_GLIDE, 120.0),
+            (parameters::HARMONIZER_TONE, -4.5),
+            (parameters::HARMONIZER_FORMANTS, 1.0),
+            (parameters::HARMONIZER_DETECT_CLEAN, 1.0),
         ];
         let mut block = Node::block_of(Processor::Harmonizer, "Tierce");
         for (id, value) in settings {

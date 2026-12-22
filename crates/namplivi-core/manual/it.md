@@ -85,6 +85,8 @@ Ctrl+J, o Guida, Registro, apre il Registro: l'elenco degli ultimi 500 eventi da
 
 Ctrl+B apre la finestra di dialogo «Aggiungi un blocco». Scegli il tipo, se vuoi uno dei preset forniti di quel tipo nell'elenco «Preset», poi il nome, che segue il tipo, poi il preset scelto, finché non lo cambi. Il blocco arriva dopo l'elemento selezionato, alla fine del percorso selezionato, o alla fine della catena se non è selezionato nulla.
 
+Un blocco NAM apre poi la finestra Esplora modelli NAM, dove il blocco, ancora vuoto, si sente dove arriverà. Il blocco viene aggiunto con il modello che carichi, con il nome del file se hai tenuto il nome proposto. Esc non aggiunge nulla. Lo stesso vale per un blocco NAM aggiunto in parallelo.
+
 Ogni effetto ha anche la sua scorciatoia diretta, che apre la stessa finestra di dialogo con il tipo già scelto: Ctrl+Maiusc+O per un boost, Ctrl+Maiusc+D per un delay, Ctrl+Maiusc+R per un riverbero, Ctrl+Maiusc+M per una modulazione, Ctrl+Maiusc+C per un compressore, Ctrl+Maiusc+G per un noise gate, Ctrl+Maiusc+E per un equalizzatore. «Aggiungi una convoluzione…», nel menu Catena, apre direttamente la finestra Esplora risposte all'impulso. «Aggiungi un allargatore stereo…», «Aggiungi un pitch shifter…» e «Aggiungi un armonizzatore…», nello stesso menu, non hanno scorciatoia.
 
 ### Rinominare e spostare
@@ -172,11 +174,13 @@ In un campo, Freccia su e Freccia giù cambiano il valore di un passo piccolo, P
 
 Un'impostazione che non agisce nella modalità scelta è disattivata e mantiene il suo valore.
 
+Dopo l'ultima impostazione, il pulsante «Ripristina le impostazioni» rimette i valori del preset scelto nell'elenco Preset del blocco, oppure, su Personalizzato e per un blocco senza quell'elenco, i valori con cui il blocco parte: 0 dB su ogni banda di un equalizzatore, per esempio. Il nome del blocco, il suo modello o la sua risposta all'impulso e la sua casella non cambiano, e Ctrl+Z restituisce le impostazioni. Lo stesso comando è nel menu Blocco, nel menu contestuale del blocco e nella palette di ricerca; non è disponibile quando le impostazioni sono già quelle che rimetterebbe. Su un armonizzatore la cui tonica, scala, diapason o nota più grave non è più al valore di partenza, il comando chiede prima se ripristinare anche queste impostazioni del brano: Sì le ripristina con le altre, No, la scelta predefinita, le conserva, e Annulla o Esc non cambia nulla.
+
 ### Le impostazioni compatte
 
 Le impostazioni compatte mostrano le impostazioni del blocco su una sola riga, al posto del riquadro. Ctrl+E, o la casella «Impostazioni compatte» del menu Opzioni, passa da una vista all'altra per tutta l'applicazione.
 
-Tab, dalla catena, porta alla riga. Freccia sinistra e Freccia destra scelgono l'impostazione. Freccia su e Freccia giù cambiano il valore di un passo piccolo, PagSu e PagGiù di un passo grande, Home e Fine lo portano ai suoi limiti. Su un numero, Invio apre un campo per digitare il valore. Digitare una cifra, il segno meno o il separatore decimale lo apre anche, con quel carattere già scritto. Esc riporta al blocco.
+Tab, dalla catena, porta alla riga. Freccia sinistra e Freccia destra scelgono l'impostazione. Freccia su e Freccia giù cambiano il valore di un passo piccolo, PagSu e PagGiù di un passo grande, Home e Fine lo portano ai suoi limiti. Su un numero, Invio apre un campo per digitare il valore. Digitare una cifra, il segno meno o il separatore decimale lo apre anche, con quel carattere già scritto. Esc riporta al blocco. Tab, dalla riga, porta al pulsante «Ripristina le impostazioni».
 
 ### Il blocco NAM
 
@@ -306,12 +310,21 @@ Aggiunge a ciò che suona una seconda voce, a un intervallo che segue la tonalit
 
 - Preset: imposta in una volta intervallo, direzione e mix, come Terza sopra per le chitarre gemelle o Quinta sopra per un power chord; cambiarne uno lo riporta a Personalizzato. Terza discreta sopra tiene la voce dietro la chitarra. La tonica e la scala restano quelle del brano.
 - Tonica: la nota che dà il nome alla tonalità, all'inizio mi.
-- Scala: Maggiore o Minore naturale, all'inizio minore.
+- Scala: Maggiore, Minore naturale, Dorica o Minore armonica, all'inizio minore naturale.
 - Intervallo: Terza, Quarta, Quinta o Sesta, contate in note della scala.
 - Direzione: la voce Sopra o Sotto la nota suonata.
 - Mix: l'equilibrio tra il suono originale e la voce aggiunta. Al 100 % si sente solo la voce.
+- Nota più grave: sotto di essa una nota non riceve voce e il suono originale suona da solo, così un riff sulle corde gravi resta senza armonia; al 100 % di mix non si sente nulla. Sol diesis 1 all'inizio, la più grave che riconosce con il diapason a 440 Hz: ogni nota riceve una voce.
+- Intervalli naturali: selezionata, la voce prende il rapporto puro del suo intervallo, 5/4 per una terza maggiore, 3/2 per una quinta, e si fonde con la nota suonata senza battimenti; deselezionata all'inizio, prende gli intervalli di una chitarra accordata.
+- Diapason del La 4: la frequenza del la su cui è accordata la chitarra, da 392 a 494 Hz, 440 Hz all'inizio. Impostalo sulla tua accordatura, 432 o 415 Hz per esempio, e l'armonizzatore riconosce le tue note.
+- Glissato: da 0 a 1000 ms, il tempo che la voce impiega per scivolare da una nota alla successiva; a 0, il valore iniziale, salta di colpo. Una nota suonata dopo una pausa parte dalla sua voce.
+- Tono della voce: da -12 a 12 dB, scurisce la voce sotto 0, il valore iniziale, e la schiarisce sopra, abbassandone o alzandone gli acuti; la chitarra non cambia.
+- Correggi le formanti: selezionata, la voce mantiene il timbro della chitarra invece di diventare più sottile salendo o più sorda scendendo; deselezionata all'inizio.
+- Rileva sul suono pulito: selezionata, l'armonizzatore riconosce la nota sulla chitarra così come entra nella catena, prima di ogni blocco, e continua a trasporre il suono che gli arriva; dietro una distorsione la nota è riconosciuta con la stessa rapidità che senza di essa. Un blocco precedente che ritarda il suono, come un pitch shifter, non sposta la nota riconosciuta; anche in una via parallela la nota è quella dell'ingresso della catena. Deselezionata all'inizio.
 
-Segue una nota alla volta: un accordo non ha voce, o ne ha una sbagliata. La voce arriva un istante dopo l'attacco, il tempo di riconoscere la nota, un po' più tardi per le note gravi. La nota più grave che riconosce è il sol diesis 1, 52 Hz, ben al di sotto del mi grave di una chitarra; più in basso, e finché nessuna nota è riconosciuta, suona solo l'originale, e con il mix al 100 % non si sente nulla. Una nota fuori dalla scala prende l'intervallo della nota della scala subito sotto.
+«Rileva la tonica da una nota suonata», nel menu Blocco, dà all'armonizzatore selezionato la tonica della nota che suoni, invece di sceglierla nell'elenco: suona una nota e lasciala suonare, l'armonizzatore annuncia la tonica scelta. Ctrl+Z riporta quella di prima; Esc ferma l'ascolto senza cambiare nulla. Se nessuna nota viene riconosciuta entro dieci secondi, nulla cambia. Il comando richiede che l'audio sia attivo, e non è disponibile su un armonizzatore in bypass, durante il silenziamento di emergenza e mentre si prova un file.
+
+Segue una nota alla volta: un accordo non ha voce, o ne ha una sbagliata. La voce arriva un istante dopo l'attacco, il tempo di riconoscere la nota, un po' più tardi per le note gravi. Riconosce le note sopra i 50 Hz: con il diapason a 440 Hz, la più grave è il sol diesis 1, a 52 Hz, ben al di sotto del mi grave di una chitarra; più in basso, e finché nessuna nota è riconosciuta, suona solo l'originale, e con il mix al 100 % non si sente nulla. Una nota fuori dalla scala prende l'intervallo della nota della scala subito sotto.
 
 ## Suonare in parallelo
 

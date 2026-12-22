@@ -23,7 +23,7 @@ use namplivi_core::audio::{
     absent_driver_text, driver_reset_text, system_chord_effect,
 };
 use namplivi_core::availability::{Hindrance, Situation};
-use namplivi_core::block_types::{addable, added_processor, proposed_name};
+use namplivi_core::block_types::{addable, added_processor, name_from_file, proposed_name};
 use namplivi_core::chain::{Chain, NameError, NodeKind, Processor};
 use namplivi_core::channel;
 use namplivi_core::chord::{Chord, Key};
@@ -78,7 +78,7 @@ use crate::journal_window::{self, JournalWindow};
 use crate::nam_meter::{Action, MeterWindow};
 use crate::palette_dialog;
 use crate::parameter_pane::{PaneEvent, ParameterPane};
-use crate::platform::{self, KeyFate};
+use crate::platform::{self, AlertButton, KeyFate};
 use crate::speech::{FAKE_VOICE, Speech, Voice};
 use crate::value_field::ValueField;
 
@@ -289,6 +289,10 @@ struct Page {
     match_lanes: Button,
     pane: Rc<ParameterPane>,
     compact: Rc<CompactRow>,
+    /// Resets the selected block's settings: shown on a block alone, the last control of its
+    /// settings, after the pane as after the compact row. The row stays one control, each of whose
+    /// items is a setting.
+    reset_settings: Button,
 }
 
 /// What Namplivi says of a model set on a block.
@@ -442,6 +446,10 @@ impl Page {
         match_lanes.hide();
         let pane = ParameterPane::new(&panel);
         let compact_row = CompactRow::new(&panel);
+        let reset_settings = Button::builder(&panel)
+            .with_label(&reset_settings_text())
+            .build();
+        reset_settings.hide();
         sizer.add(&chain_label, 0, SizerFlag::All, 8);
         sizer.add(
             &chain.tree,
@@ -460,6 +468,7 @@ impl Page {
                 8,
             );
         }
+        sizer.add(&reset_settings, 0, SizerFlag::All, 8);
         panel.set_sizer(sizer, true);
         notebook.add_page(&panel, name, false, None);
         let page = Rc::new(Page {
@@ -470,6 +479,7 @@ impl Page {
             match_lanes,
             pane,
             compact: compact_row,
+            reset_settings,
         });
         page.show_settings(compact);
         page
@@ -515,6 +525,24 @@ impl Page {
         self.match_lanes.show(shown);
         self.panel.layout();
     }
+
+    /// Shows the button that resets the block's settings, or hides it: its focus then goes to the
+    /// chain.
+    fn show_reset_settings(&self, shown: bool) {
+        if self.reset_settings.is_shown() == shown {
+            return;
+        }
+        if !shown && self.reset_settings.has_focus() {
+            self.chain.tree.set_focus();
+        }
+        self.reset_settings.show(shown);
+        self.panel.layout();
+    }
+}
+
+/// The name of the button that resets the block's settings: its command's.
+fn reset_settings_text() -> String {
+    plain(&command_label(CommandId::ResetSettings))
 }
 
 impl crate::relabel::Relabel for Page {
@@ -524,6 +552,7 @@ impl crate::relabel::Relabel for Page {
         self.chain.set_label(&plain(&chain_label_text()));
         self.global.relabel();
         relabel_control(&self.match_lanes, &lane_levels::button_text());
+        relabel_control(&self.reset_settings, &reset_settings_text());
         self.pane.relabel();
         self.compact.relabel();
         self.panel.layout();
@@ -1005,6 +1034,20 @@ impl MainWindow {
             }
             event.skip(!escape);
         });
+        let w = Rc::downgrade(window);
+        page.reset_settings.on_click(move |_| {
+            if let Some(w) = w.upgrade() {
+                w.run(CommandId::ResetSettings);
+            }
+        });
+        page.reset_settings.on_key_down(move |event| {
+            let escape = matches!(&event, WindowEventData::Keyboard(key)
+                if key.event.get_key_code() == Some(WXK_ESCAPE));
+            if escape {
+                tree.set_focus();
+            }
+            event.skip(!escape);
+        });
         let (w, this) = (window.clone(), page.clone());
         page.chain.tree.on_selection_changed(move |_| {
             if !this.chain.syncing() {
@@ -1263,10 +1306,12 @@ impl MainWindow {
             CommandId::Tuner => self.open_tuner(),
             CommandId::CheckInputLevel => self.check_input_level(),
             CommandId::MatchLanes => self.match_lanes(),
+            CommandId::TonicByEar => self.tonic_by_ear(),
             CommandId::LoadModel => self.choose_model(),
             CommandId::ImpulseResponse => self.choose_impulse_response(),
             CommandId::RemoveImpulseResponse => self.remove_impulse_response(),
             CommandId::RemoveLoopModel => self.remove_loop_model(),
+            CommandId::ResetSettings => self.reset_settings(),
             CommandId::SaveBlockPreset => self.save_block_preset(),
             CommandId::LoadBlockPreset => self.load_block_preset(),
             CommandId::AddFromPreset => self.add_from_preset(),
@@ -1984,7 +2029,9 @@ impl MainWindow {
         let from_pane = in_setting() && matches!(id, CommandId::Undo | CommandId::Redo);
         let chain_before = self.session.borrow().chain().clone();
         let done = match id {
-            CommandId::AddConvolution => self.add_convolution(None, add_in_series),
+            CommandId::AddConvolution => {
+                self.add_with_file(Processor::Convolution, None, add_in_series)
+            }
             id if let Some(processor) = added_processor(id) => self
                 .ask_new_block(&t("Add a block"), processor)
                 .is_some_and(|block| self.add_chosen(block, add_in_series)),
@@ -2418,48 +2465,66 @@ impl MainWindow {
         true
     }
 
-    /// Adds the block chosen in the add dialog, `block`, by `add`. A convolution first asks for
-    /// its impulse response, and is not added without one.
+    /// Adds the block chosen in the add dialog, `block`, by `add`. A NAM block first asks for its
+    /// model and a convolution for its impulse response, and neither is added without it.
     fn add_chosen(&self, block: NewBlock, add: AddBlock) -> bool {
         match block.processor {
-            Processor::Convolution => self.add_convolution(Some(block.name), add),
+            Processor::Nam | Processor::Convolution => {
+                self.add_with_file(block.processor, Some(block.name), add)
+            }
             _ => add(&mut self.session.borrow_mut(), &block, None),
         }
     }
 
-    /// A convolution block added by `add`, named `name`, or after its file when `None` or when it
-    /// is still the name the add dialog proposed, the file chosen in the impulse response
-    /// browser. The browser hears the block where `add` puts it. Nothing is added when the
-    /// browser is cancelled.
-    fn add_convolution(&self, name: Option<String>, add: AddBlock) -> bool {
-        self.browsing(|| self.add_convolution_browsing(name, add))
+    /// A block of the kind `processor`, NAM or convolution, added by `add` with the file chosen in
+    /// its browser, the model one or the impulse response one, and named `name`, or after its
+    /// file when `None` or when it is still the name the add dialog proposed. The browser hears
+    /// the block where `add` puts it. Nothing is added when the browser is cancelled, nor when
+    /// the sample-rate rule keeps the model out.
+    fn add_with_file(&self, processor: Processor, name: Option<String>, add: AddBlock) -> bool {
+        self.browsing(|| self.add_with_file_browsing(processor, name, add))
     }
 
-    fn add_convolution_browsing(&self, name: Option<String>, add: AddBlock) -> bool {
-        let proposed = proposed_name(Processor::Convolution);
-        let added = preview::Added::of(&self.session.borrow(), Processor::Convolution, add);
+    fn add_with_file_browsing(
+        &self,
+        processor: Processor,
+        name: Option<String>,
+        add: AddBlock,
+    ) -> bool {
+        let proposed = proposed_name(processor);
+        let kind = match processor {
+            Processor::Convolution => FileKind::ImpulseResponse,
+            _ => FileKind::Model,
+        };
+        let added = preview::Added::of(&self.session.borrow(), processor, add);
         let Some(added) = added else {
             return false;
         };
-        let (chosen, tab) = self.browse(FileKind::ImpulseResponse, BrowsedBlock::BeingAdded(added));
-        let added = match chosen {
+        let (chosen, tab) = self.browse(kind, BrowsedBlock::BeingAdded(added));
+        // Chosen while the trial still plays, as on a block of the chain.
+        let file = match chosen {
             Some(Facts::Response(asset)) => {
                 app_log::write(
                     LogKind::Event,
                     &format!("impulse response {} ({})", asset.path, asset.sha256),
                 );
-                let name = name
-                    .filter(|n| *n != proposed)
-                    .unwrap_or_else(|| impulse::block_name(&asset.path));
-                let block = NewBlock {
-                    processor: Processor::Convolution,
-                    preset: parameters::CUSTOM,
-                    name,
-                };
-                add(&mut self.session.borrow_mut(), &block, Some(asset))
+                Some((impulse::block_name(&asset.path), AddedFile::Response(asset)))
             }
-            _ => false,
+            Some(Facts::Model(info)) => self.admitted(&info).map(|asset| {
+                let named = name_from_file(&asset.path, Processor::Nam);
+                let gear_type = info.gear_type;
+                (named, AddedFile::Model { asset, gear_type })
+            }),
+            _ => None,
         };
+        let added = file.is_some_and(|(named, file)| {
+            let block = NewBlock {
+                processor,
+                preset: parameters::CUSTOM,
+                name: name.filter(|n| *n != proposed).unwrap_or(named),
+            };
+            add(&mut self.session.borrow_mut(), &block, Some(file))
+        });
         if added && self.current_instance() == tab {
             // The caller publishes the project, the block added, once: going back to the chain
             // without it first would load twice.
@@ -2513,6 +2578,90 @@ impl MainWindow {
         }
     }
 
+    /// Puts back the selected block's settings, in one undo step; the focus stays where it is. A
+    /// harmonizer whose song settings moved first asks whether they go back too: No keeps them,
+    /// Cancel does nothing. With No and its other settings already at their start, the refusal
+    /// of the command is said.
+    fn reset_settings(&self) {
+        let Some((id, asked, preset)) = self.session.borrow().selected().map(|n| {
+            (
+                n.id,
+                parameters::song_changed(n),
+                parameters::on_a_preset(n),
+            )
+        }) else {
+            return;
+        };
+        let song = if asked {
+            let origin = self.origin();
+            app_log::write(LogKind::Event, "song settings reset: asked");
+            let answer = self.modal(|| self.ask_song_reset());
+            self.restore(origin);
+            app_log::write(
+                LogKind::Event,
+                &format!("song settings reset: answer {answer:?}"),
+            );
+            let Some(song) = answer else {
+                return;
+            };
+            song
+        } else {
+            parameters::Song::Reset
+        };
+        let plan = engine::snapshot(&self.session.borrow().heard());
+        self.page().settings().give_up_typed();
+        if self.session.borrow_mut().reset_settings(id, song) {
+            app_log::write(LogKind::Event, "block settings reset");
+            self.show_chain();
+            self.announce(
+                Announcement::SettingsReset,
+                &parameters::reset_text(),
+                Priority::Ordinary,
+            );
+            self.reload_if_changed(&plan);
+        } else {
+            let hindrance = Hindrance::AlreadyReset { preset };
+            if let (Some(refusal), Some(said)) = (hindrance.refusal(), hindrance.announcement()) {
+                self.announce(said, &refusal, Priority::Ordinary);
+            }
+        }
+    }
+
+    /// Asks whether a harmonizer's song settings are reset with the others, No by default and
+    /// Escape cancelling: `None` when cancelled.
+    fn ask_song_reset(&self) -> Option<parameters::Song> {
+        let question = parameters::song_reset_question();
+        if platform::current() == Platform::Mac {
+            // The first button answers Return: No comes first, as the default.
+            let titles = [plain(&t("&No")), plain(&t("&Yes")), t("Cancel")];
+            let titles = titles.each_ref().map(String::as_str);
+            return match platform::alert_escaped(
+                &question,
+                &titles,
+                AlertButton::First,
+                AlertButton::Third,
+            ) {
+                AlertButton::First => Some(parameters::Song::Kept),
+                AlertButton::Second => Some(parameters::Song::Reset),
+                AlertButton::Third => None,
+            };
+        }
+        let answer = MessageDialog::builder(&self.frame, &question, "Namplivi")
+            .with_style(
+                MessageDialogStyle::YesNo
+                    | MessageDialogStyle::Cancel
+                    | MessageDialogStyle::NoDefault
+                    | MessageDialogStyle::IconQuestion,
+            )
+            .build()
+            .show_modal();
+        match answer {
+            ID_YES => Some(parameters::Song::Reset),
+            ID_NO => Some(parameters::Song::Kept),
+            _ => None,
+        }
+    }
+
     /// The tree and the parameters pane brought up to the session, and the menu's commands
     /// enabled as they may run.
     fn show_chain(&self) {
@@ -2547,6 +2696,10 @@ impl MainWindow {
             let models = session.selected().and_then(|node| self.models_beside(node));
             let on_lane = session.selected().is_some_and(|n| n.kind == NodeKind::Lane);
             page.show_match_lanes(on_lane);
+            let on_block = session
+                .selected()
+                .is_some_and(|n| n.kind == NodeKind::Block);
+            page.show_reset_settings(on_block);
             let (chain, selection) = (session.chain(), session.selection());
             let pane = page.pane.sync(chain, selection, models.as_ref());
             let compact = page.compact.sync(chain, selection, models.as_ref());
@@ -3598,34 +3751,47 @@ fn command_for_menu_id(registry: &Registry, menu_id: i32) -> Option<CommandId> {
         .map(|c| c.id)
 }
 
-/// How a chosen block is added: in series or in parallel.
-type AddBlock = fn(&mut Session, &NewBlock, Option<ImpulseResponseAsset>) -> bool;
+/// How a chosen block is added: in series or in parallel, with the file it plays, if any.
+type AddBlock = fn(&mut Session, &NewBlock, Option<AddedFile>) -> bool;
 
-/// Adds `block` as [`Session::add_block_on_preset`] does; a convolution plays `response`.
-fn add_in_series(
-    session: &mut Session,
-    block: &NewBlock,
-    response: Option<ImpulseResponseAsset>,
-) -> bool {
-    match response {
-        Some(response) => session.add_convolution(&block.name, response).is_ok(),
+/// The file a block is added with.
+#[derive(Clone)]
+enum AddedFile {
+    /// A convolution's impulse response.
+    Response(ImpulseResponseAsset),
+    /// A NAM block's model, and the gear type its file declares.
+    Model {
+        asset: ModelAsset,
+        gear_type: Option<String>,
+    },
+}
+
+/// Adds `block` as [`Session::add_block_on_preset`] does; a convolution or a NAM block plays
+/// `file`.
+fn add_in_series(session: &mut Session, block: &NewBlock, file: Option<AddedFile>) -> bool {
+    match file {
+        Some(AddedFile::Response(response)) => {
+            session.add_convolution(&block.name, response).is_ok()
+        }
+        Some(AddedFile::Model { asset, gear_type }) => session
+            .add_model(&block.name, asset, gear_type.as_deref())
+            .is_ok(),
         None => session
             .add_block_on_preset(block.processor, block.preset, &block.name)
             .is_ok(),
     }
 }
 
-/// Adds `block` in a new lane, as [`Session::add_parallel_on_preset`] does; a convolution plays
-/// `response`.
-fn add_in_parallel(
-    session: &mut Session,
-    block: &NewBlock,
-    response: Option<ImpulseResponseAsset>,
-) -> bool {
+/// Adds `block` in a new lane, as [`Session::add_parallel_on_preset`] does; a convolution or a NAM
+/// block plays `file`.
+fn add_in_parallel(session: &mut Session, block: &NewBlock, file: Option<AddedFile>) -> bool {
     let (parallel, lane) = (t("Parallel"), t("Lane"));
-    match response {
-        Some(response) => session
+    match file {
+        Some(AddedFile::Response(response)) => session
             .add_parallel_convolution(&block.name, response, &parallel, &lane)
+            .is_some(),
+        Some(AddedFile::Model { asset, gear_type }) => session
+            .add_parallel_model(&block.name, asset, gear_type.as_deref(), &parallel, &lane)
             .is_some(),
         None => session
             .add_parallel_on_preset(block.processor, block.preset, &block.name, &parallel, &lane)

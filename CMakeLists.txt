@@ -215,9 +215,13 @@ if(EXISTS "${ROOT}/fixtures/tuner/idmt-smt-guitar")
     NAMPLIVI_TUNER_BASS_RECORDINGS="${ROOT}/fixtures/tuner/idmt-smt-bass")
 endif()
 
+# The harmonizer against its first version, and what its settings cost.
+namplivi_bench(harmonizer_tests ${BENCHES}/harmonizer/harmonizer_tests.cpp ${BENCHES}/harmonizer/reference.cpp
+  ${ENGINE}/effects/harmonizer.cpp ${ENGINE}/effects/pitch.cpp)
+
 # The engine's pass: `ctest --test-dir build/cmake/<config>` runs engine_tests, the benches,
 # plugin_version and, on the Mac, plugin_extension.
-set(ENGINE_BENCHES compressor_tests delay_tests ir_tests reverb_tests tone_tests parameter_concurrency_tests tuner_tests)
+set(ENGINE_BENCHES compressor_tests delay_tests ir_tests reverb_tests tone_tests parameter_concurrency_tests tuner_tests harmonizer_tests)
 enable_testing()
 foreach(test engine_tests ${ENGINE_BENCHES})
   add_test(NAME ${test} COMMAND ${test})

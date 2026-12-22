@@ -230,6 +230,10 @@ NAMPLIVI_API int32_t namplivi_levels(uint64_t handle, uint32_t reader, NampliviL
 // prepared.
 struct NampliviLaneLevel { uint32_t size, abi; uint64_t frames; double energy; };
 NAMPLIVI_API int32_t namplivi_lane_level(uint64_t handle, const char* laneId, uint32_t laneIdLength, NampliviLaneLevel* out, uint32_t size);
+// Additive ABI-1 extension: the note a harmonizer block of the last plan recognizes now, a MIDI number
+// at the block's reference pitch, -1 while it recognizes none, bypassed included. An error for a node
+// that is not a harmonizer of the last plan. Never waits for a plan being prepared.
+NAMPLIVI_API int32_t namplivi_harmonizer_note(uint64_t handle, const char* blockId, uint32_t blockIdLength, int32_t* note);
 // Additive ABI-1: what each block of the chain that plays takes of the time available, as JSON
 // [{"id","share"}] in the plan's order, 1 being all of it: the mean of the last second, or since the
 // chain plays if that is less. A block's share holds its model, its IR and its output; a bypassed one's is 0.

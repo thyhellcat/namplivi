@@ -292,6 +292,18 @@ msgstr "Questo blocco non è un delay."
 msgid "This delay has no loop model."
 msgstr "Questo delay non ha un modello di loop."
 
+msgid "This block is not a harmonizer."
+msgstr "Questo blocco non è un armonizzatore."
+
+msgid "This harmonizer is bypassed: it recognizes no note."
+msgstr "Questo armonizzatore è in bypass: non riconosce nessuna nota."
+
+msgid "The block's settings are already those of its preset."
+msgstr "Le impostazioni del blocco sono già quelle del suo preset."
+
+msgid "The block's settings are already those it starts with."
+msgstr "Le impostazioni del blocco sono già quelle di partenza."
+
 msgid "Select a lane of a parallel section."
 msgstr "Seleziona un percorso di una sezione parallela."
 
@@ -608,6 +620,15 @@ msgstr "Catena non salvata: la cartella examples è riservata alle catene di ese
 
 msgid "The folder {0} did not open."
 msgstr "La cartella {0} non si è aperta."
+
+msgid "Tonic: {0}."
+msgstr "Tonica: {0}."
+
+msgid "Play a note."
+msgstr "Suona una nota."
+
+msgid "No note recognized: the tonic is unchanged. Play one note alone and let it ring."
+msgstr "Nessuna nota riconosciuta: la tonica resta invariata. Suona una sola nota e lasciala suonare."
 
 msgid "Block {0}, of type {1}."
 msgstr "Blocco {0}, di tipo {1}."
@@ -1350,6 +1371,14 @@ msgstr "cent"
 msgid "semitones"
 msgstr "semitoni"
 
+#. TRANSLATORS: Asked before a harmonizer's settings are reset. Yes resets these four too, No
+#. resets only the others. The names are those of the four settings in the harmonizer's pane.
+msgid "Also reset the song settings: tonic, scale, reference pitch and lowest note?"
+msgstr "Ripristinare anche le impostazioni del brano: tonica, scala, diapason e nota più grave?"
+
+msgid "Settings reset."
+msgstr "Impostazioni ripristinate."
+
 #. TRANSLATORS: {0} and {1} are the keys that lower and raise it, {2} the change one press makes, as in "1 dB".
 msgid "Sets the volume of the whole chain, over the volumes of its blocks and lanes. Lowered, it ends the clipping of the output. From anywhere in the window, the {0} key lowers it and the {1} key raises it, by {2}."
 msgstr "Imposta il volume di tutta la catena, al di sopra dei volumi dei suoi blocchi e percorsi. Abbassandolo, cessa la saturazione dell’uscita. Da qualsiasi punto della finestra, il tasto {0} lo abbassa e il tasto {1} lo alza, di {2}."
@@ -1603,6 +1632,27 @@ msgstr "Sceglie se la voce aggiunta è più acuta o più grave della nota suonat
 msgid "Sets the balance between the original sound and the added voice: at the minimum the original alone, at the maximum the voice alone."
 msgstr "Imposta l’equilibrio tra il suono originale e la voce aggiunta: al minimo solo l’originale, al massimo solo la voce."
 
+msgid "Sets the frequency of the A your guitar is tuned to, so that the harmonizer recognizes the notes you play: 440 hertz in the usual tuning."
+msgstr "Imposta la frequenza del la su cui è accordata la tua chitarra, perché l’armonizzatore riconosca le note che suoni: 440 hertz nell’accordatura abituale."
+
+msgid "Checked, the added voice takes its interval pure, at 5/4 of the frequency of the note played for a major third, and blends with it without beating. Unchecked, it takes the interval of a tuned guitar."
+msgstr "Selezionata, la voce aggiunta prende il suo intervallo puro, a 5/4 della frequenza della nota suonata per una terza maggiore, e si fonde con essa senza battimenti. Deselezionata, prende l’intervallo di una chitarra accordata."
+
+msgid "Sets the lowest note that gets a voice: under it, the original sound alone is heard, so that a riff on the low strings stays without harmony. At the lowest, every note gets one."
+msgstr "Imposta la nota più grave che riceve una voce: sotto di essa si sente solo il suono originale, così un riff sulle corde gravi resta senza armonia. Al minimo, ogni nota ne riceve una."
+
+msgid "Sets the time the added voice takes to slide from one note to the next; at 0 it jumps at once."
+msgstr "Imposta il tempo che la voce aggiunta impiega per scivolare da una nota alla successiva; a 0 salta di colpo."
+
+msgid "Darkens the added voice below 0 dB and brightens it above, by lowering or raising its highs; the guitar does not change."
+msgstr "Scurisce la voce aggiunta sotto 0 dB e la schiarisce sopra, abbassandone o alzandone gli acuti; la chitarra non cambia."
+
+msgid "Checked, the added voice keeps the timbre of the guitar instead of growing thinner as it goes up or duller as it goes down."
+msgstr "Selezionata, la voce aggiunta mantiene il timbro della chitarra invece di diventare più sottile salendo o più sorda scendendo."
+
+msgid "Checked, the harmonizer recognizes the note on the guitar as it enters the chain, before any block, and still transposes the sound that reaches it: useful behind a distortion."
+msgstr "Selezionata, l’armonizzatore riconosce la nota sulla chitarra così come entra nella catena, prima di ogni blocco, e continua a trasporre il suono che gli arriva: utile dietro una distorsione."
+
 msgid "At the centre, both sides play at full volume. Towards one side, the other side gets quieter, down to silence at 100%. The lane's stereo sound is kept. {0} and {1} move it from the chain, {2} brings it back to the centre."
 msgstr "Al centro, i due lati suonano a pieno volume. Verso un lato, l’altro lato si abbassa, fino al silenzio al 100%. Il suono stereo del percorso è conservato. {0} e {1} lo spostano dalla catena, {2} lo riporta al centro."
 
@@ -1809,7 +1859,7 @@ msgstr "Allinea l’attacco per il riascolto"
 msgid "Tonic"
 msgstr "Tonica"
 
-#. TRANSLATORS: The musical scale of a harmonizer: Major or Natural minor.
+#. TRANSLATORS: The musical scale of a harmonizer: Major, Natural minor, Dorian or Harmonic minor.
 msgid "Scale"
 msgstr "Scala"
 
@@ -1820,6 +1870,30 @@ msgstr "Intervallo"
 #. TRANSLATORS: Whether a harmonizer's voice is Above or Below the note played.
 msgid "Direction"
 msgstr "Direzione"
+
+#. TRANSLATORS: A harmonizer's lowest note that gets a voice, chosen in a list of notes: G sharp 1, A 1...
+msgid "Lowest note"
+msgstr "Nota più grave"
+
+#. TRANSLATORS: A harmonizer's check box: its voice takes pure intervals, 5/4 of the note for a major third, rather than equal temperament.
+msgid "Just intervals"
+msgstr "Intervalli naturali"
+
+#. TRANSLATORS: The time a harmonizer's voice takes to slide from one note to the next.
+msgid "Glide"
+msgstr "Glissato"
+
+#. TRANSLATORS: How dark or bright a harmonizer's added voice is, in decibels.
+msgid "Voice tone"
+msgstr "Tono della voce"
+
+#. TRANSLATORS: A check box: the harmonizer's added voice keeps the timbre of the guitar.
+msgid "Correct the formants"
+msgstr "Correggi le formanti"
+
+#. TRANSLATORS: A check box: the harmonizer recognizes the notes on the guitar's sound before any effect.
+msgid "Detect on the clean sound"
+msgstr "Rileva sul suono pulito"
 
 #. TRANSLATORS: The kind of a reverb block (Digital, Room, Plate, Spring or Hall), of a
 #. boost (Clean, Treble or Middle), of a compressor (Pedal or Studio), or of a modulation
@@ -1913,7 +1987,7 @@ msgstr "Cosa si sente"
 msgid "Waveform"
 msgstr "Forma d’onda"
 
-#. TRANSLATORS: The frequency of A4 the tuner counts its notes from, usually 440 Hz.
+#. TRANSLATORS: The frequency of A4 the tuner and the harmonizer count their notes from, usually 440 Hz.
 msgid "Reference pitch of A4"
 msgstr "Diapason del La 4"
 
@@ -2091,6 +2165,12 @@ msgstr "Maggiore"
 
 msgid "Natural minor"
 msgstr "Minore naturale"
+
+msgid "Dorian"
+msgstr "Dorica"
+
+msgid "Harmonic minor"
+msgstr "Minore armonica"
 
 #. TRANSLATORS: The musical intervals of a harmonizer's voice.
 msgid "Third"
@@ -2567,6 +2647,11 @@ msgstr "&Carica un preset…"
 msgid "Add from pre&set…"
 msgstr "&Aggiungi da un preset…"
 
+#. TRANSLATORS: A block's command: its settings put back, those of the preset its list is
+#. on, else the values it starts with.
+msgid "Reset the settin&gs"
+msgstr "Ripr&istina le impostazioni"
+
 msgid "Open the &presets folder"
 msgstr "Apri la cartella dei &preset"
 
@@ -2587,6 +2672,9 @@ msgstr "C&entra il panorama"
 
 msgid "Mat&ch the lane levels"
 msgstr "Uni&forma i livelli dei percorsi"
+
+msgid "Set the tonic by pla&ying a note"
+msgstr "Rile&va la tonica da una nota suonata"
 
 msgid "&Emergency mute"
 msgstr "Silenziamento di &emergenza"
@@ -2852,6 +2940,9 @@ msgstr "Salva le impostazioni del blocco selezionato e il suo modello o la sua r
 msgid "Choose a preset in the file browser: its settings and its model or impulse response replace the selected block's, which keeps its name and stays active or bypassed. A preset of another type of block is refused. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back."
 msgstr "Scegli un preset nel browser dei file: le sue impostazioni e il suo modello o la sua risposta all’impulso sostituiscono quelli del blocco selezionato, che mantiene il nome e resta attivo o bypassato. Un preset per un altro tipo di blocco viene rifiutato. Un file del preset mancante o cambiato viene scartato, e viene detto. Annulla restituisce il blocco."
 
+msgid "Put back the selected block's settings: those of the preset its Preset list is on, otherwise the values the block starts with, such as 0 dB on every band of an equalizer. The block's name, its model or impulse response and whether it is active do not change. Undo gives the settings back."
+msgstr "Ripristina le impostazioni del blocco selezionato: quelle del preset scelto nel suo elenco Preset, altrimenti i valori con cui il blocco parte, come 0 dB su ogni banda di un equalizzatore. Il nome del blocco, il suo modello o la sua risposta all’impulso e il fatto che sia attivo non cambiano. Annulla restituisce le impostazioni."
+
 msgid "Choose a preset in the file browser, which opens on the presets folder and its subfolder for each type of block, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back."
 msgstr "Scegli un preset nel browser dei file, che si apre sulla cartella dei preset con una sottocartella per ogni tipo di blocco, e aggiungi un blocco attivo con il suo nome, dopo la selezione o nel percorso selezionato. Annulla lo toglie."
 
@@ -2878,6 +2969,9 @@ msgstr "Riporta al centro il panorama del percorso selezionato, o del percorso c
 
 msgid "Listens while you play, leaving the silences out, then sets the volume of each lane of the section that holds the selection, so that they are equally loud, at their mean level. Muted and bypassed lanes are left as they are. Escape stops the listening and changes nothing; undo takes the result back. Audio must be running."
 msgstr "Ascolta mentre suoni, senza contare i silenzi, poi imposta il volume di ogni percorso della sezione che contiene la selezione, perché suonino ugualmente forti, al loro livello medio. I percorsi silenziati o in bypass restano come sono. Esc ferma l’ascolto e non cambia nulla; Annulla ritira il risultato. L’audio deve essere avviato."
+
+msgid "Listens while you play one note, then makes it the tonic of the selected harmonizer and says it, in place of choosing it among the twelve notes of its list. Escape stops the listening and changes nothing; undo takes the tonic back. Audio must be running."
+msgstr "Ascolta mentre suoni una nota, poi la rende la tonica dell’armonizzatore selezionato e la annuncia, invece di sceglierla tra le dodici note del suo elenco. Esc ferma l’ascolto senza cambiare nulla; annulla riporta la tonica di prima. L’audio deve essere attivo."
 
 msgid "Open the descriptive meter of the selected NAM block, in a window that leaves the main window usable. From the meter, the same command goes back to the main window, and from there to the meter again. Measurements are read on demand, never spoken continuously."
 msgstr "Apri il misuratore descrittivo del blocco NAM selezionato, in una finestra che lascia utilizzabile la finestra principale. Dal misuratore, lo stesso comando torna alla finestra principale, e da lì di nuovo al misuratore. Le misurazioni vengono lette su richiesta, mai pronunciate di continuo."
@@ -4971,6 +5065,12 @@ msgstr "Dimensione della telemetria incompatibile."
 
 msgid "Telemetry busy."
 msgstr "Telemetria occupata."
+
+msgid "Invalid harmonizer note request."
+msgstr "Richiesta di nota dell’armonizzatore non valida."
+
+msgid "Unknown harmonizer block."
+msgstr "Blocco armonizzatore sconosciuto."
 
 msgid "Invalid buffers or size."
 msgstr "Buffer o dimensione non validi."

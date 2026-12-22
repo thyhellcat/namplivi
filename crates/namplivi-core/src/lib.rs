@@ -21,6 +21,7 @@ mod flush;
 pub mod folder_models;
 pub mod folder_tree;
 pub mod folders;
+pub mod harmonizer_tonic;
 pub mod help;
 pub mod impulse;
 pub mod journal;

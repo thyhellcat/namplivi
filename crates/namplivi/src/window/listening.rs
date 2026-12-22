@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use namplivi_core::chain::NodeId;
 use namplivi_core::clipping::output_of;
+use namplivi_core::harmonizer_tonic::{self, TonicListening};
 use namplivi_core::lane_levels::{self, Matching};
 use namplivi_core::levels::LaneLevel;
 use namplivi_core::listening::{self, InputLevel, Listening, Progress};
@@ -22,6 +23,8 @@ pub(super) enum Purpose {
     OutputLevel,
     /// The lanes of this section are to be matched.
     Lanes(NodeId),
+    /// The note this harmonizer recognizes is to become its tonic.
+    Tonic(NodeId),
 }
 
 /// The listening under way.
@@ -33,6 +36,8 @@ pub(super) struct Underway {
     listening: Listening,
     /// What the output gives meanwhile, when its level is what is checked.
     output: Option<OutputLevel>,
+    /// The notes the harmonizer recognizes, when its tonic is what is set.
+    tonic: Option<TonicListening>,
 }
 
 impl MainWindow {
@@ -56,6 +61,15 @@ impl MainWindow {
         }
     }
 
+    /// "Set the tonic by playing a note": the note the selected harmonizer recognizes becomes its
+    /// tonic.
+    pub(super) fn tonic_by_ear(&self) {
+        let block = harmonizer_tonic::selected(&self.session.borrow()).map(|n| n.id);
+        if let Some(block) = block {
+            self.listen(Purpose::Tonic(block), &harmonizer_tonic::ask_text());
+        }
+    }
+
     /// Starts listening to the tab in front, in place of a listening under way, and says `ask`.
     fn listen(&self, purpose: Purpose, ask: &str) {
         app_log::write(LogKind::Event, &format!("listening: {purpose:?}"));
@@ -70,6 +84,7 @@ impl MainWindow {
             tab: self.current_instance(),
             listening: Listening::new(self.now()),
             output,
+            tonic: matches!(purpose, Purpose::Tonic(_)).then(|| TonicListening::new(self.now())),
         });
         self.say_of_the_listening(ask);
     }
@@ -104,6 +119,13 @@ impl MainWindow {
             return;
         }
         let engine = self.connection();
+        let purpose = self.listening.borrow().as_ref().map(|u| u.purpose);
+        if let Some(Purpose::Tonic(block)) = purpose {
+            let note = engine
+                .as_ref()
+                .and_then(|engine| engine.harmonizer_note(block));
+            return self.read_tonic(now, block, note);
+        }
         let lanes = engine
             .as_ref()
             .map(|engine| self.lanes_listened_to(&**engine))
@@ -146,6 +168,7 @@ impl MainWindow {
         match ended.purpose {
             Purpose::InputLevel => self.say_of_the_listening(&InputLevel::of(heard).text()),
             Purpose::OutputLevel => self.tell_the_output(&ended.output.unwrap_or_default()),
+            Purpose::Tonic(_) => {}
             Purpose::Lanes(section) => {
                 let matching = self
                     .session
@@ -159,6 +182,37 @@ impl MainWindow {
                 }
             }
         }
+    }
+
+    /// One reading of the note the harmonizer `block` recognizes; once one is held, the tonic.
+    fn read_tonic(&self, now: u64, block: NodeId, note: Option<i32>) {
+        let progress = {
+            let mut listening = self.listening.borrow_mut();
+            let tonic = listening.as_mut().and_then(|u| u.tonic.as_mut());
+            tonic.map(|tonic| tonic.read(now, note))
+        };
+        let note = match progress {
+            Some(harmonizer_tonic::Progress::Heard(note)) => note,
+            Some(harmonizer_tonic::Progress::GaveUp) => {
+                *self.listening.borrow_mut() = None;
+                app_log::write(LogKind::Event, "listening gave up: no note");
+                self.say_of_the_listening(&harmonizer_tonic::none_text());
+                return;
+            }
+            _ => return,
+        };
+        *self.listening.borrow_mut() = None;
+        app_log::write(LogKind::Event, &format!("listening heard the note {note}"));
+        let plan = engine::snapshot(&self.session.borrow().heard());
+        let said = harmonizer_tonic::set(&mut self.session.borrow_mut(), block, note);
+        let Some(said) = said else {
+            self.say_of_the_listening(&harmonizer_tonic::none_text());
+            return;
+        };
+        self.sync_pane();
+        self.reload_if_changed(&plan);
+        self.refresh_menu();
+        self.say_of_the_listening(&said);
     }
 
     /// Says the level `heard`, which the audio status and the correction go by from now on.

@@ -406,6 +406,7 @@ api! {
     poll = "namplivi_poll": unsafe extern "C" fn(u64, *mut Telemetry, u32) -> i32,
     levels = "namplivi_levels": unsafe extern "C" fn(u64, u32, *mut NativeLevels, u32) -> i32,
     lane_level = "namplivi_lane_level": unsafe extern "C" fn(u64, *const u8, u32, *mut NativeLaneLevel, u32) -> i32,
+    harmonizer_note = "namplivi_harmonizer_note": unsafe extern "C" fn(u64, *const u8, u32, *mut i32) -> i32,
     block_costs = "namplivi_block_costs": unsafe extern "C" fn(u64, *mut u8, u32, *mut u32) -> i32,
     rate_info = "namplivi_rate_info": unsafe extern "C" fn(u64, *mut RateInfo, u32) -> i32,
     sound_settings = "namplivi_sound_settings": unsafe extern "C" fn(u64, *const u8, u32) -> i32,
@@ -1003,6 +1004,16 @@ impl Contract for Engine {
             energy: level.energy,
             frames: level.frames,
         })
+    }
+
+    fn harmonizer_note(&self, block: NodeId) -> Option<i32> {
+        let id = block.to_string();
+        let mut note = -1;
+        // SAFETY: `id` is read for its length, and `note` is written once.
+        let status = unsafe {
+            (self.api.harmonizer_note)(self.handle, id.as_ptr(), id.len() as u32, &mut note)
+        };
+        (status == NAMPLIVI_OK && note >= 0).then_some(note)
     }
 
     fn block_costs(&self) -> Vec<BlockCost> {
@@ -2430,7 +2441,7 @@ mod tests {
         assert!((gain - 12.0).abs() < 0.1, "{gain} dB");
     }
 
-    /// The five settings of a harmonizer change while it plays, without loading the chain again.
+    /// Each setting of a harmonizer changes while it plays, without loading the chain again.
     #[test]
     fn a_harmonizers_settings_all_change_live_and_its_mix_at_zero_is_the_original_at_its_delay() {
         let engine = engine!();
@@ -2445,6 +2456,13 @@ mod tests {
             (parameters::HARMONIZER_INTERVAL, 6.0),
             (parameters::HARMONIZER_DIRECTION, parameters::BELOW),
             (parameters::HARMONIZER_MIX, 100.0),
+            (parameters::HARMONIZER_LOWEST, 45.0),
+            (parameters::HARMONIZER_JUST, 1.0),
+            (parameters::HARMONIZER_REFERENCE, 415.0),
+            (parameters::HARMONIZER_GLIDE, 120.0),
+            (parameters::HARMONIZER_TONE, -4.5),
+            (parameters::HARMONIZER_FORMANTS, 1.0),
+            (parameters::HARMONIZER_DETECT_CLEAN, 1.0),
         ] {
             assert_eq!(structure_json(&with(id, value)), structure_json(&chain));
         }
@@ -2465,6 +2483,48 @@ mod tests {
         };
         assert!(away(&original) < 1e-5, "{}", away(&original));
         assert!(away(&played) > 0.05, "the voice is heard");
+    }
+
+    /// The engine takes each harmonizer setting over the whole range the core gives it, and
+    /// refuses it beyond: the two sides write their bounds apart.
+    #[test]
+    fn the_engine_takes_a_harmonizers_settings_within_the_cores_bounds_only() {
+        let engine = engine!();
+        engine.offline(RATE, BLOCK).unwrap();
+        let block = effect(Processor::Harmonizer, &[]);
+        let sent = |plan: &Value| {
+            let (revision, plan) = (engine.cancel(), plan.to_string());
+            // SAFETY: a buffer of that length.
+            let status = unsafe {
+                (engine.api.plan)(engine.handle, plan.as_ptr(), plan.len() as u32, revision)
+            };
+            engine.api.check(status).is_ok()
+        };
+        let plan: Value =
+            serde_json::from_str(&plan_json(&Chain::new(vec![block.clone()]).unwrap())).unwrap();
+        let ids: Vec<String> = plan[0]["parameters"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        assert!(
+            ids.iter()
+                .any(|id| id == parameters::HARMONIZER_DETECT_CLEAN)
+        );
+        for id in &ids {
+            let descriptor = parameters::find(&block, id).unwrap();
+            for (bound, beyond) in [
+                (descriptor.minimum, descriptor.minimum - 1.0),
+                (descriptor.maximum, descriptor.maximum + 1.0),
+            ] {
+                let mut at = plan.clone();
+                at[0]["parameters"][id.as_str()] = json!(bound);
+                assert!(sent(&at), "{id} at {bound}");
+                at[0]["parameters"][id.as_str()] = json!(beyond);
+                assert!(!sent(&at), "{id} at {beyond}");
+            }
+        }
     }
 
     #[test]
@@ -2592,6 +2652,55 @@ mod tests {
         ] {
             assert!(features.plays(processor), "{processor:?}");
         }
+    }
+
+    /// A note played into the real engine, read as the command reads it, becomes the harmonizer's
+    /// tonic; silence gives none.
+    #[test]
+    fn a_note_played_into_a_harmonizer_gives_its_tonic() {
+        use namplivi_core::harmonizer_tonic::{self, Progress, TonicListening};
+        use namplivi_core::session::Session;
+        let engine = engine!();
+        let block = effect(Processor::Harmonizer, &[]);
+        let id = block.id;
+        let chain = Chain::new(vec![block]).unwrap();
+        // A, 110 Hz, with its first partials, as a string gives it.
+        let string: Vec<f32> = (0..4800)
+            .map(|i| {
+                let phase = i as f64 * 110.0 * std::f64::consts::TAU / 48_000.0;
+                (0.1 * (1..=5)
+                    .map(|k| (k as f64 * phase).sin() / k as f64)
+                    .sum::<f64>()) as f32
+            })
+            .collect();
+        render_input(&engine, &chain, &vec![0.0; 4800]);
+        assert_eq!(engine.harmonizer_note(id), None, "none in a silence");
+        assert_eq!(
+            engine.harmonizer_note(NodeId::new()),
+            None,
+            "none for another block"
+        );
+        let mut session = Session::new(chain);
+        session.select(Some(id));
+        let mut listening = TonicListening::new(0);
+        let mut heard = None;
+        for tenth in 1..=10 {
+            engine.process(&string).unwrap();
+            if let Progress::Heard(note) = listening.read(tenth * 100, engine.harmonizer_note(id)) {
+                heard = Some(note);
+                break;
+            }
+        }
+        assert_eq!(heard, Some(45));
+        let said = namplivi_core::text::with_locale("en", || {
+            harmonizer_tonic::set(&mut session, id, heard.unwrap())
+        });
+        assert_eq!(said.as_deref(), Some("Tonic: A."));
+        let tonic = parameters::find(&session.chain().roots()[0], parameters::HARMONIZER_TONIC);
+        assert_eq!(
+            session.chain().roots()[0].parameters.value(tonic.unwrap()),
+            9.0
+        );
     }
 
     /// One block of `processor` with the values `settings`.

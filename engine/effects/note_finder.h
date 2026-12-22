@@ -36,8 +36,9 @@ public:
         at=(at+1)%size;sum=0;gathered=0;
         if(++since==Hop) {since=0;estimate();}
     }
-    // A MIDI number.
+    // A MIDI number, A 4 at `hz`.
     int note() const noexcept {return current;}
+    void tune(double hz) noexcept {reference=hz;}
 private:
     int group;
     double rate;
@@ -45,7 +46,7 @@ private:
     // The last `size` averaged samples, each written twice so that they always lie in one piece.
     std::vector<float> heard,scratch;
     int at=0,gathered=0,since=0,current=None;
-    double sum=0;
+    double sum=0,reference=440;
     bool low=false; // The long window found the note.
     // The pitch over two periods of `period`, 0 for none, and for one whose period is cut short at the end
     // of the search.
@@ -62,7 +63,7 @@ private:
             if(hz==0 && longest>usual) {hz=pitch(longest);low=hz>0;}
         }
         if(hz==0) {current=None;return;}
-        const double heardNote=69+12*std::log2(hz/440);
+        const double heardNote=69+12*std::log2(hz/reference);
         if(current==None || std::abs(heardNote-current)>Kept)current=static_cast<int>(std::lround(heardNote));
     }
 };

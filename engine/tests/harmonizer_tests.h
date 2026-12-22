@@ -5,12 +5,17 @@
 Json blockCosts(uint64_t h);
 namespace harmonizertest {
 using pitchtest::Player;using pitchtest::Rate;using pitchtest::Pi;using pitchtest::noise;using pitchtest::rms;using pitchtest::tone;
-enum Scale { Major,Minor };
+enum Scale { Major,Minor,Dorian,HarmonicMinor };
 enum Direction { Above,Below };
 constexpr int C=0,E=4;
+// The lowest note the block can find, the start of the lowest note harmonized: every note found gets a voice.
+constexpr int LowestFound=32;
 Json settings(int tonic,int scale,int interval,int direction,double mix=100) {
-    return {{"harmonizer.tonic",tonic},{"harmonizer.scale",scale},{"harmonizer.interval",interval},{"harmonizer.direction",direction},{"harmonizer.mix.percent",mix}};
+    return {{"harmonizer.tonic",tonic},{"harmonizer.scale",scale},{"harmonizer.interval",interval},{"harmonizer.direction",direction},{"harmonizer.mix.percent",mix},
+        {"harmonizer.lowest.note",LowestFound},{"harmonizer.just",0},{"harmonizer.reference.hz",440},
+        {"harmonizer.glide.ms",0},{"harmonizer.tone.db",0},{"harmonizer.formants",0},{"harmonizer.detect.clean",0}};
 }
+Json with(Json parameters,const char* id,double value) {parameters[id]=value;return parameters;}
 Json node(const Json& parameters) {return Json{{"id","voice"},{"kind",0},{"processor",12},{"bypassed",false},{"parameters",parameters}};}
 Json block(int tonic,int scale,int interval,int direction,double mix=100) {return node(settings(tonic,scale,interval,direction,mix));}
 void set(Player& player,const Json& parameters) {ok(::parameters(player.e.h,Json::array({Json{{"id","voice"},{"parameters",parameters}}}),player.revision));}
@@ -40,15 +45,21 @@ double noteAt(const std::vector<float>& v,size_t end,double rate) {
 void theIntervalFollowsTheScale() {
     std::cout<<"TEST the interval of each degree of each scale, in semitones, above and below\n";
     struct Row {int scale,interval,direction;std::array<int,7> semitones;};
-    // Read off the white keys of a piano: C major from C, A minor from A.
+    // Read off a piano: C major from C, A minor from A, D dorian from D on the white keys; A harmonic
+    // minor from A, the G sharp in place of G.
     const std::vector<Row> rows{
         {Major,3,Above,{4,3,3,4,4,3,3}},{Major,4,Above,{5,5,5,6,5,5,5}},{Major,5,Above,{7,7,7,7,7,7,6}},{Major,6,Above,{9,9,8,9,9,8,8}},
         {Major,3,Below,{-3,-3,-4,-3,-3,-4,-4}},{Major,4,Below,{-5,-5,-5,-5,-5,-5,-6}},{Major,5,Below,{-7,-7,-7,-6,-7,-7,-7}},{Major,6,Below,{-8,-9,-9,-8,-8,-9,-9}},
         {Minor,3,Above,{3,3,4,3,3,4,4}},{Minor,4,Above,{5,5,5,5,5,6,5}},{Minor,5,Above,{7,6,7,7,7,7,7}},{Minor,6,Above,{8,8,9,9,8,9,9}},
-        {Minor,3,Below,{-4,-4,-3,-3,-4,-3,-3}},{Minor,4,Below,{-5,-6,-5,-5,-5,-5,-5}},{Minor,5,Below,{-7,-7,-7,-7,-7,-6,-7}},{Minor,6,Below,{-9,-9,-8,-9,-9,-8,-8}}};
-    constexpr std::array<std::array<int,7>,2> White{{{60,62,64,65,67,69,71},{57,59,60,62,64,65,67}}};
+        {Minor,3,Below,{-4,-4,-3,-3,-4,-3,-3}},{Minor,4,Below,{-5,-6,-5,-5,-5,-5,-5}},{Minor,5,Below,{-7,-7,-7,-7,-7,-6,-7}},{Minor,6,Below,{-9,-9,-8,-9,-9,-8,-8}},
+        {Dorian,3,Above,{3,3,4,4,3,3,4}},{Dorian,4,Above,{5,5,6,5,5,5,5}},{Dorian,5,Above,{7,7,7,7,7,6,7}},{Dorian,6,Above,{9,8,9,9,8,8,9}},
+        {Dorian,3,Below,{-3,-4,-3,-3,-4,-4,-3}},{Dorian,4,Below,{-5,-5,-5,-5,-5,-6,-5}},{Dorian,5,Below,{-7,-7,-6,-7,-7,-7,-7}},{Dorian,6,Below,{-9,-9,-8,-8,-9,-9,-8}},
+        {HarmonicMinor,3,Above,{3,3,4,3,4,4,3}},{HarmonicMinor,4,Above,{5,5,5,6,5,6,4}},{HarmonicMinor,5,Above,{7,6,8,7,7,7,6}},{HarmonicMinor,6,Above,{8,9,9,9,8,9,8}},
+        {HarmonicMinor,3,Below,{-4,-3,-3,-3,-4,-3,-4}},{HarmonicMinor,4,Below,{-5,-6,-4,-5,-5,-5,-6}},{HarmonicMinor,5,Below,{-7,-7,-7,-6,-7,-6,-8}},{HarmonicMinor,6,Below,{-9,-9,-8,-9,-8,-8,-9}}};
+    constexpr std::array<std::array<int,7>,4> White{{{60,62,64,65,67,69,71},{57,59,60,62,64,65,67},{62,64,65,67,69,71,72},{57,59,60,62,64,65,68}}};
+    constexpr std::array<int,4> From{0,9,2,9};
     for(const auto& row:rows)for(int up=0;up<12;++up)for(size_t degree=0;degree<7;++degree)for(const int octave:{-24,0,24}) {
-        const int tonic=((row.scale==Major ? 0 : 9)+up)%12,note=White[static_cast<size_t>(row.scale)][degree]+up+octave;
+        const int tonic=(From[static_cast<size_t>(row.scale)]+up)%12,note=White[static_cast<size_t>(row.scale)][degree]+up+octave;
         check(namplivi::harmonizerSemitones(note,tonic,static_cast<namplivi::HarmonizerScale>(row.scale),row.interval,row.direction==Below)==row.semitones[degree],"the interval of the degree");
     }
     // F natural is no note of E minor: it goes as E does.
@@ -64,6 +75,8 @@ void theVoiceIsTheNoteExpected() {
         {"E minor, third below: E gives C",E,Minor,3,Below,64,60},{"C major, sixth below: E gives G",C,Major,6,Below,64,55},
         {"E minor, fourth above: E gives A",E,Minor,4,Above,64,69},{"E minor, fifth above: E gives B",E,Minor,5,Above,64,71},
         {"E minor, third above: F, outside the scale, gives G sharp",E,Minor,3,Above,65,68},
+        {"E dorian, third above: C sharp gives E",E,Dorian,3,Above,61,64},{"E dorian, sixth above: E gives C sharp",E,Dorian,6,Above,64,73},
+        {"A harmonic minor, third above: E gives G sharp",9,HarmonicMinor,3,Above,64,68},{"A harmonic minor, fourth above: G sharp gives C",9,HarmonicMinor,4,Above,68,72},
         {"the low E",E,Minor,3,Above,40,43},{"the low D of a drop D",E,Minor,3,Above,38,42},{"the low B of a seven-string",E,Minor,3,Above,35,38},{"the lowest note taken, a G sharp",E,Major,3,Above,32,35},{"the highest E of 24 frets",E,Minor,3,Above,88,91}}) {
         const auto heard=loudest(Player(Json::array({block(c.tonic,c.scale,c.interval,c.direction)})).play(string(c.played,2)),c.played);
         std::cout<<"HARMONIZER "<<c.what<<": heard "<<heard.first<<", off by "<<heard.second<<" cents\n";
@@ -130,6 +143,85 @@ void theIntervalChangesWithTheNoteAndNotWithAVibrato() {
     std::cout<<"HARMONIZER vibrato of .6 semitone on E: the voice from "<<lowest<<" to "<<highest<<"\n";
     check(lowest>66.3 && highest<67.7,"the interval holds through the vibrato");
 }
+void aNoteUnderTheLowestGetsNoVoice() {
+    std::cout<<"TEST a note under the lowest note harmonized gets no voice, and one from it up does\n";
+    constexpr int A2=45;
+    // In E minor a third above: A takes a minor third, C a major one.
+    for(const auto& [played,expected]:{std::pair{40,0},{43,0},{45,48},{48,52}}) {
+        const auto in=string(played,2);
+        const auto out=Player(Json::array({node(with(settings(E,Minor,3,Above),"harmonizer.lowest.note",A2))})).play(in);
+        const std::vector<float> late(out.begin()+48000,out.end()),heard(in.begin()+48000,in.end());
+        const double level=20*std::log10(std::max(rms(late),1e-12)/rms(heard));
+        std::cout<<"HARMONIZER lowest A2, note "<<played<<": "<<level<<" dB, loudest "<<loudest(out,played).first<<"\n";
+        if(expected!=0)check(std::abs(level)<3 && loudest(out,played).first==expected,"the voice from the lowest note up");
+        else check(level<-60,"no voice under the lowest note, the mix at 100 % leaving nothing");
+    }
+    const auto in=string(40,2);const auto plain=Player(Json::array()).play(in);
+    const auto out=Player(Json::array({node(with(settings(E,Minor,3,Above,50),"harmonizer.lowest.note",A2))})).play(in);
+    float worst=0;for(size_t i=24000;i<in.size();++i)worst=std::max(worst,std::abs(out[i]-plain[i-768]));
+    std::cout<<"HARMONIZER lowest A2, low E at 50 %: largest difference from the original "<<worst<<"\n";check(worst<1e-6f,"under the lowest note, the original alone at the level of the mix");
+}
+void justIntervalsTakeTheirPureRatios() {
+    std::cout<<"TEST checked, each interval takes its pure ratio; unchecked, the equal temperament's\n";
+    // Each interval of the four scales, by its number and its width in semitones, and its ratio.
+    struct Row {int interval,semitones;double ratio;};
+    const std::vector<Row> rows{{3,3,6./5},{3,4,5./4},{4,4,32./25},{4,5,4./3},{4,6,45./32},{5,6,64./45},{5,7,3./2},{5,8,25./16},{6,8,8./5},{6,9,5./3}};
+    for(const auto& row:rows)for(const int sign:{1,-1}) {
+        const double expected=sign*1200*std::log2(row.ratio)/100;
+        check(std::abs(namplivi::harmonizerJustSemitones(row.interval,sign*row.semitones)-expected)<1e-9,"the pure ratio of the interval");
+    }
+    // A width no scale gives an interval keeps the equal temperament's.
+    check(namplivi::harmonizerJustSemitones(3,5)==5,"an interval without a ratio");
+    struct Case {const char* what;int tonic,scale,interval,direction,played,semitones;double ratio;};
+    for(const auto& c:std::vector<Case>{
+        {"E minor, third above E: a minor third",E,Minor,3,Above,64,3,6./5},{"C major, third above C: a major third",C,Major,3,Above,60,4,5./4},
+        {"C major, third below E: a major third under",C,Major,3,Below,64,-4,5./4},{"E minor, fifth above E: a fifth",E,Minor,5,Above,64,7,3./2},
+        {"C major, sixth above C: a major sixth",C,Major,6,Above,60,9,5./3},{"C major, fourth above F: an augmented fourth",C,Major,4,Above,65,6,45./32},
+        {"A harmonic minor, fourth above G sharp: a diminished fourth",9,HarmonicMinor,4,Above,68,4,32./25}}) {
+        const auto off=[&](bool just) {
+            const auto out=Player(Json::array({node(with(settings(c.tonic,c.scale,c.interval,c.direction),"harmonizer.just",just))})).play(string(c.played,2));
+            const std::vector<float> late(out.begin()+48000,out.end());const double equal=hertz(c.played+c.semitones);
+            double cents=0,most=0;for(double at=-30;at<=30;at+=.25) {const double level=tone(late,equal*std::pow(2.,at/1200));if(level>most) {most=level;cents=at;}}
+            return cents;
+        };
+        const double pure=(c.semitones>0 ? 1 : -1)*1200*std::log2(c.ratio)-100*c.semitones,heard=off(true),tempered=off(false);
+        std::cout<<"HARMONIZER just "<<c.what<<": "<<heard<<" cents from the tempered note, the ratio "<<pure<<"; unchecked "<<tempered<<"\n";
+        check(std::abs(heard-pure)<1 && std::abs(tempered)<1,c.what);
+    }
+}
+void theNotesFollowTheReferencePitch() {
+    std::cout<<"TEST a guitar tuned to another A gets the voice of its notes once the reference pitch is set to it\n";
+    // E minor, a third above: E gets G, three semitones up, and D sharp, outside the scale, F sharp, four.
+    const auto voiceOff=[](double reference,double tunedTo) {
+        const double played=tunedTo*std::pow(2.,(64-69)/12.);
+        auto in=bent([&](double) {return 69+12*std::log2(played/440);},2);
+        const auto out=Player(Json::array({node(with(settings(E,Minor,3,Above),"harmonizer.reference.hz",reference))})).play(in);
+        const std::vector<float> late(out.begin()+48000,out.end());
+        double semitones=0,most=0;for(double at=200;at<=500;at+=1) {const double level=tone(late,played*std::pow(2.,at/1200));if(level>most) {most=level;semitones=at/100;}}
+        return semitones;
+    };
+    for(const double tuning:{415.,432.,440.}) {
+        const double tuned=voiceOff(tuning,tuning);
+        std::cout<<"HARMONIZER reference "<<tuning<<" Hz, guitar tuned to it: the voice "<<tuned<<" semitones above E\n";
+        check(std::abs(tuned-3)<.03,"a third above E, tuned alike");
+    }
+    const double untold=voiceOff(440,415);
+    std::cout<<"HARMONIZER reference 440 Hz, guitar tuned to 415 Hz: the voice "<<untold<<" semitones above its E\n";
+    check(std::abs(untold-4)<.03,"heard as D sharp at 440 Hz");
+}
+void theNoteItRecognizesIsTold() {
+    std::cout<<"TEST the engine tells the note a harmonizer recognizes, at its reference pitch, none in a silence or for another block\n";
+    const auto heard=[](Player& player) {int32_t note=0;ok(namplivi_harmonizer_note(player.e.h,"voice",5,&note));return note;};
+    Player player(Json::array({block(E,Minor,3,Above)}));
+    check(heard(player)==-1,"none before a note");
+    player.play(string(45,1));check(heard(player)==45,"the A played");
+    player.play(std::vector<float>(48000,0));check(heard(player)==-1,"none once it has faded");
+    // A guitar tuned to 415 Hz plays its A at 415 Hz: at 440 Hz it is a G sharp.
+    Player tuned(Json::array({node(with(settings(E,Minor,3,Above),"harmonizer.reference.hz",415))}));
+    tuned.play(bent([](double) {return 57+12*std::log2(415./440);},1));check(heard(tuned)==57,"the note at the block's reference pitch");
+    Player other(Json::array({pitchtest::block(0,30,100,"voice")}));int32_t note=0;
+    check(namplivi_harmonizer_note(other.e.h,"voice",5,&note)==NAMPLIVI_ERROR && namplivi_harmonizer_note(other.e.h,"none",4,&note)==NAMPLIVI_ERROR,"no note for another block");
+}
 void itsCostIsListed() {
     std::cout<<"TEST the harmonizer has its line among the blocks' costs\n";
     Player player(Json::array({block(E,Minor,3,Above)}));player.play(string(40,2));const auto costs=blockCosts(player.e.h);
@@ -138,9 +230,14 @@ void itsCostIsListed() {
 void aSettingMissingOrOutOfRangeIsRefused() {
     std::cout<<"TEST a setting missing or out of range is refused\n";
     const auto refused=[](const Json& parameters) {Handle h;ok(namplivi_offline(h.h,Rate,128));ok(namplivi_cancel(h.h,1));return submit(h.h,Json::array({node(parameters)}),1)==NAMPLIVI_ERROR;};
-    check(!refused(settings(11,1,6,1,0)),"the bounds are accepted");
-    for(const Json& wrong:{settings(12,0,3,0),settings(-1,0,3,0),settings(0,2,3,0),settings(0,0,2,0),settings(0,0,7,0),settings(0,0,3,2),settings(0,0,3,0,101),Json{{"harmonizer.tonic",0}}})check(refused(wrong),"refused");
+    check(!refused(settings(11,3,6,1,0)),"the bounds are accepted");
+    for(const Json& wrong:{settings(12,0,3,0),settings(-1,0,3,0),settings(0,4,3,0),settings(0,0,2,0),settings(0,0,7,0),settings(0,0,3,2),settings(0,0,3,0,101),Json{{"harmonizer.tonic",0}}})check(refused(wrong),"refused");
     auto half=settings(0,0,3,0);half["harmonizer.tonic"]=.5;check(refused(half),"a tonic between two notes");
+    check(!refused(with(settings(0,0,3,0),"harmonizer.lowest.note",88)),"the highest lowest note is accepted");
+    for(const double lowest:{31.,89.,40.5})check(refused(with(settings(0,0,3,0),"harmonizer.lowest.note",lowest)),"a lowest note out of range refused");
+    for(const double just:{-1.,2.,.5})check(refused(with(settings(0,0,3,0),"harmonizer.just",just)),"just intervals neither checked nor unchecked refused");
+    for(const double reference:{392.,494.,432.5})check(!refused(with(settings(0,0,3,0),"harmonizer.reference.hz",reference)),"a reference within its bounds accepted");
+    for(const double reference:{391.9,494.1})check(refused(with(settings(0,0,3,0),"harmonizer.reference.hz",reference)),"a reference out of range refused");
 }
 #ifdef NAMPLIVI_GUITAR_RECORDINGS
 // The first number between <tag> and </tag>.
@@ -179,7 +276,7 @@ void theVoiceFollowsRecordedNotes() {
 void harmonizerTests() {
     using namespace harmonizertest;
     theIntervalFollowsTheScale();theVoiceIsTheNoteExpected();theMixGoesFromTheOriginalToTheVoice();withoutANoteOnlyTheOriginalIsHeard();
-    theVoiceComesAtTheDeclaredDelay();theIntervalChangesWithTheNoteAndNotWithAVibrato();itsCostIsListed();aSettingMissingOrOutOfRangeIsRefused();
+    theVoiceComesAtTheDeclaredDelay();theIntervalChangesWithTheNoteAndNotWithAVibrato();aNoteUnderTheLowestGetsNoVoice();justIntervalsTakeTheirPureRatios();theNotesFollowTheReferencePitch();theNoteItRecognizesIsTold();itsCostIsListed();aSettingMissingOrOutOfRangeIsRefused();
 #ifdef NAMPLIVI_GUITAR_RECORDINGS
     theVoiceFollowsRecordedNotes();
 #endif

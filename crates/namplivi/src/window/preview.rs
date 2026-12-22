@@ -51,13 +51,15 @@ impl Added {
     /// section around the selection included: the response given is never heard, each trial
     /// replacing it or muting its place.
     pub(super) fn of(session: &Session, processor: Processor, add: AddBlock) -> Option<Added> {
-        let unheard = (processor == Processor::Convolution).then(|| ImpulseResponseAsset {
-            path: String::new(),
-            sha256: String::new(),
-            sample_rate: namplivi_core::model::CHAIN_SAMPLE_RATE,
-            channels: 1,
-            frames: 1,
-            cabinet: true,
+        let unheard = (processor == Processor::Convolution).then(|| {
+            AddedFile::Response(ImpulseResponseAsset {
+                path: String::new(),
+                sha256: String::new(),
+                sample_rate: namplivi_core::model::CHAIN_SAMPLE_RATE,
+                channels: 1,
+                frames: 1,
+                cabinet: true,
+            })
         });
         let block = NewBlock {
             processor,

@@ -258,6 +258,9 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::SaveBlockPreset => t("Save &block as preset…"),
         CommandId::LoadBlockPreset => t("Load pr&eset…"),
         CommandId::AddFromPreset => t("Add from pre&set…"),
+        // TRANSLATORS: A block's command: its settings put back, those of the preset its list is
+        // on, else the values it starts with.
+        CommandId::ResetSettings => t("Reset the settin&gs"),
         CommandId::OpenPresetsFolder => t("Open the &presets folder"),
         CommandId::OpenNamMeter => t("NAM &numeric meter…"),
         CommandId::CompactSettings => t("&Compact settings"),
@@ -265,6 +268,7 @@ pub fn command_label(id: CommandId) -> String {
         CommandId::PanRight => t("Pan &right"),
         CommandId::CentrePan => t("Centre p&an"),
         CommandId::MatchLanes => t("Mat&ch the lane levels"),
+        CommandId::TonicByEar => t("Set the tonic by pla&ying a note"),
         CommandId::EmergencyMute => t("&Emergency mute"),
         CommandId::AudioStatus => t("&Audio and model status…"),
         CommandId::Help => t("&Keyboard help"),
@@ -498,6 +502,9 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         CommandId::LoadBlockPreset => t(
             "Choose a preset in the file browser: its settings and its model or impulse response replace the selected block's, which keeps its name and stays active or bypassed. A preset of another type of block is refused. A file of the preset that is missing or has changed is set aside, and said. Undo gives the block back.",
         ),
+        CommandId::ResetSettings => t(
+            "Put back the selected block's settings: those of the preset its Preset list is on, otherwise the values the block starts with, such as 0 dB on every band of an equalizer. The block's name, its model or impulse response and whether it is active do not change. Undo gives the settings back.",
+        ),
         CommandId::AddFromPreset => t(
             "Choose a preset in the file browser, which opens on the presets folder and its subfolder for each type of block, and add an active block named after it, after the selection or inside the selected lane. Undo takes it back.",
         ),
@@ -532,6 +539,9 @@ pub fn command_help(id: CommandId, platform: Platform) -> String {
         ),
         CommandId::MatchLanes => t(
             "Listens while you play, leaving the silences out, then sets the volume of each lane of the section that holds the selection, so that they are equally loud, at their mean level. Muted and bypassed lanes are left as they are. Escape stops the listening and changes nothing; undo takes the result back. Audio must be running.",
+        ),
+        CommandId::TonicByEar => t(
+            "Listens while you play one note, then makes it the tonic of the selected harmonizer and says it, in place of choosing it among the twelve notes of its list. Escape stops the listening and changes nothing; undo takes the tonic back. Audio must be running.",
         ),
         CommandId::OpenNamMeter => t(
             "Open the descriptive meter of the selected NAM block, in a window that leaves the main window usable. From the meter, the same command goes back to the main window, and from there to the meter again. Measurements are read on demand, never spoken continuously.",

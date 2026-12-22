@@ -85,6 +85,8 @@ Strg+J oder Hilfe, Protokoll öffnet das Protokoll: die Liste der letzten 500 Er
 
 Strg+B öffnet das Dialogfeld „Block hinzufügen“. Wählen Sie den Typ, bei Bedarf eine der mitgelieferten Voreinstellungen dieses Typs in der Liste „Voreinstellung“, dann den Namen, der dem Typ und dann der gewählten Voreinstellung folgt, solange Sie ihn nicht ändern. Der Block kommt nach dem ausgewählten Element, an das Ende des ausgewählten Pfads oder an das Ende der Kette, wenn nichts ausgewählt ist.
 
+Ein NAM-Block öffnet danach den NAM-Modellbrowser, in dem der noch leere Block an der Stelle zu hören ist, an die er kommt. Der Block wird mit dem Modell hinzugefügt, das Sie laden, unter dem Namen der Datei, wenn Sie den vorgeschlagenen Namen behalten haben. Esc fügt nichts hinzu. Dasselbe gilt für einen parallel hinzugefügten NAM-Block.
+
 Jeder Effekt hat auch eine eigene direkte Tastenkombination, die dasselbe Dialogfeld mit bereits gewähltem Typ öffnet: Strg+Umschalt+O für einen Boost, Strg+Umschalt+D für ein Delay, Strg+Umschalt+R für einen Hall, Strg+Umschalt+M für eine Modulation, Strg+Umschalt+C für einen Kompressor, Strg+Umschalt+G für ein Noise-Gate, Strg+Umschalt+E für einen Equalizer. „Faltung hinzufügen…“ im Menü Kette öffnet direkt den Impulsantwort-Browser. „Stereo-Verbreiterer hinzufügen…“, „Pitch-Shifter hinzufügen…“ und „Harmonizer hinzufügen…“ im selben Menü haben keine Tastenkombination.
 
 ### Umbenennen und verschieben
@@ -172,11 +174,13 @@ In einem Feld ändern Nach-oben und Nach-unten den Wert um einen kleinen Schritt
 
 Eine Einstellung, die im gewählten Modus nicht wirkt, ist ausgegraut und behält ihren Wert.
 
+Nach der letzten Einstellung setzt die Schaltfläche „Einstellungen zurücksetzen“ die Werte der Voreinstellung zurück, die in der Liste Voreinstellung des Blocks gewählt ist, oder, bei Eigene Werte und für einen Block ohne diese Liste, die Startwerte des Blocks: zum Beispiel 0 dB auf jedem Band eines Equalizers. Name, Modell oder Impulsantwort des Blocks und sein Kontrollkästchen ändern sich nicht, und Strg+Z gibt die Einstellungen zurück. Derselbe Befehl steht im Menü Block, im Kontextmenü des Blocks und in der Suchpalette; er ist nicht verfügbar, wenn die Einstellungen bereits die sind, die er zurücksetzen würde. Bei einem Harmonizer, dessen Grundton, Tonleiter, Kammerton oder tiefster Ton nicht mehr auf dem Startwert steht, fragt der Befehl zuerst, ob auch diese Einstellungen des Stücks zurückgesetzt werden: Ja setzt sie mit den anderen zurück, Nein, die Vorgabe, behält sie, und Abbrechen oder Esc ändert nichts.
+
 ### Die kompakten Einstellungen
 
 Die kompakten Einstellungen zeigen die Einstellungen des Blocks in einer einzigen Reihe, anstelle des Einstellungsbereichs. Strg+E oder das Kontrollkästchen „Kompakte Einstellungen“ im Menü Optionen wechselt für die ganze Anwendung zwischen beiden Ansichten.
 
-Tab führt von der Kette zur Reihe. Nach-links und Nach-rechts wählen die Einstellung. Nach-oben und Nach-unten ändern den Wert um einen kleinen Schritt, Bild-auf und Bild-ab um einen großen Schritt, Pos1 und Ende setzen ihn auf seine Grenzen. Auf einer Zahl öffnet Eingabe ein Feld, um den Wert einzutippen. Eine Ziffer, ein Minuszeichen oder das Dezimaltrennzeichen öffnet es ebenfalls, mit diesem Zeichen bereits geschrieben. Esc führt zum Block zurück.
+Tab führt von der Kette zur Reihe. Nach-links und Nach-rechts wählen die Einstellung. Nach-oben und Nach-unten ändern den Wert um einen kleinen Schritt, Bild-auf und Bild-ab um einen großen Schritt, Pos1 und Ende setzen ihn auf seine Grenzen. Auf einer Zahl öffnet Eingabe ein Feld, um den Wert einzutippen. Eine Ziffer, ein Minuszeichen oder das Dezimaltrennzeichen öffnet es ebenfalls, mit diesem Zeichen bereits geschrieben. Esc führt zum Block zurück. Tab führt von der Reihe zur Schaltfläche „Einstellungen zurücksetzen“.
 
 ### Der NAM-Block
 
@@ -306,12 +310,21 @@ Er fügt Ihrem Spiel eine zweite Stimme hinzu, in einem Intervall, das der Tonar
 
 - Voreinstellung: setzt Intervall, Richtung und Mix auf einmal, etwa Terz darüber für Zwillingsgitarren oder Quinte darüber für einen Powerchord; wird einer davon geändert, wird es wieder zu Eigene Werte. Leise Terz darüber hält die Stimme hinter der Gitarre. Grundton und Tonleiter bleiben die des Stücks.
 - Grundton: die Note, nach der die Tonart benannt ist, anfangs E.
-- Tonleiter: Dur oder Natürliches Moll, anfangs Moll.
+- Tonleiter: Dur, Natürliches Moll, Dorisch oder Harmonisches Moll, anfangs natürliches Moll.
 - Intervall: Terz, Quarte, Quinte oder Sexte, in Tönen der Tonleiter gezählt.
 - Richtung: die Stimme Darüber oder Darunter, von der gespielten Note aus.
 - Mix: das Verhältnis zwischen dem Originalklang und der zusätzlichen Stimme. Bei 100 % ist nur die Stimme zu hören.
+- Tiefster Ton: darunter erhält ein Ton keine Stimme, und der Originalklang spielt allein, sodass ein Riff auf den tiefen Saiten ohne Harmonie bleibt; bei 100 % Mischung ist nichts zu hören. Zu Beginn Gis 1, der tiefste, den er bei einem Kammerton von 440 Hz erkennt: jeder Ton erhält eine Stimme.
+- Reine Intervalle: aktiviert nimmt die Stimme das reine Verhältnis ihres Intervalls an, 5/4 für eine große Terz, 3/2 für eine Quinte, und verschmilzt ohne Schwebungen mit dem gespielten Ton; anfangs deaktiviert, nimmt sie die Intervalle einer gestimmten Gitarre an.
+- Kammerton A4: die Frequenz des A, auf das Ihre Gitarre gestimmt ist, von 392 bis 494 Hz, anfangs 440 Hz. Stellen Sie ihn auf Ihre Stimmung ein, etwa 432 oder 415 Hz, und der Harmonizer erkennt Ihre Töne.
+- Gleiten: von 0 bis 1000 ms, die Zeit, in der die Stimme von einer Note zur nächsten gleitet; bei 0, dem Anfangswert, springt sie sofort. Eine Note nach einer Pause beginnt auf ihrer eigenen Stimme.
+- Klang der Stimme: von -12 bis 12 dB, macht die Stimme unter 0, dem Anfangswert, dunkler und darüber heller, indem ihre Höhen abgesenkt oder angehoben werden; die Gitarre bleibt unverändert.
+- Formanten korrigieren: angekreuzt behält die Stimme den Klang der Gitarre, statt nach oben dünner oder nach unten dumpfer zu werden; zu Beginn nicht angekreuzt.
+- Auf dem cleanen Klang erkennen: angekreuzt erkennt der Harmonizer den Ton an der Gitarre, wie sie in die Kette kommt, vor jedem Block, und transponiert weiterhin den Klang, der bei ihm ankommt; hinter einer Verzerrung wird der Ton so schnell erkannt wie ohne sie. Ein Block davor, der den Klang verzögert, etwa ein Pitch-Shifter, verschiebt den erkannten Ton nicht; auch in einer parallelen Spur ist es der Ton am Eingang der Kette. Zu Beginn nicht angekreuzt.
 
-Er folgt jeweils einer einzelnen Note: Ein Akkord bekommt keine oder eine falsche Stimme. Die Stimme setzt kurz nach dem Anschlag ein, sobald die Note erkannt ist, bei tiefen Noten etwas später. Die tiefste Note, die er erkennt, ist Gis 1, 52 Hz, weit unter dem tiefen E einer Gitarre; darunter, und solange keine Note erkannt ist, erklingt nur das Original, und bei 100 % Mix ist nichts zu hören. Eine Note außerhalb der Tonleiter bekommt das Intervall des nächsttieferen Tons der Tonleiter.
+„Grundton durch Spielen eines Tons festlegen“ im Menü Block gibt dem ausgewählten Harmonizer den Grundton des Tons, den Sie spielen, statt ihn in der Liste zu wählen: Spielen Sie einen Ton und lassen Sie ihn klingen, der Harmonizer sagt den gewählten Grundton an. Strg+Z stellt den vorherigen wieder her; Escape beendet das Zuhören, ohne etwas zu ändern. Wird binnen zehn Sekunden kein Ton erkannt, ändert sich nichts. Der Befehl braucht laufenden Ton und ist nicht verfügbar bei einem Harmonizer im Bypass, während der Not-Stummschaltung und während eine Datei probegehört wird.
+
+Er folgt jeweils einer einzelnen Note: Ein Akkord bekommt keine oder eine falsche Stimme. Die Stimme setzt kurz nach dem Anschlag ein, sobald die Note erkannt ist, bei tiefen Noten etwas später. Er erkennt Noten oberhalb von 50 Hz: bei einem Kammerton von 440 Hz ist die tiefste Gis 1, mit 52 Hz, weit unter dem tiefen E einer Gitarre; darunter, und solange keine Note erkannt ist, erklingt nur das Original, und bei 100 % Mix ist nichts zu hören. Eine Note außerhalb der Tonleiter bekommt das Intervall des nächsttieferen Tons der Tonleiter.
 
 ## Parallel spielen
 
